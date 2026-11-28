@@ -80,7 +80,7 @@ def test_report_dry_run(tmp_path, monkeypatch):
     html = (folder / "report.html").read_text(encoding="utf-8")
     assert "你的否决（至 2026-12-31）：测试否决" in html and html.count('class="card buy"') == 60  # CN, US and HK buys
     assert html.count('class="card hold"') == 30 and html.count('class="card sell"') == 30
-    cn_sells = html.split("市值前 400 只里市盈率高、近一个月交易突然放大的")[1].split("</section>")[0]  # CN's heading
+    cn_sells = html.split("市值前 400 只里市盈率高、近一个月交易比平时活跃的")[1].split("</section>")[0]  # CN's heading
     assert "近一个月换手率是过去一年平均的" in cn_sells and "综合风险" not in cn_sells  # its parts, no failure line
     assert not any(w in html + summary for w in ("持仓检查", "持有建议", "复核", "继续持有", "回避"))
     assert html.index("今天要做什么") < html.index('class="card buy"') < html.index("附：方法、依据和审核规则")

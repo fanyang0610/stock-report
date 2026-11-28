@@ -77,10 +77,10 @@ def update_cn_free(days: list[str]) -> None:
     todo = [d for d in sorted(days) if d not in have]
     for i, day in enumerate(todo, 1):
         rows = datacenter("RPT_VALUEANALYSIS_DET", f"(TRADE_DATE='{day}')", "SECURITY_CODE,FREE_SHARES_A", page_size=5000)
-        if rows:  # Eastmoney's table can lag a day behind the packages: fetched on the next run
+        if len(rows) >= 4000:  # Eastmoney's table can lag the packages or be filling in: fetched on the next run
             frames.append(pd.DataFrame(rows).rename(columns={"SECURITY_CODE": "code", "FREE_SHARES_A": "free_shares"})
                           .assign(date=day).dropna())
-        if i % 25 == 0 or i == len(todo):
+        if frames and (i % 25 == 0 or i == len(todo)):
             write(pd.concat(frames)[["date", "code", "free_shares"]], CN_FREE)
             log.info("cn tradable shares: %d of %d days", i, len(todo))
     if old is not None and not todo and len(frames[0]) < len(old):

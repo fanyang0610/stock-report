@@ -528,7 +528,7 @@ def test_cn_sell_is_low_ep_and_a_trading_surge_without_quality_or_distress(monke
         distress=9.0, mcap_rank=range(1, 21), abturn=np.linspace(3.0, 0.5, 20))
     sell = lists.sells(s, 4, market="cn")
     assert (sell["reason"] == "").all() and sell["weak"].equals(sell["risk"])
-    assert sell.loc["C0", "weak"] == "同行中扣非市盈率高（亏损）；近一个月换手率是过去一年平均的 3.0 倍（全市场一般 1.8 倍）"
+    assert sell.loc["C0", "weak"] == "同行中扣非市盈率高（亏损，同行一般 PE 100.0）；近一个月换手率是过去一年平均的 3.0 倍（全市场一般 1.8 倍）"
     assert not sell["weak"].str.contains("负债|下跌|综合风险").any()
 
 

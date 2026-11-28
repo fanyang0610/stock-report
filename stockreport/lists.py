@@ -126,7 +126,7 @@ def big_words(market: str) -> str:
 
 def sell_words(market: str) -> str:
     """What Sell's measure weighs (junk()), for the headings and the review's card."""
-    return "市盈率高、近一个月交易突然放大的" if market == "cn" else "又贵、质量差或财务风险高的"
+    return "市盈率高、近一个月交易比平时活跃的" if market == "cn" else "又贵、质量差或财务风险高的"
 
 
 def buyable(df: pd.DataFrame, market: str) -> pd.Series:
@@ -223,6 +223,16 @@ def junk(df: pd.DataFrame, market: str = "") -> pd.Series:
     return ((df["f_value"] + df["f_quality"] + (1 - risk).fillna(MIDDLE)) / 3).round(DIGITS)
 
 
+def ep_words(row: pd.Series, typical: float | None) -> str:
+    """E/P in words, for a CN Sell card, with the peers' median P/E: a bank at PE 8.5 is dear only beside the banks'
+    6.6 (2026-11-29)."""
+    text = phrase(row, "ep", "cn")
+    if typical is None or not typical > 0:
+        return text
+    who = "全市场" if str(row.get("peers", "")).startswith("全市场") else "同行"
+    return f"{text[:-1]}，{who}一般 PE {1 / typical:.1f}）"
+
+
 def surge_words(x: float, typical: float) -> str:
     """Abnormal turnover in words, for a CN Sell card, beside the scored market's median (the whole market's turnover
     moves too: on 2026-11-27 its median was 0.8)."""
@@ -250,7 +260,8 @@ def sells(df: pd.DataFrame, n: int, out: pd.Index = NONE["sell"], current: pd.In
         return sell
     if market == "cn":
         surge = df["abturn"].rank(pct=True) if "abturn" in df else pd.Series(np.nan, index=df.index)
-        lines = {code: "；".join([phrase(row, "ep", market)] * bool(row["p_ep"] < MIDDLE) +
+        typical = df.groupby("peers")["c_ep"].median()  # E/P is ranked among the peers: their usual P/E beside it
+        lines = {code: "；".join([ep_words(row, typical.get(row["peers"]))] * bool(row["p_ep"] < MIDDLE) +
                                 [surge_words(row.get("abturn"), df["abturn"].median())] * bool(surge[code] > MIDDLE))
                  for code, row in sell.iterrows()}
         return sell.assign(weak=pd.Series(lines), risk=pd.Series(lines), reason="")

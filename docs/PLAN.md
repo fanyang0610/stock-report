@@ -2179,6 +2179,17 @@
   - Tests: the CN measure (E/P and the surge, quality and the logit not counted, missing at the middle), the card's
     lines, abnormal turnover on made-up rows (a lock-up's end reads as no surge) and on a saved real sample (西安奕材,
     贵州茅台: 通达信 volume and Eastmoney's shares give Baostock's ratio within 0.1%), the dry run's CN Sell heading.
+  - The fresh-context stage review (one, on Sonnet): the code implements the item; nothing chosen on the history's
+    numbers (tradable shares over volume is a measurement fix, from the lock-up case and the history's base check);
+    every figure here and in BACKTEST.md 32 matches the snapshots and expect files; the live and history measures are
+    one definition; US, HK, Buy and Hold unchanged. Its findings, fixed: (1) a bank's card said 市盈率高 at PE 8.5:
+    the E/P line now gives the peers' median beside it (同行中扣非市盈率高（PE 8.5，同行一般 PE 6.6）); (2) 交易突然放大
+    overstated a 1.0× month (market median 0.8×): the heading, page 1 and the back page now say 交易比平时活跃, and the
+    card shows the market's median; (4) update_cn_free skips a day with under 4,000 rows (Eastmoney still filling it:
+    fetched again on the next run) and doesn't fail on an empty first run. Its (3), the history's Sell still ahead of
+    the fund on average (+3.0%, within the noise), is the 预期 line's to state and decides nothing (rule 12). Left as
+    written: E/P among the peers makes the dearest banks Sells, as the item says (the score's ranking); LSY rank
+    across the market. Lists unchanged by the fixes; the report re-rendered.
 
 ## Why this plan
 - **What went wrong.** Thirteen phases and two stages built engines that no successful stock-ranking product builds (a
@@ -2788,10 +2799,10 @@ momentum drive the score (fixed in stage 1 after the stage review).
       insignificant (RMB volume is), and note the contrast with PMO. The field (the 400 largest of ~5,000 A-shares) is
       far above LSY's shell-value bottom 30%.
     - The cards. 为什么卖出 names each of the measure's two parts that reads as a reason (below the middle): E/P
-      against the peers (同行中扣非市盈率高（PE 94.4）, or 亏损) and the trading surge (近一个月换手率是过去一年平均的 1.7
+      against the peers with their median P/E (同行中扣非市盈率高（PE 8.5，同行一般 PE 6.6）, or 亏损) and the trading surge (近一个月换手率是过去一年平均的 1.7
       倍（全市场一般 0.8 倍）: the scored market's median beside it, as the whole market's turnover moves too); no
-      failure-risk line. Page 1 says A 股是市盈率高、近一个月交易突然放大的, the CN Sell heading 市盈率高、近一个月交易
-      突然放大的, the back page the rule with its sources and limits.
+      failure-risk line. Page 1 says A 股是市盈率高、近一个月交易比平时活跃的, the CN Sell heading 市盈率高、近一个月交易
+      比平时活跃的, the back page the rule with its sources and limits.
   - **The financial sector's leverage (stage 17b; the lists check of 2026-11-15, F4).** Six US names outside the
     score's financials carry liabilities that are their product or their clients' money: Ares (71% of assets,
     consolidated funds), KKR (81%, Global Atlantic), Apollo (93%, Athene), Ameriprise (97%), Carlyle (77%), Equitable
