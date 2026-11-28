@@ -2131,6 +2131,19 @@
     back). Fix: in CN add INTEREST_EXPENSE back beside INTEREST_INCOME (net the finance arm's spread, cn.py and
     CN_EBIT); in HK leave EBIT/EV out (rule 5) where interest income is a large share of revenue and no matching
     expense line exists. Neither name is on a list.
+- Evidence review of 2026-11-28 (stage 27's two open points; docs/reviews/REVIEW-2026-11-28-sell-quality.md;
+  read-only, on branch claude/relaxed-bassi-20b90f from stage 28's 66fd58d).
+  - CN Sell: change it to the A-share model's short side, E/P and abnormal turnover (Liu, Stambaugh and Yuan 2019; Li,
+    Liu, Liu and Wei 2024), without the quality family and the failure logit (no distress anomaly in emerging markets:
+    Eisdorfer, Goyal and Zhdanov 2018). Stage 29.
+  - HK Sell: keep it. In Asness, Frazzini and Pedersen 2019 (Table 16), HK junk matched quality in raw returns over
+    1996-2016 and trailed it once beta, size and value were held fixed; "expensive and junk together" selects that.
+  - US quality: mostly the decade's documented quality drawdown, on a factor whose raw premium among large US stocks is
+    small. But three of its seven ingredients carry no published premium (margin stability, debt ÷ assets, 5-year
+    profit growth: Hsu, Kalesnik and Kose 2019; Jensen, Kelly and Pedersen 2023; Hou, Mo, Xue and Zhang 2020). Stage 30
+    changes them in every market, adds net share issuance, and checks the US components against the published factors.
+  - Neither history result is strong by itself: CN's Sell is ahead of the fund in 47% of windows and HK's in 36%, and
+    their means are about 1 and 0.7 standard errors from zero.
 
 ## Why this plan
 - **What went wrong.** Thirteen phases and two stages built engines that no successful stock-ranking product builds (a
@@ -4368,6 +4381,59 @@ published source named, never one stock's result ("How decisions are made"); the
     the lists' rules. Done when: this plan has each change with its reason and coverage; a snapshot before and after
     with the names that change and why; tests; the history rerun; pytest passes; the fresh-context stage review;
     status; committed. The last stage: its card asks to merge the chain into main instead of a next stage.
+
+**Stages 29-30** (the evidence review of 2026-11-28, docs/reviews/REVIEW-2026-11-28-sell-quality.md; proposed
+2026-11-28, not yet adopted). In order, one session each, as stages 23-28 run: each fast-forwards its branch to the
+previous one's (the first to claude/relaxed-bassi-20b90f, which holds stages 23-28 and the review), merging into main
+stays the user's call. Each follows the published sources named, never the history's numbers (rule 12): the history
+reruns fill the 预期 lines and decide nothing.
+
+| Stage | Review part | Model, effort | Why |
+|---|---|---|---|
+| 29 CN Sell on the A-share model's short side | 1 | Opus 5.5, high | a market's own rule and a new data series |
+| 30 Quality ingredients with a published premium | 3 | Opus 5.5, high | a family changed in three markets, a new series and a measurement check |
+
+29. **CN Sell on the A-share model's short side** (the review's part 1). In CN only, Sell's measure (lists.junk)
+    becomes the mean of two percentiles, the lower the more a Sell: E/P on the 扣非 TTM profit (the value family's E/P,
+    ranked as the score ranks it) and the inverse of abnormal turnover, the last month's share turnover over the last
+    12 months' (high turnover reads Sell). Why: Liu, Stambaugh and Yuan (JFE 2019) find E/P China's value measure
+    (it subsumes B/M and C/P, and their E/P factor explains the ROE and volatility anomalies), and abnormal turnover
+    the one anomaly that factor leaves (1.28% a month, t 2.86; their CH-4 factor PMO, 12% a year: retail optimism under
+    costly shorting). Li, Liu, Liu and Wei (Management Science 2024) find level profitability and B/M insignificant in
+    value-weighted A-share sorts and CH-4 among the best models. Out of CN's Sell: the quality family (its ROE carries
+    E/P's information there) and the failure logit (no distress anomaly in emerging markets, Eisdorfer, Goyal and
+    Zhdanov 2018; its falling-price input marks the losers China's reversal favours, LSY). Kept: the field (the 400
+    largest, above LSY's shell-value bottom 30%), 2 a sector, momentum's top fifth off Sell (CN's momentum is the SUE,
+    robust in A-shares, Li et al.), the buffer, the review calendar, the buys' failure screen. (a) Turnover: verify a
+    free daily series for the live build (Eastmoney's K-line 换手率, or volume over free-float shares) and for the
+    history (Baostock's daily turn for listed and delisted names, the backtest group); the storage rules. (b) CN Sell
+    cards and page 1 say what the measure weighs (E/P and the trading surge, in words); no failure-risk line on CN Sell
+    cards. (c) The CN history rerun for the 预期 line. Not changed: US and HK Sell, the score, Buy, Hold. Done when:
+    this plan has the rule with its sources and limits (LSY's sample ends 2016, Li et al.'s 2019; both test 1-month
+    returns); a snapshot before and after with the names that change and why; tests (the measure; the turnover ratio
+    on a saved sample); the CN history rerun; pytest passes; the fresh-context stage review; status; committed; stage
+    30's card.
+30. **Quality ingredients with a published premium** (the review's part 3). The quality family in every market:
+    out, the three ingredients the replication work finds without a premium in returns: margin stability (earnings
+    stability), debt ÷ assets (capital structure) and the 5-year profit growth over assets (growth in profitability)
+    (Hsu, Kalesnik and Kose, FAJ 2019; for leverage also Jensen, Kelly and Pedersen, JF 2023, whose low-leverage theme
+    fails replication; for growth also Hou, Mo, Xue and Zhang 2020, its leg insignificant and a proxy for past
+    investment). In: net share issuance, the 1-year change in split-adjusted shares outstanding, less is better (QMJ's
+    payout leg in AQR's published factor; Hsu, Kalesnik and Kose's payout/dilution; Hou, Mo, Xue and Zhang's strongest
+    leg, 0.47% a month, t 2.79; in China composite equity issuance after 2007, Li et al. 2024): verify each market's
+    free, point-in-time share-count history. Kept: profitability (US gross profit ÷ assets, CN and HK ROE, financials as
+    now), cash backing, the 8-year ROA, low volatility (low risk replicates as a theme of its own, JKP; QMJ's safety).
+    Debt ÷ assets stays on the cards (负债率) and in the failure logit; Sell's measure follows the family where it reads
+    it (the US and HK). (a) First, the US history's measurement: each US quality component's top-minus-bottom spread
+    by month and sub-period beside AQR's US QMJ and Kenneth French's RMW for the same months (2018-2026), equal- and
+    value-weighted, with and without foreign filers. A component running opposite the published factor where it was
+    strong (2021-22) is traced for a fault, fixed here if found. AQR's file is .xlsx: ask before adding a reader to the
+    backtest group. (b) The change, and the history rerun in all three markets. Expect the US spread to stay negative
+    in this history if the decade's drawdown is the cause; that is no reason for a further change. Not changed:
+    value, momentum, the lists' rules. Done when: this plan has each change with its reason and coverage; the
+    measurement table in a BACKTEST.md section; a snapshot before and after with the names that change and why; tests
+    (the issuance measure on saved samples, the family's membership); the history rerun; pytest passes; the
+    fresh-context stage review; status; committed. The last stage: its card asks to merge the chain into main.
 ## Kept from the old build
 - The fetchers and cross-checks; the history tables; the SEC frames with dead companies; the point-in-time CN panel.
 - The backtest snapshots and the stage-1 harness (index funds, costs, month-end frames).
