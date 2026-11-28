@@ -7,6 +7,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -29,6 +30,7 @@ def test_report_dry_run(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "date", type("Day", (date,), {"today": staticmethod(lambda: DAY)}))  # built on its day
     monkeypatch.setattr(verdicts, "periods", lambda m: pd.Series(dtype=str))
     df = pd.read_csv(SAMPLES / "cn_universe_sample.csv", dtype={"code": str, "period": str}).set_index("code")
+    df["abturn"] = 0.5 + (np.arange(len(df)) * 7 % len(df)) / len(df) * 2.5  # abnormal turnover 0.5-3.0, spread out
     scored = score(df, "cn", df[["deduct_ttm", "sue"]])
     top = scored.sort_values("score", ascending=False).index[0]
     verdicts.add(top, "veto", "2026-12-31", "测试否决", DAY)
@@ -59,7 +61,8 @@ def test_report_dry_run(tmp_path, monkeypatch):
         assert set(buys.loc[buys["sector"] == sector, "code"]) == set(field[field["sector"] == sector].nlargest(k, "score").index)
     assert (buys["weight"] == 0.05).all() and buys["score"].is_monotonic_decreasing  # equal amounts
     assert len(sell) == 10 and sell["sector"].value_counts().max() <= 2 and len(hold) == 10
-    assert set(sell["code"]) == set(lists.sells(scored, 10).index)
+    assert set(sell["code"]) == set(lists.sells(scored, 10, market="cn").index)
+    assert sell["reason"].isna().all() or (sell["reason"].fillna("") == "").all()  # no failure line on CN Sell
     assert set(out.loc[out["list"].isin(["hold", "hold_next"]), "code"]).isdisjoint(out.loc[out["list"].isin(["buy", "next"]), "code"])
     assert top not in set(buys["code"]) and out.loc[out["list"] == "veto", "code"].tolist() == [top]
     assert (buys["lot_cost"] == buys["price"] * 100).all() and (out.loc[out["list"] != "veto", "recheck"] == "2027-10-24").all()
@@ -77,6 +80,8 @@ def test_report_dry_run(tmp_path, monkeypatch):
     html = (folder / "report.html").read_text(encoding="utf-8")
     assert "你的否决（至 2026-12-31）：测试否决" in html and html.count('class="card buy"') == 60  # CN, US and HK buys
     assert html.count('class="card hold"') == 30 and html.count('class="card sell"') == 30
+    cn_sells = html.split("市值前 400 只里市盈率高、近一个月交易突然放大的")[1].split("</section>")[0]  # CN's heading
+    assert "近一个月换手率是过去一年平均的" in cn_sells and "综合风险" not in cn_sells  # its parts, no failure line
     assert not any(w in html + summary for w in ("持仓检查", "持有建议", "复核", "继续持有", "回避"))
     assert html.index("今天要做什么") < html.index('class="card buy"') < html.index("附：方法、依据和审核规则")
     us = summary.split("【美股】")[1].split("【港股】")[0]

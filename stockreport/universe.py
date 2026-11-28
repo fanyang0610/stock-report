@@ -202,6 +202,22 @@ def price_metrics(prices: pd.DataFrame, codes: list[str]) -> pd.DataFrame:
     return out
 
 
+def abnormal_turnover(prices: pd.DataFrame, free: pd.DataFrame, codes: list[str]) -> pd.Series:
+    """Liu, Stambaugh and Yuan's (2019) abnormal turnover: the last month's average daily share turnover over the last
+    12 months' (the month inside the year), on the days traded; at least 10 and 120 such days, else missing. A day's
+    share turnover is its volume over its tradable shares (`free`: eastmoney.update_cn_free), so a lock-up's expiry
+    or a placement doesn't read as a surge."""
+    dates = trading_days(prices)
+    last = date.fromisoformat(dates[-1])
+    px = prices[prices["code"].isin(codes) & (prices["volume"] > 0) & prices["date"].isin(dates)
+                & (prices["date"] > (last - timedelta(days=365)).isoformat())]
+    px = px.merge(free, on=["date", "code"]).assign(turn=lambda x: x["volume"] / x["free_shares"])
+    month = px[px["date"] > (last - timedelta(days=30)).isoformat()].groupby("code")["turn"].agg(["mean", "count"])
+    year = px.groupby("code")["turn"].agg(["mean", "count"])
+    ratio = (month["mean"] / year["mean"]).where((month["count"] >= 10) & (year["count"] >= 120))
+    return ratio.reindex(codes)
+
+
 def dividends(path: Path, today: date) -> pd.Series:
     """Cash dividends per share (quote currency) with ex-dates in the last 365 days."""
     if not path.exists():
@@ -290,6 +306,7 @@ def build_cn(today: date) -> tuple[pd.DataFrame, dict]:
     df["price"] = df["close"]
     df["tdx_close"] = prices[prices["date"] == last].set_index("code")["close"].reindex(df.index)
     df = df.join(price_metrics(prices, list(df.index)))
+    df["abturn"] = abnormal_turnover(prices, eastmoney.load_cn_free(), list(df.index))
     fund = ttm(load_results())
     df = df.join(fund.reindex(columns=["period", "notice_date", "revenue_ttm", "np_ttm", "bps", "eps", "ocfps",
                                        "gross_margin", "rev_yoy", "np_yoy", "revenue", "np"]))

@@ -66,7 +66,7 @@ Within about 30 seconds the bot replies with a short text summary and a PDF. For
 |---|---|---|
 | 买入 Buy | 20 | Expected to beat the market. Chosen from the whole liquid market, each sector's places in proportion to its share of the market, equal amounts, held 12 months. |
 | 持有 Hold | 10 | Expected to be roughly stable: mid-ranked, the steadiest prices among the largest names. |
-| 卖出 Sell | 10 | Expected to lag the market: expensive, low-quality or financially distressed large names. |
+| 卖出 Sell | 10 | Expected to lag the market: expensive, low-quality or financially distressed large names (A-shares: low E/P and a trading surge, the A-share model's short side). |
 
 Each stock gets a card: price, **value / quality / momentum grades (A–E)**, why it is on the list, the key risk, the
 cost of one board lot, what the AI review found in its recent filings and news, a short AI note, and a re-check date.
@@ -145,7 +145,9 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
 - **Lists.** Buy takes each sector's best scores, with sector places set by the sector's share of free-float market
   value, after screening out the 5% most likely distressed or with the largest accruals (Quantitative Value). A rated
   name keeps its place until it falls past 120% of the cut-off (the buffer rule MSCI and CSI indexes use), which keeps
-  turnover low. Hold and Sell come from the 400 largest, at most 2 per sector.
+  turnover low. Hold and Sell come from the 400 largest, at most 2 per sector. In A-shares Sell ranks on E/P and
+  abnormal turnover (the last month's share turnover over the last year's), the short side of Liu, Stambaugh and
+  Yuan's China four-factor model.
 - **Results review.** The screening's one AI step. DeepSeek reads each listed name's recent non-routine filings, the
   relevant passages of its latest periodic report and recent headlines, and flags findings that must each quote a
   source. Code checks every quote verbatim. A hard red flag from a filing (fraud, insolvency, an agreed sale of the

@@ -3,7 +3,8 @@ without anyone's portfolio: 买入 (Buy, expected to beat the market) the 20-nam
 (each sector its places by its share of the market's free-float value, filled by its best scores, equal amounts;
 Quantitative Value's screen first); 持有 (Hold, expected in line with it) the 10 steadiest prices among the largest
 names at the middle of the score; 卖出 (Sell, expected to lag it) the 10 most expensive, lowest-quality and most
-distressed among the largest, outside momentum's top fifth. The ratings change at a review, the month's first report (stage 18): a name rated in the
+distressed among the largest (CN: the most expensive on E/P and the strongest trading surge), outside momentum's top
+fifth. The ratings change at a review, the month's first report (stage 18): a name rated in the
 newest earlier report keeps its rating there until it falls well past the cut (buffered: MSCI's and CSI's 20%
 buffer); between reviews the names stand (standing(), kept()) and only prices and removals change."""
 
@@ -16,7 +17,7 @@ import pandas as pd
 
 from stockreport import verdicts
 from stockreport.config import CONFIG, DATA, REPORTS
-from stockreport.score import DIGITS, card_lines, grade, ranked
+from stockreport.score import DIGITS, card_lines, grade, phrase, ranked
 from stockreport.signals import FAMILIES, MIDDLE
 
 log = logging.getLogger(__name__)
@@ -123,6 +124,11 @@ def big_words(market: str) -> str:
     return "港股大中盘股" if market in cfg["small_share"] else f"市值前 {cfg['largest']} 只"
 
 
+def sell_words(market: str) -> str:
+    """What Sell's measure weighs (junk()), for the headings and the review's card."""
+    return "市盈率高、近一个月交易突然放大的" if market == "cn" else "又贵、质量差或财务风险高的"
+
+
 def buyable(df: pd.DataFrame, market: str) -> pd.Series:
     """Can be bought: not screened; not a small cap (large()); not a partnership (a non-US holder pays 10% of a sale's
     gross proceeds and withholding on distributions; the S&P 500 excludes them). The rest stay scored and can be rated
@@ -199,16 +205,28 @@ def holds(df: pd.DataFrame, n: int, out: pd.Index, current: pd.Index = NONE["hol
                           for r, v in zip(order.index.get_indexer(h.index) + 1, h["vol_1y"])])
 
 
-def junk(df: pd.DataFrame) -> pd.Series:
-    """Sell's measure, the lower the more expensive, lower-quality and distressed: the mean of the value family, the
-    quality family and safety (1 - the percentile of Campbell-Hilscher-Szilagyi's failure logit, signals.distress,
-    outside the financial sector; missing, as for the financial sector, at the middle). The short side of Novy-Marx's
-    (2013) profitable value and of Asness, Frazzini and Pedersen's quality minus junk (2019), whose safety includes
-    the failure scores; Campbell, Hilscher and Szilagyi (2008) found the likeliest to fail earn the least. Weak
-    momentum doesn't count towards Sell: losers rebound when markets turn (Daniel and Moskowitz 2016); strong momentum
-    keeps a name off the list (sells())."""
+def junk(df: pd.DataFrame, market: str = "") -> pd.Series:
+    """Sell's measure, the lower the more a Sell. The US and HK: the mean of the value family, the quality family and
+    safety (1 - the percentile of Campbell-Hilscher-Szilagyi's failure logit, signals.distress, outside the financial
+    sector; missing, as for the financial sector, at the middle): the short side of Novy-Marx's (2013) profitable value
+    and of Asness, Frazzini and Pedersen's quality minus junk (2019), whose safety includes the failure scores; Campbell,
+    Hilscher and Szilagyi (2008) found the likeliest to fail earn the least. CN (stage 29): the mean of E/P's percentile
+    as the score ranks it (扣非 TTM, among the peers) and 1 - abnormal turnover's percentile among the scored market
+    (universe.abnormal_turnover; missing at the middle): the short legs of Liu, Stambaugh and Yuan's (2019) CH-4, VMG
+    and PMO, whose E/P subsumes the A-share ROE and volatility anomalies, while the distress anomaly has no support in
+    emerging markets (Eisdorfer, Goyal and Zhdanov 2018). Weak momentum doesn't count towards Sell: losers rebound when
+    markets turn (Daniel and Moskowitz 2016); strong momentum keeps a name off the list (sells())."""
+    if market == "cn":
+        col = lambda c: df[c] if c in df else pd.Series(np.nan, index=df.index)  # missing, as a missing component
+        return ((col("p_ep").fillna(MIDDLE) + (1 - col("abturn").rank(pct=True)).fillna(MIDDLE)) / 2).round(DIGITS)
     risk = df["distress"].rank(pct=True)
     return ((df["f_value"] + df["f_quality"] + (1 - risk).fillna(MIDDLE)) / 3).round(DIGITS)
+
+
+def surge_words(x: float, typical: float) -> str:
+    """Abnormal turnover in words, for a CN Sell card, beside the scored market's median (the whole market's turnover
+    moves too: on 2026-11-27 its median was 0.8)."""
+    return f"近一个月换手率是过去一年平均的 {x:.1f} 倍（全市场一般 {typical:.1f} 倍）"
 
 
 def sells(df: pd.DataFrame, n: int, out: pd.Index = NONE["sell"], current: pd.Index = NONE["sell"],
@@ -220,8 +238,9 @@ def sells(df: pd.DataFrame, n: int, out: pd.Index = NONE["sell"], current: pd.In
     (buffered: the first 8, then current names within the first 12). With the score's card lines, `weak` names the
     two weakest value and quality components, `risk` the facts and the weakest of those two families (a fall in price
     isn't a reason to sell, as page 1 says: stage 18) and `reason` the failure logit's place when in the riskiest
-    `risky` share, in words that say what it weighs."""
-    cfg, key = CONFIG["lists"], junk(df)
+    `risky` share, in words that say what it weighs. CN's lines are its measure's two parts where each reads as a
+    reason (below the middle): E/P against the peers and the trading surge; no failure line."""
+    cfg, key = CONFIG["lists"], junk(df, market)
     field = df[biggest(df, market, current) & ~df.index.isin(out) & (grade(df["f_momentum"]) != "A")]
     value = field["float_value" if "float_value" in field else "mcap"]
     order = pd.DataFrame({"k": key[field.index], "v": value, "c": field.index.astype(str)}).sort_values(["k", "v", "c"])
@@ -229,6 +248,12 @@ def sells(df: pd.DataFrame, n: int, out: pd.Index = NONE["sell"], current: pd.In
     sell = field.loc[buffered(order, current, n)[:n]]
     if "why" not in sell or not market:  # the history's frames carry no card lines
         return sell
+    if market == "cn":
+        surge = df["abturn"].rank(pct=True) if "abturn" in df else pd.Series(np.nan, index=df.index)
+        lines = {code: "；".join([phrase(row, "ep", market)] * bool(row["p_ep"] < MIDDLE) +
+                                [surge_words(row.get("abturn"), df["abturn"].median())] * bool(surge[code] > MIDDLE))
+                 for code, row in sell.iterrows()}
+        return sell.assign(weak=pd.Series(lines), risk=pd.Series(lines), reason="")
     used = sorted({c for f in ("value", "quality") for c in FAMILIES[f][market]})
     risk = df["distress"].rank(pct=True, ascending=False)
     lines = {code: card_lines(row.drop("ret_6m", errors="ignore"), used, market) for code, row in sell.iterrows()}

@@ -1922,3 +1922,41 @@ Every change is within the noise of 81-108 overlapping windows (a 20-name list's
 10 points; section 21). The change isn't kept or dropped on these numbers (PLAN.md rule 12): it fixes a measurement
 error the method review named (F7: old profit set against today's larger company) with a published form, and the
 history neither confirms nor refutes it. The 预期 lines read the after figures.
+
+## 32. Stage 29: CN Sell on E/P and abnormal turnover (2026-11-29; backtest/turn.py, backtest/qvm.py)
+The CN history rerun on stage 27's frames after stage 29's change to CN's Sell measure: the mean of E/P's percentile
+among the peers (the score's own p_ep, 扣非 TTM) and 1 − abnormal turnover's percentile among the scored market, with
+no quality family and no failure logit (PLAN.md "Lists", Sell, CN). Abnormal turnover is the last 30 days' average
+daily share turnover over the last 365 days', from Baostock's daily `turn` (the day's volume over that day's tradable
+shares) for the 1,822 names the frames score, listed and delisted, 2017-12 to 2026-11-27 (data/backtest/cn_turn.csv.gz,
+3.56 million rows, 39 MB); present on 99.9% of the frames' rows. The frames' scores are unchanged (the largest
+difference from stage 28's frame is 0). Same data, same day; before = stage 28's figures (section 31). US and HK
+aren't rerun: nothing they read changed.
+
+| CN | before (section 31) | after |
+|---|---|---|
+| Sell over the fund, a year (trailing is right) | +8.6% | +3.0% |
+| windows with Sell ahead of the fund | 47% | 49% |
+| Sell's 10th / 90th percentile over the fund | −18.3 / +45.4 | −17.9 / +31.8 |
+| Sell's own mean 12-month return (fund +6.6%) | +15.2% | +9.6% |
+| Sell's volatility (fund 18.9%) | 30.4% | 25.0% |
+| Sell's largest fall, overlapping portfolio (fund −36.5%) | −50.3% | −44.9% |
+| Hold over the fund | +1.35% | +1.30% |
+| 20 names over the fund | +0.6% (37%) | +0.6% (37%) |
+
+Hold moves only because it leaves out the Sell names; Buy and the families' spreads don't change. Sell still leads the
+fund on average here, within the noise (its mean about 0.4 standard errors from zero by the review's rough count,
+~7.7 independent years and a 10th-90th spread near 50 points). Not kept or dropped on these numbers (PLAN.md rule 12):
+the rule follows the A-share research (Liu, Stambaugh and Yuan 2019; Li, Liu, Liu and Wei 2024), and the 预期 line
+reads the after figures.
+
+The turnover's base, checked on the same table (`backtest.turn check`): at each of the 93 month ends, abnormal
+turnover on Baostock's `turn` against the same ratio on volume alone (one share count over the year). Among each
+month's 400 largest their rank correlation is 0.90 on average (0.80-0.98); 17% of names differ by more than 10%; the
+two Sell lists share 8.6 of 10 names on average (6 at the least). A lock-up's expiry or a placement within the year
+moves the volume's ratio and not the share turnover's, so the live build divides each day's volume by that day's
+tradable shares (Eastmoney's FREE_SHARES_A, equal to Baostock's base within 0.04% on 1,773 names on 2026-11-27).
+
+  uv run --group backtest python -m backtest.turn fetch   # Baostock's daily turn for the frames' names (~30 min)
+  uv run python -m backtest.turn check                    # the turnover's base: turn against volume
+  uv run python -m backtest.qvm frame cn && uv run python -m backtest.qvm run cn

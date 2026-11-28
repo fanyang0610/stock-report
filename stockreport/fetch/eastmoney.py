@@ -1,6 +1,6 @@
 """Eastmoney datacenter (datacenter-web.eastmoney.com): CN daily valuation, quarterly results, balance sheets, dividends
 and the ChinaBond 10-year yield; the HK list and main indicators; the company id (ORG_CODE, one per issuer across A/H/ADR
-lines) for the issuer dedupe; CN and HK income-statement lines for the score's EBIT (research/sheet.ebit). History: CN annual results (扣非 EPS), CN valuations at half-year ends since 2018-12, HK
+lines) for the issuer dedupe; CN tradable shares by day (the share turnover's base); CN and HK income-statement lines for the score's EBIT (research/sheet.ebit). History: CN annual results (扣非 EPS), CN valuations at half-year ends since 2018-12, HK
 main indicators since 2015, and the market-wide 业绩预告 table."""
 
 import logging
@@ -61,6 +61,34 @@ def update_quotes() -> None:
         raise RuntimeError(f"only {len(df)} quotes for {latest}; the source may still be updating")
     write(df, path)
     log.info("cn quotes: %d stocks for %s", len(df), latest)
+
+
+CN_FREE = DATA / "prices" / "cn_free.csv.gz"
+
+
+def update_cn_free(days: list[str]) -> None:
+    """Each trading day's tradable A shares (RPT_VALUEANALYSIS_DET's FREE_SHARES_A: the base of the day's share
+    turnover, as Baostock's turn; checked 2026-11-29 on 1,773 names, within 0.04%) for every A-share, over `days`
+    (the daily prices' days, tdx): a missing day is fetched (one request; the first run backfills the year), a day
+    before them dropped."""
+    old = pd.read_csv(CN_FREE, dtype={"code": str, "date": str}) if CN_FREE.exists() else None
+    have = set(old["date"]) if old is not None else set()
+    frames = [old[old["date"] >= min(days)]] if old is not None else []
+    todo = [d for d in sorted(days) if d not in have]
+    for i, day in enumerate(todo, 1):
+        rows = datacenter("RPT_VALUEANALYSIS_DET", f"(TRADE_DATE='{day}')", "SECURITY_CODE,FREE_SHARES_A", page_size=5000)
+        if rows:  # Eastmoney's table can lag a day behind the packages: fetched on the next run
+            frames.append(pd.DataFrame(rows).rename(columns={"SECURITY_CODE": "code", "FREE_SHARES_A": "free_shares"})
+                          .assign(date=day).dropna())
+        if i % 25 == 0 or i == len(todo):
+            write(pd.concat(frames)[["date", "code", "free_shares"]], CN_FREE)
+            log.info("cn tradable shares: %d of %d days", i, len(todo))
+    if old is not None and not todo and len(frames[0]) < len(old):
+        write(frames[0], CN_FREE)
+
+
+def load_cn_free() -> pd.DataFrame:
+    return pd.read_csv(CN_FREE, dtype={"code": str, "date": str})
 
 
 def cn_largest() -> list[str]:

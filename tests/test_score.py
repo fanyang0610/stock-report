@@ -3,6 +3,7 @@ revisions and forward E/P, the long-run components, the distress logit, the list
 amounts, the Hold and Sell lists and their sector cap, and the card's key risk, on small made-up frames."""
 
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -506,5 +507,56 @@ def test_the_review_is_the_months_first_report(tmp_path, monkeypatch):
 def test_a_sell_cards_reasons_leave_out_the_fall_in_price(monkeypatch):
     monkeypatch.setitem(CONFIG["lists"], "largest", 400)
     s = score(universe(20, ret_6m=-0.5, np_ttm=[-1.0] * 2 + [1.0] * 18), "hk").assign(distress=0.0, mcap_rank=range(1, 21))
-    sell = lists.sells(s, 4, market="cn")
+    sell = lists.sells(s, 4, market="hk")
     assert len(sell) and not sell["risk"].str.contains("下跌|走弱").any() and sell["risk"].str.contains("亏损").any()
+
+
+def test_cn_sell_is_low_ep_and_a_trading_surge_without_quality_or_distress(monkeypatch):
+    """CN's Sell (stage 29): the mean of E/P's percentile among the peers and 1 - abnormal turnover's among the scored
+    market; quality and the failure logit don't count, a missing turnover sits at the middle; the card names each part
+    that reads as a reason, and no failure line."""
+    monkeypatch.setitem(CONFIG["lists"], "largest", 400)
+    df = rated(20).assign(p_ep=np.linspace(0, 1, 20), abturn=1.0)  # E/P rises with the position; no surge anywhere
+    df["abturn"] = np.linspace(1.0, 2.9, 20)[::-1]  # the surge falls with the position: C0 the strongest
+    key = lists.junk(df, "cn")
+    assert key["C0"] == pytest.approx((0 + (1 - 1.0)) / 2) and key.is_monotonic_increasing
+    df.loc["C0", ["f_quality", "distress"]] = [1.0, -99.0]  # sound and safe: still the first CN Sell
+    assert lists.sells(df, 3, market="cn").index[0] == "C0" and lists.junk(df, "cn")["C0"] == key["C0"]
+    assert lists.junk(df.assign(abturn=np.nan), "cn")["C0"] == pytest.approx(0.25)  # turnover missing: the middle
+    assert lists.junk(df.drop(columns="p_ep").assign(p_ep=np.nan), "cn")["C0"] == pytest.approx(0.25)
+    s = score(universe(20, ret_6m=-0.5, np_ttm=[-1.0] * 2 + [1.0] * 18), "cn").assign(
+        distress=9.0, mcap_rank=range(1, 21), abturn=np.linspace(3.0, 0.5, 20))
+    sell = lists.sells(s, 4, market="cn")
+    assert (sell["reason"] == "").all() and sell["weak"].equals(sell["risk"])
+    assert sell.loc["C0", "weak"] == "同行中扣非市盈率高（亏损）；近一个月换手率是过去一年平均的 3.0 倍（全市场一般 1.8 倍）"
+    assert not sell["weak"].str.contains("负债|下跌|综合风险").any()
+
+
+def test_abnormal_turnover_is_the_months_share_turnover_over_the_years():
+    days = pd.bdate_range("2025-11-03", "2026-11-27").strftime("%Y-%m-%d")
+    late = days > "2026-10-28"
+    vol = np.where(late, 300.0, 100.0)  # the last month trades three times the year's usual
+    p = pd.DataFrame({"date": np.tile(days, 3), "code": np.repeat(["A", "B", "D"], len(days)), "close": 1.0,
+                      "prev_close": 1.0, "volume": np.concatenate([vol, np.full(len(days), 50.0), vol])})
+    p.loc[(p["code"] == "B") & (p["date"] > "2026-11-10"), "volume"] = 0  # B suspended for most of the month
+    free = p[["date", "code"]].assign(free_shares=1000.0)
+    free.loc[(free["code"] == "D") & free["date"].isin(days[late]), "free_shares"] = 3000.0  # D: a lock-up ends
+    r = uni.abnormal_turnover(p, free, ["A", "B", "C", "D"])
+    year = days[days > "2025-11-27"]
+    month = (year > "2026-10-28").sum()
+    assert r["A"] == pytest.approx(300 / ((300 * month + 100 * (len(year) - month)) / len(year)))
+    assert r["D"] == pytest.approx(1.0)  # three times the volume on three times the shares: no surge
+    assert np.isnan(r["B"]) and np.isnan(r["C"])  # under 10 days traded in the month; no prices
+
+def test_abnormal_turnover_on_a_saved_sample_reads_the_days_tradable_shares():
+    """西安奕材's lock-up ended on 2026-10-28 (tradable A shares 269 million → 3.1 billion): its volume tripled while its
+    share turnover fell. Real 通达信 volume and Eastmoney's tradable shares give Baostock's own turnover ratio."""
+    x = pd.read_csv(Path(__file__).parent / "data" / "cn_turnover_sample.csv", dtype={"code": str, "date": str})
+    prices = x[["date", "code", "volume"]].assign(close=1.0, prev_close=1.0)
+    r = uni.abnormal_turnover(prices, x[["date", "code", "free_shares"]], ["688783", "600519"])
+    year = x[x["date"] > "2025-11-27"]
+    ratio = lambda c, col: (year.loc[(year["code"] == c) & (year["date"] > "2026-10-28"), col].mean()
+                            / year.loc[year["code"] == c, col].mean())
+    for code in ("688783", "600519"):
+        assert r[code] == pytest.approx(ratio(code, "turn"), rel=1e-3)  # Baostock's turn, an independent source
+    assert r["688783"] == pytest.approx(0.27, abs=0.01) and ratio("688783", "volume") > 2.9  # not a surge

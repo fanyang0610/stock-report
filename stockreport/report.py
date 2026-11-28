@@ -50,7 +50,8 @@ GUIDE = [  # page 1: how to read it, in five lines
     "其余日子名单不变，只更新价格，审核发现硬风险的买入和持有由候补替换；重新评级时，已有评级的股票排名小幅下滑也保留。",
     "<b>买入 20 只</b>从整个市场按评分选，各行业的只数按它在市场里的分量分配，每只买相同金额、持有 12 个月；<b>持有 10 只</b>是大公司里"
     "评分居中、过去一年每日涨跌最小的（10 只合起来历史上比基金波动小，大盘涨得多时落后；单只仍可能大涨大跌）；<b>卖出 10 只</b>"
-    "是大公司里又贵、质量又差，或财务风险高的（每个行业最多 2 只）；跌得多不算卖出理由，动量 A 的不评卖出。",
+    "是大公司里又贵、质量又差，或财务风险高的（A 股是市盈率高、近一个月交易突然放大的；每个行业最多 2 只）；跌得多不算卖出理由，"
+    "动量 A 的不评卖出。",
     "<b>评级 A–E</b>：价值（价格相对当前和多年平均的利润、资产贵不贵）、质量（赚钱能力、稳定性和 5 年利润增长）、动量（利润和营收同比、"
     "股价和分析师预期在不在变好），都和同行业比：A 是同行最好的五分之一，E 是最差的五分之一。<b>风险</b>是亏损、负债率 70% 以上或半年跌超 30%；没有这些"
     "时写<b>短板</b>，即和同行比最弱的一项。",
@@ -77,10 +78,14 @@ METHOD = [  # the back pages
      "大中盘股）里、评分在全市场正中间五分之一的股票中，近一年"
      "每日涨跌（波动率）最小的 10 只（每个行业最多 2 只，不含买入和候补，也不含可能陷入财务困境或应计利润最大的）：评分不偏向涨也不偏向跌，"
      "过去波动小的股票以后波动通常也小。波动小说的是每天的涨跌，不是一年的涨跌：缓慢而持续的下跌也可能波动小，卡片上的「风险」会写出半年"
-     "跌超 30%。卖出 = 同样的大公司里（不含买入和候补）价值、质量两类评分和财务困境概率（Campbell-Hilscher-Szilagyi，"
+     "跌超 30%。美股、港股的卖出 = 同样的大公司里（不含买入和候补）价值、质量两类评分和财务困境概率（Campbell-Hilscher-Szilagyi，"
      "综合亏损、负债、现金、股价波动和下跌；金融业不算）三项平均最差的 "
      "10 只，每个行业最多 2 只：又贵又差、可能陷入困境的公司长期跑输（Novy-Marx 2013；Asness、Frazzini、Pedersen 的 quality-minus-"
-     "junk；Campbell、Hilscher、Szilagyi 2008）。动量弱不算卖出理由：刚大跌的股票在大盘反弹时涨得最多（Daniel、Moskowitz 2016）；"
+     "junk；Campbell、Hilscher、Szilagyi 2008）。A 股的卖出按 A 股自己的研究：扣非市盈率（和同行比）和异常换手（近一个月平均"
+     "换手率是过去一年平均的几倍，全市场比）两项平均最差的 10 只，同样每个行业最多 2 只：A 股里市盈率高和交易突然放大的股票随后"
+     "跑输（Liu、Stambaugh、Yuan 2019 的中国四因子模型，Li、Liu、Liu、Wei 2024 用 469 个因子独立重做后也确认）：散户多、卖空难，高估先表现为成交放大。"
+     "在 A 股，盈利能力和波动的信息已含在市盈率里，新兴市场也没有困境股跑输的证据（Eisdorfer、Goyal、Zhdanov 2018），所以 A 股"
+     "卖出不看质量和困境概率；这两项研究的样本到 2016 和 2019 年，检验的是持有 1 个月的回报。动量弱不算卖出理由：刚大跌的股票在大盘反弹时涨得最多（Daniel、Moskowitz 2016）；"
      "动量 A 的不评卖出：美股过去一年涨得最多的五分之一里，按市净率贵的和便宜的回报差不多（Asness 1997），股价涨势最强的一组"
      "长期平均跑赢大盘，只在大跌后的反弹里落后（Daniel、Moskowitz 2016；Stambaugh、Yu、Yuan 2012）。复查日都是评级后 12 个月，即评级的期限。评级每月第一份报告重新评定一次，像 MSCI、中证指数定期调整成分股："
      "两次评级之间名单不变，只更新价格；退市、停牌缺数据或被你否决的买入和持有由评级时排好的候补替换（同行业优先，和中证指数的备选名单"
@@ -147,8 +152,10 @@ def expect(market: str) -> dict:
                 f"{h['vol'] / h['fund_vol']:.1f} 倍；{fell(h)}。10 只合起来每月的涨跌通常比大盘小，大盘涨得多时会落后。")
         sell = (f"历史模拟（简化版）里每月的卖出 10 只拿 12 个月：{1 - x['beat']:.0%} 的时候跑输{fund}，平均{more(x['excess'])}"
                 f"（它们自己平均 {x['mean']:+.1%}，{fund} {x['fund_mean']:+.1%}）；波动是{fund}的 {x['vol'] / x['fund_vol']:.1f} 倍；"
-                f"{fell(x)}。跑输不等于下跌。{sold(market, e, x, more, fund)}历史数据里没有财务困境概率，模拟的卖出只按价值和质量选，"
-                "样本也只有七到十年。卖出的依据是几十年、含退市公司的已发表研究（见附页），不是这段模拟。")
+                f"{fell(x)}。跑输不等于下跌。{sold(market, e, x, more, fund)}"
+                + ("模拟的卖出和实际一样按扣非市盈率和异常换手选，样本只有七年。卖出的依据是 A 股 2000 年以来的已发表研究"
+                   if market == "cn" else "历史数据里没有财务困境概率，模拟的卖出只按价值和质量选，样本也只有七到十年。"
+                   "卖出的依据是几十年、含退市公司的已发表研究") + "（见附页），不是这段模拟。")
         rated = (f"持有{more(h['excess'])}、波动小于基金；卖出{more(x['excess'])}（{1 - x['beat']:.0%} 的时候跑输），"
                  + ("模拟不含退市美股，检验不了。" if market == "us" else "这段模拟检验不了。"))
     detail = [f"模拟回测：{e['first']} 至 {e['last']} 每月建仓的 {e['windows']} 个 12 个月，扣交易成本。只买 10 只 / 5 只：最差的 12 个月"
@@ -345,6 +352,7 @@ def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list
                 p["research"] = f"个股报告（{r['date'][5:]}）：{r['rating']}，与本榜不同，原因见该报告"
     return {"code": market.upper(), "name": name, "short": name.split()[0], "currency": currency, "unit": unit, "day": day,
             "expect": expect(market), "live": live(market), "field": FIELD[market], "big": lists.big_words(market),
+            "sell_words": lists.sell_words(market),
             "data_date": max((c["price_date"] for c in cards["buy"] if c["price_date"]), default=day),
             "recheck": cards["buy"][0]["recheck"] if cards["buy"] else "",
             "rated": next((c["rated"] for k in ("buy", "hold", "sell") for c in cards[k] if c.get("rated")), ""),

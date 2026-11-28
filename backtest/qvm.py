@@ -8,7 +8,8 @@ held year's own largest fall, and a neutral basket (the 20 names' sector places,
 sector, equal amounts within it) to split the 20 names' lead over the fund into the picks and the places with equal
 amounts. Stage 17: each month's lists keep the month before's names within the buffer (lists.buffered), and Sell is
 the live rule's expensive, low-quality names (lists.junk; the history has no distress inputs, so its safety part sits
-at the middle). Stage 17d: the same rule keeps momentum's top fifth off Sell (lists.sells; the history's momentum
+at the middle; stage 29: CN's Sell is E/P and abnormal turnover, from Baostock's daily turn, backtest/turn.py).
+Stage 17d: the same rule keeps momentum's top fifth off Sell (lists.sells; the history's momentum
 family has no revisions). Stage 27: the names a survivor-only history leaves out (backtest/dead.py): CN's delisted
 A-shares and HK's delisted names the free sources keep enter the snapshots; the US lists' bankruptcies are put back at
 Shumway's delisting returns (expect.json's `dead`), as no free source keeps delisted US prices.
@@ -42,7 +43,7 @@ from datetime import timedelta
 import numpy as np
 import pandas as pd
 
-from backtest import dead, panel, run
+from backtest import dead, panel, run, turn
 from backtest.funnel import COST, PERIODS
 from backtest.stage1 import ETF
 from stockreport import history, lists, signals, universe
@@ -53,7 +54,7 @@ from stockreport.score import score
 SIZES, HOLD = (20, 10, 5), 12
 FAMILY_COLS = [f"f_{f}" for f in signals.FAMILIES]
 KEEP = ["name", "sector", "peers", "financial", "country", "mcap_rank", "mcap", "float_value", "price", "score", "distress",
-        "vol_1y"] + FAMILY_COLS
+        "vol_1y", "abturn"] + FAMILY_COLS
 EXPECT = history.HISTORY / "expect.json"
 
 
@@ -123,12 +124,15 @@ def frame(market: str) -> pd.DataFrame:
         ytd = history.hk_results().sort_values("date_type").drop_duplicates(["code", "period"]).set_index(["code", "period"])
     years = history.YEARS[market]()
     fx_month = panel.Monthly(market).close if market == "us" else None
+    surge = turn.Abnormal() if market == "cn" else None  # CN Sell's abnormal turnover (stage 29; backtest/turn.py)
     for m, d in snaps.items():
         if m < run.START.get(market, ""):
             continue
         s = prepare(d["snap"], market, m, ytd)
         s["float_value"] = s["mcap"] * (factor.reindex(s.index).fillna(factor.median()) if len(factor) else 1.0)
         day = run.day_of(market, m)
+        if surge is not None:
+            s["abturn"] = surge.at(day.isoformat(), s.index)
         s = s.join(signals.long_run(years, day.isoformat(), quote_per(market, m, day, fx_month)))
         cn = signals.cn_deduct(deduct, (day - timedelta(days=1)).isoformat()) if market == "cn" else None  # public before
         sc = score(s, market, cn, lines=False)

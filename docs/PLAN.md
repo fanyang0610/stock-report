@@ -2144,6 +2144,41 @@
     changes them in every market, adds net share issuance, and checks the US components against the published factors.
   - Neither history result is strong by itself: CN's Sell is ahead of the fund in 47% of windows and HK's in 36%, and
     their means are about 1 and 0.7 standard errors from zero.
+- Stage 29 (CN Sell on the A-share model's short side; the evidence review's part 1): done 2026-11-29 on branch
+  claude/wizardly-thompson-a5888d (from claude/relaxed-bassi-20b90f's 18c69bc: stages 23-28 and the review). Not merged.
+  - The rule ("Lists", Sell, CN): the mean of E/P's percentile among the peers (p_ep, 扣非 TTM) and 1 − abnormal
+    turnover's among the scored market (lists.junk); no quality family, no failure logit, no failure line on the cards.
+    Field, cap, momentum's top fifth, buffer, calendar and the buys' screen unchanged; US and HK Sell, the score, Buy
+    and Hold unchanged.
+  - (a) Turnover. Live: each day's 通达信 volume over that day's tradable A shares, Eastmoney's FREE_SHARES_A
+    (eastmoney.update_cn_free: one request a day, the year backfilled once, 256 days in ~13 minutes; data/prices/
+    cn_free.csv.gz, 11 MB; universe.abnormal_turnover). History: Baostock's daily turn for the frames' 1,822 names
+    (backtest/turn.py; data/backtest/cn_turn.csv.gz, 39 MB; ~30 minutes). The two bases agree within 0.04% on 1,773
+    names on 2026-11-27, and the live ratio matches Baostock's on 790 of today's 795 names (rank correlation 0.9999; 7
+    names over 1% apart where Eastmoney's share count differs for some months, 电投水电 439 against 781 million from
+    2025-12-31 to 2026-04-16). Volume alone, one share count over the year, was the first try and isn't enough: on the
+    history it changes 1.4 of the 10 Sells a month (BACKTEST.md section 32), and today it made 西安奕材 a 3.0× surge
+    when its lock-up's end (2026-10-28: tradable shares 269 million → 3.1 billion) left its share turnover at 0.27×.
+  - Snapshot on 2026-11-29's data (prices of 11-27), built as a month's review against the 11-28 report's ratings;
+    before = 18c69bc's code, same data. Only CN Sell changes (#: the place among the 400 largest on the new measure).
+    In: 华林证券 (#2; PE 94, turnover 1.7× its year against the market's median 0.8×), 建设银行 (#3; PE 9.1), 洋河股份 (#4;
+    PE 299, 1.3×), 古井贡酒 (#7; PE 30, 1.5×), 工商银行 (#9; PE 8.5, 1.3×), 中国稀土 (#16; PE 107, 1.0×), 中控技术 (#22;
+    PE 542, 1.0×). Out: 中国东航 (#39: a loss, but turnover 0.85×; it was #1 on the failure logit), 南方航空 (#30),
+    昆仑万维 (#71), 百利天恒 (#82, 0.75×), 光库科技 (#119), 晶科能源 (#133, 0.62×), 东阳光 (#186: E/P in its peers' middle
+    quarter; it was a Sell on debt 80%). Kept: 上纬新材 (#1; a loss, 2.2×), 盛科通信 (#5), 芯原股份 (#6). The two banks are
+    Sells because E/P is ranked among the peers, as the item says: among the 31 scored banks theirs are near the dearest
+    (PE 8.5-9.1 against the banks' median 6.6), and both traded 1.3× their year; LSY sort E/P across the market, where no bank would be a Sell.
+    Buy, Hold, US and HK unchanged.
+  - (b) Cards and text: 为什么卖出 names each part below the middle (同行中扣非市盈率高（PE 94.4）；近一个月换手率是过去一年
+    平均的 1.7 倍（全市场一般 0.8 倍）); page 1, the CN Sell heading, the review's card (notes.py), the back page with the
+    sources and limits, the 预期 line's wording for CN, and the README. Rendered in reports/2026-11-29 (the results
+    review run; pages 1, 5-6 and 18 read).
+  - (c) The CN history rerun (BACKTEST.md section 32): Sell over the fund +8.6% → +3.0% a year (ahead 47% → 49%),
+    volatility 30.4% → 25.0%, largest fall −50% → −45%; Hold +1.35% → +1.30%; Buy unchanged. Within the noise; decides
+    nothing (rule 12). The 预期 line reads it.
+  - Tests: the CN measure (E/P and the surge, quality and the logit not counted, missing at the middle), the card's
+    lines, abnormal turnover on made-up rows (a lock-up's end reads as no surge) and on a saved real sample (西安奕材,
+    贵州茅台: 通达信 volume and Eastmoney's shares give Baostock's ratio within 0.1%), the dry run's CN Sell heading.
 
 ## Why this plan
 - **What went wrong.** Thirteen phases and two stages built engines that no successful stock-ranking product builds (a
@@ -2712,16 +2747,51 @@ momentum drive the score (fixed in stage 1 after the stage review).
     place: the middle fifth starts at 318); HK 交通银行, 招商银行,
     中国电信, 光大环境, 信和置业, 中国中车, 中国神华, 中国飞鹤, 中国旺旺, 福耀玻璃 (19-29%). Score ranks 323-470 of 796 (CN),
     336-469 of 794 (US), 163-223 of 390 (HK).
-- **Sell (stage 17):** the 10 most expensive, lowest-quality and most distressed in Hold's and Sell's field (CN and the
-  US the 400 largest; HK the top 95% of HK-listed value, stage 17b), at most 2 per
-  sector, not a buy or a buy's bench, not in momentum's top fifth (stage 17d, below) (lists.sells, lists.junk): the
-  lowest mean of three percentiles, the value family,
+- **Sell (stage 17; CN since stage 29, below):** the 10 most expensive, lowest-quality and most distressed in Hold's
+  and Sell's field (CN and the US the 400 largest; HK the top 95% of HK-listed value, stage 17b), at most 2 per
+  sector, not a buy or a buy's bench, not in momentum's top fifth (stage 17d, below) (lists.sells, lists.junk): in the
+  US and HK the lowest mean of three percentiles, the value family,
   the quality family and safety (1 − the percentile of Campbell-Hilscher-Szilagyi's failure logit, signals.distress,
   among the market's names outside the financial sector; missing, as for that sector, at the middle, as a missing
   component is); ties to the smaller free float. A current Sell kept within the buffer, counted after the cap (above).
   The card's 为什么卖出 gives (beside the grades) the failure logit's place when in the riskiest tenth (stage 17b:
   综合风险（亏损、负债、股价波动和下跌）在全市场非金融股中排前 N%), the two weakest value and quality components and the
   risks; a hard red flag only adds to it.
+  - **CN: the A-share model's short side (stage 29; the evidence review of 2026-11-28, part 1).** In CN, Sell's measure
+    is the mean of two percentiles, the lower the more a Sell: E/P on the 扣非 TTM profit as the score ranks it (p_ep:
+    among the peers, financials apart; reported profit where 扣非 is missing), and 1 − the percentile of abnormal
+    turnover among the scored market (universe.abnormal_turnover: the last 30 days' average daily share turnover over
+    the last 365 days', on the days traded, at least 10 and 120 of them; a day's share turnover is the 通达信 volume
+    over that day's tradable A shares, Eastmoney's FREE_SHARES_A; the history reads Baostock's turn, the same ratio);
+    either missing sits at the middle. The
+    quality family and the failure logit are out of CN's Sell. Kept as they are: the field (the 400 largest), 2 a
+    sector, momentum's top fifth off Sell, the buffer, the review calendar, and the buys' failure screen.
+    - Why. Liu, Stambaugh and Yuan ("Size and value in China", JFE 2019; NBER w24458; A-shares 2000-2016 without the
+      smallest 30%, whose shell value distorts prices) find E/P China's value measure: it subsumes B/M and C/P, and their
+      E/P factor VMG (1.14% a month) explains the ROE and volatility anomalies. What that model leaves is abnormal
+      turnover, the last month's share turnover over the last year's (1.28% a month, t 2.86); their fourth factor PMO
+      (long the low, short the high, 12% a year) explains all ten anomalies they test. Their reason: individuals held
+      88% of free-float shares in 2015 and shorting is costly, so optimism shows as trading and overpricing persists.
+      Li, Liu, Liu and Wei ("Replicating and digesting anomalies in the Chinese A-share market", Management Science
+      2024; 469 anomalies, value weights, 2000-2019) find level profitability (quarterly ROE) and B/M insignificant and
+      CH-3, CH-4 and the q-factor model the best fits; in the non-SOE sample after 2007, CH-4 and the q-factor model.
+      Out with the quality family: in China ROE and volatility carry E/P's information (LSY). Out with the failure
+      logit: the distress anomaly exists in developed markets, not in emerging ones (Eisdorfer, Goyal and Zhdanov,
+      Financial Management 2018), and the logit's falling-price input marks the losers China's reversal favours (LSY:
+      past returns reverse over every window).
+    - Why the turnover is ranked across the scored market and E/P within the peers: the plan's item says E/P as the
+      score ranks it, so a CN Sell is expensive against its own sector as a Buy is cheap against it; abnormal turnover
+      is each stock's ratio to its own past, already comparable across sectors, and LSY sort it across the market
+      (a sector-wide surge is the optimism they measure; the cap of 2 a sector keeps it to two names).
+    - The limits. LSY's sample ends in 2016 and Li et al.'s in 2019; both test 1-month holding returns, while the
+      rating is reviewed monthly and the 预期 line holds names 12 months. Li et al. find share turnover itself
+      insignificant (RMB volume is), and note the contrast with PMO. The field (the 400 largest of ~5,000 A-shares) is
+      far above LSY's shell-value bottom 30%.
+    - The cards. 为什么卖出 names each of the measure's two parts that reads as a reason (below the middle): E/P
+      against the peers (同行中扣非市盈率高（PE 94.4）, or 亏损) and the trading surge (近一个月换手率是过去一年平均的 1.7
+      倍（全市场一般 0.8 倍）: the scored market's median beside it, as the whole market's turnover moves too); no
+      failure-risk line. Page 1 says A 股是市盈率高、近一个月交易突然放大的, the CN Sell heading 市盈率高、近一个月交易
+      突然放大的, the back page the rule with its sources and limits.
   - **The financial sector's leverage (stage 17b; the lists check of 2026-11-15, F4).** Six US names outside the
     score's financials carry liabilities that are their product or their clients' money: Ares (71% of assets,
     consolidated funds), KKR (81%, Global Atlantic), Apollo (93%, Athene), Ameriprise (97%), Carlyle (77%), Equitable
@@ -4383,7 +4453,7 @@ published source named, never one stock's result ("How decisions are made"); the
     status; committed. The last stage: its card asks to merge the chain into main instead of a next stage.
 
 **Stages 29-30** (the evidence review of 2026-11-28, docs/reviews/REVIEW-2026-11-28-sell-quality.md; proposed
-2026-11-28, not yet adopted). In order, one session each, as stages 23-28 run: each fast-forwards its branch to the
+2026-11-28; stage 29 adopted and done 2026-11-29, stage 30 not yet adopted). In order, one session each, as stages 23-28 run: each fast-forwards its branch to the
 previous one's (the first to claude/relaxed-bassi-20b90f, which holds stages 23-28 and the review), merging into main
 stays the user's call. Each follows the published sources named, never the history's numbers (rule 12): the history
 reruns fill the 预期 lines and decide nothing.
@@ -4529,7 +4599,7 @@ above).
 - Raw responses: data/raw/<date>/. Extract the needed fields right away and keep only the extracted table.
   - Large per-company files (e.g. SEC companyfacts JSON, several MB each) are deleted at the end of the run that fetched them.
   - Everything else under data/raw/ is deleted after 7 days.
-- Price history: one compressed file per market (data/prices/<market>.csv.gz), updated incrementally with the latest day. No daily full re-download, and raw kline responses aren't kept.
+- Price history: one compressed file per market (data/prices/<market>.csv.gz), updated incrementally with the latest day. No daily full re-download, and raw kline responses aren't kept. CN also keeps each day's tradable A shares for the same days (data/prices/cn_free.csv.gz, stage 29: date, code, shares; ~1.4 million rows, one request a day, the days before the prices' first dropped).
 - Daily snapshot: data/snapshots/<date>/<market>.csv.gz with the computed metrics and scores per stock (~1.4 MB a day
   for the three). Kept 30 days (400 until stage 8): code reads only the newest earlier one (drift alarms, verdicts) and a
   cohort's day, the day after it (the scorecard's 对照组合); the backtest's one (2026-10-18, US and HK) is copied to
@@ -4577,7 +4647,7 @@ above).
     new Hold and Sell, and the avoid rows (the Sell rule since 2026-10-24) became sell.
   - Stage 4: fundamentals/<market>_profiles (each listed name's Chinese short name and business line; US also Yahoo's
     English sentence and its Chinese line), fetched again after 180 days, a few tens of KB each.
-  - Backtest tables (Phase 9, data/backtest, ~0.73 GB, not touched by cleanup and rebuildable with the commands in docs/BACKTEST.md): CN daily returns, closes and turnover 2018-01..2026-10 (one compressed matrix), Eastmoney valuation rows, 业绩报表 since 2009, balance sheets, 业绩预告 since 2017-10, 申万 history, report-archive EPS since 2025-06, the per-market month-end snapshots and v2 inputs, results. The ~2.8 GB of 通达信 packages were parsed in memory and never stored.
+  - Backtest tables (Phase 9, data/backtest, ~0.73 GB, not touched by cleanup and rebuildable with the commands in docs/BACKTEST.md): CN daily returns, closes and turnover 2018-01..2026-10 (one compressed matrix), Eastmoney valuation rows, 业绩报表 since 2009, balance sheets, 业绩预告 since 2017-10, 申万 history, report-archive EPS since 2025-06, the per-market month-end snapshots and v2 inputs, results; Baostock's daily turnover for the CN frames' names (cn_turn.csv.gz, stage 29, 39 MB). The ~2.8 GB of 通达信 packages were parsed in memory and never stored.
   - Measured 2026-10-18: 13.8 MB in all (hk_results 4.8, cn_annual 3.4, cn_valuation 2.6, us_monthly 1.2, hk_monthly 0.9, us_annual 0.6, cn_forecasts 0.4, consensus snapshots 0.06), plus 0.3 MB for 扣非 EPS and ROE in the weekly results tables; growth ~6 MB a year, mostly consensus snapshots and monthly prices. The first build with Phase 7 backfills them once (CN ~10 min; US ~13 min, SEC companyfacts read again for every company plus 1,100 monthly series; HK ~11 min). After that a weekday build adds under 1 s (业绩预告) and a Sunday ~15 s (new months, and re-asking Yahoo for the ~40 HK symbols it has no data for).
 
 ## Data sources (free; verify each endpoint while building)
@@ -4588,6 +4658,7 @@ above).
   - Analyst consensus EPS for the next three fiscal years: Eastmoney datacenter 研报一致预期 RPT_WEB_RESPREDICT (one market-wide table, refreshed weekly).
   - History (verified in Phase 7, 2026-10-18): RPT_LICO_FN_CPD has DEDUCT_BASIC_EPS (扣非 EPS) and WEIGHTAVG_ROE for every report period back to 2015 (4,329 rows for 2015-12-31, ~5,580 recently); both are also in the weekly quarterly tables, which give the TTM 扣非 EPS (eps_deduct_ttm in the snapshot; there is no 扣非 profit amount). RPT_VALUEANALYSIS_DET filtered by TRADE_DATE has the whole market from 2018-12-28 (3,354 rows) and nothing for 2016-06-30; non-trading days return no rows. 业绩预告 RPT_PUBLIC_OP_NEWPREDICT filtered by NOTICE_DATE or REPORT_DATE: one row per stock, period and indicator (PREDICT_FINANCE_CODE 004 net profit, 005 扣非 net profit, ...), with the amount and year-on-year ranges, PREDICT_TYPE (预增, 扭亏, 略减, ...) and last year's figure; ~14,300 rows in 13 months.
   - Price history and turnover: 通达信 official daily packages, www.tdx.com.cn/products/data/data/g4day/<YYYYMMDD>.zip (whole market in one ~2.7 MB file per day). Returns are chained as close ÷ exchange prev-close, which is ex-rights adjusted (checked on ex-dividend days).
+  - Tradable shares by day (stage 29, the base of Sell's share turnover): Eastmoney's RPT_VALUEANALYSIS_DET, FREE_SHARES_A, the whole market in one request a day (pageSize 5000), every trading day kept back to 2018. Equal to Baostock's turnover base (volume ÷ turn) within 0.04% on 1,773 names on 2026-11-27; the share turnover is the 通达信 package's volume over it. Volume alone, with one share count over the year, isn't enough: on the history's 93 month ends it ranks the 400 largest at a correlation of 0.90 with the share turnover's ratio and changes 1.4 of the 10 Sells a month (BACKTEST.md section 32), lock-up expiries and placements being common among A-shares listed a few years.
   - A/H pairs: the Eastmoney AH list.
   - 10-year yield: the ChinaBond 10-year yield as republished in Eastmoney datacenter RPTA_WEB_TREASURYYIELD (EMM00166466).
   - Not used (2026-10-17): the push2 list API (clist) and push2delay dropped every connection after ~25 requests; Eastmoney kline is the same push2 family; Tencent's adjusted kline adds dividends instead of compounding them (understates momentum); yield.chinabond.com.cn timed out.
@@ -4683,6 +4754,8 @@ above).
     sessions at full speed were blocked ("黑名单用户") for days; two sessions with a 0.3 s pause each since. ~1 s a call.
     Eastmoney drops delisted names from every table (checked on 乐视网, 长生生物, 辅仁药业, 康得新, 凯迪生态, 暴风集团);
     the 通达信 packages keep them, from 2021-08 only.
+    Stage 29: its daily `turn` (the day's volume over that day's tradable shares, %) and volume for every name the CN
+    frames score, listed and delisted, 2017-12 to 2026-11-27 (backtest/turn.py; 1,822 names, ~30 min at the pace above).
   - HK: Tencent's monthly kline, web.ifzq.gtimg.cn/appstock/app/kline/kline?param=hk<code>,month,,,800 (as traded) and
     .../hkfqkline/get?param=hk<code>,month,,,800,hfq (back-adjusted: each dividend, times the share scale so far, is
     added to the later closes, and a split multiplies them; so a month's total return is the adjusted move over the
