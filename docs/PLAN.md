@@ -2342,9 +2342,9 @@
     HSBC's dividend Yahoo lacks, 03636's split-day dividend). FX: the ECB's rates (within 0.3% of Yahoo's), else the last
     saved with its date. No free second source of HK consensus (Nasdaq: EPS only; Eastmoney: no HK rows;
     data/history/hk_consensus.csv.gz is our own weekly snapshot of Yahoo's). US revenue forecasts: Equibles (free key,
-    100 calls a day) is wired as a slot (research/us.equibles: used after Yahoo's once EQUIBLES_API_KEY is in .env;
-    parser built from its documented response, not yet called with a key); Alpha Vantage (25 a day) is the fallback
-    candidate.
+    100 calls a day) is wired (research/us.equibles: used only while Yahoo's summary is missing; your key went into the
+    main checkout's .env on 2026-11-30 and a call read NVDA's FY2027-28 revenue correctly); Alpha Vantage (25 a day) is
+    the fallback candidate.
   - The switch (fetch/yahoo.YahooHttp): a 403 is remembered in data/yahoo_blocked.json, every Yahoo call fails at once
     until `fetch.yahoo_retry_hours` (3) have passed, one call then tries again, and each block's start and end go to
     data/yahoo_blocks.csv (so whether the blocks stop is on record; their cause stays unproven).
@@ -2398,7 +2398,7 @@
     Yahoo blocked: no new trading day, nothing added (it raised before).
   - Not checked: DeepSeek's words (no key here); the US 10-year yield in the test build (no FRED key in the worktree:
     that step kept its cache); a build during the CN or HK pre-open on a trading day (guarded only); Tencent's US quote
-    at 06:30 Beijing, during US after-hours; an Equibles call with a key; whether Yahoo's blocks stop (yahoo_blocks.csv
+    at 06:30 Beijing, during US after-hours; whether Yahoo's blocks stop (yahoo_blocks.csv
     will show).
 - **Stage 34: the router and newly listed companies (D5, D6), 2026-11-30.** No score, list or valuation method changed.
   - A message that is exactly a listed US ticker without a mark (ant, ANT, nvda; router.bare) is offered beside
@@ -5398,7 +5398,7 @@ above).
   | US estimate trend; HK consensus and reporting currency (quoteSummary, weekly) | revisions; HK forward E/P and the reporting currency | yes | no second free source: Nasdaq's forecasts are EPS only and have no history, Eastmoney's 研报一致预期 has no HK rows (data/history/hk_consensus.csv.gz is our own weekly snapshot of Yahoo's table, fetch.snapshot). The weekly rows stay; a row older than `fetch.trend_max_days` (14) gives no revision (the middle, as any missing component), and the run says how many |
   | fundamentals timeseries (weekly) | US gap companies' figures, EBIT/EV, debt, cash, accruals in every market; US cross-checks | yes | the weekly rows, under the 200-day freshness rule as before |
   | annual results, monthly closes and splits (Sundays) | long-run components, own-history P/B, issuance | slowly | the saved tables (a skipped week) |
-  | research: quoteSummary | the street's targets and ratings (shown); US revenue forecasts and an HK line's EPS consensus (the value); HK reporting currency; the profile | value inputs: yes | its cache up to `research.statements` days; older or missing: the profile stays, the rest is left out and said on page 1, and a value input Yahoo alone gives (US revenue forecasts, an HK line's consensus that isn't its A line's, CN revenue forecasts where Eastmoney has none) gives 不评级 with the reason (facts.unavailable). An HK reporting currency comes from the daily build's saved consensus table, else the report stops and says so. A second source of US revenue forecasts needs a free key (your account): Equibles' analyst-estimates API (100 calls a day; its AAPL page showed FY2027 revenue 528.24B from 34 analysts on 2026-11-29, TSMC's in TWD) or Alpha Vantage's EARNINGS_ESTIMATES (25 a day; its demo call gave IBM's 2026-27 revenue, 24 analysts). A research report needs one call: Equibles is the candidate, not wired yet |
+  | research: quoteSummary | the street's targets and ratings (shown); US revenue forecasts and an HK line's EPS consensus (the value); HK reporting currency; the profile | value inputs: yes | its cache up to `research.statements` days; older or missing: the profile stays, the rest is left out and said on page 1, and a value input Yahoo alone gives (US revenue forecasts, an HK line's consensus that isn't its A line's, CN revenue forecasts where Eastmoney has none) gives 不评级 with the reason (facts.unavailable). An HK reporting currency comes from the daily build's saved consensus table, else the report stops and says so. A second source of US revenue forecasts needs a free key (your account): Equibles' analyst-estimates API (100 calls a day; its AAPL page showed FY2027 revenue 528.24B from 34 analysts on 2026-11-29, TSMC's in TWD) or Alpha Vantage's EARNINGS_ESTIMATES (25 a day; its demo call gave IBM's 2026-27 revenue, 24 analysts). A research report needs one call. Equibles is wired (research/us.equibles, used only while Yahoo's summary is missing); your key is in the main checkout's .env since 2026-11-30, and a call that day read NVDA's FY2027 and FY2028 revenue (423.8bn, 726.2bn USD) |
   | research: annual and trailing timeseries | the statements' second source (an HK REIT's only one); a 20-F filer's TTM | the REIT's, the TTM | left out of the cross-check and said; a REIT gets no statements (says so); the TTM falls back to the last fiscal year, as before |
   | research: daily, monthly, dividends, splits | the price and its date, returns, 52-week range, beta, own-history multiples, dividend history, every year's shares on today's basis | yes | Tencent's bars (fetch/tencent.research): 2 years daily, ~11 years of raw monthly closes; dividends and splits from the daily bars only (monthly bars can't be read for them: an additive series with years of dividends taken off makes ordinary months look like splits, the stage review's 00388); older splits from the daily build's saved split table where the company is in it, older dividends left out and said on page 1 |
 
