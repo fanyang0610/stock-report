@@ -2280,6 +2280,15 @@
     the figures match, and the worse history is stated fairly. Fixed from it: pointers from stage 29's entry and
     BACKTEST.md section 32 to the new rule, and a loss worded as a loss (近 12 个月扣非亏损), not as a high P/E.
 
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29, none started.** The review is
+  docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
+  "Stages". Until they are done:
+  - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
+    2026-11-29 used a price from 11-20 (D1).
+  - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2).
+  - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
+  Next: stage 32.
+
 ## Why this plan
 - **What went wrong.** Thirteen phases and two stages built engines that no successful stock-ranking product builds (a
   fair value per stock, an earnings forecast, an implied return), and judged them on ship bars I proposed that no
@@ -4679,6 +4688,377 @@ reruns fill the 预期 lines and decide nothing.
     measurement table in a BACKTEST.md section; a snapshot before and after with the names that change and why; tests
     (the issuance measure on saved samples, the family's membership); the history rerun; pytest passes; the
     fresh-context stage review; status; committed. The last stage: its card asks to merge the chain into main.
+
+**Stages 32-45** (the method review of 2026-11-29, docs/reviews/REVIEW-2026-11-29.md, findings D1-D9, V1-V9 and S1-S5;
+adopted 2026-11-29, your words: "write your entire end to end fix plan up in stages ... each new stage is a card at the
+end of the previous stage with your suggested model and effort"). There is no stage 31: the CN Sell E/P change of
+2026-11-29 ran outside the stages and is sometimes called that.
+
+How they run:
+- **One at a time, one session each.** Stage 32's worktree is cut from main, which holds this plan. Each later one is
+  cut from the previous stage's branch (the card's `source_branch`), so it doesn't wait for a merge. If main has moved
+  since, the stage merges main into its branch first.
+- **What to read:** AGENTS.md, this part, the stage's own entry, the review findings it names, and the PLAN.md sections
+  it changes (find them by heading). Until stage 35 don't read this file from end to end: it is over 570 KB.
+- **Data:** a worktree has no `data/` or `reports/`. Copy them from the main checkout (`cp -Rc`, which takes almost no
+  space) and work on the copy. The main checkout runs the daily build and the WeChat listener: don't switch its branch
+  or write into its `data/`, `reports/` or `logs/`. Don't copy `.env` unless a step needs DeepSeek (rule 10). Every
+  network request is paced and stops at the first 403.
+- **Method changes** follow the new rule 12 (stage 32). When a result and a published study disagree, explain the gap
+  first. Each method choice is written with its reason and source. 688795, NVIDIA, Novo Nordisk and the other companies
+  in the review are spot checks: no rule, weight or constant is set on them. A study read only as an abstract or a
+  search result is marked so, and one that matters to a choice is read first.
+- **The end of a stage:** pytest passes; the stage review has run once on Sonnet (rule 8; not for stage 35), and the
+  session checks its own fixes instead of running a second one; Status has an entry; the work is committed. Then the
+  stage reports in 10 lines or fewer: what changed, what WeChat shows now and what it will show later, and anything not
+  done.
+- **The next stage's card comes last, after the commit:** `start_session` with initiation `own_initiative`, the title
+  "Stage N: <name> (<model>, <effort>)", `model` and `effort` from the table, `source_branch` set to this stage's
+  branch, `use_worktree` true, and a complete brief that names the stage's entry and findings, what done looks like,
+  and this "How they run" part, so each stage leaves the next one's card. You start it, and can change the model or the
+  effort on the card. The stage never starts the next one itself. If a stage can't be done as written, it stops and
+  asks (rule 11) and leaves no card. If it learns something a later stage needs, it edits that entry and says so.
+- **Going live:** WeChat runs main. A stage at a merge point asks, in its closing question, to merge its branch into
+  main. Merging, pushing, sending to WeChat, a new dependency and a paid service each need your yes (rule 9).
+  - Stages 32, 33 and 34 each fix what reports say or whether they go out, and stage 35 shortens the plan that every
+    other session reads, so each of the four is a merge point.
+  - Stages 36-42 rebuild the valuation and are merged together after 42, so a half-rebuilt valuation never reaches
+    you. Until then the warnings from stage 32 stay.
+  - Stages 43-45 change the screening's names, text and 预期 lines, and are merged together after 45. Before that merge
+    the session says what changes at once and what changes at the month's first report, and asks whether to re-rate
+    that day.
+- **Models:** Sonnet 5.5 (`claude-sonnet-5-5`) for specified fixes, data plumbing and documents. Opus 5.5
+  (`claude-opus-5-5`) at high for method and valuation work. xhigh only for stages 38 and 39, where a wrong design
+  choice would carry into every later valuation. Searches on Haiku, reviews on Sonnet (rule 8).
+
+| Stage | Findings | Model, effort | Why | Merge |
+|---|---|---|---|---|
+| 32 Right price, dates and labels; rule 12 | D1, D3, D4, D8 | Sonnet 5.5, high | specified fixes; the numbers sent today depend on them | yes |
+| 33 Backup sources for both reports; month-end data | D2, D7 | Sonnet 5.5, high | data plumbing in three markets; units and adjustments need care | yes |
+| 34 The router and newly listed companies | D5, D6 | Sonnet 5.5, medium | a small change with exact test messages | yes |
+| 35 A shorter plan | D9 | Sonnet 5.5, medium | moves text and judges nothing; every later stage reads less | yes |
+| 36 A test bench for valuations | V9 | Opus 5.5, high | decides how every later valuation change is judged | no |
+| 37 Forecast inputs: fresh forecasts and margins | V5, V6 | Opus 5.5, high | valuation numbers; the measurements are specified | no |
+| 38 One growth model for every company | V3, V4 | Opus 5.5, xhigh | replaces the growth method of every DCF type | no |
+| 39 Discount rates and one set of cash-flow rules | V1, V2 | Opus 5.5, xhigh | the central flaw; every value moves with it | no |
+| 40 Market-based methods beside the DCF | V7 | Opus 5.5, high | new methods, tested on the bench | no |
+| 41 One range, rating and target; the report pages | V7, V8 | Opus 5.5, high | turns the methods into what the report says | no |
+| 42 The held-out check | V9 | Opus 5.5, high | an independent last check before the new valuations go live | yes, with 36-41 |
+| 43 Sell: explain the gap, then rebuild the rule | S1, S2, S3 | Opus 5.5, high | reproduces a study, then changes one thing at a time | no |
+| 44 The US score | S4 | Opus 5.5, high | looks for a fault before any method change | no |
+| 45 What to expect, on fair comparisons; the closing check | S3, S5 | Sonnet 5.5, high | specified figures, text and documents | yes, with 43-44 |
+
+32. **Right price, dates and labels; rule 12** (D1, D3, D4, D8).
+    (a) **Rule 12** in AGENTS.md becomes: "12. Usefulness first: a change is worth doing only if it changes what is
+    bought, held or avoided, what a research report rates or says, or what the report says to expect, or fixes a fault.
+    When our results and published research disagree, don't pick a side. Reproduce the study as it was built, on our
+    data where we can, then change one thing at a time (the companies, years, weights, holding period, list size,
+    benchmark) until the gap is explained. Fix any fault found, and use a method that fits how we use it. If the gap
+    can't be explained, say so and don't call the rule proven. Never tune to one backtest number, one sub-period or one
+    company. No pass/fail gates on shipping and no test whose result would change nothing. Don't do work whose only
+    effect is that results look more plausible or better explained (normalizing medians, outlier labels, plausibility
+    targets)." "How decisions are made" (its second point) and "Checks" here say the same. The stage reviewer's question
+    2 becomes: was anything tuned to a backtest number, a sub-period or a company, and where a result and its cited
+    source disagree, was the gap explained, with the source's setup compared with ours?
+    (b) **Price** (facts.build, D1): keep each price with its source and own trading date (Yahoo's last bar, Tencent's
+    quote, CN's valuation table; check the date format per market). Use the latest date's. Page 1, the text and
+    everything computed from the price use that price and its date. Figures from the daily bars (returns, the 52-week
+    range, unusual moves) show the bars' date where it is older. Two sources for the same trading date that
+    `sheet.compare` calls a large gap, or a price older than the market's last trading day (from the index's own quote)
+    for a stock that isn't suspended, give no target and no rating, with the reason (rule 5). A suspended stock says
+    停牌 and its last trading date. A split between two sources' dates must not read as a conflict or a fall.
+    (c) **Results** (D3): check the filing list on every build. Results newer than the statements' period (judge.release's
+    test) refetch the statements, the consensus and the street figures, whatever their age. If the new figures aren't
+    in the source yet, the rating stays 暂定 as now.
+    (d) **Labels** (D4): the long-run margin shown is the one the value uses (year 10, kept afterwards), with the margin
+    it moves towards named separately, in the words, the street comparison and the pages. 市场一致目标价 needs at least 3
+    analysts (signals.MIN_ANALYSTS); with fewer it is named as one or two analysts' target, with its date where the
+    source gives one, and isn't compared as a consensus. Fix the repeated 现价相当于合理价值 phrase at its source. Until
+    stage 41, the 12-month target says what it is: today's price moved a third of the way (in logs) to fair value.
+    (e) **Warnings until the rebuild.** For fast growers and loss-makers, page 1, the text summary and the screening
+    card's research line say in one plain sentence that the fair value, target and rating aren't reliable while the
+    method is rebuilt, and page 1 leads with what the price needs. The other DCF types say that the discount rate is
+    being rebuilt. The log still records them. The CN Sell section says that its rule doesn't follow its source study
+    and is being re-checked, and that its names led the fund in our history. Nothing is hidden. Stages 42 and 45 remove
+    these lines.
+    Not changed: any valuation method, the lists.
+    Done when: tests cover the price choice (NVIDIA's and 688795's cases of 11-29 as saved inputs, a same-day
+    conflict, an old price, a suspended stock, a split), the refetch, the margin shown, a one-analyst target and the
+    warnings; NVDA and 688795 rebuilt in the worktree show the latest price with its own date, or say why there is no
+    rating, and their pages are read; the closing steps above; merge question; stage 33's card.
+
+33. **Backup sources for both reports; month-end data** (D2, D7).
+    (a) **List first.** A table in "Data sources" names each Yahoo input of the daily build and of research: what uses
+    it, whether it changes a list or a rating, and its backup. Verify each backup on a few names per market against
+    Yahoo (units, splits, dividends, adjusted returns, dates) and write what doesn't match. Candidates: Tencent's
+    quotes and daily bars (CN, HK and US; raw and adjusted), Eastmoney's tables, SEC filings and Nasdaq. For FX, an
+    official or another free source, else the last saved rate with its date. Look for a second source of US revenue
+    forecasts and of HK consensus (check where `data/history/hk_consensus.csv.gz` comes from).
+    (b) **The daily build:** the US and HK builds continue on the backups when Yahoo blocks the prices, FX, share
+    counts or the estimate trend. Where no backup is good enough, use the last saved figure only if it is safe for that
+    input, with its date. The price and what is computed from it must share one source and one adjustment, so a switch
+    doesn't look like a price move. The estimate trend (revisions) may be missing for a day: it counts at the middle,
+    as any missing component, and that is said. The drift alarms still run.
+    (c) **Research:** Yahoo's summary is optional. An input that feeds the value (such as the revenue forecasts) that
+    is missing or too old gives no rating, with the reason; one that doesn't is left out and said. A wrong or stale
+    number never goes out.
+    (d) **Load:** a blocked call switches to the backup at once, without waiting a minute each time, and Yahoo is tried
+    again later rather than on every request. The weekly per-company refreshes are spread over the week (the oldest
+    first), with no stock waiting longer than now. The blocks' cause stays unproven, so say whether they stop.
+    (e) **Month-end snapshots:** cleanup keeps each market's last snapshot of every month for good (about 16 MB a year;
+    the Storage section and config say so).
+    Not changed: the score, the lists, any valuation method.
+    Done when: tests on saved samples for each backup's parser and adjustment, the switch and the spread; with every
+    Yahoo request returning 403, the worktree builds all three markets' lists from that day's other sources, or names
+    what can't be built and why; a comparison of that build with a normal one, each difference explained; with Yahoo
+    down, one uncached company per market gives a report, or says which input it lacks, with the time taken; the
+    closing steps; merge question; stage 34's card.
+
+34. **The router and newly listed companies** (D5, D6).
+    (a) A whole message that is exactly a listed US ticker, in any letter case, adds that company to the choices. If
+    DeepSeek names that company, the report starts. If it names another, or says unlisted, unsupported or unclear, the
+    bot asks and lists both (an unlisted one is marked 未上市 and can't be chosen). Common words keep their meaning: help
+    and the screening intents stay as DeepSeek reads them; a word that is also a ticker is asked about only when the
+    message reads as a company. With DeepSeek down, the ticker is offered as a question.
+    (b) `unsupported: "unlisted"` beside the research intent is respected: a company that isn't listed is never started.
+    (c) A code that has never traded can't be confirmed: listings.build drops CNINFO rows with no trading record (check
+    that suspended, newly listed and 北交所 stocks stay, and do the same for HK). 688688 is answered 还没有上市.
+    (d) A company without an annual report is told what is missing and when a report may be possible. 数据源出错 is only
+    for a source that really failed.
+    Done when: tests for ant, ANT and $ANT, nvda, 688688, 蚂蚁集团, Anthropic, help, now, 平安, 茅台, DeepSeek down, and a
+    newly listed company, each with its exact outcome ($ANT names the ticker and starts; ant and ANT ask unless DeepSeek
+    names Anthropic); each tried on the real router in the worktree with nothing sent; the closing steps; merge question;
+    stage 35's card.
+
+35. **A shorter plan** (D9). Move, word for word, the Status entries before stage 32 to
+    docs/archive/STATUS-2026-11.md and the entries of stages 1-30 to docs/archive/STAGES-1-30.md. Leave a short Status
+    here (what is live, the open points, stages 32-45) and one line per earlier stage. The method, data-source and
+    storage sections stay as they are. Point references in code, README.md, AGENTS.md and the stage reviewer to the
+    archive where they need it. This removes roughly half the file (an estimate, not a target).
+    Done when: a one-off script shows that every removed line is in an archive file, in order; no reference points to a
+    missing section; pytest passes; Status; committed; merge question. No stage review, because nothing in it judges a
+    figure or a method. Then stage 36's card.
+
+36. **A test bench for valuations** (V9). It measures the valuation the same way before and after every later change.
+    One small script, backtest/bench.py (tables in data/backtest/bench/), and no framework. It decides nothing by itself:
+    it finds faults, shows bias, and sets how much each method counts (stage 41) and what the report says about its
+    reliability.
+    (a) **Companies:** about 60 per market, drawn by code with a fixed seed from the scored companies, across size,
+    growth, profit (including losses) and sector, with financials, REITs and cyclicals; and about 10 per market that
+    the screening doesn't score but research does (newly listed or small). Two thirds are for development and one
+    third held out, split by code before any value is seen. Every company already in data/research goes in a third
+    group, spot checks only. Save each company's fact sheet and inputs once, at a slow pace over several runs if
+    needed, so before and after use the same inputs. A company whose facts can't be built stays in the count, with its
+    reason.
+    (b) **Today's values** (development companies): the median and the spread of value over price by market, type,
+    size, growth and margin, and its slope on each; the share valued under a third or over three times the price; the
+    value-weighted total against the price, with the sampling weights; the change when the rate moves by 1 point,
+    forecasts and margins move by their own error, and a company crosses a type line (19% to 21% growth); and how far
+    the methods disagree. Closeness to the price is reported, not aimed at.
+    (c) **The past:** first a table, per market and method, of which inputs exist as they were known then (filing dates,
+    restatements, dead companies, forecasts; check the saved CN broker reports for dated forecasts). Only those methods
+    are tested, at yearly dates, without information from after each date: base rates, fades and comparable paths are
+    measured only on years that had passed, or replaced by a published constant, or the part is marked as not testable.
+    The outcomes are the total returns 12 and 36 months later against the same sector's equal-weight average: the rank
+    correlation, the cheapest third minus the dearest, the typical and mean returns, and the share of later prices
+    inside each method's range. Intervals resample whole blocks of years. The same dates and names are used for simple
+    measures (E/P, B/P, sector multiples), so the DCF is compared with them. The last years are held out too.
+    (d) Run today's code as the "before" and record what it can't answer. Don't look at the held-out results: stage 42
+    reads them once.
+    Not changed: any valuation method.
+    Done when: BACKTEST.md has the sample, the split, what is and isn't testable, and the before tables (development
+    only); tests for the split (stable, with no overlap), the dates (nothing from later) and the interval; the commands
+    are in AGENTS.md; the closing steps; stage 37's card.
+
+37. **Forecast inputs: fresh forecasts and margins** (V5, V6).
+    (a) **Forecasts after the results.** Check the published practice first (how I/B/E/S and FactSet treat stale
+    estimates, and work on forecast age), then set one rule for every market. Brokers who have published since the
+    latest results count first; with few of them, the range widens and the page says how many there are; with none,
+    the older ones are marked. Estimates that give only an average and no dates say so. The full-year forecast less what
+    is reported is compared with the last quarter and the company's own seasonal pattern, so an impossible remaining
+    quarter (688795's −65%) marks the forecast as old. It isn't replaced by a guess.
+    (b) **Twelve-month windows** use the reported quarters where the sources have them, and state the assumption where
+    they don't, instead of spreading a growing year evenly.
+    (c) **Young companies' long-run margin:** the profitable companies closest in business (industry, gross margin and
+    R&D share of revenue, all from code), across markets when the home group is too small, with their quartiles and
+    the number of companies. The minimum number and the measures used are chosen on the bench, with the reason.
+    (d) **How long a margin gap lasts:** measured on the gap's size and how long it has lasted together, with thin
+    groups pulled towards the general rate. A fit that isn't a fade (a share kept that falls and then rises) isn't
+    used, and nothing is extrapolated past the years measured with enough start years: after them the general rate
+    applies. Stage 26's two rates are replaced by this. The moat's years after year 10 are stage 39's.
+    Done when: each change is in this plan with its reason and source; the bench (development companies) before and
+    after, each group's move explained; tests for each rule; the spot checks rebuilt and explained; the closing steps;
+    stage 38's card.
+
+38. **One growth model for every company** (V3, V4).
+    (a) **Similar companies by distance, not by bands.** Each company-year in the history is weighted by how close it is
+    in log revenue (in today's money, by inflation or nominal GDP; the reason written) and in expected growth, with
+    failures kept. Expected growth is the fresh forecasts' where there are any (stage 37), else the latest trend, not
+    the past three years alone. A fixed effective number of companies sets how far the weights reach. The history's own
+    years and their limits (US dead filers kept, CN in part, HK survivors only, overlapping windows) are stated.
+    (b) **Companies larger than almost any in the history** use the largest ones, and the page says how few there are.
+    No path may go beyond the fastest real growth seen from that size or larger over those years, nor a share of world
+    output larger than any company's on record (a sourced figure). Don't copy growth from much smaller companies to
+    fill a thin group.
+    (c) **No step at a label.** Every DCF type uses this model, so a company crossing 20% growth doesn't jump. Types
+    stay only where the economics differ (banks, insurers, brokers, REITs, dividend payers, holding companies,
+    cyclicals on a normal year, pre-revenue). A cyclical's change from normal to growing is gradual too, or the reason
+    it can't be is written.
+    (d) **The value taken from the spread of paths:** choose between the mean, a trimmed mean and the median from
+    valuation theory, the sources and the development bench. Report the mean, the median and the share of the mean from
+    the top 10% of paths. Don't choose it because of what it does to one company.
+    Done when: this plan has the model, its sources, the choices and their limits; tests for the weights, the largest
+    companies, the failures, the limits and no jump at any old boundary (19% to 21% growth, and the size and growth
+    bands); the bench before and after; the spot checks rebuilt, with NVIDIA's and Novo's moves explained by rule; the
+    closing steps; stage 39's card.
+
+39. **Discount rates and one set of cash-flow rules** (V1, V2).
+    (a) **The rate:** the currency's government yield, a sourced market premium for the market that prices the stock
+    (Damodaran's, the latest he publishes in a form code can read; ask before adding a reader), his country premium,
+    and the company's own risk. Read the evidence for and against before choosing how to measure it: the flat return of
+    beta, which is why stage 15 used 1, against work on betas pulled towards 1 for a cost of capital (read Levi and
+    Welch 2017 first). Keep it within a sourced range and don't count the same risk again in the scenarios. The rate
+    is never solved from the model's own price, so market.implied no longer sets it.
+    (b) **Why the rules value the market too low.** With one standard rate, take the large US non-financial members
+    (then CN and HK, financials apart) and measure what each cash-flow rule adds or removes: the returns on new capital
+    after year 10 and how long they last, the fade of returns, payouts and buybacks, growth after year 10, R&D charged
+    as a cost, and what the statements leave out. Compare each with published evidence on how long returns last. Change
+    a rule only for a fault or such evidence. Don't aim for the price: the market can be expensive, and what is left is
+    reported.
+    (c) **One set of rules.** The same rules value the market's aggregate and its members, including stages 37 and 38.
+    Where the aggregate can't use a company-level rule, it is built from the members (or a sample that reproduces
+    them), never from a simpler rule.
+    (d) **A stock against its market:** show the market's own value over price, and compare the stock with it in the
+    value, not by changing the rate. State the choice for financials and HK's mainland companies. The absolute and the
+    relative view both stay visible, and the page says which one the rating uses and why.
+    Done when: this plan has the evidence, the choices and the reasons; each rule's effect per market; one set of rules
+    shown by a test (the aggregate against the sum of its members, with the remaining gap explained); the bench before
+    and after, its slopes on growth, size and margin included; a 1-point rate test; the spot checks; the closing steps;
+    stage 40's card.
+
+40. **Market-based methods beside the DCF** (V7).
+    (a) **A market regression:** each company's value explained by its accounts across its market, refitted from each
+    day's snapshot, financials on book value and returns. Read the sources before choosing the form (Bartram and
+    Grinblatt 2018 in full; Geertsema and Lu 2023 on machine-learned relative valuation if reachable; simple first, and
+    no new dependency without your yes). The review's prototype is a starting point, not the method: it valued Apple at
+    0.26 times its price. Test for bias at the largest companies as well as by growth, and use the method only where
+    its measured error allows. The limit is a measured group, not a name.
+    (b) **Forward multiples against the closest companies** in business, growth, margin and size, not the whole
+    industry's median, with the number used. The same consensus used twice (PEG beside forward P/E) counts once.
+    (c) **Testing:** the regression runs on every past snapshot of the history frames using only figures known then, so
+    its gap to the price can be tested against later returns, beside E/P and B/P. The forward multiples are tested only
+    where dated forecasts exist. Without evidence on returns, a method describes how the market prices such a company
+    and isn't called a forecast.
+    Done when: this plan has both methods, their sources and the groups each is used for; out-of-sample errors by size,
+    growth and profit; the past tests with intervals (development years only); tests for the fit, the outliers and the
+    missing inputs; the spot checks; the closing steps; stage 41's card.
+
+41. **One range, rating and target; the report pages** (V7, V8).
+    (a) **The range:** each method gives a range from its measured error and its own scenarios (the DCF's paths; a
+    method with no error measured for that group doesn't count). They are combined with weights from the development
+    bench, by kind and size of company. Methods that use the same input don't count as two. The page shows every
+    method's range, not only the combined one.
+    (b) **The rating:** 买入 or 卖出 only when the price lies outside the combined range and independent methods agree on
+    the side, measured against the market as stage 39 sets. When they disagree it is 持有, with why they disagree and low
+    confidence. 不评级 when no method is usable or the range is too wide to say anything, with the reason. The checks
+    that act today (quality, cash flow, audit, red flags) stay. How wide is too wide is set on the bench, before the spot
+    checks are looked at, and published rating scales are read for it.
+    (c) **The 12-month target** comes from the next 12 months' figures and what they support a year from now, never
+    from today's price moved part of the way. It has a range too, and says what it assumes. When no target can be
+    supported, none is given.
+    (d) **The pages:** page 1 has the rating and confidence, the price with its date, the range as a chart, what the
+    price needs, the three reasons that matter and the main risk, in plain words. Old numbers that contradict the new
+    ones go. The text summary, the words' prompts, the fact keys, the checks and the comparison with the screening
+    follow. The DeepSeek rule (rule 2) doesn't change.
+    (e) Code, settings and tests that no longer do anything are removed (price convergence, the old bands, the solved
+    rate). The stage 32 warnings stay until stage 42.
+    Done when: this plan has the rules and their reasons; tests for agreement, disagreement, shared inputs, a missing
+    method, a range too wide and a target from forward figures; the bench before and after; the research PDFs of NVDA,
+    688795 and one bank, one cyclical, one HK company and one company without a rating rendered and read page by page;
+    the closing steps; stage 42's card.
+
+42. **The held-out check** (V9). A separate session that checks and doesn't change the method.
+    (a) Run the bench once on the held-out companies and years, for the method before stage 36 and the new one, beside
+    the simple measures. Report the bias, the spread, the error, the ranges' coverage and the link with later returns,
+    with intervals, per market. Where the past can't test something, say so. Nothing is re-run after a change made
+    because of these results.
+    (b) Read about 20 held-out reports chosen by code and the spot checks (688795, NVIDIA, Novo Nordisk, Palantir,
+    Snowflake, 君实生物, 牧原股份 and a bank) as a sceptical investor would: do the inputs, the forecasts, the range, the
+    rating and the words make sense together? Check each report's price, dates and sources.
+    (c) **What follows.** The report's line about how reliable valuations are is set from (a), and it says so if the
+    result is weak. A coding fault that doesn't change the method may be fixed, with its effect stated. A method fault
+    goes to a new stage before 43, written here with its evidence, its own model and effort, and a fresh held-out set;
+    this stage then doesn't ask to merge. When nothing serious remains, the stage 32 warnings on research reports go.
+    Done when: BACKTEST.md has the full held-out result, good or bad; every reading's findings have an outcome; the
+    closing steps; the question to merge stages 36-42 (or the new stage's card); stage 43's card.
+
+43. **Sell: explain the gap, then rebuild the rule** (S1, S2, S3).
+    (a) **Reproduce the study first** (CN): Liu, Stambaugh and Yuan's VMG and PMO as built (without the smallest 30%, the
+    2×3 sort with size, value weights by all A-shares, monthly, abnormal turnover over 20 and 250 trading days on total
+    shares, losses as the paper treats them), and their returns by year with intervals. Read the paper for every step.
+    The data we have: month-end values for every A-share from 2021-10 (check data/backtest/cn_val_daily for earlier
+    months) and daily turnover for 1,822 names. Find more for free where possible, else say exactly what isn't
+    reproduced. If the authors or others publish the factor series, compare the overlapping months (ask before a manual
+    download).
+    (b) **Then one step at a time,** from the study to our list, with each step's effect on one measure: the companies
+    (all, then 800, then 400), value then equal weights, separate factors then an average, 30% legs then 10 names, the
+    2-a-sector cap, momentum's exclusion and the buffer, 1 month then 12, then the benchmark (the same companies,
+    equal-weighted, beside the fund). Include random lists with the same persistence (the review's sell4.py), the
+    typical name as well as the mean, and results without the largest winners. Report every variant tried. If some of
+    the gap stays unexplained, say how much.
+    (c) **Losses:** a loss can't be ordered by E/P. Use a sourced measure that works for companies with a loss (such as
+    normal-year profit, which the score already computes), so a trough year isn't read as an expensive stock. Check
+    cyclicals as a group.
+    (d) **Choose the rule for how we use it:** large, liquid names expected to lag over 12 months, for CN, HK and the US
+    (HK's Sell led its fund and the US's lagged in the history of stage 30: explain both by the same steps). Candidates
+    are named with their sources before their results are run, among them the weakest tenth by the whole score (S&P's
+    QVM Top 90% paper: the worst decile lagged). Judge broad groups first, then how the 10 names are drawn from one,
+    which must stay close to the group. Choose on the earlier years, check once on the later ones, with the intervals;
+    neither set was unseen in the review, so say so. The US and HK may keep their rule if the evidence supports it.
+    If no rule in a market shows that its names lag, the 10 are still shown (rule 4) and the page says the evidence is
+    missing. It doesn't call them expected to lag.
+    Done when: this plan has the reproduction, the table of steps, every variant, and each market's decision with its
+    reason; BACKTEST.md has the numbers; the new rule's snapshot before and after with each change explained; cards and
+    page text say what the rule measures; tests for losses, cyclicals and the list; the history rerun; the closing
+    steps; stage 44's card.
+
+44. **The US score** (S4). Find out why it has no skill in our history before changing anything.
+    (a) **Where it is:** for each component, family and the score, the rank correlation, the mean and the typical
+    spread by year, sector and size, with equal and value weights, and the result without the largest winners. Reuse
+    stage 30's quality comparison. Compare value and momentum with published series for the same months (ask before a
+    manual download), allowing for the differences in companies and weights.
+    (b) **Faults:** the dates figures became public, stale annual figures, foreign filers and ADRs, currencies, share
+    counts, sectors, financials, missing components, delisted companies, and whether the live and the history scores
+    match on today's data. Fix a fault wherever it is, even if the result gets worse.
+    (c) **The three live components the history lacks:** rebuild EBIT/EV from SEC filings as known then, if the debt and
+    cash data allow. Look for a free dated source of forecasts first, for forward E/P and revisions. Don't wait months
+    for our own snapshots: say what can't be tested, and the month-end snapshots will test it later.
+    (d) **Decide:** change the method only for a fault or for evidence that fits large US stocks held 12 months, under
+    the new rule 12, with candidates named before their results and a later period kept for one check. If the gap can't
+    be explained, the US page says that its ranking has shown no skill in our history. A tilt towards the index isn't
+    the answer (your 2026-10-31 decision).
+    (e) The same faults checked on CN and HK where they share the code; their score changes only for a shared fault.
+    Done when: this plan has what was found, each cause with its evidence, and the decision; the numbers in BACKTEST.md;
+    tests for each fault fixed; a snapshot before and after with the names that change and why; the history rerun; the
+    closing steps; stage 45's card.
+
+45. **What to expect, on fair comparisons; the closing check** (S3, S5).
+    (a) **The 预期 lines,** for every market and rating: the list against the same companies equal-weighted (with the
+    same sector places) first, then against the fund; the mean and the typical name; the broad group the names come
+    from beside the list; the share of windows ahead; and an interval from resampled blocks, with the years covered.
+    Words follow the evidence: an interval that includes zero is 还没有证明. The text says what the history lacks. No
+    figure mixes two benchmarks.
+    (b) **`track`** reports the same comparisons, so the live record can be read against the 预期 lines.
+    (c) **The documents:** README.md and README.zh-CN.md, their sample pages, AGENTS.md, this plan and the reports' back
+    pages match what the code does. The stage 32 line on the CN Sell list goes.
+    (d) **The closing check:** a full daily build with Yahoo working and one with every Yahoo request blocked; a
+    research report for a company of each type and market; the router messages of stage 34; the storage total; pytest.
+    Nothing is sent without your yes. A short closing note lists every finding (D1-D9, V1-V9, S1-S5) as fixed, changed,
+    explained without a fix, or still open, with where.
+    Done when: tests for the 预期 figures and `track`; both PDFs read page by page; the closing note is in Status; the
+    closing steps; the question to merge stages 43-45 and whether to re-rate that day. It is the last stage, so there
+    is no next card.
+
 ## Kept from the old build
 - The fetchers and cross-checks; the history tables; the SEC frames with dead companies; the point-in-time CN panel.
 - The backtest snapshots and the stage-1 harness (index funds, costs, month-end frames).
