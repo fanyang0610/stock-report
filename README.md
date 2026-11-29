@@ -139,7 +139,7 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
   | Family | Ingredients (vary by market, from each market's research) |
   |---|---|
   | 价值 Value | E/P (CN: on 扣非 recurring profit), forward E/P, B/P, S/P, EBIT/EV, dividend yield, E/P on the 5–8-year average profit |
-  | 质量 Quality | ROE (US: gross profit ÷ assets), cash backing of profit, leverage, 8-year ROA, margin stability, low volatility, 5-year profit growth over assets |
+  | 质量 Quality | ROE (US: gross profit ÷ assets), cash backing of profit, 8-year ROA, low volatility, net share issuance over the year (less is better) |
   | 动量 Momentum | 12-1-month price return (CN: earnings surprise instead, as A-share research finds price momentum doesn't pay), profit growth, revenue growth, analyst revisions |
 
 - **Lists.** Buy takes each sector's best scores, with sector places set by the sector's share of free-float market

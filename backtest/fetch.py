@@ -6,6 +6,7 @@ are parsed in memory and never stored; every task skips what it already has, so 
   uv run python -m backtest.fetch reports     # research-report archive for the 2026 consensus window
   uv run python -m backtest.fetch sw          # 申万 industry change history
   uv run python -m backtest.fetch sec         # US quarterly results (Phase 13) and the annual history with R&D
+  uv run python -m backtest.fetch bonus       # CN bonus shares (送转) since 2017, for net issuance (stage 30)
 """
 
 import logging
@@ -280,7 +281,21 @@ def sec_facts() -> None:
             log.info("sec facts: %d of %d", i, len(todo))
 
 
+def bonus() -> None:
+    """Every A-share bonus issue (送转: RPT_SHAREBONUS_DET's BONUS_IT_RATIO, per 10 shares) with an ex-date since 2017
+    (data/backtest/cn_bonus.csv.gz: code, ex_date, bonus per share), the live build's cn_dividends over the history:
+    the month-end counts' net issuance takes them out (backtest/qvm.py, signals.issuance)."""
+    rows = datacenter("RPT_SHAREBONUS_DET", "(EX_DIVIDEND_DATE>='2017-01-01')(BONUS_IT_RATIO>0)",
+                      "SECURITY_CODE,EX_DIVIDEND_DATE,BONUS_IT_RATIO", sort="EX_DIVIDEND_DATE,SECURITY_CODE",
+                      sort_type="1,1", page_size=5000)
+    df = pd.DataFrame(rows).rename(columns={"SECURITY_CODE": "code", "EX_DIVIDEND_DATE": "ex_date", "BONUS_IT_RATIO": "bonus"})
+    df = df.assign(ex_date=df["ex_date"].str[:10], bonus=df["bonus"] / 10).drop_duplicates(["code", "ex_date"])
+    write(df[["code", "ex_date", "bonus"]], BT / "cn_bonus.csv.gz")
+    log.info("cn bonus shares: %d issues since 2017", len(df))
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     for task in sys.argv[1:]:
-        {"eastmoney": eastmoney, "tdx": tdx_packages, "reports": reports, "sw": sw, "rates": rates, "sec": sec_facts}[task]()
+        {"eastmoney": eastmoney, "tdx": tdx_packages, "reports": reports, "sw": sw, "rates": rates, "sec": sec_facts,
+         "bonus": bonus}[task]()

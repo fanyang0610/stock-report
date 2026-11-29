@@ -170,6 +170,7 @@ def steps(market: str, today: date) -> list:
         from stockreport.fetch import eastmoney, index, swclass, tdx, tencent, yahoo
         return [("prices", lambda: tdx.update_prices(today)),
                 ("tradable shares", lambda: eastmoney.update_cn_free(list(tdx.load_prices()["date"].unique()))),
+                ("shares a year ago", lambda: eastmoney.update_cn_shares_ago(list(tdx.load_prices()["date"].unique()))),
                 ("quotes", lambda: eastmoney.update_quotes()),
                 ("Tencent quotes", lambda: tencent.update_quotes(eastmoney.cn_largest())),
                 ("fundamentals", lambda: eastmoney.update_fundamentals(today)),

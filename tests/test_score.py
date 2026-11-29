@@ -28,16 +28,17 @@ def universe(n: int = 10, **cols) -> pd.DataFrame:
         "debt_ratio": 0.9 - i / 20, "ocf_ytd": 2 + i, "np_ytd": np.full(n, 2.0), "revenue_ytd": np.full(n, 10.0),
         "ocf_ttm": 2 + i, "gp_ttm": 1 + i, "assets": np.full(n, 10.0), "mom_12_1": i / 10, "ret_6m": 0.0,
         "shares": 10.0, "mcap_rank": np.arange(n, 0, -1), "country": "United States", "period": "2026-06-30",
-        "div_yield": i / 100, "vol_1y": 0.5 - i / 50, "rev_growth": i / 10, "np_growth": i / 10},
+        "div_yield": i / 100, "vol_1y": 0.5 - i / 50, "rev_growth": i / 10, "np_growth": i / 10, "iss": 0.05 - i / 100},
         index=[f"C{k}" for k in range(n)])
     df = df.assign(**cols)
     return df if "fin_sector" in cols else df.assign(fin_sector=df["financial"])  # universe.fin_sector holds them
 
 
-def test_percentiles_rank_within_the_market_and_low_debt_is_better():
+def test_percentiles_rank_within_the_market_and_less_issuance_is_better():
     s = score(universe(), "hk")
     assert s["p_ep"].tolist() == pytest.approx(np.arange(1, 11) / 10)
-    assert s["p_debt"].tolist() == pytest.approx(np.arange(1, 11) / 10)  # lower debt, higher percentile
+    assert s["p_iss"].tolist() == pytest.approx(np.arange(1, 11) / 10)  # fewer new shares, higher percentile
+    assert phrase(s.loc["C9"], "iss", "hk") == "股本一年没有增加（-3.9%）" and phrase(s.loc["C0"], "iss", "hk") == "股本一年增加（+5.1%）"
     assert s.loc["C9", "score"] == pytest.approx(1.0) and s.loc["C9", "score_rank"] == 1
     assert s.loc["C0", "g_value"] == "E" and s.loc["C9", "g_quality"] == "A"
 
@@ -92,7 +93,7 @@ def test_the_financial_sectors_leverage_isnt_read(tmp_path, monkeypatch):
     assert uni.fin_sector(hk, "hk").tolist() == [True, True, False]
     df = universe(fin_sector=[True] + [False] * 9, liabilities=50.0, cash=5.0, vol_3m=0.3, ret_12m=0.0)
     s = score(df, "hk")
-    assert np.isnan(s.loc["C0", "c_debt"]) and np.isnan(s.loc["C0", "distress"]) and s["distress"].notna().sum() == 9
+    assert np.isnan(s.loc["C0", "distress"]) and s["distress"].notna().sum() == 9
     assert not np.isnan(s.loc["C0", "c_sp"])  # the rest of its scoring stays: not one of the score's financials
     assert s.loc["C0", "risk"] != "负债率 90%" and score(df.assign(fin_sector=False), "hk").loc["C0", "risk"] == "负债率 90%"
 
@@ -211,7 +212,7 @@ def test_exact_ties_go_to_the_larger_free_float_then_the_lower_code_whatever_the
     noisy = pd.DataFrame({"score": families.mean(axis=1), "float_value": [1.0, 4.0]})  # one bit apart as floats
     assert noisy["score"].iloc[0] != noisy["score"].iloc[1] and ranked(noisy).index.tolist() == ["X2", "X1"]
     same = universe(10, mom_12_1=0.0, np_ttm=1.0, revenue_ttm=10.0, bps=1.0, roe=0.05, debt_ratio=0.5, ocf_ttm=2.0,
-                    gp_ttm=1.0, ocf_ytd=2.0, div_yield=0.0, vol_1y=0.3, rev_growth=0.0, np_growth=0.0)
+                    gp_ttm=1.0, ocf_ytd=2.0, div_yield=0.0, vol_1y=0.3, rev_growth=0.0, np_growth=0.0, iss=0.0)
     s = score(same.iloc[::-1], "hk")  # every name ties, listed backwards: ranked by code, not by row
     assert s["score"].nunique() == 1 and s.sort_index()["score_rank"].tolist() == list(range(1, 11))
 
@@ -256,8 +257,7 @@ def test_long_run_takes_the_years_public_by_the_day():
     years = pd.DataFrame({"code": "A", "year": range(2015, 2026), "roa": [0.1] * 10 + [0.3], "core": range(10, 21),
                           "assets": 100.0, "gm": [0.4, 0.5] * 5 + [0.45], "avail": [f"{y + 1}-03-31" for y in range(2015, 2026)]})
     lr = long_run(years, "2026-03-30").loc["A"]  # FY2025 not yet public: 2017-2024
-    assert lr["prof8"] == pytest.approx(0.1) and lr["gm8"] == pytest.approx(0.45 / pd.Series([0.4, 0.5] * 4).std())
-    assert lr["roa5"] == pytest.approx((19 - 14) / 100)  # FY2024 against FY2019, over FY2019's assets
+    assert lr["prof8"] == pytest.approx(0.1)
     assert lr["norm8"] == pytest.approx(0.1 * 100)  # the normal year: the 8-year average ROA × FY2024's assets
     assert long_run(years, "2026-03-31").loc["A", "prof8"] == pytest.approx((0.1 * 7 + 0.3) / 8)
     assert long_run(years[years["year"] >= 2022], "2026-03-31").isna().all(axis=None)  # 4 years: too few
@@ -295,7 +295,6 @@ def test_long_run_is_on_assets_whatever_the_book():
                           "assets": [40, 40, 35, 33, 32, 30, 28, 28.0], "gm": 0.5, "avail": "2026-04-30"})
     lr = long_run(years.assign(roa=years["core"] / years["assets"]), "2026-05-01").loc["W"]
     assert lr["prof8"] == pytest.approx((years["core"] / years["assets"]).mean()) and lr["prof8"] < 0
-    assert lr["roa5"] == pytest.approx((1.5 - (-6)) / 35)  # FY2025 against FY2020, over FY2020's assets
 
 
 def test_ev_needs_the_cash_line_and_a_missing_debt_line_is_no_debt(tmp_path, monkeypatch):

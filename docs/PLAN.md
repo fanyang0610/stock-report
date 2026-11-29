@@ -2190,6 +2190,74 @@
     the fund on average (+3.0%, within the noise), is the 预期 line's to state and decides nothing (rule 12). Left as
     written: E/P among the peers makes the dearest banks Sells, as the item says (the score's ranking); LSY rank
     across the market. Lists unchanged by the fixes; the report re-rendered.
+- Stage 30 (quality ingredients with a published premium; the evidence review's part 3): done 2026-11-29 on branch
+  claude/cranky-nobel-25b914, from stage 29's bef24b1 (stages 23-29 and the review). Not merged.
+  - The change ("The score", Quality): in every market the quality family is profitability, cash backing, the 8-year
+    ROA, low volatility and net share issuance (signals.FAMILIES). Out: margin stability, debt ÷ assets and the 5-year
+    profit growth over assets, the three kinds of quality measure without a premium in the replication work (Hsu,
+    Kalesnik and Kose 2019; JKP 2023; HMXZ 2020). Debt stays on the cards (负债率) and in the failure logit; US and HK
+    Sell follow the family (lists.junk). The cards word issuance by its sign: 股本一年没有增加（−2.4%）, 股本一年增加（+7.7%）.
+    Value, momentum and the lists' rules unchanged.
+  - Net issuance's counts (each market's free, point-in-time source; coverage on 2026-11-29 CN 795 of 795, US 761 of
+    788, HK 251 of 393):
+    - CN: Eastmoney's daily totals a year apart, bonus shares out exactly (one new request a day:
+      eastmoney.update_cn_shares_ago).
+    - US: SEC's year-end counts, else the diluted averages, with two data checks (units slips 100× off the diluted
+      average; counts from before the listing).
+    - HK: the EPS denominator, as Eastmoney's share column is today's count copied back, and a 1% rounding bound.
+      The first bound tried, 2%, let ABC's 2-decimal EPS move its count ±3% (−3.0% read for a bank that issued
+      nothing). Each figure's own decimals count, at least 2: a trailing zero (0.40) read as one decimal, and the
+      company's most decimals over its reports let China Eastern's −0.11 through (−18.6%).
+  - (a) The US measurement check (BACKTEST.md section 33; backtest/published.py, AQR's QMJ and French's RMW with your
+    OK of 2026-11-29, openpyxl added to the backtest group):
+    - The components track QMJ month by month (low volatility 0.70-0.76, the 8-year ROA and margin stability 0.2-0.5).
+    - QMJ itself earned +1.0% a year over 2018-2026, and +19.7% in 2021-22, its one strong stretch.
+    - Cash backing, debt and the 5-year growth ran against it in 2021-22. Cash backing was traced and has no fault:
+      the gap is its definition (profit minus operating cash flow counts stock pay and write-downs as accruals;
+      32% of its top fifth were loss-makers on 2021-12). It is kept, as the item says.
+    - The new family's correlation with QMJ is 0.67 / 0.63 equal / value-weighted (stage 29's 0.52 / 0.31).
+  - Snapshot on 2026-11-29's data (prices of 11-27), as a month's review build against the 11-28 report's ratings.
+    Before = bef24b1's code from a clean checkout, after = this stage's, same data. Quality's rank correlation with the
+    old family 0.75 CN, 0.71 US, 0.83 HK; the score's 0.93, 0.85, 0.93.
+    - CN Buy (5 out, 5 in). Out: 中际旭创 (+5.8% shares), 兆易创新 (+5.3%), 药明康德 (+1.7%), 广发证券 (+2.8%) and
+      柏楚电子 (stable margins and no debt no longer count). In: 亨通光电 and 工业富联 (no new shares, and their debt
+      and margins no longer count against them), 海康威视, 新产业, 华泰证券.
+    - CN Hold: 6 out, 6 in, from the score's middle moving. CN Sell unchanged: it reads no quality.
+    - US Buy (10 out, 10 in). Out: ONEOK (+7.7% shares: EnLink was bought in stock), Western Digital (+4.0%),
+      and Alphabet, Accenture, Neurocrine, Everest, RGA, Ross and Sandisk, ranked higher by the three that left than
+      by their issuance against their sector's buybacks. HF Sinclair (a sector place). In, mostly the large buybacks: Equinor (−16.4%), Cheniere (−6.2%),
+      Ameriprise (−5.3%), TD SYNNEX (−4.7%), Tapestry (−3.8%), Sanofi (−3.5%), Gen Digital (−3.1%), Franklin, Target,
+      Texas Instruments.
+    - US Hold: out Bank of America, Procter & Gamble, Prologis, Public Storage; in Costco, Johnson & Johnson, Linde,
+      PNC.
+    - US Sell. In: Tesla (+15.4% shares), DoorDash (+2.2%), Cloudflare (+2.0%),
+      Enbridge. Out: Cardinal Health (−2.6%, buybacks), Vistra, Snowflake and MercadoLibre (their debt and margins had
+      pushed them down).
+    - HK Buy (4 out, 4 in). Out: 国泰海通 (+22.6% shares: the Haitong merger), 中国有色矿业, 中国太保, 网易. In: AIA
+      (−4.3%, buybacks), 工商银行, 香港电讯, 创新实业.
+    - HK Hold: out 恒安国际 (to the Buy bench), 国药控股, 中国中车, 海尔智家; in 信和置业, 中国石化, 周大福创建, 太古地产.
+    - HK Sell: 渣打集团 out (−6.2%, buybacks), 阅文集团 in.
+  - (b) The history rerun in all three markets (BACKTEST.md section 33), on frames rebuilt with net issuance. 20 names
+    over the fund: CN +0.6% → +3.5% (ahead 37% → 70%), US +1.9% → +3.8%, HK +2.6% → +3.5%. US Sell +0.8% → −5.2%.
+    Quality's top-minus-bottom spread: CN +1.1 → +2.7, US −9.9 → −7.9, HK −1.6 →
+    +0.3. Decides nothing (rule 12). The 预期 lines read it.
+  - Tests: the family's members; issuance on made-up counts (CATL's bonus issue, NVIDIA-like restated and unrestated
+    splits, a placement beside a split); the US counts on a saved SEC sample (Apple's buybacks, NVIDIA's split,
+    Packaging Corp's units slip, Ralliant's pre-spin-off count, a missing year-end count); the HK counts on a saved
+    Eastmoney sample (Tencent's buybacks, BYD's restated split, a 2-decimal EPS too coarse to use); CN's daily totals
+    with a bonus issue; the cards' words.
+  - Not run: the results review and the PDF (a DeepSeek call). The dry-run test renders the new text.
+  - The fresh-context stage review (one, on Sonnet). Its verdict: the code implements item 30 and only it, and no
+    correctness bug in the issuance code. Nothing was chosen on the history: the HK rounding bound, the US units-slip,
+    listing and diluted-average rules are data fixes, none compared against returns. Every CN and US figure here and
+    in BACKTEST.md 33 matches the snapshot comparison, the expect files and a rerun of backtest/published.py.
+    - Fixed from its findings: the HK pair can be an older year's (47 of 653 pairs from 2023), now said here and in
+      hk_counts; "0.2-0.5" for the 8-year ROA's and margin stability's correlation with QMJ (the value-weighted 8-year
+      ROA's is 0.20); a verdict word on US Sell's history removed; STALE_YEARS imported, not redefined.
+    - Left as found: a US fiscal-year label skipped by a changed year end loses that pair (to the middle; coverage
+      98%).
+    - The HK figures were regenerated after the review, for the per-figure precision fix that caught China Eastern.
+      I checked them against the run and the comparison myself.
 
 ## Why this plan
 - **What went wrong.** Thirteen phases and two stages built engines that no successful stock-ranking product builds (a
@@ -2257,7 +2325,7 @@ momentum drive the score (fixed in stage 1 after the stage review).
 | Family | CN | HK | US |
 |---|---|---|---|
 | 价值 Value | E/P on 扣非 TTM, forward E/P, B/P, S/P, EBIT/EV, dividend yield, E/P on the normal 扣非 profit (5-8-year average ROA × today's assets) | E/P, forward E/P, B/P, S/P, EBIT/EV, dividend yield, E/P on the normal profit (5-8-year average ROA × today's assets) | the same as HK |
-| 质量 Quality | ROE, cash backing, debt ÷ assets, 8-year ROA, margin stability, low volatility, 5-year profit growth over assets | the same as CN | gross profit ÷ assets, cash backing, liabilities ÷ assets, 8-year ROA, margin stability, low volatility, 5-year profit growth over assets |
+| 质量 Quality | ROE, cash backing, 8-year ROA, low volatility, net share issuance (stage 30) | the same as CN | gross profit ÷ assets, cash backing, 8-year ROA, low volatility, net share issuance (stage 30) |
 | 动量 Momentum | earnings momentum (SUE), profit growth, revenue growth, revisions | 12-1-month price return, profit growth, revenue growth, revisions | the same as HK |
 
 - **Why three families (stage 16, 2026-11-13).** Stage 3's redo added a fourth, growth (revenue growth, profit growth,
@@ -2282,7 +2350,7 @@ momentum drive the score (fixed in stage 1 after the stage review).
     within the sector: close to it, not the same.
   - **5-year profit growth over assets into quality**: quality-minus-junk's growth leg (Asness, Frazzini and Pedersen:
     quality is profitability, growth, safety and payout; growth the 5-year change in profitability), which is what the
-    measure was built as.
+    measure was built as. Stage 30 took it out of quality (below, "Quality").
   - Before and after on the 2026-11-13 snapshots (Status, stage 16): the three families' rank correlations are at most
     0.34 in size (CN value-quality; value-momentum CN −0.08, US −0.25, HK −0.24); the buys' median profit growth CN +50%
     (the market +9%), US +79% (+18%), HK +13% (+9%): still above the market, as momentum is a third of the score and
@@ -2359,10 +2427,79 @@ momentum drive the score (fixed in stage 1 after the stage review).
       assets, as their 8-year ROA, and SEI's latest year without assets), HK 371 of 392. Against the average of the
       amounts the normal profit is a median 1.40 times higher in CN, 1.21 in the US and 1.27 in HK (assets grew); the
       percentile's rank correlation with the old one 0.93-0.96.
-- **Quality:** profitability (Novy-Marx 2013; Asness-Frazzini-Pedersen's quality-minus-junk, which holds in 23 of 24
-  countries), cash backing = −(net profit − operating cash flow) ÷ revenue (Sloan 1996), and balance-sheet strength
-  (lower debt is better; not for the financial sector, whose leverage is its business or its clients' money: stage
-  17b, "Lists", Sell). Stage 3's redo adds:
+- **Quality (stage 30, 2026-11-29: five ingredients with a published premium):** profitability (Novy-Marx 2013;
+  Asness-Frazzini-Pedersen's quality-minus-junk, which holds in 23 of 24 countries), cash backing = −(net profit −
+  operating cash flow) ÷ revenue (Sloan 1996), the 8-year ROA, low volatility and net share issuance, in every market.
+  - **Why these five (stage 30; the evidence review of 2026-11-28, docs/reviews/REVIEW-2026-11-28-sell-quality.md part
+    3).** Hsu, Kalesnik and Kose ("What is quality?", FAJ 2019) test seven kinds of quality measure across regions.
+    Profitability, accounting quality, payout/dilution and investment carry a premium in returns. Capital structure,
+    earnings stability and growth in profitability don't. Three of the family's seven ingredients were of those three
+    kinds, and stage 30 took them out of the score:
+    - debt ÷ assets (capital structure): also the low-leverage theme that fails replication in Jensen, Kelly and
+      Pedersen (JF 2023), and Hou, Mo, Xue and Zhang's safety leg, t 0.96 ("Security analysis: an investment
+      perspective", 2020);
+    - margin stability (earnings stability), whose source was Gray and Carlisle's book;
+    - the 5-year profit growth over assets (growth in profitability): Hou, Mo, Xue and Zhang's growth leg, t 1.12,
+      which loads −1.12 on the investment factor, so it ends up measuring past investment.
+  - **In: net share issuance** (`iss`, lower is better), the payout leg the family lacked: QMJ's in AQR's published
+    factor, Hsu, Kalesnik and Kose's payout/dilution, and Hou, Mo, Xue and Zhang's strongest leg (0.47% a month, t 2.79).
+    In China, Li, Liu, Liu and Wei (Management Science 2024) find composite equity issuance significant after 2007
+    (−0.68% a month). It is the log change in split-adjusted shares outstanding over a year, log(shares ÷ (the count a
+    year earlier × the splits between)): Pontiff and Woodgate's (2008) form, Fama and French's (2008) net share
+    issues. A buyback reads below 0, a placement or a stock-paid acquisition above. It applies to every stock,
+    financials too: a bank's placement dilutes as anyone's does. Each market's free, point-in-time count
+    (signals.issuance; the live build and the history read the same tables):
+    - CN: Eastmoney's total shares as of the day (RPT_VALUEANALYSIS_DET's TOTAL_SHARES): today's from the quotes, a year
+      earlier's from the trading day on or before today less 365 days (eastmoney.update_cn_shares_ago, one request
+      when that day moves). The bonus shares (送转) with ex-dates between come out exactly (cn_dividends' bonus per
+      share; universe.cn_issuance). The history uses the month-end totals 12 month ends apart and the bonus table
+      since 2017 (backtest/fetch.py bonus; backtest/qvm.py cn_issuance).
+    - US: SEC's year-end shares outstanding (CommonStockSharesOutstanding, else the cover count a few weeks later)
+      of the latest fiscal year public by the day against the year before: Fama and French's annual form, from the
+      reports the 8-year ROA reads (history.us_counts). Where either year lacks that count (Meta and Accenture tag
+      it by class only), both years' diluted weighted average. Two data checks (rule 5):
+      - a year whose count is over 100 times off the same report's diluted average is a units slip and has none
+        (Packaging Corp's 2025 count read 89bn shares for its 89.6m; Digital Realty's 2024 336,637 for 331m);
+      - an earlier count from before the stock traded (its first monthly price) has none, such as a spin-off's
+        parent-held shares (Ralliant's 100 shares under Fortive) or a new listing's pre-IPO count.
+    - HK: the EPS denominator, profit to shareholders over basic EPS, of the latest report public by the day (90 days
+      after its period) against the same period a year earlier (history.hk_counts). Eastmoney's main indicators
+      carry today's issued shares back to every period, so their share column can't be used: Tencent's read 9.09bn in
+      every quarter despite its buybacks. Their EPS figures are as first reported, and match Yahoo's basic average
+      shares (Tencent 9.455, 9.269 and 9.085bn for 2023-25). Most EPS figures are given to 2 decimals, so a count
+      whose EPS rounding can move it more than 1% is left out. That is half a unit of the last decimal the company's
+      EPS figures show (at least 2), or a reporting currency's half cent where Eastmoney converted it (ABC's 0.37-0.40
+      moved its count ±1.3%). The pair is the latest one that passes, so where the newest reports are too coarse it
+      is an older year (on 2026-11-28 the earlier count of 47 of 653 HK pairs was from 2023), within the 2-year stale
+      rule as the 8-year ROA's. An earlier count from before the listing is left out too. Banks' and insurers' EPS is
+      after the coupons on their perpetual bonds, so their count also moves with the change in that share of profit
+      (not measured; a known limit).
+    - Splits: the US and HK report counts are sometimes restated by a later report for a split (NVIDIA's FY2024
+      count is in post-June-2024 units, its FY2023 count isn't; BYD's 2024 interim EPS is restated for the 2025 3:1
+      split, its 2023 one isn't). So the splits taken out are those among 1 and the products of consecutive splits
+      after the earlier count that bring the change closest to 0 in logs, as history.us_books puts SEC's counts in
+      today's units: a split never reads as issuance, and the issuance beside it is kept (a 120% placement beside a
+      10:1 split reads +120%).
+    - Coverage on 2026-11-29 (the scored names): CN 795 of 795 (every scored A-share has listed a year), US 761 of
+      788, HK 251 of 393 (each rule alone: the rounding bound leaves out 123, the listing 23); in the history frames CN 100%, US 98%, HK 62%.
+      A missing count is at the middle, as any missing component.
+  - **Debt ÷ assets stays outside the score:** on the cards (the risk line's 负债率 70% or more, score.card_lines), in
+    the failure logit (signals.distress, the buys' screen and the US and HK Sell's safety part), and in the research
+    report. Sell's measure follows the family where it reads it (lists.junk: the US and HK; CN Sell reads no quality
+    since stage 29).
+  - **The US measurement against the published factors (stage 30 (a); BACKTEST.md section 33):**
+    - Each US component's monthly top-minus-bottom spread, 2018-2026, beside AQR's US QMJ and French's RMW. Low
+      volatility, the 8-year ROA and margin stability move with QMJ (correlation 0.5-0.76), and so does net issuance
+      (0.37-0.51).
+    - Cash backing, debt and the 5-year growth ran against QMJ's strong 2021-22 under both weightings. Debt and the
+      growth leave here.
+    - Cash backing was traced and has no fault (sign, timing and build checked). Its gap is in the definition:
+      profit minus operating cash flow counts stock compensation and write-downs as negative accruals, which QMJ's
+      balance-sheet accruals don't. On 2021-12, 32% of its top fifth were loss-makers against 10% of the market
+      (Snowflake, software companies paying in stock). It is kept, as the item says.
+    - The new family's monthly correlation with QMJ is 0.67 equal-weighted and 0.63 value-weighted (stage 29's 0.52
+      and 0.31). Nothing was chosen on it.
+  The ingredients before stage 30, kept for the record (stage 3's redo added the first two, stage 16 the third):
   - **8-year profitability** (Gray and Carlisle's franchise power: 8-year averages of ROA and return on capital): the
     average yearly ROA, the year's profit ÷ its total assets (CN 扣非 profit, US profit to common, HK profit to
     shareholders), of the last 8 fiscal years public by the date, at least 5, each year clipped to −50%..150%. A year
@@ -2390,13 +2527,13 @@ momentum drive the score (fixed in stage 1 after the stage review).
       Bank, Diageo, Atlassian, Nebius, Celestica and YPF had none newer than 2023 (TSMC's ends in fiscal 2024: kept).
       It applies to the 8-year ROA, margin stability, the 5-year growth and the average profit alike, which then count
       at the middle.
-  - **Margin stability** (franchise power's second half): the mean gross margin of those years over its standard
+  - **Margin stability** (out since stage 30) (franchise power's second half): the mean gross margin of those years over its standard
     deviation, at least 5 years; not for financials. Gray and Carlisle take the better of margin stability and margin
     growth; the 5-year profit growth below is the growth half here.
   - **Low volatility** (quality-minus-junk's safety: low beta and low volatility; the dividend-low-volatility indexes'
     second sort): the 1-year volatility of daily returns, lower is better. The low-volatility effect is strongest in CN
     (Blitz, Hanauer and van Vliet 2021: 2000-2018, also among the largest and most liquid A-shares).
-  - **5-year profit growth over assets** (in the growth family from stage 3's redo until stage 16): the latest fiscal
+  - **5-year profit growth over assets** (out since stage 30; in the growth family from stage 3's redo until stage 16): the latest fiscal
     year's profit minus that of 5 years before, over the total assets 5 years before (quality-minus-junk's growth in
     ROA, one of its growth measures; CN 扣非 profit, US profit to common, HK profit to shareholders), from the annual
     reports public by the date. Over the book until stage 6 (its growth in ROE): CN's past book was the book per share
@@ -2423,7 +2560,7 @@ momentum drive the score (fixed in stage 1 after the stage review).
   expectation-maximization imputation. A stock with less evidence leans to the middle: those US names reach the new
   momentum's top tenth 13% of the time; across the families on 2026-11-13 a stock short of components is in a top tenth
   6-12% of the time and a stock with all of them 11-18% (shrinking thin evidence leans this way). A component that
-  doesn't apply to a kind of stock (financials' S/P, cash backing, debt, EBIT/EV, margin stability) is at the middle
+  doesn't apply to a kind of stock (financials' S/P, cash backing, EBIT/EV) is at the middle
   for all of them, who are ranked among themselves, so it changes nothing there; the fee businesses' debt (stage 17b)
   is at the middle among their sector's peers, as any missing figure is. The percentiles shown (p_) and the
   cards keep a missing figure missing: a card never words a figure it doesn't have.
@@ -2479,7 +2616,8 @@ momentum drive the score (fixed in stage 1 after the stage review).
     here; "Lists", Sell), so Equitable and 中国信达 are no longer read as indebted; Annaly (SIC 6798) stays a gap.
   - "Debt ÷ assets" is total liabilities ÷ assets (资产负债率) in every market: the free tables have no interest-bearing
     debt line. It counts client funds and settlement obligations (ADP, Mastercard) and buyback-shrunk equity as
-    leverage, so such companies grade low on quality; the card's 负债率 is the reported ratio. Stage 17b leaves it out
+    leverage, so until stage 30 such companies graded low on quality; since then it is the card's 负债率 (the reported
+    ratio) and the failure logit's, not a quality component. Stage 17b leaves it out
     in the financial sector (its fee businesses' consolidated insurers, funds and client money); ADP and Mastercard
     (SIC 7374, 7389) are outside it and keep the gap.
   - Cash backing is left out for banks, insurers and brokers (their operating cash flow moves with deposits and loans;
@@ -4494,7 +4632,7 @@ reruns fill the 预期 lines and decide nothing.
     returns); a snapshot before and after with the names that change and why; tests (the measure; the turnover ratio
     on a saved sample); the CN history rerun; pytest passes; the fresh-context stage review; status; committed; stage
     30's card.
-30. **Quality ingredients with a published premium** (the review's part 3). The quality family in every market:
+30. **Quality ingredients with a published premium** (the review's part 3; done 2026-11-29, Status). The quality family in every market:
     out, the three ingredients the replication work finds without a premium in returns: margin stability (earnings
     stability), debt ÷ assets (capital structure) and the 5-year profit growth over assets (growth in profitability)
     (Hsu, Kalesnik and Kose, FAJ 2019; for leverage also Jensen, Kelly and Pedersen, JF 2023, whose low-leverage theme
@@ -4670,6 +4808,8 @@ above).
   - History (verified in Phase 7, 2026-10-18): RPT_LICO_FN_CPD has DEDUCT_BASIC_EPS (扣非 EPS) and WEIGHTAVG_ROE for every report period back to 2015 (4,329 rows for 2015-12-31, ~5,580 recently); both are also in the weekly quarterly tables, which give the TTM 扣非 EPS (eps_deduct_ttm in the snapshot; there is no 扣非 profit amount). RPT_VALUEANALYSIS_DET filtered by TRADE_DATE has the whole market from 2018-12-28 (3,354 rows) and nothing for 2016-06-30; non-trading days return no rows. 业绩预告 RPT_PUBLIC_OP_NEWPREDICT filtered by NOTICE_DATE or REPORT_DATE: one row per stock, period and indicator (PREDICT_FINANCE_CODE 004 net profit, 005 扣非 net profit, ...), with the amount and year-on-year ranges, PREDICT_TYPE (预增, 扭亏, 略减, ...) and last year's figure; ~14,300 rows in 13 months.
   - Price history and turnover: 通达信 official daily packages, www.tdx.com.cn/products/data/data/g4day/<YYYYMMDD>.zip (whole market in one ~2.7 MB file per day). Returns are chained as close ÷ exchange prev-close, which is ex-rights adjusted (checked on ex-dividend days).
   - Tradable shares by day (stage 29, the base of Sell's share turnover): Eastmoney's RPT_VALUEANALYSIS_DET, FREE_SHARES_A, the whole market in one request a day (pageSize 5000), every trading day kept back to 2018. Equal to Baostock's turnover base (volume ÷ turn) within 0.04% on 1,773 names on 2026-11-27; the share turnover is the 通达信 package's volume over it. Volume alone, with one share count over the year, isn't enough: on the history's 93 month ends it ranks the 400 largest at a correlation of 0.90 with the share turnover's ratio and changes 1.4 of the 10 Sells a month (BACKTEST.md section 32), lock-up expiries and placements being common among A-shares listed a few years.
+  - Total shares a year ago (stage 30, net share issuance): the same table's TOTAL_SHARES on the trading day on or before today less 365 days, the whole market in one request when that day moves (data/fundamentals/cn_shares_ago.csv.gz, 44 KB). Today's count is the quotes'. The bonus shares between come from cn_dividends (RPT_SHAREBONUS_DET's BONUS_IT_RATIO, ex-dates in the last ~13 months). For the history the month-end totals from the same table and RPT_SHAREBONUS_DET since 2017 (data/backtest/cn_bonus.csv.gz, 4,635 issues, 24 KB).
+  - US and HK share counts for net issuance (stage 30) come from tables already kept: SEC's annual history (data/history/us_annual.csv.gz: year-end shares, diluted averages) with Yahoo's splits, and Eastmoney's HK main indicators (data/history/hk_results.csv.gz: profit and basic EPS per report) with Yahoo's splits. The backtest's published factors for stage 30's measurement check, downloaded by hand once (data/backtest/published/, 3 MB): AQR's Quality-Minus-Junk-Factors-Monthly.xlsx (read with openpyxl, the backtest group only) and Kenneth French's F-F_Research_Data_5_Factors_2x3_CSV.zip.
   - A/H pairs: the Eastmoney AH list.
   - 10-year yield: the ChinaBond 10-year yield as republished in Eastmoney datacenter RPTA_WEB_TREASURYYIELD (EMM00166466).
   - Not used (2026-10-17): the push2 list API (clist) and push2delay dropped every connection after ~25 requests; Eastmoney kline is the same push2 family; Tencent's adjusted kline adds dividends instead of compounding them (understates momentum); yield.chinabond.com.cn timed out.

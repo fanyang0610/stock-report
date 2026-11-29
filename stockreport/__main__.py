@@ -33,6 +33,8 @@ def scored(market: str, today: date) -> tuple[pd.DataFrame, dict]:
     universe, info = {"cn": build_cn, "us": build_us, "hk": build_hk}[market](today)
     universe["price_date"] = info["quote_date"]
     universe = universe.join(signals.long_run(history.YEARS[market](), today.isoformat(), history.quote_per(market)))
+    if market != "cn":  # CN's net issuance is the build's (universe.cn_issuance: daily counts)
+        universe["iss"] = history.issuance(market, today.isoformat()).reindex(universe.index)
     cn = None
     if market == "cn":
         table = pd.read_csv(eastmoney.CN_DEDUCT, dtype={"code": str, "period": str, "notice_date": str})

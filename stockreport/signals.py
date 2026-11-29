@@ -11,12 +11,12 @@ import pandas as pd
 
 FAMILIES = {  # family -> market -> components (stage 16: growth's three went to quality and momentum)
     "value": {m: ["ep", "fep", "bp", "sp", "ev", "dy", "ep8"] for m in ("cn", "hk", "us")},
-    "quality": {m: [prof, "cash", "debt", "prof8", "gm8", "vol", "roa5"]
+    "quality": {m: [prof, "cash", "prof8", "vol", "iss"]  # stage 30: gm8, debt and roa5 out, net issuance in
                 for m, prof in (("cn", "roe"), ("hk", "roe"), ("us", "gpa"))},
     "momentum": {"cn": ["sue", "pg", "rg", "rev"], "hk": ["mom", "pg", "rg", "rev"], "us": ["mom", "pg", "rg", "rev"]},
 }
 MIDDLE = 0.5  # a missing component's percentile in its family's mean: the middle (Gu, Kelly and Xiu 2020)
-LOWER_IS_BETTER = {"debt", "vol"}
+LOWER_IS_BETTER = {"vol", "iss"}
 LONG_YEARS, LONG_MIN, PROF_CLIP = 8, 5, (-0.5, 1.5)  # the last 8 fiscal years, at least 5; a yearly ratio on a tiny base
 STALE_YEARS = 2  # the latest of them at most 2 calendar years before the day's (one annual report missing at most)
 # Campbell, Hilscher and Szilagyi (2008), Table 4, failure within 12 months (Gray and Carlisle's distress screen). For a
@@ -99,10 +99,8 @@ def forward(df: pd.DataFrame, today: date) -> pd.DataFrame:
 
 def long_run(years: pd.DataFrame, day: str, rate: pd.Series | None = None) -> pd.DataFrame:
     """Per stock, from its last LONG_YEARS fiscal years public by `day` (history.YEARS: code, year, core, assets, roa,
-    gm, currency, avail), at least LONG_MIN of them: the average ROA (prof8; Gray and Carlisle's franchise power),
-    gross-margin stability (gm8: mean ÷ standard deviation), the 5-year growth in profit over the assets 5 years before
-    (roa5: the latest year's profit minus that year's, Asness, Frazzini and Pedersen's growth in ROA) and the normal
-    year's profit (norm8, for signals.components' ep8): the average ROA × the latest year's total assets, Damodaran's
+    currency, avail), at least LONG_MIN of them: the average ROA (prof8; Gray and Carlisle's franchise power) and the
+    normal year's profit (norm8, for signals.components' ep8): the average ROA × the latest year's total assets, Damodaran's
     scaled average (Investment Valuation, ch. 22: the average return × today's size, so a company that grew its
     capital or its share count over the years isn't judged on a smaller company's profit, as an average of the
     amounts would), in the quote currency at `rate` (quote-currency units per unit of each currency; None: one
@@ -114,17 +112,38 @@ def long_run(years: pd.DataFrame, day: str, rate: pd.Series | None = None) -> pd
     y = years[(years["avail"] != "") & (years["avail"] <= day)].sort_values(["code", "year"])
     y = y.groupby("code").tail(LONG_YEARS).copy()
     y["prof"] = y["roa"].clip(*PROF_CLIP)
-    g, gm = y.groupby("code"), y.groupby("code")["gm"]
+    g = y.groupby("code")
     last = y.drop_duplicates("code", keep="last").set_index("code")
     prof8 = g["prof"].mean().where(g["prof"].count() >= LONG_MIN)
     assets = last["assets"] if rate is None else last["assets"] * last["currency"].map(rate)
-    before = y.set_index(["code", "year"])[["core", "assets"]].reindex(
-        pd.MultiIndex.from_arrays([last.index, last["year"] - 5])).set_axis(last.index)
-    return pd.DataFrame({"prof8": prof8,
-                         "gm8": (gm.mean() / gm.std().where(gm.std() > 0)).where(gm.count() >= LONG_MIN),
-                         "roa5": ((last["core"] - before["core"]) / before["assets"].where(before["assets"] > 0)),
-                         "norm8": prof8 * assets}
-                        ).where(last["year"] >= int(day[:4]) - STALE_YEARS, axis=0)
+    return pd.DataFrame({"prof8": prof8, "norm8": prof8 * assets}).where(last["year"] >= int(day[:4]) - STALE_YEARS, axis=0)
+
+
+def issuance(counts: pd.DataFrame, splits: pd.DataFrame, exact: bool = False) -> pd.Series:
+    """Net share issuance (iss; lower is better): the log change in split-adjusted shares outstanding over a year,
+    log(shares ÷ (before × the splits between)): the payout leg of Asness, Frazzini and Pedersen's quality minus junk
+    (2019; AQR's published factor), Pontiff and Woodgate (2008), Fama and French's (2008) net share issues. A buyback
+    reads below 0, a placement or a stock-paid acquisition above. counts: code -> shares, before (the count a year
+    earlier), since (its day). splits: code, date, ratio (new shares per old, a bonus issue's 1 + bonus per share).
+    exact: counts as of their days (CN's daily totals), the ratios dated after `since`; else report counts, which a
+    later report restates for a split in some years only (SEC's, Eastmoney's HK EPS): of 1 and the products of
+    consecutive splits after `since`, the one closest to the change in logs (as history.us_books puts SEC's counts in
+    today's units), so a split is never read as issuance and the issuance beside it is kept. None where either count
+    is missing or not positive."""
+    c = counts[(counts["shares"] > 0) & (counts["before"] > 0)]
+    change = np.log(c["shares"] / c["before"])
+    s = splits[splits["code"].isin(set(c.index))].sort_values("date")
+    for code, g in s.groupby("code"):
+        later = g.loc[g["date"] > c.at[code, "since"], "ratio"].to_numpy(float)
+        if not len(later):
+            continue
+        if exact:
+            change[code] -= np.log(later).sum()
+            continue
+        logs = np.log(later)
+        options = [0.0] + [logs[i:j].sum() for i in range(len(logs)) for j in range(i + 1, len(logs) + 1)]
+        change[code] -= min(options, key=lambda o: abs(change[code] - o))
+    return change.reindex(counts.index)
 
 
 def distress(df: pd.DataFrame) -> pd.Series:
@@ -149,11 +168,11 @@ def distress(df: pd.DataFrame) -> pd.Series:
 def components(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None) -> pd.DataFrame:
     """Each component's raw value (NaN where it doesn't apply). E/P on 扣非 TTM in CN (reported profit where 扣非 is
     missing), and on profit to common shareholders in the US (B/P and ROE on common book, history.us_preferred); B/P only on
-    a positive book; S/P and cash backing not for banks, insurers and brokers, debt not for the financial sector
-    (universe.fin_sector: the fee businesses too, whose consolidated liabilities are clients' or funds'). Forward E/P is the next 12 months'
+    a positive book; S/P and cash backing not for banks, insurers and brokers. Forward E/P is the next 12 months'
     consensus EPS over the price (forward), the revisions next year's consensus now minus 91 days ago over the price,
     the same fiscal year at both dates (Chan, Jegadeesh and Lakonishok 1996), both with at least 3 estimates. EBIT/EV
-    and margin stability not for financials either; revenue and profit growth are the latest report's against a year
+    not for financials either; net issuance (issuance) for every stock, financials too (a bank's placement dilutes as
+    any company's does); revenue and profit growth are the latest report's against a year
     earlier (CN and HK year to date, US trailing 12 months); the long-run columns come from long_run, ep8 being its
     normal year's profit over today's market value (Graham's price over average earnings, scaled as Damodaran's)."""
     fin = df["financial"].astype(bool)
@@ -170,14 +189,13 @@ def components(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None) ->
         "sp": (df["revenue_ttm"] / df["mcap"]).where(~fin & (df["revenue_ttm"] > 0)),
         "roe": (earnings / (book * df["shares"])).where(book > 0) if market == "us" else df["roe"],
         "cash": ((df[ocf] - df[npf]) / df[rev]).where(~fin & (df[rev] > 0)),
-        "debt": df["debt_ratio"].where(~df["fin_sector"].astype(bool)),
         "mom": df["mom_12_1"],
         "fep": (col("eps_ntm") / df["price"]).where(col("analysts") >= MIN_ANALYSTS),
         "rev": ((col("est_now") - col("est_90")) / df["price"]).where(col("est_n") >= MIN_ANALYSTS),
         "ev": (col("ebit") / col("ev")).where(~fin & (col("ev") > 0)),
         "dy": col("div_yield"), "ep8": col("norm8") / df["mcap"],
-        "prof8": col("prof8"), "gm8": col("gm8").where(~fin), "vol": col("vol_1y"),
-        "rg": col("rev_growth"), "pg": col("np_growth"), "roa5": col("roa5"),
+        "prof8": col("prof8"), "vol": col("vol_1y"), "iss": col("iss"),
+        "rg": col("rev_growth"), "pg": col("np_growth"),
     }, index=df.index)
     if market == "us":
         out["gpa"] = (df["gp_ttm"] / df["assets"]).where(~fin & (df["assets"] > 0))

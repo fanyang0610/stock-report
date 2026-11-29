@@ -14,7 +14,7 @@ from stockreport import crosscheck
 from stockreport.config import CONFIG, DATA
 from stockreport.fetch import eastmoney, frames, hkex, index, nasdaq, sec, swclass, tdx, yahoo
 from stockreport.research.sheet import ebit
-from stockreport.signals import forward, fy_end
+from stockreport.signals import forward, fy_end, issuance
 
 log = logging.getLogger(__name__)
 A_SHARE = re.compile(r"^(60[0-5]\d{3}|68[89]\d{3}|00[0-3]\d{3}|30[01]\d{3})$")
@@ -218,6 +218,18 @@ def abnormal_turnover(prices: pd.DataFrame, free: pd.DataFrame, codes: list[str]
     return ratio.reindex(codes)
 
 
+def cn_issuance(shares: pd.Series, ago: pd.DataFrame, today: date) -> pd.Series:
+    """CN net share issuance (signals.issuance): today's total shares (the quotes') against the total a year earlier
+    (eastmoney.update_cn_shares_ago: Eastmoney's count as of that day), less the bonus shares (送转) with ex-dates
+    between (cn_dividends: 1 + the bonus per share), counts as of their days, so exact."""
+    bonus = pd.read_csv(DATA / "fundamentals" / "cn_dividends.csv.gz", dtype={"code": str, "ex_date": str})
+    bonus = bonus[(bonus["bonus"] > 0) & (bonus["ex_date"] <= today.isoformat())]
+    ago = ago.drop_duplicates("code").set_index("code").reindex(shares.index)
+    counts = pd.DataFrame({"shares": shares, "before": ago["shares"], "since": ago["date"]})
+    splits = pd.DataFrame({"code": bonus["code"], "date": bonus["ex_date"], "ratio": 1 + bonus["bonus"]})
+    return issuance(counts, splits, exact=True)
+
+
 def dividends(path: Path, today: date) -> pd.Series:
     """Cash dividends per share (quote currency) with ex-dates in the last 365 days."""
     if not path.exists():
@@ -307,6 +319,7 @@ def build_cn(today: date) -> tuple[pd.DataFrame, dict]:
     df["tdx_close"] = prices[prices["date"] == last].set_index("code")["close"].reindex(df.index)
     df = df.join(price_metrics(prices, list(df.index)))
     df["abturn"] = abnormal_turnover(prices, eastmoney.load_cn_free(), list(df.index))
+    df["iss"] = cn_issuance(df["shares"], eastmoney.load_cn_shares_ago(), today)
     fund = ttm(load_results())
     df = df.join(fund.reindex(columns=["period", "notice_date", "revenue_ttm", "np_ttm", "bps", "eps", "ocfps",
                                        "gross_margin", "rev_yoy", "np_yoy", "revenue", "np"]))

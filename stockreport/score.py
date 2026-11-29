@@ -8,13 +8,14 @@ each family among the peers; a card's why-line names its two strongest component
 30%+ fall in 6 months, or else its weakest component. The distress logit (signals.distress) goes with the score for
 the buys' screen (lists.screened)."""
 
+import numpy as np
 import pandas as pd
 
 from stockreport.config import CONFIG
 from stockreport.signals import FAMILIES, MIDDLE, components, distress, peer_rank, peers, percentiles
 
 NAMES = {"value": "价值", "quality": "质量", "momentum": "动量"}
-SIGNED = {"cash", "mom", "sue", "rev", "rg", "pg", "roa5"}  # worded by the figure's sign; the rest by the peers' median
+SIGNED = {"cash", "mom", "sue", "rev", "rg", "pg", "iss"}  # worded by the figure's sign; the rest by the peers' median
 WORDS = {  # component -> (good, bad, the figure shown)
     "ep": ("市盈率低", "市盈率高", lambda x: f"PE {1 / x:.1f}" if x > 0 else "亏损"),
     "fep": ("预期市盈率低", "预期市盈率高", lambda x: f"未来 12 个月 PE {1 / x:.1f}" if x > 0 else "未来 12 个月预期亏损"),
@@ -23,7 +24,6 @@ WORDS = {  # component -> (good, bad, the figure shown)
     "roe": ("ROE 高", "ROE 低", lambda x: f"{x:.0%}"),
     "gpa": ("毛利/总资产高", "毛利/总资产低", lambda x: f"{x:.0%}"),
     "cash": ("经营现金流多于利润", "利润缺少现金支撑", lambda x: f"差额占营收 {x:+.0%}"),
-    "debt": ("负债率低", "负债率高", lambda x: f"{x:.0%}"),
     "mom": ("近一年股价走强", "近一年股价走弱", lambda x: f"{x:+.0%}"),
     "sue": ("最新季度扣非利润好于往年同期", "最新季度扣非利润差于往年同期", lambda x: f"SUE {x:+.1f}"),
     "rev": ("分析师 3 个月上调{}盈利预测", "分析师 3 个月下调{}盈利预测", lambda x: f"相当于股价的 {x:+.1%}"),  # the year: phrase
@@ -31,11 +31,10 @@ WORDS = {  # component -> (good, bad, the figure shown)
     "dy": ("股息率高", "股息率低", lambda x: f"{x:.1%}"),
     "ep8": ("多年平均盈利水平的市盈率低", "多年平均盈利水平的市盈率高", lambda x: f"PE {1 / x:.1f}" if x > 0 else "多年平均亏损"),
     "prof8": ("8 年平均资产回报率高", "8 年平均资产回报率低", lambda x: f"{x:.0%}"),
-    "gm8": ("毛利率多年稳定", "毛利率多年波动大", lambda x: f"均值/标准差 {x:.1f}"),
     "vol": ("股价波动小", "股价波动大", lambda x: f"年化 {x:.0%}"),
     "rg": ("营收同比增长", "营收同比下降", lambda x: f"{x:+.0%}"),
     "pg": ("利润同比增长", "利润同比下降", lambda x: f"{x:+.0%}"),
-    "roa5": ("5 年利润增长", "5 年利润下降", lambda x: f"相当于 5 年前总资产的 {x:+.0%}"),
+    "iss": ("股本一年没有增加", "股本一年增加", lambda x: f"{np.expm1(x):+.1%}"),  # good at or below 0: a buyback
 }
 
 
@@ -79,6 +78,8 @@ def score(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None, lines: 
 def reads_well(row: pd.Series, c: str, market: str) -> bool:
     """A component's words are the good ones: a positive figure, else above the peers' median."""
     key = "roe" if c == "gpa" and market == "us" and row["financial"] else c
+    if key == "iss":  # net issuance reads well at or below 0 (no new shares, or a buyback)
+        return bool(row["c_iss"] <= 0)
     return bool(row[f"c_{key}"] > 0) if key in SIGNED else bool(row[f"p_{c}"] >= 0.5)
 
 

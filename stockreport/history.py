@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from stockreport.fetch import HISTORY
+from stockreport.signals import STALE_YEARS
 
 ROE_CLIP = (-0.5, 1.5)  # a yearly ROE on a tiny book can't dominate an average
 SHARE_JUMP = np.log(1.6)  # share count change no split explains: the history before it is not comparable
@@ -101,6 +102,74 @@ def hk_years() -> pd.DataFrame:
 
 
 YEARS = {"cn": cn_years, "us": us_years, "hk": hk_years}
+COUNT_ROUNDING = 0.01  # an HK count from an EPS whose rounding can move it more than 1% is left out (ABC: 0.37-0.40)
+COUNT_SLIP = 100  # a US year-end count this far from the same report's diluted average is a units slip (PKG 2025)
+
+
+def listed(counts: pd.DataFrame, market: str) -> pd.DataFrame:
+    """The counts whose earlier one is from a month the stock traded (its monthly prices, yahoo.update_history): a
+    count from before a listing or a spin-off (Ralliant's 100 shares held by Fortive, a new HK listing's pre-IPO
+    shares) isn't a listed company's issuance."""
+    first = read(f"{market}_monthly").groupby("code")["month"].min()
+    return counts[counts["since"].str[:7] >= counts.index.map(first).fillna("9999")]
+
+
+def us_counts(day: str) -> pd.DataFrame:
+    """US shares outstanding for net issuance (signals.issuance, with read("us_splits")): each code's latest fiscal
+    year public by `day` (us_annual's shares: SEC's CommonStockSharesOutstanding at the year end, else the cover
+    count a few weeks later) and the fiscal year before it; since: that year's end. Fama and French's (2008) annual
+    net share issues, from the reports the 8-year ROA reads. Where either year lacks that count (Meta and Accenture tag
+    it by class only), both years' diluted weighted average shares instead. A year whose count is over COUNT_SLIP times off the same
+    report's diluted weighted average has none (SEC's units slips: Packaging Corp's 2025 count read 89bn shares for its
+    89.6m, Digital Realty's 2024 336,637 for 331m); an earlier count from before the listing none either (listed)."""
+    a = us_annual()
+    a = a[a["avail"] <= day]
+    slip = (a["shares"] / a["dil_shares"]).pipe(lambda r: (r > COUNT_SLIP) | (r < 1 / COUNT_SLIP))
+    a = a.assign(shares=a["shares"].where((a["shares"] > 0) & ~slip), dil_shares=a["dil_shares"].where(a["dil_shares"] > 0))
+    last = a.groupby("code").tail(1).set_index("code")
+    prev = a.set_index(["code", "year"]).reindex(pd.MultiIndex.from_arrays([last.index, last["year"] - 1])).set_axis(last.index)
+    both = last["shares"].notna() & prev["shares"].notna()  # else the diluted average both years, a like-for-like pair
+    out = pd.DataFrame({"shares": last["shares"].where(both, last["dil_shares"]),
+                        "before": prev["shares"].where(both, prev["dil_shares"]), "since": prev["fy_end"]})
+    return listed(out[last["year"] >= int(day[:4]) - STALE_YEARS], "us")
+
+
+def issuance(market: str, day: str) -> pd.Series:
+    """US or HK net share issuance by `day` (signals.issuance on us_counts or hk_counts, their report counts
+    split-adjusted by the market's splits)."""
+    from stockreport.signals import issuance as iss
+    return iss((us_counts if market == "us" else hk_counts)(day), read(f"{market}_splits"))
+
+
+def hk_counts(day: str) -> pd.DataFrame:
+    """HK shares for net issuance: the EPS denominator, profit to shareholders over basic EPS (the weighted average
+    shares of the period, as reported: Eastmoney's main indicators carry today's issued shares back to every period,
+    and its EPS figures are as first reported), of the latest report public by `day` and of the same period a year
+    earlier (an interim against the interim, a year against the year); since: that period's end. The latest pair that
+    passes the rounding bound, so it can be an older year's, at most STALE_YEARS before the day's. Profit and EPS are
+    in CNY at the same period-end rate, so the rate drops out. Most EPS figures are given to 2 decimals in the
+    reporting currency: a count whose EPS's rounding (half a unit of the figure's last decimal, at least the second;
+    a reporting currency's half cent where Eastmoney converted it) can move it more than COUNT_ROUNDING is left out; an earlier count from before the listing too (listed)."""
+    from stockreport.fetch import yahoo
+    h = hk_results()
+    h = h[(h["avail"] <= day) & h["np"].notna() & (h["eps"] != 0)].drop_duplicates(["code", "period"], keep="last")
+    cons = pd.read_csv(yahoo.CONSENSUS, dtype={"code": str}) if yahoo.CONSENSUS.exists() else \
+        pd.DataFrame(columns=["code", "report_currency"])
+    currency = h["code"].map(cons.dropna(subset=["report_currency"]).drop_duplicates("code", keep="last")
+                             .set_index("code")["report_currency"])
+    places = pd.Series(8, index=h.index)
+    for k in range(7, -1, -1):  # the fewest decimals that give the figure ...
+        places = places.where((h["eps"].round(k) - h["eps"]).abs() > 1e-9, k)
+    places = places.clip(lower=2)  # ... 2 at least: 0.40 reads as 0.4 (a 0.220 is taken as 2 decimals: left out sooner)
+    rate = yahoo.cny_per(currency.fillna("").astype(str), h["period"]).where(currency.notna())
+    half = (0.5 * 10.0 ** -places).where(currency == "CNY", 0.005 * rate)
+    h = h.assign(shares=h["np"] / h["eps"], exact=half / h["eps"].abs() <= COUNT_ROUNDING)
+    h = h[(h["shares"] > 0) & h["exact"]]
+    last = h.groupby("code").last()
+    year_ago = (pd.to_datetime(last["period"]) - pd.DateOffset(years=1)).dt.strftime("%Y-%m-%d")
+    before = h.set_index(["code", "period"])["shares"].reindex(pd.MultiIndex.from_arrays([last.index, year_ago]))
+    out = pd.DataFrame({"shares": last["shares"], "before": before.to_numpy(), "since": year_ago}, index=last.index)
+    return listed(out[last["period"].str[:4].astype(int) >= int(day[:4]) - STALE_YEARS], "hk")
 
 
 def quote_per(market: str) -> pd.Series | None:

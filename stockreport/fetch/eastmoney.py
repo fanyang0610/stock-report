@@ -91,6 +91,33 @@ def load_cn_free() -> pd.DataFrame:
     return pd.read_csv(CN_FREE, dtype={"code": str, "date": str})
 
 
+CN_SHARES_AGO = DATA / "fundamentals" / "cn_shares_ago.csv.gz"
+
+
+def update_cn_shares_ago(days: list[str]) -> None:
+    """Every A-share's total shares (RPT_VALUEANALYSIS_DET's TOTAL_SHARES, as of the day) on the trading day a year
+    before the latest of `days` (the daily prices' days: the last on or before it less 365 days), the earlier count of
+    net share issuance (signals.issuance; the day's own count is the quotes'). One request when that day moves."""
+    last = date.fromisoformat(max(days))
+    earlier = [d for d in days if d <= (last - timedelta(days=365)).isoformat()]
+    if not earlier:
+        raise RuntimeError(f"no trading day a year before {last} in the daily prices")
+    day = max(earlier)
+    if CN_SHARES_AGO.exists() and pd.read_csv(CN_SHARES_AGO, dtype=str, nrows=1)["date"].iloc[0] == day:
+        return
+    rows = datacenter("RPT_VALUEANALYSIS_DET", f"(TRADE_DATE='{day}')", "SECURITY_CODE,TOTAL_SHARES", page_size=5000)
+    if len(rows) < 4000:
+        raise RuntimeError(f"RPT_VALUEANALYSIS_DET on {day}: {len(rows)} rows")
+    write(pd.DataFrame(rows).rename(columns={"SECURITY_CODE": "code", "TOTAL_SHARES": "shares"}).assign(date=day)
+          [["date", "code", "shares"]].dropna(), CN_SHARES_AGO)
+    log.info("cn total shares on %s: %d", day, len(rows))
+
+
+def load_cn_shares_ago() -> pd.DataFrame:
+    return pd.read_csv(CN_SHARES_AGO, dtype={"code": str, "date": str}) if CN_SHARES_AGO.exists() else \
+        pd.DataFrame(columns=["date", "code", "shares"])
+
+
 def cn_largest() -> list[str]:
     """The largest A-shares by today's market value: the ones Tencent's quotes cross-check."""
     quotes = pd.read_csv(DATA / "quotes" / "cn.csv.gz", dtype={"code": str})

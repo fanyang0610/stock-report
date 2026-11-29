@@ -9,6 +9,8 @@ sector, equal amounts within it) to split the 20 names' lead over the fund into 
 amounts. Stage 17: each month's lists keep the month before's names within the buffer (lists.buffered), and Sell is
 the live rule's expensive, low-quality names (lists.junk; the history has no distress inputs, so its safety part sits
 at the middle; stage 29: CN's Sell is E/P and abnormal turnover, from Baostock's daily turn, backtest/turn.py).
+Stage 30: quality's net share issuance from the counts each market's live build reads (US SEC's year-end counts, HK
+the EPS denominator, history.issuance; CN Eastmoney's month-end totals less the bonus shares, cn_issuance).
 Stage 17d: the same rule keeps momentum's top fifth off Sell (lists.sells; the history's momentum
 family has no revisions). Stage 27: the names a survivor-only history leaves out (backtest/dead.py): CN's delisted
 A-shares and HK's delisted names the free sources keep enter the snapshots; the US lists' bankruptcies are put back at
@@ -86,6 +88,25 @@ def quote_per(market: str, m: str, day, fx_month: pd.DataFrame | None) -> pd.Ser
     return pd.Series((per / per[cur == "HKD"].iloc[0]).to_numpy(), index=cur)
 
 
+def cn_counts() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """CN net issuance's inputs: every A-share's total shares at each month end (Eastmoney's, as of the day, delisted
+    names too: panel.cn_valuations) and the bonus shares since 2017 (backtest/fetch.py bonus) as signals.issuance's
+    splits."""
+    v = panel.cn_valuations()
+    v = v.assign(month=v["date"].str[:7]).sort_values("date").drop_duplicates(["month", "code"], keep="last")
+    b = pd.read_csv(panel.BT / "cn_bonus.csv.gz", dtype={"code": str, "ex_date": str})
+    return v, pd.DataFrame({"code": b["code"], "date": b["ex_date"], "ratio": 1 + b["bonus"]})
+
+
+def cn_issuance(v: pd.DataFrame, bonus: pd.DataFrame, m: str) -> pd.Series:
+    """The month end's total shares against those 12 month ends earlier, less the bonus shares between (exact: the
+    counts are as of their days), as the live build's universe.cn_issuance."""
+    now, then = (v[v["month"] == k].set_index("code") for k in (m[:7], str(pd.Period(m[:7], "M") - 12)))
+    counts = pd.DataFrame({"shares": now["shares"], "before": then["shares"].reindex(now.index),
+                           "since": then["date"].reindex(now.index)})
+    return signals.issuance(counts, bonus[bonus["date"] <= now["date"].max()], exact=True)
+
+
 def prepare(s: pd.DataFrame, market: str, m: str, ytd: pd.DataFrame | None) -> pd.DataFrame:
     """The live universe's extra columns for one snapshot: sector, year-to-date figures for the cash backing, and the
     US preferred-equity shares."""
@@ -125,6 +146,7 @@ def frame(market: str) -> pd.DataFrame:
     years = history.YEARS[market]()
     fx_month = panel.Monthly(market).close if market == "us" else None
     surge = turn.Abnormal() if market == "cn" else None  # CN Sell's abnormal turnover (stage 29; backtest/turn.py)
+    counts = cn_counts() if market == "cn" else None  # CN's month-end totals and bonus shares (stage 30)
     for m, d in snaps.items():
         if m < run.START.get(market, ""):
             continue
@@ -134,6 +156,7 @@ def frame(market: str) -> pd.DataFrame:
         if surge is not None:
             s["abturn"] = surge.at(day.isoformat(), s.index)
         s = s.join(signals.long_run(years, day.isoformat(), quote_per(market, m, day, fx_month)))
+        s["iss"] = (cn_issuance(*counts, m) if market == "cn" else history.issuance(market, day.isoformat())).reindex(s.index)
         cn = signals.cn_deduct(deduct, (day - timedelta(days=1)).isoformat()) if market == "cn" else None  # public before
         sc = score(s, market, cn, lines=False)
         rows.append(sc.reindex(columns=KEEP + [c for c in sc if c.startswith("p_")]).join(d["fwd"]).assign(date=m))

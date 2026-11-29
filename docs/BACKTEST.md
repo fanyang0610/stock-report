@@ -1960,3 +1960,94 @@ tradable shares (Eastmoney's FREE_SHARES_A, equal to Baostock's base within 0.04
   uv run --group backtest python -m backtest.turn fetch   # Baostock's daily turn for the frames' names (~30 min)
   uv run python -m backtest.turn check                    # the turnover's base: turn against volume
   uv run python -m backtest.qvm frame cn && uv run python -m backtest.qvm run cn
+
+## 33. Stage 30: quality ingredients with a published premium (2026-11-29; backtest/published.py, backtest/qvm.py)
+Two parts. (a) The US measurement check before the change, against the published factors. (b) The change in every
+market and the history rerun. Neither decides anything (PLAN.md rule 12): the change follows the replication
+literature (Hsu, Kalesnik and Kose 2019; Jensen, Kelly and Pedersen 2023; Hou, Mo, Xue and Zhang 2020; docs/reviews/
+REVIEW-2026-11-28-sell-quality.md part 3). It was written into PLAN.md before either run.
+
+**(a) The US quality components beside AQR's QMJ and French's RMW.** Each component's top fifth minus bottom fifth on
+the next month's return. A month-end portfolio earns the following month. The fifths are taken over the history
+frame's percentiles, which are already within each peer group. Equal weights and value weights (the month end's
+market value). All names, and those headquartered in the United States, which drops most foreign filers. The months
+run 2018-02 to 2026-09 (104; the 8-year ROA and margin stability 90, the 5-year growth 78). The published series are
+for the same months: AQR's "Quality Minus Junk: Factors, Monthly" (USA, file of 2026-11-27) and French's RMW (5
+factors 2x3, CRSP 202609), downloaded by hand with your OK of 2026-11-29 (data/backtest/published/). The components
+that left are from stage 29's frame and the new ones from stage 30's. "A year" is 12 × the monthly mean, and the
+sub-periods are means a year.
+
+| all names | weights | a year | corr QMJ | corr RMW | QMJ's sign | 2019-20 | 2021-22 | 2023 | 2024-26 |
+|---|---|---|---|---|---|---|---|---|---|
+| gross profit ÷ assets | equal | +0.6% | 0.24 | 0.13 | 54% | +0.9 | +0.4 | −2.9 | −2.1 |
+| | value | +10.4% | 0.04 | 0.08 | 50% | +14.7 | +7.8 | +9.9 | +7.5 |
+| cash backing | equal | +0.5% | −0.32 | −0.27 | 40% | +4.3 | −2.2 | +7.1 | −3.9 |
+| | value | −0.1% | −0.23 | −0.32 | 46% | +7.6 | −8.7 | +12.3 | −6.5 |
+| 8-year ROA | equal | −6.5% | 0.51 | 0.30 | 69% | −4.6 | −0.1 | −8.4 | −11.7 |
+| | value | +4.6% | 0.20 | 0.24 | 61% | +13.6 | +8.7 | +3.5 | −3.6 |
+| low volatility | equal | −12.6% | 0.70 | 0.42 | 77% | −20.0 | −2.5 | −29.6 | −14.4 |
+| | value | −7.3% | 0.76 | 0.54 | 73% | −0.6 | +11.8 | −32.2 | −23.1 |
+| *out:* debt ÷ assets | equal | −2.6% | −0.10 | −0.13 | 59% | −1.6 | −3.1 | −2.5 | −4.1 |
+| | value | −3.9% | −0.21 | −0.26 | 46% | −17.4 | −6.7 | +1.1 | +6.9 |
+| *out:* margin stability | equal | −7.2% | 0.46 | 0.31 | 61% | +1.3 | −2.2 | −15.5 | −13.1 |
+| | value | −6.5% | 0.50 | 0.49 | 62% | +7.0 | +9.8 | −2.5 | −28.5 |
+| *out:* 5-year profit growth | equal | −6.5% | 0.05 | 0.08 | 49% | −37.3 | −4.7 | +2.9 | −2.8 |
+| | value | −2.5% | −0.15 | −0.08 | 50% | −29.3 | −9.7 | +10.4 | +5.2 |
+| *in:* net share issuance | equal | +0.9% | 0.51 | 0.49 | 59% | −5.2 | +10.5 | −12.6 | +3.3 |
+| | value | +4.0% | 0.37 | 0.30 | 64% | +2.7 | +17.5 | −19.3 | +4.8 |
+| quality, stage 29 (7 parts) | equal | −7.4% | 0.52 | 0.28 | 64% | −8.2 | −5.8 | −10.9 | −13.0 |
+| | value | −0.9% | 0.31 | 0.25 | 51% | +4.1 | −2.8 | +3.2 | −7.2 |
+| quality, stage 30 (5 parts) | equal | −6.2% | 0.67 | 0.37 | 69% | −11.4 | +2.3 | −18.5 | −9.2 |
+| | value | +4.4% | 0.63 | 0.46 | 65% | +9.8 | +10.3 | −7.0 | −4.4 |
+| US-headquartered: quality, stage 29 | equal / value | −7.0% / −1.0% | 0.53 / 0.34 | 0.28 / 0.31 | | | −6.2 / −2.0 | | |
+| US-headquartered: quality, stage 30 | equal / value | −5.8% / +3.5% | 0.69 / 0.64 | 0.40 / 0.50 | | | +4.6 / +11.6 | | |
+| AQR QMJ (US) | | +1.0% | 1 | 0.74 | 100% | −7.6 | +19.7 | −3.5 | −8.2 |
+| French RMW | | +1.9% | 0.74 | 1 | 75% | +0.5 | +15.7 | +4.1 | −6.6 |
+
+What it says:
+- The published factor was weak over these months: QMJ earned +1.0% a year and RMW +1.9%. Its one strong stretch is
+  2021-22 (+19.7%, +15.7%).
+- The measurement tracks it month by month. Low volatility (0.70-0.76), the 8-year ROA and margin stability (0.2-0.5)
+  and net issuance (0.37-0.51) move with QMJ. Our level is lower than QMJ's: QMJ is size-neutral and long-short over
+  the whole CRSP market, ours is fifths of the 800 largest within sectors.
+- Three components ran against QMJ in 2021-22 under both weightings: cash backing, debt and the 5-year growth. Debt
+  and the growth leave in this stage.
+- Cash backing was traced for a fault and none was found: the sign is right (operating cash flow above profit reads
+  well), the figures come only from filings made by each month end, and the live build computes it the same way.
+  The gap is in the definition. Net profit minus operating cash flow counts stock compensation and write-downs as
+  negative accruals. QMJ's accruals are the balance-sheet ones (the working-capital change less depreciation), which
+  don't. On 2021-12, 32% of cash backing's top fifth were loss-makers against 10% of the market: Snowflake's +78% of
+  revenue, Bristol-Myers' acquired-research charge, and software companies paying in stock. In 2022 these led the
+  fall. Cash backing is kept, as the item says; this is a finding, not a fault.
+- Equal weights reward small names over this decade's junk runs: most components are lower equal-weighted than
+  value-weighted. Headquarters barely matters: the US-headquartered rows are within a point or two of all names.
+
+**(b) The history rerun after the change** (the frames rebuilt with net issuance and the five-part family; same
+data; before = stage 29's expect.json, CN from section 32, the US and HK from section 31). Issuance is present on 100%
+of CN's frame rows (every scored A-share has listed a year), 98% of the US's and 62% of HK's (2016: none, the first
+year without a year-earlier report; from 2018 61-70%: an EPS whose rounding can move the count by more than 1% leaves
+it out).
+
+| 12 months from each month end, after costs | CN (510300) before → after | US (SPY) | HK (2800) |
+|---|---|---|---|
+| windows | 81 | 93 | 108 |
+| 20 names over the fund (windows ahead) | +0.6% (37%) → **+3.5% (70%)** | +1.9% (56%) → **+3.8% (55%)** | +2.6% (56%) → **+3.5% (60%)** |
+| 10th / 90th percentile over the fund | −9.5 / +8.9 → −7.4 / +14.0 | −9.1 / +13.5 → −9.6 / +18.4 | −10.2 / +15.5 → −10.2 / +20.1 |
+| largest fall, overlapping portfolio | −33.8% → −19.9% | −24.2% → −25.0% | −38.2% → −33.8% |
+| by sub-period: 2019-20 / 2021-22 / 2023 / 2024-26 | −3.7 / +2.8 / −2.5 / +5.0 → −1.1 / +7.8 / +4.7 / +3.1 | +0.5 / −0.4 / +7.4 / +7.4 → −0.7 / +2.0 / +6.5 / +13.9 | +6.8 / +4.2 / +10.9 / −0.5 → +9.4 / +6.2 / +12.2 / −1.0 |
+| each held year's largest fall: median; worst | −10.9 / −29.3 → −10.2 / −25.6 | −8.3 / −28.7 → −8.9 / −27.5 | −11.5 / −31.6 → −12.0 / −27.2 |
+| the picks: 20 names over the neutral basket (ahead) | −2.2% (30%) → +0.6% (58%) | −1.0% (42%) → +0.9% (39%) | +2.6% (59%) → +3.6% (71%) |
+| Hold 10 over the fund (ahead); volatility | +1.3% (58%) → +0.1% (58%); 13.5% → 13.6% | −6.1% (30%) → −5.6% (35%); 14.0% → 14.2% | −1.9% (43%) → −2.9% (40%); 15.3% → 16.6% |
+| Sell 10 over the fund (ahead); volatility | +3.0% (49%), unchanged: CN Sell reads no quality | +0.8% (53%) → **−5.2% (32%)**; 21.1% → 21.8% | +5.7% (36%) → +4.3% (37%); 32.7% → 31.9% |
+| family check, quality: top fifth − bottom fifth | +1.1% → +2.7% | −9.9% → −7.9% | −1.6% → +0.3% |
+| the score's top fifth − bottom fifth | +2.1% → +2.9% | −6.0% → −4.6% | +3.2% → +3.6% |
+
+The US Sell figure with the bankruptcies put back (dead.py, the total-loss case) is −5.9% (ahead 30%). The US
+quality spread stays negative, as the item expected if the decade's drawdown is the cause (part (a): QMJ itself earned
+about 1% a year over these months). The other figures moved the way a measure closer to the published factor would
+move them, but 81-108 overlapping windows can't tell that from luck. Nothing was kept or changed on them, and the 预期
+lines read the after figures.
+
+  uv run --group backtest python -m backtest.fetch bonus        # CN bonus shares since 2017 (one table, ~10 requests)
+  uv run --group backtest python -m backtest.published          # part (a); reads the stage 29 frame if kept
+  uv run python -m backtest.qvm frame cn|us|hk && uv run python -m backtest.qvm run cn|us|hk
