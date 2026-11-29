@@ -1924,6 +1924,8 @@ error the method review named (F7: old profit set against today's larger company
 history neither confirms nor refutes it. The 预期 lines read the after figures.
 
 ## 32. Stage 29: CN Sell on E/P and abnormal turnover (2026-11-29; backtest/turn.py, backtest/qvm.py)
+(E/P among the peers; section 34 replaces it with E/P across the market, and has the current figures.)
+
 The CN history rerun on stage 27's frames after stage 29's change to CN's Sell measure: the mean of E/P's percentile
 among the peers (the score's own p_ep, 扣非 TTM) and 1 − abnormal turnover's percentile among the scored market, with
 no quality family and no failure logit (PLAN.md "Lists", Sell, CN). Abnormal turnover is the last 30 days' average
@@ -2051,3 +2053,27 @@ lines read the after figures.
   uv run --group backtest python -m backtest.fetch bonus        # CN bonus shares since 2017 (one table, ~10 requests)
   uv run --group backtest python -m backtest.published          # part (a); reads the stage 29 frame if kept
   uv run python -m backtest.qvm frame cn|us|hk && uv run python -m backtest.qvm run cn|us|hk
+
+## 34. CN Sell's E/P across the market (2026-11-29; backtest/qvm.py)
+CN's Sell measure now ranks E/P (扣非 TTM) across the scored market instead of among the peers, as Liu, Stambaugh and
+Yuan (2019) sort it (they also split by size; this list doesn't), with losses at the bottom (PLAN.md "Lists", Sell, CN). The frame keeps each name's E/P (c_ep,
+present on every row); its scores are unchanged (the largest difference is 0), and so are Buy, the families' spreads
+and the US and HK. Same data; before = section 32's Sell and section 33's Hold.
+
+| CN (81 windows, 2019-01..2025-09) | before | after |
+|---|---|---|
+| Sell over the fund, a year (trailing is right) | +3.0% | **+6.4%** |
+| windows with Sell ahead of the fund | 49% | 63% |
+| Sell's 10th / 90th percentile over the fund | −17.9 / +31.8 | −14.7 / +30.1 |
+| Sell's own mean 12-month return (fund +6.6%) | +9.6% | +13.0% |
+| Sell's volatility (fund 18.9%) | 25.0% | 26.6% |
+| Sell's largest fall, overlapping portfolio | −44.9% | −40.5% |
+| Hold over the fund (windows ahead); volatility | +0.1% (58%); 13.6% | +0.6% (59%); 13.7% |
+
+In this history the new Sell led the fund by more, the opposite of what a Sell should do. The rule wasn't chosen or
+kept on it (PLAN.md rule 12): it follows how the source sorts E/P. The windows overlap, the list is 10 equal amounts
+held 12 months, and the source's sorts are value-weighted groups of hundreds of stocks over 1 month (2000-2016). So
+this history neither confirms the source's result for these names nor rules it out. The 预期 line reads the after
+figures. Hold moves only because it leaves out the Sell names.
+
+  uv run python -m backtest.qvm frame cn && uv run python -m backtest.qvm run cn

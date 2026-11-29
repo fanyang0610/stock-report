@@ -511,23 +511,27 @@ def test_a_sell_cards_reasons_leave_out_the_fall_in_price(monkeypatch):
 
 
 def test_cn_sell_is_low_ep_and_a_trading_surge_without_quality_or_distress(monkeypatch):
-    """CN's Sell (stage 29): the mean of E/P's percentile among the peers and 1 - abnormal turnover's among the scored
-    market; quality and the failure logit don't count, a missing turnover sits at the middle; the card names each part
+    """CN's Sell (stage 29): the mean of E/P's percentile and 1 - abnormal turnover's, both across the scored market,
+    whatever the sector; quality and the failure logit don't count, a missing turnover sits at the middle; the card names each part
     that reads as a reason, and no failure line."""
     monkeypatch.setitem(CONFIG["lists"], "largest", 400)
-    df = rated(20).assign(p_ep=np.linspace(0, 1, 20), abturn=1.0)  # E/P rises with the position; no surge anywhere
+    df = rated(20).assign(c_ep=np.linspace(-0.05, 0.14, 20))  # E/P rises with the position
     df["abturn"] = np.linspace(1.0, 2.9, 20)[::-1]  # the surge falls with the position: C0 the strongest
     key = lists.junk(df, "cn")
-    assert key["C0"] == pytest.approx((0 + (1 - 1.0)) / 2) and key.is_monotonic_increasing
+    assert key["C0"] == pytest.approx((1 / 20 + (1 - 1.0)) / 2) and key.is_monotonic_increasing
     df.loc["C0", ["f_quality", "distress"]] = [1.0, -99.0]  # sound and safe: still the first CN Sell
     assert lists.sells(df, 3, market="cn").index[0] == "C0" and lists.junk(df, "cn")["C0"] == key["C0"]
-    assert lists.junk(df.assign(abturn=np.nan), "cn")["C0"] == pytest.approx(0.25)  # turnover missing: the middle
-    assert lists.junk(df.drop(columns="p_ep").assign(p_ep=np.nan), "cn")["C0"] == pytest.approx(0.25)
+    assert lists.junk(df.assign(abturn=np.nan), "cn")["C0"] == pytest.approx((1 / 20 + 0.5) / 2)  # turnover missing: the middle
+    assert lists.junk(df.assign(c_ep=np.nan), "cn")["C0"] == pytest.approx(0.25)
+    # a cheap sector's dearest stock (a bank at PE 8) isn't dear: the peers' ranking (p_ep) isn't read
+    bank = df.assign(c_ep=[0.125] * 2 + [0.02] * 18, p_ep=[0.0] * 2 + [1.0] * 18, abturn=1.0)
+    assert lists.junk(bank, "cn")["C0"] > lists.junk(bank, "cn")["C5"]
     s = score(universe(20, ret_6m=-0.5, np_ttm=[-1.0] * 2 + [1.0] * 18), "cn").assign(
         distress=9.0, mcap_rank=range(1, 21), abturn=np.linspace(3.0, 0.5, 20))
     sell = lists.sells(s, 4, market="cn")
     assert (sell["reason"] == "").all() and sell["weak"].equals(sell["risk"])
-    assert sell.loc["C0", "weak"] == "同行中扣非市盈率高（亏损，同行一般 PE 100.0）；近一个月换手率是过去一年平均的 3.0 倍（全市场一般 1.8 倍）"
+    assert sell.loc["C0", "weak"] == "近 12 个月扣非亏损，全市场一般 PE 100.0；近一个月换手率是过去一年平均的 3.0 倍（全市场一般 1.8 倍）"
+    assert lists.ep_words(0.01, 0.04) == "扣非市盈率在全市场偏高（PE 100.0，全市场一般 PE 25.0）"
     assert not sell["weak"].str.contains("负债|下跌|综合风险").any()
 
 

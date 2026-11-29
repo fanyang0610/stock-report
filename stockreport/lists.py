@@ -17,7 +17,7 @@ import pandas as pd
 
 from stockreport import verdicts
 from stockreport.config import CONFIG, DATA, REPORTS
-from stockreport.score import DIGITS, card_lines, grade, phrase, ranked
+from stockreport.score import DIGITS, card_lines, grade, ranked
 from stockreport.signals import FAMILIES, MIDDLE
 
 log = logging.getLogger(__name__)
@@ -211,26 +211,24 @@ def junk(df: pd.DataFrame, market: str = "") -> pd.Series:
     sector; missing, as for the financial sector, at the middle): the short side of Novy-Marx's (2013) profitable value
     and of Asness, Frazzini and Pedersen's quality minus junk (2019), whose safety includes the failure scores; Campbell,
     Hilscher and Szilagyi (2008) found the likeliest to fail earn the least. CN (stage 29): the mean of E/P's percentile
-    as the score ranks it (扣非 TTM, among the peers) and 1 - abnormal turnover's percentile among the scored market
-    (universe.abnormal_turnover; missing at the middle): the short legs of Liu, Stambaugh and Yuan's (2019) CH-4, VMG
+    (扣非 TTM) and 1 - abnormal turnover's (universe.abnormal_turnover), both across the scored market and missing at
+    the middle, as the source sorts them (E/P was ranked among the peers until 2026-11-29, which made the dearest
+    banks Sells at PE 8.5): the short legs of Liu, Stambaugh and Yuan's (2019) CH-4, VMG
     and PMO, whose E/P subsumes the A-share ROE and volatility anomalies, while the distress anomaly has no support in
     emerging markets (Eisdorfer, Goyal and Zhdanov 2018). Weak momentum doesn't count towards Sell: losers rebound when
     markets turn (Daniel and Moskowitz 2016); strong momentum keeps a name off the list (sells())."""
     if market == "cn":
         col = lambda c: df[c] if c in df else pd.Series(np.nan, index=df.index)  # missing, as a missing component
-        return ((col("p_ep").fillna(MIDDLE) + (1 - col("abturn").rank(pct=True)).fillna(MIDDLE)) / 2).round(DIGITS)
+        return ((col("c_ep").rank(pct=True).fillna(MIDDLE) + (1 - col("abturn").rank(pct=True)).fillna(MIDDLE)) / 2
+                ).round(DIGITS)
     risk = df["distress"].rank(pct=True)
     return ((df["f_value"] + df["f_quality"] + (1 - risk).fillna(MIDDLE)) / 3).round(DIGITS)
 
 
-def ep_words(row: pd.Series, typical: float | None) -> str:
-    """E/P in words, for a CN Sell card, with the peers' median P/E: a bank at PE 8.5 is dear only beside the banks'
-    6.6 (2026-11-29)."""
-    text = phrase(row, "ep", "cn")
-    if typical is None or not typical > 0:
-        return text
-    who = "全市场" if str(row.get("peers", "")).startswith("全市场") else "同行"
-    return f"{text[:-1]}，{who}一般 PE {1 / typical:.1f}）"
+def ep_words(x: float, typical: float) -> str:
+    """E/P in words, for a CN Sell card, beside the scored market's median P/E (what it is ranked against)."""
+    usual = f"，全市场一般 PE {1 / typical:.1f}" if typical > 0 else ""
+    return f"扣非市盈率在全市场偏高（PE {1 / x:.1f}{usual}）" if x > 0 else f"近 12 个月扣非亏损{usual}"
 
 
 def surge_words(x: float, typical: float) -> str:
@@ -249,7 +247,7 @@ def sells(df: pd.DataFrame, n: int, out: pd.Index = NONE["sell"], current: pd.In
     two weakest value and quality components, `risk` the facts and the weakest of those two families (a fall in price
     isn't a reason to sell, as page 1 says: stage 18) and `reason` the failure logit's place when in the riskiest
     `risky` share, in words that say what it weighs. CN's lines are its measure's two parts where each reads as a
-    reason (below the middle): E/P against the peers and the trading surge; no failure line."""
+    reason (below the middle): E/P and the trading surge, each against the scored market; no failure line."""
     cfg, key = CONFIG["lists"], junk(df, market)
     field = df[biggest(df, market, current) & ~df.index.isin(out) & (grade(df["f_momentum"]) != "A")]
     value = field["float_value" if "float_value" in field else "mcap"]
@@ -260,8 +258,8 @@ def sells(df: pd.DataFrame, n: int, out: pd.Index = NONE["sell"], current: pd.In
         return sell
     if market == "cn":
         surge = df["abturn"].rank(pct=True) if "abturn" in df else pd.Series(np.nan, index=df.index)
-        typical = df.groupby("peers")["c_ep"].median()  # E/P is ranked among the peers: their usual P/E beside it
-        lines = {code: "；".join([ep_words(row, typical.get(row["peers"]))] * bool(row["p_ep"] < MIDDLE) +
+        ep = df["c_ep"].rank(pct=True)
+        lines = {code: "；".join([ep_words(row["c_ep"], df["c_ep"].median())] * bool(ep[code] < MIDDLE) +
                                 [surge_words(row.get("abturn"), df["abturn"].median())] * bool(surge[code] > MIDDLE))
                  for code, row in sell.iterrows()}
         return sell.assign(weak=pd.Series(lines), risk=pd.Series(lines), reason="")

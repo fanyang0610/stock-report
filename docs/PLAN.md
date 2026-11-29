@@ -2146,7 +2146,8 @@
     their means are about 1 and 0.7 standard errors from zero.
 - Stage 29 (CN Sell on the A-share model's short side; the evidence review's part 1): done 2026-11-29 on branch
   claude/wizardly-thompson-a5888d (from claude/relaxed-bassi-20b90f's 18c69bc: stages 23-28 and the review). Not merged.
-  - The rule ("Lists", Sell, CN): the mean of E/P's percentile among the peers (p_ep, 扣非 TTM) and 1 − abnormal
+  - (Replaced on 2026-11-29: E/P is now ranked across the market, the entry after stage 30; this one is the record.)
+  - The rule then: the mean of E/P's percentile among the peers (p_ep, 扣非 TTM) and 1 − abnormal
     turnover's among the scored market (lists.junk); no quality family, no failure logit, no failure line on the cards.
     Field, cap, momentum's top fifth, buffer, calendar and the buys' screen unchanged; US and HK Sell, the score, Buy
     and Hold unchanged.
@@ -2258,6 +2259,26 @@
       98%).
     - The HK figures were regenerated after the review, for the per-figure precision fix that caught China Eastern.
       I checked them against the run and the comparison myself.
+  - Merged into main and pushed on 2026-11-29 (v5.1.0). The names had been rated on 11-23, before stages 28-30, and
+    would have stood until 12-01 beside the new text and 预期 lines. At your request all three markets were re-rated
+    that day as a review (lists.build without the standing rows), with the results review run after it. The files
+    before it are in data/backtest/before_rerate_2026-11-29. The 12-01 review runs as usual.
+- CN Sell's E/P across the market (2026-11-29, outside the stages, your OK: "Yes, change it"): "Lists", Sell, CN, has
+  the rule and its source, read in the paper's text. lists.junk ranks c_ep over the scored market instead of reading
+  p_ep; the cards compare with the market's median P/E (lists.ep_words); the back page says both parts are ranked
+  against the whole market. The field, cap, buffer, calendar, the score, Buy, and US and HK Sell are unchanged.
+  - CN Sell on 2026-11-29's snapshot (prices of 11-27), against the same day's re-rating (#: the place among the
+    large-company field). In: 奥比中光 (#3; PE 900, turnover 1.4× its year), 芒果超媒 (#6; PE 104, 2.8×), 光启技术 (#12; PE
+    97, 1.5×), 温氏股份 (#14; a loss, 1.05×), 中国国航 (#18; a loss, 0.94×), 牧原股份 (#19; a loss, 0.96×). Out: 工商银行
+    (#194) and 建设银行 (#168), 古井贡酒 (#38; PE 30 is about the market's 26), 中国稀土 (#36), 中控技术 (#22), and 芯原股份
+    (#5: past the 2 places 电子 has, now 盛科通信 and 奥比中光). Kept: 上纬新材, 盛科通信, 洋河股份, 华林证券. 5 of the 10
+    make a loss; 93 of the 795 scored do.
+  - The CN history rerun (BACKTEST.md section 34) went the wrong way for a Sell: +3.0% → +6.4% a year over the fund
+    (ahead in 49% → 63% of windows). The change follows the source, not this number (rule 12). The 预期 line states it.
+  - Tests: the market-wide rank, a cheap sector's dearest stock not read as dear, the card's words.
+  - The fresh-context review (one, on Sonnet): no code bug, one measure live and in the history, nothing else changed,
+    the figures match, and the worse history is stated fairly. Fixed from it: pointers from stage 29's entry and
+    BACKTEST.md section 32 to the new rule, and a loss worded as a loss (近 12 个月扣非亏损), not as a high P/E.
 
 ## Why this plan
 - **What went wrong.** Thirteen phases and two stages built engines that no successful stock-ranking product builds (a
@@ -2907,9 +2928,9 @@ momentum drive the score (fixed in stage 1 after the stage review).
   综合风险（亏损、负债、股价波动和下跌）在全市场非金融股中排前 N%), the two weakest value and quality components and the
   risks; a hard red flag only adds to it.
   - **CN: the A-share model's short side (stage 29; the evidence review of 2026-11-28, part 1).** In CN, Sell's measure
-    is the mean of two percentiles, the lower the more a Sell: E/P on the 扣非 TTM profit as the score ranks it (p_ep:
-    among the peers, financials apart; reported profit where 扣非 is missing), and 1 − the percentile of abnormal
-    turnover among the scored market (universe.abnormal_turnover: the last 30 days' average daily share turnover over
+    is the mean of two percentiles, the lower the more a Sell: E/P on the 扣非 TTM profit among the scored market
+    (c_ep; a loss ranks at the bottom; reported profit where 扣非 is missing; among the peers until 2026-11-29, below),
+    and 1 − the percentile of abnormal turnover among the scored market (universe.abnormal_turnover: the last 30 days' average daily share turnover over
     the last 365 days', on the days traded, at least 10 and 120 of them; a day's share turnover is the 通达信 volume
     over that day's tradable A shares, Eastmoney's FREE_SHARES_A; the history reads Baostock's turn, the same ratio);
     either missing sits at the middle. The
@@ -2928,16 +2949,21 @@ momentum drive the score (fixed in stage 1 after the stage review).
       logit: the distress anomaly exists in developed markets, not in emerging ones (Eisdorfer, Goyal and Zhdanov,
       Financial Management 2018), and the logit's falling-price input marks the losers China's reversal favours (LSY:
       past returns reverse over every window).
-    - Why the turnover is ranked across the scored market and E/P within the peers: the plan's item says E/P as the
-      score ranks it, so a CN Sell is expensive against its own sector as a Buy is cheap against it; abnormal turnover
-      is each stock's ratio to its own past, already comparable across sectors, and LSY sort it across the market
-      (a sector-wide surge is the optimism they measure; the cap of 2 a sector keeps it to two names).
+    - Why both are ranked across the scored market (your OK of 2026-11-29). LSY split the whole universe, after the
+      smallest 30%, into E/P groups (top 30%, middle 40%, bottom 30%) crossed with two size groups. The text
+      describes no industry adjustment (a search of it finds industries only as test portfolios, PDF page 15). Loss-makers are kept as growth stocks (footnote 14; about 15% of their universe), and PMO
+      is built in precisely the same manner with abnormal turnover in E/P's place (NBER w24458's text, the factor
+      section, PDF page 14, and section 7, PDF page 22; E/P on 扣非 profit: their online appendix). Our percentiles
+      are over the 800 largest scored, with no size split. Stage 29 took E/P from the score (p_ep, within the sector)
+      because its item said so, not because the source does. That made the dearest banks Sells: on 2026-11-29 ICBC
+      (PE 8.5) and CCB (9.1) against the banks' 6.6, both cheaper than 92% of the market and both Buys in HK. The cap
+      of 2 a sector stays.
     - The limits. LSY's sample ends in 2016 and Li et al.'s in 2019; both test 1-month holding returns, while the
       rating is reviewed monthly and the 预期 line holds names 12 months. Li et al. find share turnover itself
       insignificant (RMB volume is), and note the contrast with PMO. The field (the 400 largest of ~5,000 A-shares) is
       far above LSY's shell-value bottom 30%.
     - The cards. 为什么卖出 names each of the measure's two parts that reads as a reason (below the middle): E/P
-      against the peers with their median P/E (同行中扣非市盈率高（PE 8.5，同行一般 PE 6.6）, or 亏损) and the trading surge (近一个月换手率是过去一年平均的 1.7
+      with the scored market's median P/E (扣非市盈率在全市场偏高（PE 94.4，全市场一般 PE 26.4）, or 近 12 个月扣非亏损，全市场一般 PE 26.4) and the trading surge (近一个月换手率是过去一年平均的 1.7
       倍（全市场一般 0.8 倍）: the scored market's median beside it, as the whole market's turnover moves too); no
       failure-risk line. Page 1 says A 股是市盈率高、近一个月交易比平时活跃的, the CN Sell heading 市盈率高、近一个月交易
       比平时活跃的, the back page the rule with its sources and limits.

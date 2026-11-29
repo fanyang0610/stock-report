@@ -145,8 +145,8 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
 - **Lists.** Buy takes each sector's best scores, with sector places set by the sector's share of free-float market
   value, after screening out the 5% most likely distressed or with the largest accruals (Quantitative Value). A rated
   name keeps its place until it falls past 120% of the cut-off (the buffer rule MSCI and CSI indexes use), which keeps
-  turnover low. Hold and Sell come from the 400 largest, at most 2 per sector. In A-shares Sell ranks on E/P and
-  abnormal turnover (the last month's share turnover over the last year's), the short side of Liu, Stambaugh and
+  turnover low. Hold and Sell come from the 400 largest, at most 2 per sector. In A-shares Sell ranks, across the whole
+  scored market, on E/P and abnormal turnover (the last month's share turnover over the last year's), the short side of Liu, Stambaugh and
   Yuan's China four-factor model.
 - **Results review.** The screening's one AI step. DeepSeek reads each listed name's recent non-routine filings, the
   relevant passages of its latest periodic report and recent headlines, and flags findings that must each quote a
