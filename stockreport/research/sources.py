@@ -3,6 +3,8 @@ second source of the fact sheet's reported figures, financial-data's two-source 
 has no statements, e.g. HK REITs), quoteSummary (the street's targets and ratings, estimates, earnings surprises, the
 calendar, short interest and insider activity), and daily (2 years) and monthly (11 years, as traded) prices."""
 
+import logging
+import re
 import time
 from datetime import date, timedelta
 
@@ -10,6 +12,8 @@ import pandas as pd
 
 from stockreport.fetch import yahoo
 from stockreport.research import num
+
+log = logging.getLogger(__name__)
 
 INDEX = {"cn": ("510300.SS", "510300"), "us": ("^GSPC", "SPX"), "hk": ("^HSI", "HSI")}  # CN: the CSI 300 fund (Yahoo's index bars have no volume)
 SECOND = {"revenue": "TotalRevenue", "gp": "GrossProfit", "op_income": "OperatingIncome", "ni": "NetIncomeCommonStockholders",
@@ -25,14 +29,38 @@ SUMMARY_MODULES = ("financialData,recommendationTrend,earningsTrend,earningsHist
                    "summaryDetail,netSharePurchaseActivity,upgradeDowngradeHistory,assetProfile")
 
 
+INDEX_QUOTE = {"cn": "sh000300", "hk": "hkHSI", "us": "us.INX"}  # Tencent's quote of each market's index: its last trading day
+
+
+def quote_date(stamp: str | None) -> str | None:
+    """A Tencent quote's trading date: CN's time is 20261127161452, HK's 2026/11/27 16:09:04, the US's 2026-11-27 13:00:01."""
+    digits = re.sub(r"\D", "", stamp or "")[:8]
+    return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}" if len(digits) == 8 else None
+
+
+def quote(symbol: str) -> dict:
+    """One Tencent quote (qt.gtimg.cn): price, previous close, volume, market value in the quote currency, and its time
+    and trading date. A quote with no volume and the previous close as its price had no trade (停牌, a-stock-data)."""
+    text = yahoo.make_http().get(f"https://qt.gtimg.cn/q={symbol}").content.decode("gbk", "replace")
+    v = text.split('"')[1].split("~") if '"' in text else []
+    return {"price": num(v[3]), "prev": num(v[4]), "volume": num(v[6]), "mcap": (num(v[45]) or 0) * 1e8 or None,
+            "time": v[30], "date": quote_date(v[30])} if len(v) > 45 else {}
+
+
 def tencent(market: str, code: str) -> dict:
-    """Tencent's live quote (qt.gtimg.cn, every market): price and market value in the quote currency, the second
-    source of Yahoo's and Eastmoney's."""
+    """Tencent's live quote of a stock (every market), the second source of Yahoo's and Eastmoney's."""
     prefix = {"hk": "hk", "us": "us"}.get(market) or ("sh" if code.startswith(("6", "9")) else
                                                       "bj" if code.startswith(("4", "8", "92")) else "sz")
-    text = yahoo.make_http().get(f"https://qt.gtimg.cn/q={prefix}{code}").content.decode("gbk", "replace")
-    v = text.split('"')[1].split("~") if '"' in text else []
-    return {"price": num(v[3]), "mcap": (num(v[45]) or 0) * 1e8 or None, "time": v[30]} if len(v) > 45 else {}
+    return quote(prefix + code)
+
+
+def market_day(market: str) -> str | None:
+    """The market's last trading day, from its index's own quote (None when Tencent doesn't answer)."""
+    try:
+        return quote(INDEX_QUOTE[market]).get("date")
+    except Exception as e:
+        log.warning("%s index quote: %s", market, e)
+        return None
 
 
 def symbol(market: str, code: str) -> str:

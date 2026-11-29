@@ -18,7 +18,7 @@ from stockreport.research import ROOT, number, sources
 
 log = logging.getLogger(__name__)
 LOG = ROOT / "log.csv"
-KEPT = ["date", "market", "code", "name", "rating", "price", "currency", "target", "expected_return", "market_return"]
+KEPT = ["date", "market", "code", "name", "rating", "price", "currency", "target", "expected_return", "market_return", "type"]
 SETTLED = ["end", "stock_return", "fund_return", "hit_end", "hit_any"]
 FUND = {"cn": ("510300", "510300.SS"), "us": ("SPY", "SPY"), "hk": ("02800", "2800.HK")}  # track.FUND's Yahoo symbols
 RATED = ["买入", "持有", "卖出"]

@@ -21,6 +21,7 @@ from stockreport.fetch import profiles
 from stockreport.notes import SHORT, shorten
 from stockreport.render import html_to_pdf, render_html, text_summary
 from stockreport.research import record
+from stockreport.research.compare import GROWTH
 from stockreport.score import NAMES
 
 log = logging.getLogger(__name__)
@@ -43,6 +44,8 @@ HELD = {  # what each market's history holds (stage 27; backtest/dead.py)
     "hk": "历史含今天仍上市的港股和 2023 年以后退市、东方财富仍保留资料的港股，更早退市的不在里面",
     "us": "历史只含今天仍上市的美股（没有免费数据保留退市美股的股价），大公司破产按已发表的退市损失另行估算",
 }
+CN_SELL_NOTE = ("A 股卖出的规则和它引用的研究（Liu、Stambaugh 和 Yuan 2019）做法不同，正在复查；在我们的历史模拟里，"
+                "这份名单的股票反而跑赢了基金。")  # docs/reviews/REVIEW-2026-11-29.md S1-S2; stage 45 removes it
 FIELD = {"cn": "A 股市值前 800 只", "us": "美股市值前 800 只", "hk": "流动性达标的港股"}  # the buys' field: the scored market
 GUIDE = [  # page 1: how to read it, in five lines
     "<b>三种评级</b>，像券商分析师给股票评级一样只看股票本身，不看任何人的持仓：<b>买入</b> = 预计跑赢大盘；<b>持有</b> = 评分居中，"
@@ -348,10 +351,11 @@ def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list
         for p in cards[kind]:
             r = recent.get(p["ticker"])
             if r and r["rating"] in ("买入", "持有", "卖出") and r["rating"] != word:
-                p["research"] = f"个股报告（{r['date'][5:]}）：{r['rating']}，与本榜不同，原因见该报告"
+                p["research"] = f"个股报告（{r['date'][5:]}）：{r['rating']}，与本榜不同，原因见该报告" + (
+                    "；这类快速增长或亏损的公司，个股报告的评级在估值方法重建期间不可靠" if r.get("type") in GROWTH else "")
     return {"code": market.upper(), "name": name, "short": name.split()[0], "currency": currency, "unit": unit, "day": day,
             "expect": expect(market), "live": live(market), "field": FIELD[market], "big": lists.big_words(market),
-            "sell_words": lists.sell_words(market),
+            "sell_words": lists.sell_words(market), "sell_note": CN_SELL_NOTE if market == "cn" else "",
             "data_date": max((c["price_date"] for c in cards["buy"] if c["price_date"]), default=day),
             "recheck": cards["buy"][0]["recheck"] if cards["buy"] else "",
             "rated": next((c["rated"] for k in ("buy", "hold", "sell") for c in cards[k] if c.get("rated")), ""),

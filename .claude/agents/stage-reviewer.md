@@ -20,8 +20,8 @@ output). Say "not checked" when you could not check something; never guess.
 
 1. Does the code implement the method as docs/PLAN.md defines it (each family's components, percentiles within the
    market and date, point-in-time inputs, the sector cap, the Buy, Hold and Sell rules)? Name any difference.
-2. Was anything in the method chosen or changed because of a backtest result, a sub-period or one stock, rather than a
-   bug or published evidence?
+2. Was anything tuned to a backtest number, a sub-period or a company, and where a result and its cited source
+   disagree, was the gap explained, with the source's setup compared with ours?
 3. Was any rule written in response to specific names (a patch)?
 4. Complexity before and after: config values, special-case rules, app lines (`wc -l stockreport/*.py stockreport/*/*.py`).
 5. Does every number a card shows come from code and data (rule 2)?

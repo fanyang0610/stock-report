@@ -94,7 +94,7 @@ def test_a_side_the_measurement_left_alone_is_not_called_lasting():
     k = K | {"lasting_keep": {"above": 0.8, "below": 0.9}}  # CN above: stage 14's rate stands
     p = value.paths(sheet([0.20] * 5 + [0.30] * 3), k, "ordinary", CONS, 0.02)
     assert p["margin_lasting"] is False and p["margin"][1] == pytest.approx(0.2 + 0.1 * 0.8)
-    assert compare.margin_words(p) == "自身 8 年中位数"
+    assert compare.margin_words(p) == "趋向自身 8 年中位数 20.0%"  # year 10 still above it (stage 32: named apart)
     assert "持续 3 年" in compare.margin_words(value.paths(sheet([0.20] * 5 + [0.30] * 3), K, "ordinary", CONS, 0.02))
 
 

@@ -2280,14 +2280,58 @@
     the figures match, and the worse history is stated fairly. Fixed from it: pointers from stage 29's entry and
     BACKTEST.md section 32 to the new rule, and a loss worded as a loss (近 12 个月扣非亏损), not as a high P/E.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29, none started.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stage 32 done (below).** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
     2026-11-29 used a price from 11-20 (D1).
   - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2).
   - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: stage 32.
+  Next: stage 33.
+
+- **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
+  list rule changed.
+  - Rule 12 (AGENTS.md) has entry 32(a)'s text; "How decisions are made", "Checks" and the stage reviewer's question 2
+    say the same.
+  - Price (D1): `sheet.price_choice` keeps each source's price with its own trading date (CN's valuation table, Yahoo's
+    last bar, Tencent's quote: dates checked in all three markets, 20261127161452 / 2026/11/27 / 2026-11-27) and takes
+    the latest. Two sources of that date a large gap apart, or a price older than the market's last trading day (its
+    index's Tencent quote: sh000300, hkHSI, us.INX) for a stock that isn't suspended, give 不评级 with the reason
+    (`rating.flags`). A quote with no volume at the previous close is no trade (a-stock-data's test): with the last
+    trade older than the market's day the stock is 停牌, shown with its last trading date, and keeps its rating. Splits
+    and 送转 after the bars' last day restate the bars' 52-week levels; a split is never compared as a gap. Known gap:
+    US and HK splits come from Yahoo's split table, fetched with the bars, so a split after stale bars isn't known until
+    they refresh (its bars' figures still carry their date; a US line's share count follows Tencent's market value,
+    facts.units); stage 33's backup bars close it. A sheet with a price problem is built again on the next request,
+    not reused all day.
+    `quote_check` compares Tencent only on the price's own date. Page 1, the header and the text show the price's
+    date; the returns, 52-week range and unusual moves say 截至 the bars' date where it is older.
+  - Results (D3): the filing list is read on every build; results after the statements' period (judge.release's
+    test) refetch the statements, the consensus and the street's figures whatever their age, once a day while the
+    source lacks them; 暂定 stays until they arrive.
+  - Labels (D4): the long-run margin shown is year 10's (kept afterwards), the margin it moves towards named apart
+    (趋向自身 8 年中位数 34.9%) in the words, the street comparison and the pages. A target behind fewer than 3
+    analysts (MIN_ANALYSTS; Yahoo's count for Yahoo's target, Nasdaq's largest estimate count for its own) is named as one or two analysts' target, with its date
+    where Yahoo's moves give one, and isn't compared as a consensus. The band key no longer starts with 现价相当于合理价值的
+    (DeepSeek's sentences put it before the key: written twice). The 12-month target says it is today's price moved a
+    third of the way (in logs) to fair value.
+  - Warnings until stages 42 and 45: fast growers and loss-makers (page 1 leads with it and with what the price needs;
+    the text; the screening card's research line, from the log's new `type` column), other DCF types (the discount
+    rate is being rebuilt), CN's Sell section (the rule differs from LSY 2019 and is being re-checked; its names led the
+    fund in our history). The log still records every rating.
+  - Rebuilt here: NVDA 150.49 of 11-27 (Tencent and Yahoo agree; was 125.53 of 11-20), 买入 暂定 (results of 11-17,
+    SEC's figures still end 2026-07-26 after the refetch), target 244.34, margin 53.9% from year 10 towards 34.9%,
+    consensus 234.00 (Nasdaq, 19). 688795 305.00 of 11-27 (Eastmoney and Tencent agree), 卖出, one analyst's 904.48 not
+    called a consensus. Pages 1, 5-6 and the daily report's CN Sell page read as rendered. The research words were not
+    written (no DeepSeek key here), so DeepSeek's use of the band key is checked by its value only; the daily report's
+    review states came from the saved review.
+  - Tests: tests/test_research_price.py (NVIDIA's and 688795's cases, a same-day conflict, an old price, a suspended
+    stock, a split, the three date formats, the refetch, the margin, one analyst's target, the phrase, the warnings);
+    the dry run checks the CN Sell note and the card's warning.
+  - The fresh-context review (one, on Sonnet): fixed the CN quote check reading Yahoo's date for Tencent's, the moves
+    line's date, the card warning's test, and a price problem kept all day; the US/HK split gap is written above and in
+    stage 33. Not checked: a build during the CN or HK pre-open (the index's quote may carry the day's date before the
+    stock trades), which can't be seen on a Sunday: stage 33 checks it on a trading day.
 
 ## Why this plan
 - **What went wrong.** Thirteen phases and two stages built engines that no successful stock-ranking product builds (a
@@ -4285,6 +4329,9 @@ skill turns out different. The quality to expect is DeepSeek's on a fixed bundle
   in a market sends me looking for a data or definition bug. If none is found, the family stays (the published evidence
   is far longer than ours), and the report says so.
 - **The history run's portfolio numbers:** they fill the report's 预期 line. They don't decide whether the report ships.
+  Where they and the published study a rule follows disagree (a Sell list that leads the fund, a family against its
+  published direction), the gap is explained before the rule is kept or changed: the study reproduced as it was built,
+  then one thing changed at a time (rule 12). Unexplained, it is said and the rule isn't called proven.
 - **The fresh-eyes review** at the end of each stage (.claude/agents/stage-reviewer.md): catches what I missed, and
   spot-checks a few Buy, Hold and Sell names against their filings and news for common sense.
 - **The live scorecard** (`track`, stage 8): the first report of each month starts a cohort per market (its 20 Buy, 10
@@ -4297,8 +4344,12 @@ skill turns out different. The quality to expect is DeepSeek's on a fixed bundle
 ## How decisions are made
 - Investment-method choices are mine to make from published evidence, each with its reason written here. You are asked
   only for approvals: starting a stage, any WeChat send, a new dependency, GitHub, launchd, or a paid service (rule 9).
-- The method changes only to fix a bug or to follow new published evidence; never because a backtest number, a
-  sub-period or one stock looked wrong, and no rule is written for a named stock.
+- The method changes to fix a fault or to follow published evidence. When our results and published research disagree,
+  neither side is picked: the study is reproduced as it was built, on our data where we can, then one thing is changed
+  at a time (the companies, years, weights, holding period, list size, benchmark) until the gap is explained; any fault
+  found is fixed, and the method used fits how we use it. A gap that can't be explained is said, and the rule isn't
+  called proven. Nothing is tuned to one backtest number, one sub-period or one company, and no rule is written for a
+  named stock (AGENTS.md rule 12, from stage 32).
 - No pass/fail gates on shipping, and no test whose result would change nothing.
 - The reviewers propose; nothing changes the method automatically.
 
@@ -4800,7 +4851,10 @@ How they run:
     (b) **The daily build:** the US and HK builds continue on the backups when Yahoo blocks the prices, FX, share
     counts or the estimate trend. Where no backup is good enough, use the last saved figure only if it is safe for that
     input, with its date. The price and what is computed from it must share one source and one adjustment, so a switch
-    doesn't look like a price move. The estimate trend (revisions) may be missing for a day: it counts at the middle,
+    doesn't look like a price move. The backup bars also carry splits, so a US or HK split after Yahoo's last bar is
+    known (stage 32's `price_choice` takes them in its `splits`), and a research build during the CN and HK pre-open
+    is checked on a trading day (does the index's quote carry the day's date before the stock trades, giving a wrong
+    停牌 or an old price?). The estimate trend (revisions) may be missing for a day: it counts at the middle,
     as any missing component, and that is said. The drift alarms still run.
     (c) **Research:** Yahoo's summary is optional. An input that feeds the value (such as the revenue forecasts) that
     is missing or too old gives no rating, with the reason; one that doesn't is left out and said. A wrong or stale

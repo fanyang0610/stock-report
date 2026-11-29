@@ -31,9 +31,18 @@ MARGIN_SOURCE = {"10-year average": "自身 10 年平均", "profitable peers' me
                  "own 8-year median": "自身 8 年中位数", "other line's 8-year median": "同一公司另一上市地的 8 年中位数"}
 
 
+def long_margin(path: dict) -> float | None:
+    """The long-run margin the value uses: year 10's, kept afterwards (stage 32, D4: NVIDIA's of 2026-11-29 was 53.5%,
+    on its way to its 8-year median of 34.9%, which is the margin it moves towards, not the one it uses)."""
+    return (path.get("margin") or [None])[-1] if path.get("margin") else path.get("target_margin")
+
+
 def margin_words(path: dict) -> str | None:
-    """The long-run margin's source, and that a gap of 3 years or more closes more slowly (stage 26)."""
-    words = MARGIN_SOURCE.get(path.get("margin_source"))
+    """The margin the long-run margin moves towards and its source, and that a gap of 3 years or more closes more
+    slowly (stage 26)."""
+    words, used, toward = MARGIN_SOURCE.get(path.get("margin_source")), long_margin(path), path.get("target_margin")
+    if words and toward is not None and used is not None and abs(used - toward) >= 0.0005:
+        words = f"趋向{words} {pct(toward)}"
     return f"{words}；当前差距已持续 3 年以上，回归更慢" if words and path.get("margin_lasting") else words
 
 
@@ -91,8 +100,8 @@ def street(facts: dict, val: dict) -> list[str]:
         out.append("回报率：市场的目标价对应长期 ROE {street_roe}（按我们的股权成本 {cost_equity}），我们假设长期 ROE {roe_term}；"
                    "现价隐含的股权成本是 {implied_coe}")
     margin = need.get("implied_margin")
-    if d and margin is not None and abs(margin - d["path"]["target_margin"]) >= 0.03:
-        out.append("利润率：我们的现金流折现要达到市场的目标价，长期营业利润率需要 {street_margin}，我们用 {target_margin}（{margin_source}）")
+    if d and margin is not None and abs(margin - long_margin(d["path"])) >= 0.03:
+        out.append("利润率：我们的现金流折现要达到市场的目标价，长期营业利润率需要 {street_margin}，我们第 10 年及以后用 {target_margin}（{margin_source}）")
     if d and need.get("implied_growth_5y") is not None and val.get("forecast_growth_5y") is not None \
             and abs(need["implied_growth_5y"] - val["forecast_growth_5y"]) >= 0.03:
         out.append("增长：市场的目标价需要未来 5 年营收每年增长 {street_growth}（其余假设不变），我们预测 {forecast_growth}；"
@@ -168,10 +177,11 @@ LEVEL = {"low": "低", "medium": "中", "high": "高", "very high": "很高", "e
 MARKET = {"cn": "A股", "hk": "港股", "us": "美股"}  # the market whose members a stock's group is drawn from
 
 
-def threshold(v: dict) -> str:
-    """Price over fair value against the level's two sides (stage 18: Morningstar's table)."""
+def threshold(v: dict, lead: bool = True) -> str:
+    """Price over fair value against the level's two sides (stage 18: Morningstar's table); `lead` False: without the
+    words 现价相当于合理价值的, which the words' key follows (the phrase was written twice, D4)."""
     u, r = v["uncertainty"], v.get("price_to_fair")
-    return (f"现价相当于合理价值的 {r:.2f} 倍" if r is not None else "合理价值为零") + \
+    return ((f"现价相当于合理价值的 {r:.2f} 倍" if lead else f"{r:.2f} 倍") if r is not None else "合理价值为零") + \
         f"；不确定性{LEVEL[u['level']]}，{1 - u['discount']:.2f} 倍以下买入、{1 + u['premium']:.2f} 倍以上卖出"
 
 
@@ -180,7 +190,7 @@ def basis(f: dict, v: dict, index: str) -> list[str]:
     if v.get("target") is None:
         return []
     k, rv, q = v.get("inputs") or {}, v.get("reverse") or {}, v["currency"]
-    out = [x for x in (price_needs(v), path_value(v)) if x]
+    out = [x for x in (None if v.get("type") in GROWTH else price_needs(v), path_value(v)) if x]  # GROWTH: lead() has it
     out += [provisional(v["provisional"])] if v.get("provisional") else []
     if value.labelled(f) and v["type"] != "pre_revenue":  # the label alone says nothing: the accounts type it
         out.append("名称带 -B/-U 标记（尚未盈利的生物科技）：已有收入，按财务数字分类估值；在研管线本身没有估值，免费数据估不了")
@@ -235,6 +245,38 @@ def basis(f: dict, v: dict, index: str) -> list[str]:
         else:
             out.append(f"尾部情景：{line}，以价值归零为界（已是卖出）")
     return out
+
+
+GROWTH = ("fast_grower", "loss_making")
+REBUILD = {"growth": "快速增长和亏损公司的合理价值、目标价和评级在估值方法重建期间不可靠（2026-11-29 的方法复查），请先看现价需要什么",
+           "rate": "现金流折现用的折现率正在重建（2026-11-29 的方法复查），合理价值、目标价和评级会随之变化"}  # until stage 42
+
+
+def rebuilding(v: dict) -> str | None:
+    """The warning while the valuation is rebuilt (stages 36-42): fast growers and loss-makers, and the other types
+    valued by a DCF."""
+    if v.get("type") in GROWTH:
+        return REBUILD["growth"]
+    return REBUILD["rate"] if v.get("main") in ("dcf", "dcf_normal") else None
+
+
+def lead(v: dict) -> list[str]:
+    """Page 1's first lines: the warning, and for fast growers and loss-makers what today's price needs."""
+    return [x for x in (rebuilding(v), price_needs(v) if v.get("type") in GROWTH else None) if x]
+
+
+def price_date(f: dict) -> str:
+    """The price's date as page 1 and the text show it: its own trading date (D1), or 停牌 and the last trading date."""
+    q = f.get("quote") or {}
+    if not q:
+        return f["price"]["date"]  # a fact sheet built before stage 32: the bars' date
+    return f"停牌，最后交易日 {q['date']}" if q.get("suspended") else q["date"]
+
+
+def bars_note(f: dict) -> str:
+    """The daily bars' date where it is older than the price's: their returns, 52-week range and moves end there."""
+    q, day = f.get("quote") or {}, f["price"]["date"]
+    return f"截至 {day}" if q and day < q["date"] else ""
 
 
 def price_needs(v: dict) -> str | None:

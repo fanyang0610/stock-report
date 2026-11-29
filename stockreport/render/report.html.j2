@@ -145,6 +145,7 @@
 
   <h3>卖出<span class="count">{{ m.sells | length }} 只，预计跑输大盘：{{ m.big }}里{{ m.sell_words }}，复查 {{ m.recheck }}</span></h3>
   <p class="small muted">{{ m.expect.sell }}</p>
+  {% if m.sell_note %}<p class="small warn">{{ m.sell_note }}</p>{% endif %}
   {% for p in m.sells %}
   <div class="card sell">
     <div class="top"><span class="rank">{{ p.rank }}</span><span class="who">{{ who(p, m) }}</span>

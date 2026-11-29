@@ -12,8 +12,8 @@ import pandas as pd
 
 from stockreport.config import CONFIG
 from stockreport.fetch import filings, frames, nasdaq, sec, yahoo
-from stockreport.research import (STATEMENT, cached, checks, cn, damodaran, days, folder, fresh, hk, listings, load,
-                                  save, segments, sheet, sources, stamp, us)
+from stockreport.research import (STATEMENT, cached, checks, cn, damodaran, days, folder, fresh, hk, judge, listings,
+                                  load, save, segments, sheet, sources, stamp, us)
 
 log = logging.getLogger(__name__)
 INSURANCE_SIC = (6300, 6399)  # SEC's SIC major group 63: insurance carriers
@@ -129,23 +129,26 @@ def predates(path, key: str) -> bool:
     return key not in (load(path) if path.suffix == ".json" else pd.read_csv(path, nrows=0).columns)
 
 
-def gather(market: str, code: str, today: date) -> dict:
+def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
+    """The stock's tables, each from its cache while fresh; `renew`: the statements, the consensus and the street's
+    figures refetched whatever their age (results released since the statements: results())."""
     f, S, D = folder(market, code), days("statements"), days("daily")
-    g = {"street": cached(f / "street.json", D, lambda: sources.summary(market, code, today)),
+    R = -1 if renew else S  # -1: never fresh
+    g = {"street": cached(f / "street.json", -1 if renew else D, lambda: sources.summary(market, code, today)),
          "tencent": cached(f / "tencent.json", D, lambda: sources.tencent(market, code)),
          "prices": prices(f, market, code, today), "single": False}
-    g["second"] = cached(f / "second.csv.gz", S, lambda: sources.annual(market, code))
+    g["second"] = cached(f / "second.csv.gz", R, lambda: sources.annual(market, code))
     if market == "cn":
-        g["statements"] = cached(f / "statements.csv.gz", S, lambda: cn.statements(code))
+        g["statements"] = cached(f / "statements.csv.gz", R, lambda: cn.statements(code))
         g["segments"] = cached(f / "segments.csv.gz", S, lambda: cn.segments(code))
         c = f / "consensus.json"  # refetched when written before stage 23's revenue consensus
-        g["consensus"] = optional(c, -1 if predates(c, "revenue") else S, lambda: cn.consensus(code, today),
+        g["consensus"] = optional(c, -1 if predates(c, "revenue") else R, lambda: cn.consensus(code, today),
                                   f"{code} Eastmoney consensus")
         g["valuation"] = cached(f / "valuation.csv.gz", D, lambda: cn.valuation(code))
         g["flows"] = cached(f / "flows.json", D, lambda: cn.flows(code, today))
     elif market == "us":
         st = f / "statements.csv.gz"
-        if not (fresh(st, S) and fresh(f / "latest.json", S)) or predates(st, "nonop") or predates(st, "securities"):
+        if not (fresh(st, R) and fresh(f / "latest.json", R)) or predates(st, "nonop") or predates(st, "securities"):
             try:
                 payload = us.companyfacts(code)  # several MB, parsed in memory and not kept
                 quote = g["tencent"] or {}
@@ -163,15 +166,15 @@ def gather(market: str, code: str, today: date) -> dict:
         if not g["latest"]:  # a 20-F filer: no quarterly reports, and its newest annual report can be missing from
             g["statements"], g["from_second"] = newer_years(g["statements"], g["second"])  # SEC's data for months
             g["foreign"] = True
-            g["latest"] = trailing_or_annual(g["statements"], optional(f / "trailing.json", S, lambda: sources.trailing(
+            g["latest"] = trailing_or_annual(g["statements"], optional(f / "trailing.json", R, lambda: sources.trailing(
                 market, code), f"{code} Yahoo trailing figures"))
         c = f / "consensus.json"
-        g["consensus"] = optional(c, -1 if predates(c, "actuals") else S, lambda: us.consensus(code), f"{code} Nasdaq consensus")
+        g["consensus"] = optional(c, -1 if predates(c, "actuals") else R, lambda: us.consensus(code), f"{code} Nasdaq consensus")
         g["flows"] = cached(f / "flows.json", D, lambda: us.flows(code))
         g["segments"] = optional(f / "segments.csv.gz", S, lambda: segments.us(code, today), f"{code} segments")
     else:
         currency = g["street"].get("report_currency") or "HKD"
-        st = cached(f / "statements.csv.gz", S, lambda: hk.statements(code, currency))
+        st = cached(f / "statements.csv.gz", R, lambda: hk.statements(code, currency))
         if st.empty:  # no Eastmoney statements (REITs): Yahoo's annual series is the only source
             st, g["single"] = g["second"].reindex(columns=STATEMENT), True
         g["statements"], g["consensus"], g["flows"] = st, None, {}
@@ -181,10 +184,17 @@ def gather(market: str, code: str, today: date) -> dict:
             a = a_line["code"].iloc[0]  # consensus for both lines: the A line's (Eastmoney's, the deeper: 平安's A line
             g["a_dividends"] = cached(f / "a_dividends.json", S, lambda: cn.dividends(a))  # had 6.52 / 7.53 for
             c = folder("cn", a) / "consensus.json"  # 2026-27, its H line Yahoo's 7.02 / 8.88: 14.8% vs 22.2%
-            g["consensus"] = optional(c, -1 if predates(c, "revenue") else S, lambda: cn.consensus(a, today),
+            g["consensus"] = optional(c, -1 if predates(c, "revenue") else R, lambda: cn.consensus(a, today),
                                       f"{a} Eastmoney consensus")
-    g["filings"] = cached(f / "filings.json", S, lambda: filings.recent(market, code, today, 365, routine=True) or [])
-    return g
+    g["filings"] = cached(f / "filings.json", D, lambda: filings.recent(market, code, today, 365, routine=True) or [])
+    return g  # the filings on every build (D3): results since the statements are found the day they are filed
+
+
+def results(market: str, g: dict, today: date) -> dict | None:
+    """Results released after the statements' latest period (judge.release's test, on the gathered tables)."""
+    latest = g["latest"] if market == "us" else sheet.latest_vs_prior(g["statements"].sort_values("period"))
+    return judge.release({"latest": latest, "consensus": {"next_earnings": g["street"].get("next_earnings")}},
+                         g["filings"], today)
 
 
 def carrier(market: str, code: str, snap: pd.DataFrame) -> bool:
@@ -233,6 +243,7 @@ def consensus(market: str, g: dict, last_fy: int) -> dict:
            "eps_yahoo": {y: v for y, v in yahoo_eps.items() if int(y) > last_fy}, "ratings": main.get("ratings"),
            "target_mean": main.get("target_mean"), "target_high": main.get("target_high"), "target_low": main.get("target_low"),
            "target_yahoo": street.get("target_mean"), "target_yahoo_range": [street.get("target_low"), street.get("target_high")],
+           "analysts_yahoo": street.get("analysts"),  # the count behind Yahoo's target (rating.street_target)
            "ratings_yahoo": street.get("ratings"), "upgrades_6m": street.get("upgrades_6m"),
            "downgrades_6m": street.get("downgrades_6m"), "surprises": street.get("surprises"),
            "next_earnings": street.get("next_earnings"), "actuals": c.get("actuals")}
@@ -286,6 +297,11 @@ def dividends(market: str, g: dict, last_fy: str, today: date, quote: str, repor
 def build(market: str, code: str, today: date | None = None) -> dict:
     today, code = today or date.today(), normal(market, code)
     g = gather(market, code, today)
+    new = results(market, g, today)
+    if new and not fresh(folder(market, code) / "statements.csv.gz", 0):  # once a day while the source lacks them
+        log.info("%s: results of %s after the statements' %s: statements, consensus and street refetched", code,
+                 new["date"], new["period"])
+        g = gather(market, code, today, renew=True)
     st = g["statements"].sort_values("period").reset_index(drop=True)
     a = st[st["months"] == 12].tail(11).reset_index(drop=True)
     if a.empty:
@@ -328,9 +344,21 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         shares = g["latest"]["shares"]
     if market == "hk" and "issued" in st and st["issued"].notna().any():  # issued, not the period's weighted average
         shares = st["issued"].dropna().iloc[-1]
-    price, val_cn = px["close"], g.get("valuation")
+    val_cn, t = g.get("valuation"), g["tencent"] or {}
+    t_date = t.get("date") or sources.quote_date(t.get("time"))  # a quote cached before stage 32 has only its time
+    found = [{"source": "Yahoo", "price": px["close"], "date": px["date"]},
+             {"source": "Tencent", "price": t.get("price"), "date": t_date,
+              "traded": not (t.get("volume") == 0 and t.get("price") == t.get("prev"))}]
     if market == "cn" and val_cn is not None and len(val_cn):
-        price, shares = float(val_cn.iloc[-1]["close"]), float(val_cn.iloc[-1]["shares"])
+        found.insert(0, {"source": "Eastmoney", "price": float(val_cn.iloc[-1]["close"]), "date": val_cn.iloc[-1]["date"]})
+        shares = float(val_cn.iloc[-1]["shares"])
+    splits = [(r["date"], r["ratio"]) for r in g["prices"]["splits"].to_dict("records")] if len(g["prices"]["splits"]) else []
+    splits += [(d["ex_date"], 1 + d["bonus"]) for d in (g["flows"].get("dividends") or []) if market == "cn" and d.get("bonus")
+               and d.get("ex_date")]
+    quote = sheet.price_choice(found, sources.market_day(market), splits, px["date"])
+    price = quote["price"]
+    if quote["split"] != 1:  # the bars' price levels on the price's basis
+        px |= {k: px[k] / quote["split"] for k in ("close", "high_52w", "low_52w")}
     # every year's share count on today's basis, so dilution, payouts and per-share history aren't split or bonus effects
     if market == "cn":
         bonuses = [(d["ex_date"], d["bonus"]) for d in g["flows"].get("dividends") or [] if d["bonus"] and d["ex_date"]]
@@ -428,7 +456,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         "name": (me["name"].iloc[0] if len(me) and pd.notna(me["name"].iloc[0]) else None) or (me["name_en"].iloc[0] if len(me) else code),
         "listings": lst.replace({float("nan"): None}).to_dict("records"), "other_listings": others, "industry": industry,
         "damodaran": dam, "home": street.get("country") if g.get("foreign") else None, "business": street.get("business"), "employees": street.get("employees"),
-        "price": px, "valuation": valuation, "summary": sheet.summary(a, kind, market), "history": sheet.history(a, dps, kind, market, held),
+        "price": px, "quote": quote, "valuation": valuation, "summary": sheet.summary(a, kind, market), "history": sheet.history(a, dps, kind, market, held),
         "latest": g["latest"] if market == "us" else sheet.latest_vs_prior(st),
         "audit_opinion": a.iloc[-1].get("opinion") if "opinion" in a else None,
         "checks": acct, "consensus": cons | ({"note": REIT_NOTE} if kind == "reit" else {}), "flows": g["flows"], "street": {k: street.get(k) for k in (
@@ -443,7 +471,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
                        "cash_from_second": g.get("cash_from_second") or [],
                        "ttm_from_second": (g.get("latest") or {}).get("basis") == "TTM (Yahoo)",
                        "shares_per_unit": None if market != "us" or per == 1.0 else per} | check |
-                      sheet.quote_check({"price": price, "mcap": mcap}, g["tencent"]),
+                      sheet.quote_check({"price": price, "mcap": mcap, "date": quote["date"]}, t | {"date": t_date}),
         "as_of": {p.name: date.fromtimestamp(p.stat().st_mtime).isoformat() for p in folder(market, code).iterdir()
                   if p.name != "facts.json"}}  # each input's date: a failed refresh keeps an older cache
     save(folder(market, code) / "facts.json", facts)

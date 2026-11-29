@@ -21,6 +21,7 @@ from datetime import date
 import numpy as np
 
 from stockreport import review
+from stockreport.signals import MIN_ANALYSTS
 from stockreport.fetch import yahoo
 from stockreport.research import comparables, dcf, fade, folder, judge, load, save, sheet, stamp, texts, value
 from stockreport.research import market as markets
@@ -175,6 +176,8 @@ def converge(fair: float, carry: float) -> float:
 
 def flags(f: dict) -> tuple[str | None, str | None]:
     """(status, reason) when no rating can be given: 不评级 or 评级暂停."""
+    if (f.get("quote") or {}).get("problem"):  # a price that conflicts or is old (facts' price_choice)
+        return "不评级", f["quote"]["problem"]
     op = f.get("audit_opinion")
     if op and "标准无保留" not in op and "unqualified" not in op.lower():
         return "不评级", f"audit opinion: {op}"
@@ -378,11 +381,26 @@ def one_type(f: dict, today: date) -> tuple[str, str] | None:
     return None
 
 
+def street_target(f: dict) -> tuple[float | None, dict | None]:
+    """The street's target, a consensus only when at least MIN_ANALYSTS analysts stand behind it (the screening's
+    rule): (the target, None), or (None, {target, analysts, date}) with fewer, named as theirs and not compared
+    (688795 on 2026-11-29: Yahoo's 904.48 was one analyst's, mean = high = low). The count is the target's own
+    source's: the consensus source's when it gives a mean (Nasdaq; Yahoo for HK), else Yahoo's."""
+    c = f["consensus"]
+    target, n = (c["target_mean"], c.get("analysts")) if c.get("target_mean") else (c.get("target_yahoo"), c.get("analysts_yahoo"))
+    if not target or (n or 0) >= MIN_ANALYSTS:
+        return target or None, None
+    moves = [m for m in (f.get("street") or {}).get("target_moves_6m") or [] if m.get("target") and abs(m["target"] / target - 1) < 0.005]
+    return None, {"target": target, "analysts": n, "date": max((m["date"] for m in moves), default=None)}
+
+
 def build(market: str, code: str, today: date | None = None) -> dict:
     from stockreport.research import facts as fact_sheet
     today = today or date.today()
     path = folder(market, fact_sheet.normal(market, code)) / "facts.json"
-    f = load(path) if path.exists() and load(path)["built"][:10] == today.isoformat() else fact_sheet.build(market, code, today)
+    f = load(path) if path.exists() else None
+    if not f or f["built"][:10] != today.isoformat() or (f.get("quote") or {}).get("problem"):  # a price problem: try again
+        f = fact_sheet.build(market, code, today)
     priced, (fin, home) = value.priced_in(f), value.group_of(f)
     k, v = value.inputs(f, markets.implied(priced, today, fin, home)), f["valuation"]
     k["groups"] = {key: (markets.implied(priced, today, key == "financial", home) or {}).get("r")  # page 1: the gap between
@@ -439,7 +457,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         if x["view"] != j["main_view"]:
             x["needs"] = reverse(f, k, kind, cons, found, x["target"] / roll, margin=True)
     c = f["consensus"]
-    street = c.get("target_mean") or c.get("target_yahoo")
+    street, few = street_target(f)
     needs = reverse(f, k, kind, cons, found, street / roll, margin=True) if street else {}  # what the street's target assumes
     pub = k | k["published"]  # the absolute view: Damodaran's published premium
     absolute = (methods(f, pub, kind, cons, today).get(main) or {}).get("target")
@@ -471,7 +489,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
             "forecast_growth_5y": ours,
             "street": {"target": street, "upside": street / price - 1 if street else None, "ours_vs_street":
                        target / street - 1 if street else None, "target_vs_street": target12 / street - 1 if street else None, "ratings": c.get("ratings") or c.get("ratings_yahoo"),
-                       "analysts": c.get("analysts"), "implied": needs},
+                       "analysts": c.get("analysts"), "implied": needs, "few": few},
             "screening": {kk: f["screening"].get(kk) for kk in ("rating", "fifth", "score_rank", "universe", "in_universe", "reason")}}
     return finish(out)
 
@@ -522,7 +540,7 @@ def show(r: dict) -> str:
         p, f2 = d["path"], lambda xs: "/".join("-" if x is None else f"{x:.1%}" for x in xs)
         lines.append(f"  forecast: {p['consensus_years']} consensus years (revenue {c.get('revenue_source')}), margins "
                      f"{f2(p['margin'][:p['consensus_years']])} (EPS-growth check {f2(p.get('eps_check') or [])}); long-run "
-                     f"{p['target_margin']:.1%} ({p['margin_source']}); sales to capital {d['sales_to_capital']:.2f} ({d['s2c_source']});"
+                     f"{p['margin'][-1]:.1%} from year 10, moving towards {p['target_margin']:.1%} ({p['margin_source']}); sales to capital {d['sales_to_capital']:.2f} ({d['s2c_source']});"
                      f" year-10 ROIC {'-' if d.get('roic10') is None else f'{d['roic10']:.1%}'} (industry "
                      f"{'-' if d.get('roic_industry') is None else f'{d['roic_industry']:.1%}'})")
         if d.get("paths"):

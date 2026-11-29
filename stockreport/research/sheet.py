@@ -323,7 +323,44 @@ def crosscheck(a: pd.DataFrame, second: pd.DataFrame | None, financial: bool) ->
 
 
 def quote_check(quote: dict, tencent: dict) -> dict:
-    """Today's price and market value against Tencent's quote."""
-    cfg = CONFIG["crosscheck"]
+    """Today's price and market value against Tencent's quote, when that quote is of the price's own trading date (a
+    price of another day isn't a second source of it)."""
+    cfg, day = CONFIG["crosscheck"], (tencent or {}).get("date")
+    if day and quote.get("date") and day != quote["date"]:
+        return {"price": {"ours": quote.get("price"), "other": tencent.get("price"), "status": "different dates",
+                          "dates": [quote["date"], day]}}
     return {k: compare(quote.get(q), tencent.get(q), cfg["agree"], cfg["large"])
             for k, q in (("price", "price"), ("market_cap", "mcap"))}
+
+
+def price_choice(found: list[dict], market_day: str | None, splits: list[tuple[str, float]], bars_day: str) -> dict:
+    """Today's price (stage 32, D1): each source's price with its own trading date (CN's valuation table, Yahoo's last
+    daily bar, Tencent's quote), the latest date's, the first listed on a tie. A quote with no trade (no volume at the
+    previous close: a-stock-data's test) doesn't date a price. Two sources of that date a large gap apart (compare), or
+    a price older than the market's last trading day (its index's quote) for a stock that isn't suspended: no price to
+    rate on (rule 5), `problem` says why. A suspension (停牌: a quote with no trade, the last trade older than the
+    market's day) keeps its last traded price and date. `split`: the splits and bonus shares (送转) after the bars'
+    last day, up to the price's, which put the bars' price levels on the price's basis (a split isn't a fall)."""
+    cfg = CONFIG["crosscheck"]
+    rows = [x for x in found if x.get("price") and x.get("date")]
+    if not rows:
+        raise RuntimeError("no price from any source")
+    pool = [x for x in rows if x.get("traded", True)] or rows
+    day = max(x["date"] for x in pool)
+    best = next(x for x in pool if x["date"] == day)
+    gaps = [compare(best["price"], x["price"], cfg["agree"], cfg["large"]) | {"source": x["source"]}
+            for x in pool if x is not best and x["date"] == day]
+    split = math.prod(r for d, r in splits if bars_day < d <= day and r and r > 0)
+    out = {"price": best["price"], "date": day, "source": best["source"], "market_day": market_day, "suspended": False,
+           "problem": None, "gaps": gaps, "split": split, "sources": [{k: x.get(k) for k in ("source", "price", "date")}
+                                                                      for x in rows]}
+    if market_day and day < market_day:
+        if any(not x.get("traded", True) for x in rows):
+            out["suspended"] = True
+        else:
+            out["problem"] = f"最新价格是 {day} 的，早于市场最近的交易日 {market_day}，而股票没有停牌：价格过期，不给目标价和评级"
+    far = [g for g in gaps if g["status"] == "large gap"]
+    if far:
+        out["problem"] = (f"{day} 的价格两个来源相差 {far[0]['gap']:.1%}（{best['source']} {best['price']:g}，{far[0]['source']} "
+                          f"{far[0]['other']:g}）：价格不可靠，不给目标价和评级")
+    return out

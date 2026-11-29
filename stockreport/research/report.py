@@ -83,7 +83,8 @@ def build(market: str, code: str, today: date | None = None, model: str | None =
     started = time.monotonic()
     path = folder(market, code) / "facts.json"
     f = load(path) if path.exists() else None
-    if not f or f["built"][:10] != today.isoformat() or "own_series" not in f["valuation"]:
+    if not f or f["built"][:10] != today.isoformat() or "own_series" not in f["valuation"] or \
+            (f.get("quote") or {}).get("problem"):  # a conflicting or old price is looked up again, not kept all day
         f = fact_sheet.build(market, code, today)
     t["data"] = time.monotonic() - started
     lines, sec = texts.bundle(f, today)
@@ -181,7 +182,8 @@ def context(f: dict, v: dict, doc: dict) -> dict:
                    "football": charts.football(v, NAMES_CN) if v.get("target") else "",
                    "band": charts.band(val.get("own_series") or {}, "pb" if v.get("type") in ("bank", "insurer", "broker") else "pe",
                                        None)},
-        "street": st, "cited": cited, "findings": finds, "sections": sec,
+        "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v), "price_date": compare.price_date(f),
+        "bars_note": compare.bars_note(f), "long_margin": compare.long_margin, "cited": cited, "findings": finds, "sections": sec,
         "fmt": {"pct": pct, "money": money, "price": price, "times": times},
         "review_status": "已读" if doc.get("review") else "暂不可用",
     }
@@ -197,20 +199,28 @@ def _items(w: dict) -> list[dict]:
     return out
 
 
+def few_name(few: dict | None) -> str:
+    """Fewer than 3 analysts' target, named as theirs (D4)."""
+    n = (few or {}).get("analysts")
+    return {1: "一位分析师", 2: "两位分析师"}.get(int(n), "分析师") if n else "人数不明的分析师"
+
+
 def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
     """The WeChat message: the decision first, then the points, the risks, the two comparisons and a pointer to the PDF."""
     q, w, st, sc = v["currency"], doc["words"], v.get("street") or {}, doc["screen"]
     ok = w.get("status") == "done"
     lines = [f"【个股研究】{f['name']} {f['code']}（{MARKET_NAME[f['market']]}）{doc['date']}"]
+    lines += ["注意：" + x for x in compare.lead(v)]
+    day = compare.price_date(f)
     if v.get("target") is None:
-        lines.append(f"评级：{v['rating']}（{v.get('reason') or '无法估值'}），现价 {price(v['price'], q)}")
+        lines.append(f"评级：{v['rating']}（{v.get('reason') or '无法估值'}），现价 {price(v['price'], q)}（{day}）")
     else:
         lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}　12 个月目标价 {price(v['target'], q)}（现价 {price(v['price'], q)}，"
-                     f"{pct(v['target'] / v['price'] - 1, True, 0)}），预期回报 {pct(v['expected_return'], True)}（含股息），"
+                     f"{day}，{pct(v['target'] / v['price'] - 1, True, 0)}），预期回报 {pct(v['expected_return'], True)}（含股息），"
                      f"同组公司现价隐含 {pct(v['market_return'])}")
         if number(v.get("fair_value")):
-            lines.append(f"合理价值 {price(v['fair_value'], q)}（{pct(v['fair_value'] / v['price'] - 1, True, 0)}）；股价一般约 3 年"
-                         f"向合理价值靠拢，所以 12 个月目标价只计入约三分之一的差距")
+            lines.append(f"合理价值 {price(v['fair_value'], q)}（{pct(v['fair_value'] / v['price'] - 1, True, 0)}）；12 个月目标价是现价"
+                         f"向合理价值走三分之一（按对数），因为股价一般约 3 年才向合理价值靠拢")
         lines += ["评级依据：" + x for x in compare.basis(f, v, INDEX_NAME[(v.get("inputs") or {}).get("priced_in") or f["market"]])]
     for o in doc.get("others") or []:  # the issuer's other line (A+H)
         x = (f"{MARKET_NAME[o['market']]} {o['code']}：{o['rating']}" + (
@@ -232,6 +242,8 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
         lines.append(f"与每日筛选：{sc['agreement']}（筛选：{sc['view']}）" + (f"。{w['vs_screening']['text']}" if ok and w.get("vs_screening") else ""))
     elif sc.get("reason"):
         lines.append("每日筛选：不在筛选范围")
+    if st.get("few"):
+        lines.append(f"{few_name(st['few'])}的目标价 {price(st['few']['target'], q)}，不足 3 位，不是一致预期")
     if st.get("target"):
         lines.append(f"市场一致目标价 {price(st['target'], q)}（{pct(st['upside'], True, 0)}），我们{pct(st['ours_vs_street'], True, 0)}"
                      + (f"。{w['vs_street']['text']}" if ok and w.get("vs_street") else ""))

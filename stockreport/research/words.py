@@ -91,6 +91,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
     m = v.get("methods") or {}
     d, er, own = m.get("dcf") or m.get("dcf_normal") or {}, m.get("excess_return") or {}, val.get("own_history") or {}
     lt, px, inc = f.get("latest") or {}, f["price"], ck.get("income") or {}
+    upto = f"（日线{compare.bars_note(f)}）" if compare.bars_note(f) else ""  # the bars older than the price (D1)
     nd = next((x for x in rev.get("needs") or [] if x.get("multiple") is not None), None)  # at the forecast's margin
     ratio = lambda a, b: a / b - 1 if a is not None and b else None
     ratings = st.get("ratings") or {}
@@ -107,12 +108,12 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "fair_value": ("合理价值（一年后；股价约 3 年向它靠拢）", price(v.get("fair_value"), q)),
         "fair_upside": ("合理价值相对现价", pct(ratio(v.get("fair_value"), v["price"]), True)),
         "fair_excess": ("合理价值的超额回报（评级依据）", pct(v.get("fair_excess"), True)),
-        "price": ("现价", price(v["price"], q)),
+        "price": (f"现价（{compare.price_date(f)}）", price(v["price"], q)),
         "upside": ("目标价相对现价", pct(ratio(v.get("target"), v["price"]), True)),
         "expected_return": ("预期 12 个月回报（含股息）", pct(v.get("expected_return"), True)),
         "market_return": ("同组公司预期 12 个月回报（现价隐含）", pct(v.get("market_return"))),
         "excess_return": ("预期 12 个月超额回报", pct(v.get("excess_return"), True)),
-        "band": ("评级门槛（现价相对合理价值，估值不确定性越大越宽）", compare.threshold(v) if v.get("uncertainty") else None),
+        "band": ("现价相当于合理价值的倍数和评级门槛（估值不确定性越大越宽）", compare.threshold(v, lead=False) if v.get("uncertainty") else None),
         "bear": ("悲观情景的 12 个月价格", price(v.get("bear"), q)), "bull": ("乐观情景的 12 个月价格", price(v.get("bull"), q)),
         "street_target": ("市场一致目标价", price(st.get("target"), q)),
         "street_upside": ("市场目标价相对现价", pct(st.get("upside"), True)),
@@ -146,8 +147,8 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "base_forecast": ("同等规模公司中 5 年做到我们预测增长的比例（越低越难）", pct(br.get("forecast"), digits=0)),
         "base_implied": ("同等规模公司中 5 年做到现价隐含增长的比例（越低越难）", pct(br.get("implied"), digits=0)),
         "base_street": ("同等规模公司中 5 年做到市场目标价所需增长的比例（越低越难）", pct(br.get("street"), digits=0)),
-        "target_margin": ("我们假设的长期营业利润率", pct((d.get("path") or {}).get("target_margin"))),
-        "margin_source": ("长期利润率的依据", margin_words(d.get("path") or {})),
+        "target_margin": ("我们用的长期营业利润率（第 10 年及以后）", pct(compare.long_margin(d.get("path") or {}))),
+        "margin_source": ("长期利润率趋向的水平和依据", margin_words(d.get("path") or {})),
         "roe_term": ("我们假设的长期 ROE", pct(er.get("roe_term"))),
         "market_cap": ("市值", money(val["market_cap"], q)), "pe_ttm": ("市盈率（过去 12 个月）", times(val.get("pe_ttm"))),
         "pe_fwd": ("市盈率（未来 12 个月一致预期）", times(val.get("pe_fwd"))), "pb": ("市净率", times(val.get("pb"))),
@@ -155,9 +156,9 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "div_yield": ("股息率（过去 12 个月）", pct(val.get("div_yield"))), "fcf_yield": ("自由现金流收益率", pct(val.get("fcf_yield"))),
         "pe_own": ("自身近 5 年市盈率中位数", times((own.get("pe") or {}).get("median_5y"))),
         "pb_own": ("自身近 5 年市净率中位数", times((own.get("pb") or {}).get("median_5y"))),
-        "high_52w": ("52 周最高", price(px.get("high_52w"), q)), "low_52w": ("52 周最低", price(px.get("low_52w"), q)),
-        "ret_12m": ("近 12 个月股价涨跌", pct(px.get("ret_12m"), True)), "rel_12m": ("近 12 个月相对大盘", pct(px.get("rel_12m"), True)),
-        "ret_3m": ("近 3 个月股价涨跌", pct(px.get("ret_3m"), True)), "vol_1y": ("年化波动率", pct(px.get("vol_1y"), digits=0)),
+        "high_52w": ("52 周最高" + upto, price(px.get("high_52w"), q)), "low_52w": ("52 周最低" + upto, price(px.get("low_52w"), q)),
+        "ret_12m": ("近 12 个月股价涨跌" + upto, pct(px.get("ret_12m"), True)), "rel_12m": ("近 12 个月相对大盘" + upto, pct(px.get("rel_12m"), True)),
+        "ret_3m": ("近 3 个月股价涨跌" + upto, pct(px.get("ret_3m"), True)), "vol_1y": ("年化波动率", pct(px.get("vol_1y"), digits=0)),
         "fy_latest": ("最新财年", s["fy_latest"][:4] + " 年"),
         "rev_cagr_3y": ("近 3 年营收年均增长", pct(s.get("rev_cagr_3y"), True)), "rev_cagr_5y": ("近 5 年营收年均增长", pct(s.get("rev_cagr_5y"), True)),
         "rev_cagr_10y": ("近 10 年营收年均增长", pct(s.get("rev_cagr_10y"), True)), "ni_cagr_5y": ("近 5 年净利润年均增长", pct(s.get("ni_cagr_5y"), True)),
