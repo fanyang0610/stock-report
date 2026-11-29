@@ -1,4 +1,4 @@
-"""Stage 27: the names a survivor-only history leaves out (docs/PLAN.md "Stages" 27, docs/BACKTEST.md section 30).
+"""Stage 27: the names a survivor-only history leaves out (docs/archive/STAGES-1-30.md 27, docs/BACKTEST.md section 30).
 Free sources that keep delisted names, as verified on 2026-11-23: Tencent's kline endpoints (raw and
 back-adjusted monthly closes, CN and HK, delisted names included; Eastmoney's push2his has the same but drops a burst of
 calls), Eastmoney's HK list and results (partly), Baostock (CN:
@@ -122,8 +122,8 @@ def ending(http: Http, cik: int) -> dict | None:
 
 
 def us_filers() -> None:
-    """The SEC frames' large filers that are no longer listed and stopped filing (the dead filers of docs/PLAN.md stage
-    27), one row each with its last figures and how it ended."""
+    """The SEC frames' large filers that are no longer listed and stopped filing (the dead filers of docs/archive/STAGES-1-30.md,
+    stage 27), one row each with its last figures and how it ended."""
     f = pd.read_csv(HISTORY / "us_frames.csv.gz")
     f["cik"] = f["cik"].astype(int)
     live = set(sec.load_ciks().dropna().astype(int))

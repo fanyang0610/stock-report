@@ -1,4 +1,4 @@
-"""The US history's quality measurement beside the published factors (docs/PLAN.md, stage 30 (a); BACKTEST.md 33):
+"""The US history's quality measurement beside the published factors (docs/archive/STAGES-1-30.md, stage 30 (a); BACKTEST.md 33):
 each quality component's top fifth minus bottom fifth on the next month's return, from the history run's frame
 (backtest/qvm.py: each component a percentile within its peer group, so the fifths are taken over the pooled
 percentiles), equal- and value-weighted (the month end's market value), all names and those headquartered in the US,

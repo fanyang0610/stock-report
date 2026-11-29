@@ -10,7 +10,7 @@ no edits, no commits, no network calls, no WeChat sends. Read-only shell command
 and reading files under data/ and logs/).
 
 You will be told the branch or commit range of the stage and where its output is. Read, in this order:
-1. AGENTS.md and docs/PLAN.md (the goal, the method, the checks and the stage's "done when").
+1. AGENTS.md and docs/PLAN.md (the goal, the method, the checks and the stage's "done when"; the entries and Status of stages 1-30 are in docs/archive/STAGES-1-30.md and docs/archive/STATUS-2026-11.md, for a rule's history).
 2. The stage's commits and diff (git log and git diff for the range you are given).
 3. The output (logs, the docs/BACKTEST.md section for the stage, the latest lists under reports/) and, if there is one,
    the live scoreboard (`track`).

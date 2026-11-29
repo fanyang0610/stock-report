@@ -1,4 +1,4 @@
-"""Net share issuance (PLAN.md, stage 30): the measure (signals.issuance), each market's counts on saved samples
+"""Net share issuance (docs/archive/STAGES-1-30.md, stage 30): the measure (signals.issuance), each market's counts on saved samples
 (history.us_counts, history.hk_counts; CN's daily totals in universe.cn_issuance), and the quality family's members."""
 
 from datetime import date

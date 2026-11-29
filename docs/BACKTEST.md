@@ -1318,7 +1318,7 @@ fall matches the CSI 300's and SPY's; HK's stays well below the Hang Seng's (−
 SPY is about halved (−2.9 → −1.3 points a year, ahead in 32% of windows instead of 24%): the rest is the score
 itself in these years (quality and momentum backwards) and the history's missing analyst data. Without forward E/P
 and revisions the history's US lists rarely hold the expensive leaders (2026-09: none of NVIDIA, Amazon, Meta), while
-the live list on 2026-10-26 holds all three at 10% each (docs/PLAN.md Status), so the history understates how close
+the live list on 2026-10-26 holds all three at 10% each (docs/archive/STATUS-2026-11.md), so the history understates how close
 the live list stays to the index. CN's +7.2 points come mostly from 2024-26 (+22.4), and that mostly from one name:
 中际旭创, the CSI 300's AI optical-module leader, held at up to 10% while its price multiplied (about 14 of the 22
 points; next 洛阳钼业 3, 澜起科技 and 药明康德 2 each), so CN's average leans on one stock's run; HK's edge is smaller than section 21's
@@ -1355,7 +1355,7 @@ equal amounts. The snapshots have no consensus estimates and Yahoo keeps no hist
 so this score has no forward E/P, revisions or EBIT/EV, and Quantitative Value's screen doesn't run here (no distress
 probability, no accruals); the long-run components come from the annual reports public by each month end (US from
 FY2015, so 5 years only from 2020). "10" and "5" are the list's 10 and 5 best scores. These numbers fill the report's
-预期 line; they decided nothing: the design was chosen from the published recipes before this run (docs/PLAN.md, stage
+预期 line; they decided nothing: the design was chosen from the published recipes before this run (docs/archive/STAGES-1-30.md, stage
 3). After the first run, the stage review's fixes (the distress inputs winsorized, US 8-year profitability on ROA only,
 HK small caps and partnerships not bought) were made for their own reasons and the run repeated; these are its numbers.
 Run again 2026-11-02 after exact score ties were given a fixed order (the larger free-float value, then the lower
@@ -1492,7 +1492,7 @@ Rerun: as section 23 (`frame`, then `run`; the Hold and Sell rows print after th
 (Stage 16, 2026-11-13: this section's tables are the four-family method's; section 26 has the three-family figures,
 which the 预期 lines now use.)
 
-Four corrections to what the history tells the report, and one comparison; no list rule changed (docs/PLAN.md, stage 7).
+Four corrections to what the history tells the report, and one comparison; no list rule changed (docs/archive/STAGES-1-30.md, stage 7).
 - **Dividend yield missing, not 0.** The month-end snapshots carry no dividends (backtest/panel.py set every stock's to
   0), so each sector's yields were one value and its percentile depended only on the sector's size (section 23's
   dividend spreads, CN −5.3% and HK +6.0%, sorted sectors by size: deleted). Now missing, skipped like any missing
@@ -1870,7 +1870,7 @@ What enters:
   and weak when they entered. US quality still runs against its published direction (−9.9 points a year).
 - The history decides nothing (PLAN.md "How decisions are made"); these numbers fill the 预期 lines, which now say what
   each market's history holds. The two results that stand after the dead names are put back, Sell beating the fund in
-  CN and HK and US quality's sign, go to an evidence review of each market's published work (PLAN.md Status, stage 27).
+  CN and HK and US quality's sign, go to an evidence review of each market's published work (docs/archive/STATUS-2026-11.md, stage 27).
 
 Limits: CN's delisted names have no 扣非 profit (their 扣非 E/P is at the middle) and Baostock's own P/E and P/B (the
 snapshot's check against Eastmoney's skips them); their net profit includes minority interests and may be restated
@@ -1891,7 +1891,7 @@ two sessions), `uv run python -m backtest.dead hk-prices` (~10 min) and `us-file
 `backtest.run build`, `backtest.qvm frame`, `backtest.qvm run` (the US: `frame` and `run`). `SURVIVORS_ONLY=1` gives
 the before.
 
-**Carried from stages 25 and 26** (measured, written in PLAN.md Status):
+**Carried from stages 25 and 26** (measured, written in docs/archive/STATUS-2026-11.md):
 - Stage 25's comparable windows (fade.revenue_table via fade.cn_dead): CN failed windows 0.01% → 2.39% (122 companies);
   the 50%+ growth band 0% → 5.6%, its mean 10-year revenue multiple 4.88 → 4.64; the smallest size fifth fails 3.2%,
   the largest 1.4%. The path mean's lift over one path on the other DCF types: on the same 11 cached companies median

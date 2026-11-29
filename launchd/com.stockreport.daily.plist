@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Daily build at 06:30 (the Mac's clock is China Standard Time): `run` fetches, scores and lists CN, US and HK,
-     writes the report and runs cleanup; no DeepSeek calls (docs/PLAN.md, stage 1). A run missed while the Mac sleeps
+     writes the report and runs cleanup; no DeepSeek calls (docs/archive/STAGES-1-30.md, stage 1). A run missed while the Mac sleeps
      starts when it wakes. Output goes to logs/<date>-daily.log (removed by cleanup). Install: see README; it is
      loaded only with your OK (AGENTS.md rule 9). -->
 <plist version="1.0">

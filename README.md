@@ -325,7 +325,7 @@ data/ reports/ logs/    caches and outputs (git-ignored, kept under 2 GB)
 | [docs/BACKTEST.md](docs/BACKTEST.md) | History simulations: results, and the commands that produce them. |
 | [docs/reviews/](docs/reviews/) | Independent method reviews whose findings drove later stages (2026-11-13 method review, 2026-11-15 lists check). |
 | [AGENTS.md](AGENTS.md) | Rules for coding agents working on the project (`CLAUDE.md` links to it). |
-| [docs/archive/](docs/archive/) | Earlier plans and reviews (the v0 valuation engines, the 2026-10-22 plan). Reference only. |
+| [docs/archive/](docs/archive/) | Earlier plans and reviews (the v0 valuation engines, the 2026-10-22 plan) and the entries and Status of stages 1-30 (STAGES-1-30.md, STATUS-2026-11.md). Reference only. |
 
 ## Versions and releases
 

@@ -37,7 +37,7 @@ MEMBER = ["market", "cohort", "priced", "group", "code", "name", "weight"]  # co
 MARK = ["market", "cohort", "start", "mark", "months", "group", "value", "names", "unresolved", "missing", "held",
         "recorded"]  # held: the unresolved names' share of the group, at their last close
 WAIT = 5  # trading days a mark with unresolved names waits, so a failed fetch's gap is filled first (Yahoo refetches 10 days)
-START = "2026-11-07"  # the first report of November built by the score as it stands (stage 6's inputs): PLAN, stage 8
+START = "2026-11-07"  # the first report of November built by the score as it stands (stage 6's inputs): docs/archive/STAGES-1-30.md, stage 8
 FUND = {"cn": "510300", "us": "SPY", "hk": "02800"}  # 沪深300ETF, SPDR S&P 500, 盈富基金: prices with dividends
 RATINGS = ["buy", "hold", "sell"]
 GROUPS = RATINGS + ["basket", "fund"]

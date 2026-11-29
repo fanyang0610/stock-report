@@ -108,7 +108,7 @@ options = 5                   # companies a question lists at most
 recent_days = 30              # a research report this recent that disagrees gets a line on the daily card
 
 [research_words]              # the research report's words (PLAN.md "The analysis in words"; research/words.py)
-model = "deepseek-flash"      # your choice (2026-11-09) after stage 11 compared it with deepseek-v4-pro (PLAN.md Status)
+model = "deepseek-flash"      # your choice (2026-11-09) after stage 11 compared it with deepseek-v4-pro (docs/archive/STATUS-2026-11.md)
 temperature = 0.2
 max_tokens = 3000
 timeout = 150                 # seconds per call
