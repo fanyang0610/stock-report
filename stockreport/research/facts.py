@@ -12,7 +12,7 @@ import pandas as pd
 
 from stockreport.config import CONFIG
 from stockreport.fetch import filings, frames, nasdaq, sec, yahoo
-from stockreport.research import (STATEMENT, cached, checks, cn, damodaran, days, folder, fresh, hk, judge, listings,
+from stockreport.research import (STATEMENT, NoAnnual, cached, checks, cn, damodaran, days, folder, fresh, hk, judge, listings,
                                   load, save, segments, sheet, sources, stamp, us)
 
 log = logging.getLogger(__name__)
@@ -383,7 +383,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     st = g["statements"].sort_values("period").reset_index(drop=True)
     a = st[st["months"] == 12].tail(11).reset_index(drop=True)
     if a.empty:
-        raise RuntimeError(f"{code}: no annual statements")
+        raise NoAnnual(market, code)
     snap = sheet.snapshot(market, today)
     try:
         damodaran.update(today)

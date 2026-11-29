@@ -13,6 +13,7 @@ import functools
 import logging
 import re
 import unicodedata
+from datetime import date
 
 import httpx
 import pandas as pd
@@ -55,26 +56,42 @@ def key(text, loose: bool = False) -> str:
     s = unicodedata.normalize("NFKC", text if isinstance(text, str) else "").lower().strip()
     s = re.sub(r"-(?:w|sw|b|s|ss|p|pf|r|wr)$", "", s)
     if loose:
-        s = re.sub(r"\b(?:the|inc|incorporated|corp|corporation|co|company|ltd|limited|plc|holdings?|hldgs|group|"
+        s = re.sub(r"\b(?:the|inc|incorporated|corp|corporation|co|company|ltd|limited|plc|pbc|holdings?|hldgs|group|"
                    r"grp|class [a-c])\b", " ", re.sub(r"[(),.&'’]", " ", s))
         s = re.sub(r"(?:股份有限公司|有限公司|股份|控股|集团)$", "", s.strip())
     return re.sub(r"[\W_]+", "", s)
 
 
 @functools.cache
-def companies() -> pd.DataFrame:
-    """The listings a message may name (built once per process): US lines only if the Nasdaq screener, which lists
-    stocks only, has them as ordinary shares (no ETFs, notes or SPACs' units)."""
+def table() -> pd.DataFrame:
+    """The listings a message may name (built once per process: the listener runs about a minute): US lines only if
+    the Nasdaq screener, which lists stocks only, has them as ordinary shares (no ETFs, notes or SPACs' units), and
+    whether each has a trading record (listings.traded)."""
     us = None
     if nasdaq.LIST.exists():
         us = nasdaq.load_list()
         us = us[nasdaq.ordinary(us)].drop_duplicates("code").set_index("code")["name"]
-    return prepare(listings.load(), us)
+    df = listings.load()
+    return prepare(df, us, listings.traded(df, date.today()))
 
 
-def prepare(df: pd.DataFrame, us: pd.Series | None) -> pd.DataFrame:
-    """The listings with an issuer key and the names to match (us: the screener's US code -> name)."""
-    df = df.assign(name_us=None)
+def companies() -> pd.DataFrame:
+    """The listings code confirms a company against: those with a trading record."""
+    df = table()
+    return df[df["traded"]]
+
+
+def untraded() -> pd.DataFrame:
+    """The listings with no trading record (688688 蚂蚁集团, an IPO not yet traded, a delisted line): answered, never
+    confirmed."""
+    df = table()
+    return df[~df["traded"]]
+
+
+def prepare(df: pd.DataFrame, us: pd.Series | None, traded: pd.Series | None = None) -> pd.DataFrame:
+    """The listings with an issuer key and the names to match (us: the screener's US code -> name; traded: whether
+    each has a trading record, all when not given)."""
+    df = df.assign(name_us=None, traded=True if traded is None else traded.astype(bool))
     if us is not None:
         df = df[(df["market"] != "us") | df["code"].isin(us.index)]
         df["name_us"] = df["code"].map(us).where(df["market"] == "us")
@@ -166,10 +183,13 @@ def research(o: dict, layer: int, rest: list[str] | None = None) -> dict:
     return {"action": "research", "layer": layer, "issuer": o, "rest": rest or []}
 
 
-def ask(options: list[dict], layer: int) -> dict:
-    options = options[:CFG["options"]]
-    text = (f"你是指 {label(options[0])}吗？是的话回复 1。" if len(options) == 1 else
-            "你指的是哪一家？回复数字或名称：\n" + "\n".join(f"{i} {label(o)}" for i, o in enumerate(options, 1)))
+def ask(options: list[dict], layer: int, gone: list[str] | None = None) -> dict:
+    """One short numbered question; gone: companies the message may mean that aren't listed, shown as 未上市 and not
+    choosable."""
+    options, gone = options[:CFG["options"]], list(dict.fromkeys(gone or []))
+    text = (f"你是指 {label(options[0])}吗？是的话回复 1。" if len(options) == 1 and not gone else
+            "你指的是哪一家？回复数字或名称：\n" + "\n".join(
+                [f"{i} {label(o)}" for i, o in enumerate(options, 1)] + [f"- {g}：未上市，不能研究" for g in gone]))
     return {"action": "ask", "layer": layer, "text": text, "options": options}
 
 
@@ -194,15 +214,38 @@ def exact(text: str) -> list[dict]:
     return [issuer(k) for k in named(text)]
 
 
-def confirm(c: dict) -> tuple[list[str], bool]:
+def dead(text, hint: bool = False) -> pd.DataFrame:
+    """The listings with no trading record an exact code or full name names."""
+    df, k, found = untraded(), key(text), code_of(str(text or ""), hint)
+    hit = ((df["market"] == found[0]) & (df["code"] == found[1]) if found else
+           (len(k) >= 2) & ((df["k_name"] == k) | (df["k_name_en"] == k)))
+    return df[hit]
+
+
+def never(text, hint: bool = False) -> list[str]:
+    """The listings with no trading record an exact code or full name names, each as 名称（代码）: 蚂蚁集团（688688）."""
+    return [f"{shown(r)}（{r['code']}）" for _, r in dead(text, hint).iterrows()]
+
+
+def bare(text: str) -> str | None:
+    """The issuer a whole message names when it is exactly a listed US ticker without a mark (ant, ANT, brk.b). It is
+    also a word or another company's name (HELP, NOW, ant is 蚂蚁), so it is only offered: DeepSeek decides how the
+    message reads."""
+    if code_of(text) or not re.fullmatch(r"[A-Za-z]{1,5}(?:[.\-/][A-Za-z])?", text):
+        return None
+    return next(iter(at(code_of(text, True))), None)
+
+
+def confirm(c: dict, box: bool = True) -> tuple[list[str], bool]:
     """The issuer keys one of DeepSeek's candidates names, confirmed by code: its ticker in the listings, its names
     there (loosely), and the search box's first hit for its name; and whether a name confirmed them. A ticker no name
     confirms isn't taken on its own (the question asks); a ticker and a name pointing at different companies give
-    both, so the question asks."""
+    both, so the question asks. Without the box (DeepSeek says it isn't listed): its ticker and names only, as the box
+    suggests any company whose name shares a word ("Ant Group": First Watch Restaurant Group, 2026-11-30)."""
     t = at(code_of(str(c.get("ticker") or ""), True))
     n = named(c.get("name"), True) or named(c.get("name_en"), True)
     s = []
-    if not (t and t[0] in n):
+    if box and not (t and t[0] in n):
         for q in (c.get("name"), c.get("name_en")):
             if q and (s := search(str(q))[:1]):
                 break
@@ -224,29 +267,58 @@ def read(text: str, pending: dict | None) -> dict | None:
 
 
 def decide(got: dict, text: str, pending: dict | None) -> dict:
+    """Layer 3: DeepSeek's reading, confirmed by code. A message that is exactly a listed US ticker (bare) starts only
+    if DeepSeek names that company; any other reading but help or screening asks, listing the ticker's company and
+    the one DeepSeek read. A company DeepSeek says isn't listed (unsupported "unlisted", beside any intent) is never
+    started."""
     intent, options = got.get("intent"), (pending or {}).get("options") or []
-    choice = got.get("choice")
+    choice, tick, unlisted = got.get("choice"), bare(text), got.get("unsupported") == "unlisted"
     if intent == "answer" and isinstance(choice, int) and 1 <= choice <= len(options):
         return research(options[choice - 1], 3)
     if intent == "screening":
         return {"action": "screening", "layer": 3}
-    if intent == "unsupported":
-        return reply(UNSUPPORTED.get(got.get("unsupported"), UNSUPPORTED["other"]) + "\n\n" + HELP, 3)
+    if intent == "help" or (intent == "answer" and not tick):
+        return reply(HELP, 3)
     flat = key(text)
     mentions = [m for m in got.get("companies") or [] if isinstance(m, dict) and isinstance(m.get("said"), str)
                 and key(m["said"]) and key(m["said"]) in flat]  # a company the message doesn't mention is dropped
+    first, rest = (mentions or [{}])[0], [m["said"] for m in mentions[1:]]
+    candidates = [c for c in (first.get("candidates") or [])[:CFG["options"]] if isinstance(c, dict)]
+    marks = [gone_of(c, unlisted) for c in candidates]  # the box isn't asked for a company with no trading record
+    checked = ([confirm(c, not (unlisted or m)) for c, m in zip(candidates, marks)]
+               if intent == "research" or unlisted or tick else [])
+    found = list(dict.fromkeys(k for keys, _ in checked for k in keys))
+    gone = [g for m, (keys, _) in zip(marks, checked) if not keys for g in m]
+    if unlisted and not found:  # DeepSeek's knowledge may predate a listing (Anthropic, ANT since 2026-11): code checks
+        found = named(text, True) or named(first.get("said"), True)
+    if tick:
+        if found == [tick] and all(sure for _, sure in checked) and not unlisted:
+            return research(issuer(tick), 3, rest)
+        return ask([issuer(tick)] + [issuer(k) for k in found if k != tick], 3, gone)
+    if intent == "unsupported" and not unlisted:
+        return reply(UNSUPPORTED.get(got.get("unsupported"), UNSUPPORTED["other"]) + "\n\n" + HELP, 3)
+    if unlisted:
+        return ask([issuer(k) for k in found], 3, gone) if found else reply(UNSUPPORTED["unlisted"] + "\n\n" + HELP, 3)
     if intent != "research" or not mentions:
         return reply(HELP, 3)
-    first, rest = mentions[0], [m["said"] for m in mentions[1:]]
-    checked = [confirm(c) for c in (first.get("candidates") or [])[:CFG["options"]] if isinstance(c, dict)]
-    found = list(dict.fromkeys(k for keys, _ in checked for k in keys))
     if len(found) == 1 and all(sure for _, sure in checked):
         return research(issuer(found[0]), 3, rest)
-    if found:
-        return ask([issuer(k) for k in found], 3)
+    if found or gone:
+        return ask([issuer(k) for k in found], 3, gone) if found else reply(f"{gone[0]}还没有上市（或已退市），不能研究。", 3)
     if found := search(first["said"]):
         return ask([issuer(k) for k in found], 4)
     return reply(f"没找到「{first['said']}」对应的A股、港股或美股上市公司。请发公司全称或股票代码（如 600519、0700、AAPL）。", 3)
+
+
+def gone_of(c: dict, unlisted: bool) -> list[str]:
+    """A candidate no listing confirms, as 名称（代码） when the listings have it with no trading record or DeepSeek
+    says it isn't listed."""
+    hits = never(c.get("ticker"), True) if c.get("ticker") else []
+    hits = hits or never(c.get("name")) or never(c.get("name_en"))
+    if hits or not unlisted:
+        return hits
+    name, ticker = c.get("name") or c.get("name_en"), c.get("ticker")
+    return [f"{name}（{ticker}）" if ticker else name] if name else []
 
 
 def route(text: str, pending: dict | None = None) -> dict:
@@ -259,8 +331,12 @@ def route(text: str, pending: dict | None = None) -> dict:
         return research(o, 4)
     if hits := exact(t):
         return research(hits[0], 2) if len(hits) == 1 else ask(hits, 2)
+    if len(gone := dead(t)):  # a code or full name with no trading record: 688688 蚂蚁集团
+        if moved := list(dict.fromkeys(k for n in gone["name"] for k in named(n))):  # its name trades under another
+            return ask([issuer(k) for k in moved], 2)  # code (北交所's 430047 is 920047 since 2025)
+        return reply(f"{never(t)[0]}还没有上市（或已退市），没有交易记录，不能研究。", 2)
     got = read(t, pending)
-    if got is None:  # DeepSeek down: the search box's suggestions as a question, else what the bot can do
-        found = list(dict.fromkeys(at(code_of(t, True) if re.fullmatch(r"[A-Za-z.\-]{1,7}", t) else None) + search(t)))
+    if got is None:  # DeepSeek down: a bare ticker and the search box's suggestions as a question, else the help
+        found = list(dict.fromkeys(([bare(t)] if bare(t) else []) + search(t)))
         return ask([issuer(k) for k in found], 4) if found else reply(HELP, 4)
     return decide(got, t, pending)

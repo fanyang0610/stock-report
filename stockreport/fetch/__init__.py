@@ -25,6 +25,10 @@ class Blocked(RuntimeError):
     """A source that refused us (Yahoo's 403s), asked again only after its retry time (fetch/yahoo.py)."""
 
 
+class NoBars(RuntimeError):
+    """A price source answered with no bars for the stock (not a failed request)."""
+
+
 class Http:
     """Serial requests with a minimum gap between calls, retried with backoff."""
 

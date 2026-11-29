@@ -30,13 +30,21 @@ ROWS = [  # market, code, name, name_en, org_code, cik, kind
     ("us", "BRK.A", None, "BERKSHIRE HATHAWAY INC", None, 1067983, "listed"),
     ("us", "TM", None, "TOYOTA MOTOR CORP", "TM", 1094517, "listed"),
     ("us", "SPY", None, "SPDR S&P 500 ETF TRUST", None, 884394, "listed"),  # an ETF: not in the screener
+    ("us", "ANT", None, "Anthropic, PBC", "ANTH", 2130357, "listed"), ("us", "HELP", None, "Helus Pharma Inc.", "HELP", 1833141, "listed"),
+    ("us", "NOW", None, "ServiceNow, Inc.", "NOW", 1373715, "listed"),
+    ("cn", "688688", "蚂蚁集团", None, None, None, "ordinary"),  # in CNINFO's list, never traded
+    ("cn", "920067", "华晟智能", None, None, None, "ordinary"),  # listed after the weekly listings: traded since
+    ("cn", "920047", "诺思兰德", None, "NSLD", None, "ordinary"), ("cn", "430047", "诺思兰德", None, None, None, "ordinary"),
 ]
+UNTRADED = {"688688", "430047"}  # 430047: 北交所's old code, CNINFO keeps it
 US = {"TME": "Tencent Music Entertainment Group", "BABA": "Alibaba Group Holding Limited", "AAPL": "Apple Inc",
       "NVDA": "NVIDIA Corporation", "O": "Realty Income Corporation", "GOOGL": "Alphabet Inc", "GOOG": "Alphabet Inc",
-      "BRK.B": "Berkshire Hathaway Inc", "BRK.A": "Berkshire Hathaway Inc", "TM": "Toyota Motor Corporation"}
+      "BRK.B": "Berkshire Hathaway Inc", "BRK.A": "Berkshire Hathaway Inc", "TM": "Toyota Motor Corporation",
+      "ANT": "Anthropic PBC", "HELP": "Helus Pharma Inc", "NOW": "ServiceNow Inc"}
 BOX = {  # Eastmoney's search box, as probed 2026-11-12 (only the hits in the sample)
     "平安": [("cn", "000001"), ("cn", "601318")], "茅台": [("cn", "600519")], "英伟达": [("us", "NVDA")],
     "腾讯控股": [("hk", "00700")], "阿里巴巴": [("us", "BABA"), ("hk", "09988")], "宁德时代": [("cn", "300750"), ("hk", "03750")],
+    "Ant Group": [("us", "NVDA")],  # the box's suggestion shares a word (First Watch Restaurant Group, 2026-11-30)
 }
 
 
@@ -86,14 +94,22 @@ DEEPSEEK = {  # what the fast model returns for each message (its reading is a h
     "3": {"intent": "unclear", "companies": []},
     "the insurance one": {"intent": "answer", "choice": 1, "companies": []},
     "随便": {"intent": "unclear", "companies": []},
+    # D5: "ant" read as 蚂蚁集团, research beside unsupported "unlisted" (deepseek-flash, 2026-11-30, for ant and ANT)
+    "ant": {"intent": "research", "unsupported": "unlisted", "companies": [said("ant", c("蚂蚁集团", "Ant Group", "", ""))]},
+    "ANT": {"intent": "research", "companies": [said("ANT", c("Anthropic", "Anthropic PBC", "ANT", "us"))]},
+    "nvda": {"intent": "research", "companies": [said("nvda", c("英伟达", "NVIDIA", "NVDA", "us"))]},
+    "Anthropic": {"intent": "unsupported", "unsupported": "unlisted", "companies": []},  # its knowledge predates ANT
+    "help": {"intent": "help", "companies": []},
+    "now": {"intent": "unclear", "companies": []},
+    "华晟智能": {"intent": "research", "companies": [said("华晟智能", c("华晟智能", "", "920067", "cn"))]},
 }
 
 
 @pytest.fixture
 def sample(monkeypatch):
     df = pd.DataFrame(ROWS, columns=["market", "code", "name", "name_en", "org_code", "cik", "kind"])
-    table = router.prepare(df, pd.Series(US))
-    monkeypatch.setattr(router, "companies", lambda: table)
+    table = router.prepare(df, pd.Series(US), ~df["code"].isin(UNTRADED))
+    monkeypatch.setattr(router, "table", lambda: table)
     monkeypatch.setattr(router, "search", lambda text: list(dict.fromkeys(k for f in BOX.get(text, []) for k in router.at(f))))
     asked = []
 
@@ -269,3 +285,113 @@ def test_listener_routes_messages(sample, tmp_path, monkeypatch):
     assert sent[0].startswith("你指的是哪一家？") and sent[1] == "收到：中国平安（601318 / 02318.HK）"
     assert sample == ["平安", "今天的股票报告呢"]  # the keyword and the answer "1" use no AI
     assert "pending" not in json.loads((tmp_path / "state.json").read_text())
+
+
+ANT = "Anthropic PBC（ANT）"
+
+
+@pytest.mark.parametrize("text, action, out", [  # stage 34 (review D5, D6): each message's exact outcome
+    ("$ANT", "research", ["ANT"]),  # a marked ticker: layer 2, no AI
+    ("ant", "ask", f"你指的是哪一家？回复数字或名称：\n1 {ANT}\n- 蚂蚁集团（688688）：未上市，不能研究"),
+    ("ANT", "research", ["ANT"]),  # DeepSeek names Anthropic: the ticker's company, so it starts
+    ("nvda", "research", ["NVDA"]),
+    ("688688", "reply", "蚂蚁集团（688688）还没有上市（或已退市），没有交易记录，不能研究。"),
+    ("蚂蚁集团", "reply", "蚂蚁集团（688688）还没有上市（或已退市），没有交易记录，不能研究。"),
+    ("Anthropic", "ask", f"你是指 {ANT}吗？是的话回复 1。"),  # DeepSeek says unlisted; the listings have it
+    ("help", "reply", router.HELP), ("HELP", "reply", router.HELP),  # also a ticker: a word as DeepSeek reads it
+    ("now", "ask", "你是指 ServiceNow Inc（NOW）吗？是的话回复 1。"),  # unclear: the ticker is offered, not taken
+    ("平安", "ask", "你指的是哪一家？回复数字或名称：\n1 中国平安（601318 / 02318.HK）\n2 平安银行（000001）"),
+    ("茅台", "research", ["600519"]),
+    ("华晟智能", "research", ["920067"]),  # newly listed: its name alone, as it trades
+    ("430047", "ask", "你是指 诺思兰德（920047）吗？是的话回复 1。"),  # an old code: the name's traded line
+])
+def test_stage_34_messages(sample, text, action, out):
+    d = router.route(text)
+    assert d["action"] == action, d
+    assert (lead(d) if action == "research" else d["text"]) == out
+    assert ("$" in text or text in ("688688", "蚂蚁集团", "华晟智能", "430047")) == (not sample)  # layer 2 uses no AI
+
+
+def test_bare_ticker_asks_unless_deepseek_names_its_company(sample, monkeypatch):
+    for reading in ({"intent": "research", "unsupported": "unlisted", "companies": [said("ANT", c("蚂蚁集团", "Ant Group", "", ""))]},
+                    {"intent": "research", "companies": [said("ANT", c("英伟达", "NVIDIA", "NVDA", "us"))]},
+                    {"intent": "research", "companies": [said("ANT", c("蚂蚁集团", "Ant Group", "", ""))]},
+                    {"intent": "unclear", "companies": []}, {"intent": "unsupported", "unsupported": "fund", "companies": []}):
+        monkeypatch.setattr(router, "read", lambda text, pending, r=reading: r)
+        d = router.route("ANT")
+        assert d["action"] == "ask" and d["options"][0]["lines"][0]["code"] == "ANT", d
+        assert "NVDA" not in d["text"] or "英伟达" in str(reading)  # not the box's guess for "Ant Group"
+    monkeypatch.setattr(router, "read", lambda text, pending: {"intent": "screening", "companies": []})
+    assert router.route("ANT")["action"] == "screening"  # the screening intent keeps its meaning
+    d = router.route("1", router.ask([router.issuer(router.bare("ant"))], 3, ["蚂蚁集团（688688）"]))
+    assert lead(d) == ["ANT"]  # only the listed company is a choice
+
+
+def test_unlisted_beside_research_never_starts(sample, monkeypatch):
+    monkeypatch.setattr(router, "read", lambda text, pending: {"intent": "research", "unsupported": "unlisted",
+                        "companies": [said("字节", c("字节跳动", "ByteDance", "", ""))]})
+    assert router.route("字节")["text"].startswith(router.UNSUPPORTED["unlisted"])
+    monkeypatch.setattr(router, "read", lambda text, pending: {"intent": "research", "unsupported": "unlisted",
+                        "companies": [said("茅台", c("贵州茅台", "", "600519", "cn"))]})
+    assert router.route("茅台")["action"] == "ask"  # listed by code, unlisted by DeepSeek: asked, not started
+
+
+def test_deepseek_down_offers_the_ticker(sample, monkeypatch):
+    monkeypatch.setattr(router, "read", lambda text, pending: None)
+    for text in ("ant", "ANT"):
+        assert router.route(text)["text"] == f"你是指 {ANT}吗？是的话回复 1。"
+    assert router.route("688688")["text"].startswith("蚂蚁集团（688688）还没有上市")
+    assert lead(router.route("$ANT")) == ["ANT"]
+
+
+def test_trading_record(tmp_path, monkeypatch):
+    from stockreport.research import listings
+    (tmp_path / "quotes").mkdir()
+    pd.DataFrame({"code": ["600519", "002717", "920067"]}).to_csv(tmp_path / "quotes" / "cn.csv.gz", index=False)
+    pd.DataFrame({"code": ["00700", "03275"], "listing_date": ["2004-06-16", "2026-12-04"]}).to_csv(
+        tmp_path / "quotes" / "hk_list.csv.gz", index=False)
+    monkeypatch.setattr(listings, "DATA", tmp_path)
+    df = pd.DataFrame({"market": ["cn", "cn", "cn", "cn", "hk", "hk", "hk", "us"],
+                       "code": ["600519", "002717", "920067", "688688", "00700", "03275", "02963", "ANT"]})
+    # suspended (002717), 北交所 and newly listed (920067) stay; never traded (688688) and an IPO days ahead don't
+    assert listings.traded(df, date(2026, 11, 30)).tolist() == [True, True, True, False, True, False, True, True]
+    assert listings.traded(df, date(2026, 12, 4)).tolist()[5]
+
+
+def test_no_annual_report_says_what_is_missing(tmp_path, monkeypatch):
+    from stockreport import deliver
+    from stockreport.research import NoAnnual, report
+    sent = []
+    monkeypatch.setattr(deliver, "send_text", sent.append)
+    monkeypatch.setattr(report, "built_today", lambda m, code, day: None)
+
+    def build(m, code, day):
+        raise NoAnnual(m, code)
+    monkeypatch.setattr(report, "build", build)
+    jobs.answer({"name": "Anthropic PBC", "lines": [{"market": "us", "code": "ANT"}]}, date(2026, 11, 30))
+    assert sent == ["Anthropic PBC 暂时不能做研究报告：还没有完整财年的年报（新上市公司常见），而估值要用年报的利润表、"
+                    "资产负债表和现金流量表。首份年报发布后可以再发一次：美股年报（10-K）在财年结束后 60-90 天内发布。"]
+    monkeypatch.setattr(report, "build", lambda m, code, day: (_ for _ in ()).throw(RuntimeError("HTTP 500")))
+    jobs.answer({"name": "X", "lines": [{"market": "us", "code": "X"}]}, date(2026, 11, 30))
+    assert sent[-1] == "抱歉，X 的研究报告这次没能生成（数据源出错），请稍后再试。"  # a source that really failed
+
+
+def test_no_prices_yet_is_not_a_source_error(monkeypatch):
+    from stockreport.fetch import NoBars
+    from stockreport.research import NotYet, sources
+
+    def empty(*a):
+        raise NoBars("no bars")
+
+    def blocked(*a):
+        raise RuntimeError("HTTP 403")
+    for yahoo, tencent, code, out in ((empty, empty, "02966", "过几天可以再发一次"), (empty, empty, "920067", "北交所"),
+                                      (blocked, empty, "02966", "没有回应"), (empty, blocked, "02966", "没有回应")):
+        monkeypatch.setattr(sources, "yahoo_prices", yahoo)
+        monkeypatch.setattr(sources.tencent_bars, "research", tencent)
+        with pytest.raises(RuntimeError, match=out) as e:
+            sources.prices("cn" if code == "920067" else "hk", code, date(2026, 11, 30))
+        assert isinstance(e.value, NotYet) == (out != "没有回应")
+    from stockreport.fetch import tencent
+    assert [tencent.prefixed("cn", x) for x in ("920067", "430047", "600519", "000001")] == [
+        "bj920067", "bj430047", "sh600519", "sz000001"]

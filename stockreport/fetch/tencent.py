@@ -18,7 +18,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 from stockreport.config import CONFIG, DATA
-from stockreport.fetch import Blocked, Http, each, merge, write
+from stockreport.fetch import Blocked, Http, NoBars, each, merge, write
 
 log = logging.getLogger(__name__)
 URL = "https://qt.gtimg.cn/q="
@@ -89,7 +89,7 @@ def load() -> pd.DataFrame:
 
 def prefixed(market: str, code: str) -> str:
     if market == "cn":
-        return ("sh" if code.startswith(("5", "6", "9")) else "bj" if code.startswith(("4", "8", "92")) else "sz") + code
+        return ("bj" if code.startswith(("4", "8", "92")) else "sh" if code.startswith(("5", "6", "9")) else "sz") + code
     return market + code
 
 
@@ -330,8 +330,8 @@ def research(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
         raise RuntimeError(f"no Tencent symbol for {code}")
     first = today - timedelta(days=731)
     daily, ev = history(client, market, symbol, code, first)
-    if daily.empty:
-        raise RuntimeError(f"no Tencent bars for {code}")
+    if len(daily) < 2:  # none, or one: all Tencent gives a 北交所 code (bj920000, 2026-11-30), or a first day's
+        raise NoBars(f"no Tencent bars for {code}")
     index_symbol, index_code = INDEX[market]
     index, _ = history(client, market, index_symbol, index_code, first, adjusted=market == "cn")
     monthly, _ = history(client, market, symbol, code, date(today.year - 11, today.month, 1), "month", adjusted=False)

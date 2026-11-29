@@ -27,6 +27,22 @@ KEYS = ["revenue", "cogs", "gp", "sga", "rd", "op_income", "interest", "pretax",
         "inventory", "ppe", "goodwill", "intangibles", "liabilities", "debt", "lt_debt", "equity", "pref", "minority",
         "retained", "shares", "contract_liab", "cip", "invest_income", "fv_change", "interest_income", "nonop", "securities"]
 STATEMENT = ["period", "months", "currency", "notice"] + KEYS
+# When each market's annual report is due: what a company without one is told (NoAnnual).
+ANNUAL_DUE = {"cn": "A股年报在次年 4 月 30 日前发布", "hk": "港股年报在财年结束后 4 个月内发布",
+              "us": "美股年报（10-K）在财年结束后 60-90 天内发布"}
+
+
+class NotYet(RuntimeError):
+    """A report that isn't possible yet, though every source answered: its message (code: reason) says what is missing
+    and when a report may be possible, and is sent as it is, not as 数据源出错."""
+
+
+class NoAnnual(NotYet):
+    """No full fiscal year's statements yet (a company just listed)."""
+
+    def __init__(self, market: str, code: str):
+        super().__init__(f"{code}: 还没有完整财年的年报（新上市公司常见），而估值要用年报的利润表、资产负债表和现金流量表。"
+                         f"首份年报发布后可以再发一次：{ANNUAL_DUE[market]}。")
 
 
 def folder(market: str, code: str) -> Path:

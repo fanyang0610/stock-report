@@ -10,8 +10,8 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from stockreport.fetch import tencent as tencent_bars, yahoo
-from stockreport.research import num
+from stockreport.fetch import NoBars, tencent as tencent_bars, yahoo
+from stockreport.research import NotYet, num
 
 log = logging.getLogger(__name__)
 
@@ -60,8 +60,8 @@ def quote(symbol: str) -> dict:
 
 def tencent(market: str, code: str) -> dict:
     """Tencent's live quote of a stock (every market), the second source of Yahoo's and Eastmoney's."""
-    prefix = {"hk": "hk", "us": "us"}.get(market) or ("sh" if code.startswith(("6", "9")) else
-                                                      "bj" if code.startswith(("4", "8", "92")) else "sz")
+    prefix = {"hk": "hk", "us": "us"}.get(market) or ("bj" if code.startswith(("4", "8", "92")) else
+                                                      "sh" if code.startswith(("6", "9")) else "sz")
     return quote(prefix + code)
 
 
@@ -202,18 +202,23 @@ def prices(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
         return yahoo_prices(market, code, today)
     except Exception as e:
         log.warning("%s Yahoo prices: %s; Tencent's bars instead", code, e)
+        empty = isinstance(e, NoBars)
     try:
         return tencent_bars.research(market, code, today)
     except Exception as e:
         log.warning("%s Tencent's bars: %s", code, e)
-        raise RuntimeError(f"{code}: 日线无法取得（Yahoo 和腾讯日线都没有回应）") from e
+        if not (empty and isinstance(e, NoBars)):
+            raise RuntimeError(f"{code}: 日线无法取得（Yahoo 和腾讯日线都没有回应）") from e
+        if market == "cn" and code.startswith(("4", "8", "92")):  # Tencent gives 北交所's last day only (2026-11-30)
+            raise NotYet(f"{code}: 北交所股票暂时没有日线来源（Yahoo 没有北交所，腾讯只给最近一天），还不能做研究报告。") from e
+        raise NotYet(f"{code}: 行情源（Yahoo、腾讯）还没有它的日线。新上市的股票通常几个交易日后才有，过几天可以再发一次。") from e
 
 
 def yahoo_prices(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
     http, start = yahoo.make_http(), today - timedelta(days=731)
     daily, _ = yahoo.chart(http, (code, symbol(market, code), start)) or (None, None)
     if daily is None or daily.empty:
-        raise RuntimeError(f"no Yahoo prices for {code}")
+        raise NoBars(f"no Yahoo prices for {code}")
     index, _ = yahoo.chart(http, (INDEX[market][1], INDEX[market][0], start))
     first = int(time.mktime(date(today.year - 11, today.month, 1).timetuple()))
     payload = http.get(yahoo.URL.format(symbol=symbol(market, code)), params={

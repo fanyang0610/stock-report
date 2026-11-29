@@ -195,6 +195,8 @@ def own_multiples(monthly: pd.DataFrame, a: pd.DataFrame, quote: str, report: st
     """Month-end P/E, P/B and P/S from the split-adjusted closes x the fiscal year's share count on today's split basis
     over its profit, equity and revenue, each year public from its filing date (else 90 days after its end), in the
     reporting currency at each month's rate (yahoo.cny_per; today's rate where that history has no such currency)."""
+    if monthly.empty:  # listed this month (ANT, 2026-11-19): no month-end close yet
+        return pd.DataFrame(columns=["month", "pe", "pb", "ps"])
     later = lambda month: math.prod(r for d, r in zip(splits["date"], splits["ratio"]) if d[:7] > month) if len(splits) else 1
     m = monthly.assign(day=pd.to_datetime(monthly["month"]) + pd.offsets.MonthEnd(0),
                        close=monthly["close"] / monthly["month"].map(later)).sort_values("day")

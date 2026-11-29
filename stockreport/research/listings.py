@@ -60,6 +60,23 @@ def load() -> pd.DataFrame:
     return cached(PATH, days("statements"), build)
 
 
+def traded(df: pd.DataFrame, today: date) -> pd.Series:
+    """Whether each listing has a trading record, read from the daily build's tables at each call, so a company listed
+    since the weekly listings counts the morning after its first day. CNINFO's A-share list keeps companies that never
+    listed (688688 蚂蚁集团, IPOs withdrawn in 2010) and delisted ones: an A share trades if it is in the day's quotes
+    table, which keeps suspended stocks (002717 on 2026-11-27, its last trade 10-12) and 北交所's. Eastmoney's HK profiles
+    list IPOs days ahead: an HK line trades once its listing date has come (HKEX's list itself has only listed lines).
+    US lines are SEC's exchange-listed ones, as kept. Without the day's table, every line counts as traded."""
+    ok = pd.Series(True, index=df.index)
+    quotes, profiles = DATA / "quotes" / "cn.csv.gz", DATA / "quotes" / "hk_list.csv.gz"
+    if quotes.exists():
+        ok &= (df["market"] != "cn") | df["code"].isin(pd.read_csv(quotes, dtype={"code": str}, usecols=["code"])["code"])
+    if profiles.exists():
+        listed = pd.read_csv(profiles, dtype={"code": str, "listing_date": str}).drop_duplicates("code").set_index("code")["listing_date"]
+        ok &= (df["market"] != "hk") | ~(df["code"].map(listed).fillna("") > today.isoformat())
+    return ok
+
+
 def issuer(market: str, code: str) -> pd.DataFrame:
     """Every listing of the same issuer (its ORG_CODE), this one included."""
     df = load()

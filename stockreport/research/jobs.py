@@ -17,7 +17,7 @@ from datetime import date, datetime
 
 from stockreport import deliver
 from stockreport.config import ROOT as PROJECT
-from stockreport.research import ROOT, days, fresh, router
+from stockreport.research import ROOT, NotYet, days, fresh, router
 
 log = logging.getLogger(__name__)
 QUEUE, QUEUE_LOCK, WORKER_LOCK = ROOT / "queue.json", ROOT / "queue.lock", ROOT / "worker.lock"
@@ -94,17 +94,22 @@ def work() -> int:
 def answer(job: dict, today: date) -> None:
     """Build the report (its lead line, else the issuer's next) and send the text summary, then the PDF."""
     from stockreport.research import report
-    started, why = time.monotonic(), "数据源出错"
+    started, why, early = time.monotonic(), "数据源出错", None
     for line in job["lines"]:
         try:
             doc = report.built_today(line["market"], line["code"], today) or report.build(line["market"], line["code"], today)
             break
+        except NotYet as e:  # not a failure: what is missing and when a report may be possible
+            log.info("research for %s %s: %s", line["market"].upper(), line["code"], e)
+            early = early or str(e).split(": ", 1)[-1]
         except Exception as e:
             log.exception("research report for %s %s failed", line["market"].upper(), line["code"])
             if re.search(r"[\u4e00-\u9fff]", str(e)):  # a reason written for you (the input it lacks: facts.gather)
                 why = str(e).split(": ", 1)[-1]
     else:
-        deliver.retry("text", lambda: deliver.send_text(f"抱歉，{job['name']} 的研究报告这次没能生成（{why}），请稍后再试。"))
+        text = (f"{job['name']} 暂时不能做研究报告：{early}" if early else
+                f"抱歉，{job['name']} 的研究报告这次没能生成（{why}），请稍后再试。")
+        deliver.retry("text", lambda: deliver.send_text(text))
         return
     title = f"个股研究_{doc['name']}_{doc['code']}_{today:%Y%m%d}.pdf"
     if deliver.retry("research text", lambda: deliver.send_text(doc["summary"])):

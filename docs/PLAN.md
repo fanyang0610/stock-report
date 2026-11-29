@@ -2280,7 +2280,7 @@
     the figures match, and the worse history is stated fairly. Fixed from it: pointers from stage 29's entry and
     BACKTEST.md section 32 to the new rule, and a loss worded as a loss (近 12 个月扣非亏损), not as a high P/E.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32 and 33 done (below).** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32, 33 and 34 done (below). Next: stage 35.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
@@ -2400,6 +2400,46 @@
     that step kept its cache); a build during the CN or HK pre-open on a trading day (guarded only); Tencent's US quote
     at 06:30 Beijing, during US after-hours; an Equibles call with a key; whether Yahoo's blocks stop (yahoo_blocks.csv
     will show).
+- **Stage 34: the router and newly listed companies (D5, D6), 2026-11-30.** No score, list or valuation method changed.
+  - A message that is exactly a listed US ticker without a mark (ant, ANT, nvda; router.bare) is offered beside
+    DeepSeek's reading: the report starts only when DeepSeek names that company (nvda); help and the screening intent
+    keep their meaning (help, HELP); any other reading asks, the ticker's company first, with the one DeepSeek read
+    (ant: "1 Anthropic PBC（ANT）", "- 蚂蚁集团（688688）：未上市，不能研究", not choosable). $ANT starts at once (layer
+    2, as before). With DeepSeek down the ticker leads the search box's suggestions as a question.
+  - `unsupported: "unlisted"` is respected beside any intent: nothing is started; a company the listings name exactly
+    (loose names: "PBC" joined Inc and Ltd) is asked about, since DeepSeek's knowledge can predate a listing
+    (Anthropic asks "你是指 Anthropic PBC（ANT）吗"), else the 还没有上市 reply. The search box isn't used then: it offered
+    First Watch Restaurant Group for "Ant Group".
+  - A trading record (listings.traded, read once per listener run, about a minute, from the daily build's tables): an A share is in the
+    day's quotes table, which keeps suspended stocks (002717, last trade 10-12) and 北交所's; an HK line's Eastmoney
+    listing date has come (its profiles list IPOs days ahead). Listings without one are never confirmed; a code or full
+    name naming one is answered without AI: "蚂蚁集团（688688）还没有上市（或已退市），没有交易记录，不能研究。" (the
+    same reply for a delisted A share: CNINFO's list has no field telling them apart). A dead code whose exact name trades
+    under another code is asked about as that line (北交所's old 43/83/87 codes: 430047 asks 诺思兰德（920047）). It is
+    read at each run rather than at the weekly listings build, so a new listing counts the morning after its first day (920067 华晟智能, listed
+    after 11-22's listings).
+  - A company whose report can't be made yet, though every source answered (research.NotYet), is told what is missing
+    and when: no full fiscal year (NoAnnual, with each market's annual-report deadline) or no daily bars yet ("新上市的
+    股票通常几个交易日后才有，过几天可以再发一次"; 北交所: no source, Tencent gives its last day only). 数据源出错 stays for
+    a request that failed. A company listed this month has no month-end close: sheet.own_multiples crashed on it (ANT),
+    now an empty history.
+  - Checked on the real router in the worktree, nothing sent (deepseek-flash, 2026-11-30): $ANT starts; ant and ANT
+    asked about ANT (DeepSeek read them as unclear, or as 蚂蚁集团 unlisted, varying run to run; both outcomes as
+    specified); nvda and 茅台 start; 688688 and 蚂蚁集团 get 还没有上市 with no AI; Anthropic asks ANT; help gets the help;
+    now asks ServiceNow (DeepSeek: unclear); 平安 asks 中国平安 / 平安银行; 华晟智能 starts. DeepSeek down: ant, ANT, help
+    and now ask with the ticker first; 茅台 asks 贵州茅台. ANT's full report built (21.7 s; its three fiscal years from
+    Yahoo, SEC has none yet). 09941 (listed 11-24) built its fact sheet; 02966 (11-27) and 920067 get the NotYet text.
+    Tests: each message's exact outcome with DeepSeek mocked, the trading record, both NotYet replies.
+  - The fresh-context review (one, on Sonnet) found: Tencent's symbol for 北交所 codes was sh920xxx (the 9 tested
+    before 92, since stage 33; also in research/sources.tencent's quote), so the 北交所 reply rested on a wrong symbol;
+    the old 北交所 codes told 未上市; unsupported readings asking the search box for nothing. All fixed and checked
+    here: with bj920000 Tencent's fqkline gives one bar for any range or count (probed 2026-11-30), so fewer than two
+    bars count as none (also a first day) and 920067 gets the 北交所 text; 430047 asks 920047. Left as is: NoAnnual
+    can't tell a new company from a source that returned no fiscal year (its text says 新上市公司常见, not that it is new).
+  - Not checked: a real company reaching NoAnnual (none found: new listings here had prospectus years from Eastmoney or
+    Yahoo); the replies as WeChat shows them (nothing sent). 北交所 research has no daily bars at all: told so now, a
+    source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
+    screened universe, which has no 北交所 stock.
 
 ## Why this plan
 - **What went wrong.** Thirteen phases and two stages built engines that no successful stock-ranking product builds (a
@@ -3617,6 +3657,13 @@ As built in stage 12 (2026-11-12; research/router.py the layers, jobs.py the que
   logged once its PDF exists; an A+H report's two lines count as two observations.
 - The daily card: a name on the day's lists whose latest research report of the last 30 days rates it differently
   gets 个股报告（11-05）：持有，与本榜不同，原因见该报告 (any difference: 部分一致 too).
+
+Changed in stage 34 (review D5, D6): a message that is exactly a listed US ticker (ant, nvda) is offered beside
+DeepSeek's reading and starts only when DeepSeek names that company, else the bot asks with both (an unlisted one
+marked 未上市, not choosable); help and screening keep their meaning. `unsupported: "unlisted"` never starts a report.
+Listings without a trading record (listings.traded: the day's A-share quotes, HK listing dates) are never confirmed,
+and a code or name naming one is answered 还没有上市. A report not possible yet (research.NotYet: no full fiscal year,
+no daily bars yet) says what is missing and when; 数据源出错 only for a request that failed. Details in Status.
 
 ### Data (stage 9; free only)
 | Data | CN | HK | US |
