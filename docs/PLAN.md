@@ -2238,7 +2238,7 @@
     - HK Hold: out 恒安国际 (to the Buy bench), 国药控股, 中国中车, 海尔智家; in 信和置业, 中国石化, 周大福创建, 太古地产.
     - HK Sell: 渣打集团 out (−6.2%, buybacks), 阅文集团 in.
   - (b) The history rerun in all three markets (BACKTEST.md section 33), on frames rebuilt with net issuance. 20 names
-    over the fund: CN +0.6% → +3.5% (ahead 37% → 70%), US +1.9% → +3.8%, HK +2.6% → +3.5%. US Sell +0.8% → −5.2%.
+    over the fund: CN +0.6% → +3.5% (ahead 37% → 70%), US +1.9% → +3.8%, HK +2.6% → +3.6%. US Sell +0.8% → −5.2%.
     Quality's top-minus-bottom spread: CN +1.1 → +2.7, US −9.9 → −7.9, HK −1.6 →
     +0.3. Decides nothing (rule 12). The 预期 lines read it.
   - Tests: the family's members; issuance on made-up counts (CATL's bonus issue, NVIDIA-like restated and unrestated
