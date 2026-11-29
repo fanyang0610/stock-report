@@ -10,7 +10,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from stockreport.fetch import yahoo
+from stockreport.fetch import tencent as tencent_bars, yahoo
 from stockreport.research import num
 
 log = logging.getLogger(__name__)
@@ -32,19 +32,30 @@ SUMMARY_MODULES = ("financialData,recommendationTrend,earningsTrend,earningsHist
 INDEX_QUOTE = {"cn": "sh000300", "hk": "hkHSI", "us": "us.INX"}  # Tencent's quote of each market's index: its last trading day
 
 
-def quote_date(stamp: str | None) -> str | None:
-    """A Tencent quote's trading date: CN's time is 20261127161452, HK's 2026/11/27 16:09:04, the US's 2026-11-27 13:00:01."""
-    digits = re.sub(r"\D", "", stamp or "")[:8]
-    return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}" if len(digits) == 8 else None
+OPENS = {"cn": "0925", "hk": "0920", "us": "0930"}  # the first trade: the opening auctions' match (CN, HK), the US open
+
+
+def quote_date(stamp: str | None, market: str | None = None) -> str | None:
+    """A Tencent quote's trading date: CN's time is 20261127161452, HK's 2026/11/27 16:09:04, the US's 2026-11-27 13:00:01.
+    With `market`, a time before its first trade (OPENS, local time) dates nothing: a pre-open quote may already carry
+    the day's date (stage 33 (b): its price is the previous close or an auction's indication, not a trade), so neither
+    a stock's 停牌 nor an old price is judged on it. Not yet seen on a trading day."""
+    digits = re.sub(r"\D", "", stamp or "")
+    if len(digits) < 8:
+        return None
+    if market and len(digits) >= 12 and digits[8:12] < OPENS[market]:
+        return None
+    return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}"
 
 
 def quote(symbol: str) -> dict:
     """One Tencent quote (qt.gtimg.cn): price, previous close, volume, market value in the quote currency, and its time
     and trading date. A quote with no volume and the previous close as its price had no trade (停牌, a-stock-data)."""
-    text = yahoo.make_http().get(f"https://qt.gtimg.cn/q={symbol}").content.decode("gbk", "replace")
+    text = tencent_bars.make_http().get(f"https://qt.gtimg.cn/q={symbol}").content.decode("gbk", "replace")
     v = text.split('"')[1].split("~") if '"' in text else []
+    market = "us" if symbol.startswith("us") else "hk" if symbol.startswith("hk") else "cn"
     return {"price": num(v[3]), "prev": num(v[4]), "volume": num(v[6]), "mcap": (num(v[45]) or 0) * 1e8 or None,
-            "time": v[30], "date": quote_date(v[30])} if len(v) > 45 else {}
+            "time": v[30], "date": quote_date(v[30], market)} if len(v) > 45 else {}
 
 
 def tencent(market: str, code: str) -> dict:
@@ -185,7 +196,20 @@ def summary(market: str, code: str, today: date) -> dict:
 
 def prices(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
     """Two years of daily closes for the stock and its market's index, 11 years of monthly closes as traded with the
-    splits, and 11 years of dividends (split-adjusted, by ex-date) (Yahoo's chart API)."""
+    splits, and 11 years of dividends (split-adjusted, by ex-date): Yahoo's chart API, else Tencent's bars (stage 33:
+    the same tables, fetch/tencent.research)."""
+    try:
+        return yahoo_prices(market, code, today)
+    except Exception as e:
+        log.warning("%s Yahoo prices: %s; Tencent's bars instead", code, e)
+    try:
+        return tencent_bars.research(market, code, today)
+    except Exception as e:
+        log.warning("%s Tencent's bars: %s", code, e)
+        raise RuntimeError(f"{code}: 日线无法取得（Yahoo 和腾讯日线都没有回应）") from e
+
+
+def yahoo_prices(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
     http, start = yahoo.make_http(), today - timedelta(days=731)
     daily, _ = yahoo.chart(http, (code, symbol(market, code), start)) or (None, None)
     if daily is None or daily.empty:

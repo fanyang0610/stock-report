@@ -129,15 +129,39 @@ def predates(path, key: str) -> bool:
     return key not in (load(path) if path.suffix == ".json" else pd.read_csv(path, nrows=0).columns)
 
 
+PROFILE = ("country", "business", "employees", "sector", "industry", "report_currency", "currency")  # don't go stale
+
+
+def street_of(f, market: str, code: str, today: date, renew: bool) -> tuple[dict, str | None]:
+    """Yahoo's summary (stage 33: optional): fresh, else its cache up to `statements` days old; older or missing (Yahoo
+    blocked), only its company profile stays (a stale target, rating or forecast never goes out) and the second value
+    says why."""
+    path, limit = f / "street.json", days("statements")
+    try:  # a failed refresh returns the cache there is, whatever its age (cached): its age is judged here
+        street = cached(path, -1 if renew else days("daily"), lambda: sources.summary(market, code, today))
+    except Exception as e:
+        log.warning("%s Yahoo summary unavailable: %s", code, e)
+        return {}, "Yahoo 摘要无法取得"
+    age = (today - date.fromtimestamp(path.stat().st_mtime)).days
+    if age <= limit:
+        return street, None
+    return {k: street.get(k) for k in PROFILE}, f"Yahoo 摘要停在 {age} 天前"
+
+
 def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
     """The stock's tables, each from its cache while fresh; `renew`: the statements, the consensus and the street's
-    figures refetched whatever their age (results released since the statements: results())."""
+    figures refetched whatever their age (results released since the statements: results()). Yahoo's tables are
+    optional (stage 33): the summary (street_of), the second source of the statements (left out of the cross-check),
+    the prices (Tencent's bars instead, sources.prices)."""
     f, S, D = folder(market, code), days("statements"), days("daily")
     R = -1 if renew else S  # -1: never fresh
-    g = {"street": cached(f / "street.json", -1 if renew else D, lambda: sources.summary(market, code, today)),
+    street, why = street_of(f, market, code, today, renew)
+    g = {"street": street, "street_missing": why,
          "tencent": cached(f / "tencent.json", D, lambda: sources.tencent(market, code)),
          "prices": prices(f, market, code, today), "single": False}
-    g["second"] = cached(f / "second.csv.gz", R, lambda: sources.annual(market, code))
+    g["second"] = optional(f / "second.csv.gz", R, lambda: sources.annual(market, code), f"{code} Yahoo annual figures")
+    if g["second"] is None:
+        g["second"], g["second_missing"] = pd.DataFrame(columns=["period", "currency", "months"]), True
     if market == "cn":
         g["statements"] = cached(f / "statements.csv.gz", R, lambda: cn.statements(code))
         g["segments"] = cached(f / "segments.csv.gz", S, lambda: cn.segments(code))
@@ -171,9 +195,13 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
         c = f / "consensus.json"
         g["consensus"] = optional(c, -1 if predates(c, "actuals") else R, lambda: us.consensus(code), f"{code} Nasdaq consensus")
         g["flows"] = cached(f / "flows.json", D, lambda: us.flows(code))
+        if why and us.equibles_key():  # Yahoo's summary missing: the revenue forecasts' second source (its free key)
+            g["revenue_second"] = optional(f / "equibles.json", R, lambda: us.equibles(code), f"{code} Equibles revenue forecasts")
         g["segments"] = optional(f / "segments.csv.gz", S, lambda: segments.us(code, today), f"{code} segments")
     else:
-        currency = g["street"].get("report_currency") or "HKD"
+        currency = g["street"].get("report_currency") or saved_currency(code) or (None if why else "HKD")
+        if not currency:  # rule 5: statements read in the wrong currency would be wrong numbers
+            raise RuntimeError(f"{code}: 报告币种未知（{why}，日常筛选也没有记录），无法读取财报")
         st = cached(f / "statements.csv.gz", R, lambda: hk.statements(code, currency))
         if st.empty:  # no Eastmoney statements (REITs): Yahoo's annual series is the only source
             st, g["single"] = g["second"].reindex(columns=STATEMENT), True
@@ -188,6 +216,53 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
                                       f"{a} Eastmoney consensus")
     g["filings"] = cached(f / "filings.json", D, lambda: filings.recent(market, code, today, 365, routine=True) or [])
     return g  # the filings on every build (D3): results since the statements are found the day they are filed
+
+
+def saved_currency(code: str) -> str | None:
+    """An HK company's reporting currency as the daily build last saved it (Yahoo's, weekly; fetch/yahoo.CONSENSUS)."""
+    if not yahoo.CONSENSUS.exists():
+        return None
+    c = pd.read_csv(yahoo.CONSENSUS, dtype={"code": str}).drop_duplicates("code", keep="last").set_index("code")
+    cur = c["report_currency"].get(code) if "report_currency" in c else None
+    return cur if isinstance(cur, str) else None
+
+
+def unavailable(market: str, code: str, g: dict, cons: dict, kind: str) -> list[str]:
+    """The value's inputs that Yahoo alone gives and that are missing or too old (stage 33): no rating without them.
+    Revenue forecasts feed only the DCF's margin path, so a bank's, insurer's, broker's or REIT's value goes on without
+    them (value.METHODS); an HK line's EPS consensus feeds every type (an A+H issuer's is its A line's, Eastmoney's). A
+    company the daily build's saved Yahoo table shows with no analysts wouldn't have Yahoo's forecasts either: its
+    value goes on as it would with Yahoo up."""
+    if not g.get("street_missing"):
+        return []
+    why, dcf = g["street_missing"], kind not in checks.FINANCIAL | {"reit", "pre_revenue"}
+    if market == "us" and dcf and not (g.get("revenue_second") or {}).get("revenue") and covered(yahoo.US_TREND, code):
+        return [f"收入预测（{why}）"]
+    if market == "hk" and not cons.get("source", "").startswith("Eastmoney") and covered(yahoo.CONSENSUS, code):
+        return [f"盈利预测（{why}）"]
+    if market == "cn" and dcf and not cons.get("revenue") and cons.get("eps"):
+        return [f"收入预测（{why}，东方财富也没有）"]
+    return []
+
+
+def covered(path, code: str) -> bool:
+    """Whether the daily build's saved Yahoo table (weekly) has analysts for the code; unknown: assume so."""
+    if not path.exists():
+        return True
+    t = pd.read_csv(path, dtype={"code": str}, usecols=lambda c: c in ("code", "analysts")).drop_duplicates("code", keep="last")
+    n = t.set_index("code")["analysts"].get(code) if "analysts" in t else None
+    return n is None or pd.isna(n) or n > 0
+
+
+def left_out(g: dict) -> list[str]:
+    """What Yahoo's absence leaves out of the report without touching the value, said on page 1."""
+    out = [f"{g['street_missing']}：分析师目标价、评级、预测区间和业绩意外未列入"] if g.get("street_missing") else []
+    if g.get("second_missing"):
+        out.append("Yahoo 年度数据无法取得：财报未做第二来源核对")
+    if (g["prices"].get("daily") is not None and "source" in g["prices"]["daily"]
+            and (g["prices"]["daily"]["source"] == "Tencent").any()):
+        out.append("日线来自腾讯（Yahoo 无法取得）：股息记录只含近两年")
+    return out
 
 
 def results(market: str, g: dict, today: date) -> dict | None:
@@ -255,6 +330,9 @@ def consensus(market: str, g: dict, last_fy: int) -> dict:
                                        "eps_high": e.get("eps_high"), "eps_90d": e.get("eps_90d")}
                               for y, e in ((year, e0), (year + 1, e1)) if e}
         out["revenue_currency"] = street.get("report_currency")  # Yahoo's: BeiGene's A line reports in USD there
+    second = (g.get("revenue_second") or {}) if g.get("street_missing") else {}  # Equibles' (US): only without Yahoo's
+    out["revenue_second"] = {y: v for y, v in (second.get("revenue") or {}).items() if int(y) > last_fy}
+    out["revenue_second_currency"] = second.get("currency")
     y0 = min(set(eps) & set(out["eps_yahoo"]), default=None)
     out["basis"] = BASIS.get(out["source"])
     out["basis_gap_yahoo"] = abs(eps[y0] - out["eps_yahoo"][y0]) / abs(out["eps_yahoo"][y0]) if y0 and out["eps_yahoo"][y0] else None
@@ -345,8 +423,9 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     if market == "hk" and "issued" in st and st["issued"].notna().any():  # issued, not the period's weighted average
         shares = st["issued"].dropna().iloc[-1]
     val_cn, t = g.get("valuation"), g["tencent"] or {}
-    t_date = t.get("date") or sources.quote_date(t.get("time"))  # a quote cached before stage 32 has only its time
-    found = [{"source": "Yahoo", "price": px["close"], "date": px["date"]},
+    t_date = t["date"] if "date" in t else sources.quote_date(t.get("time"), market)  # before stage 32: only its time
+    bars = "Tencent bars" if "source" in daily and (daily["source"] == "Tencent").any() else "Yahoo"
+    found = [{"source": bars, "price": px["close"], "date": px["date"]},
              {"source": "Tencent", "price": t.get("price"), "date": t_date,
               "traded": not (t.get("volume") == 0 and t.get("price") == t.get("prev"))}]
     if market == "cn" and val_cn is not None and len(val_cn):
@@ -474,6 +553,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
                       sheet.quote_check({"price": price, "mcap": mcap, "date": quote["date"]}, t | {"date": t_date}),
         "as_of": {p.name: date.fromtimestamp(p.stat().st_mtime).isoformat() for p in folder(market, code).iterdir()
                   if p.name != "facts.json"}}  # each input's date: a failed refresh keeps an older cache
+    facts |= {"unavailable": unavailable(market, code, g, cons, kind), "data_notes": left_out(g)}
     save(folder(market, code) / "facts.json", facts)
     return facts
 

@@ -310,12 +310,23 @@ def live_line(market: str, cohorts: pd.DataFrame, t: pd.DataFrame, gone: int, he
         if parts or rest else ""
 
 
-def save_failed(today: date, market: str, failed: list[str]) -> None:
-    """Remember a market's failed fetch steps for the day's report (an empty list clears them)."""
+def save_failed(today: date, market: str, failed: list[str], backups: list[str] | None = None) -> None:
+    """Remember a market's failed fetch steps and what its backups gave for the day's report (empty lists clear them)."""
     path = REPORTS / today.isoformat() / "fetch_failed.json"
     state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state | {market: failed}, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps(state | {market: failed, f"{market}_backup": backups or []}, ensure_ascii=False),
+                    encoding="utf-8")
+
+
+def stale_line(day: str, today: date, failed: list[str], backups: list[str]) -> str:
+    """The market's data note: old lists, the backups used (Yahoo blocked), the steps whose cache was used."""
+    if day != today.isoformat():
+        return f"今日未能更新，沿用 {day} 的名单"
+    parts = ([f"Yahoo 受阻，{'；'.join(backups)}"] if backups else []) + \
+        ([f"部分数据获取失败（{'、'.join(failed)}），沿用上次的缓存数据"] if failed else [])
+    text = "；".join(parts)
+    return f"今日{' ' if text[:1].isascii() else ''}{text}" if text else ""
 
 
 def latest_lists(market: str, today: date) -> Path | None:
@@ -335,7 +346,8 @@ def changes(market: str, day: str, buys: list[dict], log: pd.DataFrame, table: p
             "gone": [names(market, t, n, table)[2] for t, n in zip(last["ticker"], last["name"]) if t not in now]}
 
 
-def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list[str], log: pd.DataFrame) -> dict:
+def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list[str], log: pd.DataFrame,
+            backups: list[str] | None = None) -> dict:
     name, currency, unit, _ = MARKETS[market]
     rows, table = rows.astype(object).where(rows.notna(), None), profiles.load(market)
     cards = {k: [card(r, market, table) for r in rows[rows["list"] == k].to_dict("records")]
@@ -361,8 +373,7 @@ def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list
             "rated": next((c["rated"] for k in ("buy", "hold", "sell") for c in cards[k] if c.get("rated")), ""),
             "cluster": cluster(cards["buy"], market),
             "share": f"{cards['buy'][0]['weight']:.0%}" if cards["buy"] and cards["buy"][0].get("weight") else "",
-            "stale": (f"今日未能更新，沿用 {day} 的名单" if day != today.isoformat() else
-                      f"今日部分数据获取失败（{'、'.join(failed)}），沿用上次的缓存数据" if failed else ""),
+            "stale": stale_line(day, today, failed, backups or []),
             "buys": cards["buy"], "lots": lot_money(cards["buy"], unit), "holds": cards["hold"], "sells": cards["sell"],
             "vetoes": cards["veto"],
             "removed": cards["removed"],
@@ -412,7 +423,8 @@ def build(today: date, states: dict | None = None) -> tuple[Path, str, pd.DataFr
             replacing = rows[rows["list"].isin(["buy", "hold"]) & rows["replaces"].notna()].assign(list="replacement")
             logged[market] = pd.concat([rows[rows["list"].isin(["buy", "hold", "sell", "removed"])], replacing]).rename(
                 columns={"list": "bucket"})
-        markets.append(section(market, rows, path.parent.name, today, failed.get(market, []), sent))
+        markets.append(section(market, rows, path.parent.name, today, failed.get(market, []), sent,
+                               failed.get(f"{market}_backup", [])))
     if not markets:
         raise SystemExit(f"no lists CSV in {REPORTS}; run `run` first")
     if logged and today == date.today():  # a past day's record isn't rewritten by re-rendering its report

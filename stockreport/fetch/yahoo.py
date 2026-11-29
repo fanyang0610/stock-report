@@ -7,6 +7,7 @@ and HK next year's estimate now and 90 days ago (cookie + crumb); the v7 quote's
 call: the US share check, HK's listed shares); on Sundays annual results where SEC has none (4-5 years) and ~11 years
 of month-end closes, returns and splits for US/HK stocks, their index and the FX own-history P/B needs."""
 
+import json
 import logging
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -15,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from stockreport.config import CONFIG, DATA
-from stockreport.fetch import HISTORY, Http, each, merge, stale, upsert_each, write
+from stockreport.fetch import HISTORY, Blocked, Http, each, merge, stale, upsert_each, write
 
 log = logging.getLogger(__name__)
 URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
@@ -57,7 +58,53 @@ HALF_YEAR_AGE_DAYS, QUARTERLY_WITHIN_DAYS = 300, 400
 # trading calendar (and the benchmark in Phase 6): S&P 500, Hang Seng
 MARKETS = {"us": ("^GSPC", "SPX", lambda c: c.replace(".", "-")), "hk": ("^HSI", "HSI", lambda c: f"{int(c):04d}.HK"),
            "cn": (None, None, lambda c: f"{c}.{'SS' if c.startswith('6') else 'SZ'}")}  # CN: fundamentals only
-make_http = lambda: Http(min_interval=0.3, headers={"User-Agent": "Mozilla/5.0"})
+BLOCK, BLOCKS = DATA / "yahoo_blocked.json", DATA / "yahoo_blocks.csv"  # the block now; each block's start and end
+
+
+def blocked() -> str | None:
+    """When Yahoo's current block began, while its retry time hasn't come (None: Yahoo may be asked)."""
+    try:
+        state = json.loads(BLOCK.read_text())
+    except (FileNotFoundError, ValueError):
+        return None
+    return state["since"] if time.time() < state["retry"] else None
+
+
+def check() -> None:
+    """Fail at once while Yahoo is blocked, so a step switches to its backup or keeps its cache without waiting."""
+    if since := blocked():
+        raise Blocked(f"Yahoo blocked since {since}; asked again after {CONFIG['fetch']['yahoo_retry_hours']} hours")
+
+
+class YahooHttp(Http):
+    """Yahoo's client: a 403 (Yahoo's block: each took ~60 s to come, 2026-11-25) is remembered in data/, so every
+    later Yahoo call, in this run and in the listener's, fails at once until the retry time, when one call tries again;
+    an answer ends the block (its start and end are kept in yahoo_blocks.csv). Other hosts pass through."""
+
+    def request(self, method: str, url: str, **kw):
+        if "yahoo.com" not in url:
+            return super().request(method, url, **kw)
+        check()
+        try:
+            resp = super().request(method, url, **kw)
+        except RuntimeError as e:
+            if "HTTP 403" not in str(e):
+                raise
+            since = json.loads(BLOCK.read_text())["since"] if BLOCK.exists() else datetime.now().isoformat(timespec="seconds")
+            BLOCK.write_text(json.dumps({"since": since, "retry": time.time() + CONFIG["fetch"]["yahoo_retry_hours"] * 3600}))
+            log.warning("Yahoo blocked (%s): backups and caches until it is asked again in %s hours", url,
+                        CONFIG["fetch"]["yahoo_retry_hours"])
+            raise Blocked(str(e)) from e
+        if BLOCK.exists() and resp.status_code == 200 and "query" in url:  # Yahoo's data answered (fc.yahoo.com's 404 isn't)
+            since = json.loads(BLOCK.read_text())["since"]
+            BLOCK.unlink(missing_ok=True)
+            with BLOCKS.open("a") as f:
+                f.write(("since,until\n" if f.tell() == 0 else "") + f"{since},{datetime.now().isoformat(timespec='seconds')}\n")
+            log.info("Yahoo answers again (blocked since %s)", since)
+        return resp
+
+
+make_http = lambda: YahooHttp(min_interval=0.3, headers={"User-Agent": "Mozilla/5.0"})
 
 
 def parse_chart(code: str, payload: dict, now: float | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -99,18 +146,24 @@ def load_prices(market: str = "us") -> pd.DataFrame:
 
 
 def update_prices(today: date, codes: list[str], market: str = "us") -> None:
-    """Append the days since each stock's last stored day; new stocks get `history_days` of history."""
+    """Append the days since each stock's last stored day; new stocks get `history_days` of history. Days a backup
+    wrote (tencent.update_prices) are fetched again for every stock, so Yahoo's own bars and dividends replace them."""
+    check()
+    from stockreport.fetch import tencent
     keep_from = today - timedelta(days=CONFIG["universe"]["history_days"])
     path, (index_symbol, index_code, symbol) = Path(str(PRICES).format(market)), MARKETS[market]
     old = load_prices(market) if path.exists() else pd.DataFrame(columns=["date", "code"])
     last = old.groupby("code")["date"].max()
-    start = lambda c: date.fromisoformat(last[c]) - timedelta(days=10) if c in last else keep_from
+    marks = tencent.backup_days(market)
+    redo = min(marks.read_text().split(), default=None) if marks.exists() else None
+    start = lambda c: min(date.fromisoformat(last[c]) - timedelta(days=10),
+                          date.fromisoformat(redo) - timedelta(days=5) if redo else date.max) if c in last else keep_from
     http = make_http()
     index, _ = chart(http, (index_code, index_symbol, start(index_code)))
     # the newest day: the index's or the largest stock's, whichever is newer (Yahoo's ^HSI skipped 2026-10-20)
     lead = chart(http, (codes[0], symbol(codes[0]), start(codes[0]))) if codes else None
     latest = max(index["date"].max(), lead[0]["date"].max() if lead and len(lead[0]) else "")
-    todo = [(c, symbol(c), start(c)) for c in codes[1:] if last.get(c, "") < latest]
+    todo = [(c, symbol(c), start(c)) for c in codes[1:] if last.get(c, "") < latest or redo]
     log.info("yahoo %s prices: %d of %d stocks to update to %s", market, len(todo) + 1, len(codes), latest)
     frames, divs = [old, index] + ([lead[0]] if lead else []), [lead[1]] if lead else []
     for i, got in enumerate(each(make_http, chart, todo, workers=2), 1):
@@ -119,10 +172,14 @@ def update_prices(today: date, codes: list[str], market: str = "us") -> None:
             divs.append(got[1])
         if i % 200 == 0:
             log.info("yahoo prices: %d of %d", i, len(todo))
+    check()  # a block in the middle: the backup takes the step (the markers stay)
     df = pd.concat(frames).drop_duplicates(["date", "code"], keep="last")
     write(df[df["date"] >= keep_from.isoformat()].sort_values(["date", "code"]), path)
     if divs:
         merge(Path(str(DIVIDENDS).format(market)), pd.concat(divs), ["code", "ex_date"])
+    if redo:
+        marks.unlink(missing_ok=True)
+        log.info("yahoo %s prices: the backup's days from %s replaced by Yahoo's", market, redo)
 
 
 def load_fx() -> pd.Series:
@@ -134,14 +191,38 @@ def load_fx() -> pd.Series:
 def update_fx(currencies: set[str]) -> None:
     """Latest '<CUR>=X' close = units of CUR per US dollar, for companies that report in another currency
     (ECB rates via frankfurter have no TWD, which TSM reports in)."""
+    check()
     client, rows = make_http(), []
     for cur in sorted(set(currencies) - {"USD"}):
         meta = client.get(URL.format(symbol=f"{cur}=X"), params={"range": "5d", "interval": "1d"}).json()["chart"]["result"][0]["meta"]
         rows.append({"currency": cur, "per_usd": meta["regularMarketPrice"],
                      "date": datetime.fromtimestamp(meta["regularMarketTime"], timezone.utc).date().isoformat()})
+    save_fx(rows)
+
+
+def save_fx(rows: list[dict]) -> None:
     if rows:
         old = pd.read_csv(FX) if FX.exists() else pd.DataFrame(columns=["currency"])
         pd.concat([old, pd.DataFrame(rows)]).drop_duplicates("currency", keep="last").to_csv(FX, index=False)
+
+
+ECB = "https://api.frankfurter.dev/v1/latest"
+
+
+def parse_ecb(payload: dict, currencies: set[str]) -> list[dict]:
+    return [{"currency": c, "per_usd": float(r), "date": payload["date"]} for c, r in payload["rates"].items() if c in currencies]
+
+
+def fx_backup(currencies: set[str]) -> str:
+    """Yahoo's rates blocked: the ECB's reference rates (frankfurter; verified 2026-11-29 within 0.3% of Yahoo's for
+    CNY, HKD, EUR, GBP, JPY, AUD, CAD, CHF, SGD), the others' last saved rate with its date (the ECB has no TWD, CLP, COP,
+    PEN, KZT or VND)."""
+    payload = Http(min_interval=0.5).get(ECB, params={"base": "USD"}).json()
+    rows = parse_ecb(payload, set(currencies) - {"USD"})
+    save_fx(rows)
+    old = pd.read_csv(FX).set_index("currency")["date"]
+    kept = sorted(c for c in set(currencies) - {"USD"} - {r["currency"] for r in rows} if c in old)
+    return f"汇率来自欧洲央行（{payload['date']}）" + (f"，{'、'.join(kept)} 沿用上次保存的汇率（{old[kept].min()}）" if kept else "")
 
 
 def parse_timeseries(code: str, payload: dict, today: date) -> dict:
@@ -205,8 +286,9 @@ def update_gaps(today: date, codes: list[str], market: str = "us") -> None:
     candidates, whose Yahoo numbers are the second source of the cross-checks; CN and HK: EBIT, debt, cash,
     minorities and accruals. A table fetched before the accruals (stage 3) or the preferred stock (stage 24) were added
     is fetched again for every company."""
+    check()
     path, symbol = gaps_path(market), MARKETS[market][2]
-    todo = stale(path, codes, today)
+    todo = stale(path, codes, today, spread=True)
     if path.exists() and not {"sta", "pref"} <= set(pd.read_csv(path, nrows=0).columns):
         todo = list(codes)
     upsert_each(path, make_http, timeseries, [(c, symbol(c), today) for c in todo], today, 2, f"yahoo {market} fundamentals")
@@ -214,6 +296,7 @@ def update_gaps(today: date, codes: list[str], market: str = "us") -> None:
 
 def crumb_http() -> Http:
     """quoteSummary needs Yahoo's A3 cookie (set by fc.yahoo.com, itself a 404) and the crumb for it."""
+    check()
     http = make_http()
     http.get("https://fc.yahoo.com", ok=(200, 404))  # retried: a dropped TLS handshake through a proxy (2026-11-12)
     http.crumb = http.get("https://query1.finance.yahoo.com/v1/test/getcrumb").text
@@ -274,7 +357,8 @@ def trend(client: Http, code: str) -> dict:
 def update_consensus(today: date, codes: list[str]) -> None:
     """HK consensus EPS, reporting currency and key statistics, weekly per stock; no estimates: analysts = 0.
     A table fetched before next year's 90-day-old estimate was added (stage 3) is fetched again for every stock."""
-    todo = stale(CONSENSUS, codes, today)
+    check()
+    todo = stale(CONSENSUS, codes, today, spread=True)
     if CONSENSUS.exists() and "eps_e2_90" not in pd.read_csv(CONSENSUS, nrows=0).columns:
         todo = list(codes)
     upsert_each(CONSENSUS, crumb_http, trend, todo, today, 2, "hk consensus")
@@ -289,11 +373,13 @@ def us_trend(client: Http, code: str) -> dict:
 
 def update_us_trend(today: date, codes: list[str]) -> None:
     """US next-year consensus EPS now and 90 days ago, weekly per stock (Nasdaq's consensus has no history)."""
-    upsert_each(US_TREND, crumb_http, us_trend, stale(US_TREND, codes, today), today, 2, "us estimate trend")
+    check()
+    upsert_each(US_TREND, crumb_http, us_trend, stale(US_TREND, codes, today, spread=True), today, 2, "us estimate trend")
 
 
 def update_cny_rates(currencies: set[str], days: int = (HISTORY_YEARS + 1) * 366) -> None:
     """Daily CNY per unit of each currency for the last `days` days ('<CUR>CNY=X' closes; history.hk_years: 2015..)."""
+    check()
     client, frames = make_http(), []
     for cur in sorted(set(currencies) - {"CNY"}):
         res = client.get(URL.format(symbol=f"{cur}CNY=X"), params={"period1": int(time.time()) - days * 86400,
@@ -339,6 +425,7 @@ def update_annual(today: date, codes: list[str], path: Path, days: int = 90) -> 
     have none yet or were fetched more than `days` ago, upserted into the US annual history."""
     if today.weekday() != 6 and path.exists():
         return
+    check()
     todo, rows = stale(path, codes, today, days), []
     for got in each(make_http, annual_series, todo, 2):
         rows += [r | {"fetched": today.isoformat()} for r in got or []]
@@ -381,6 +468,7 @@ def update_monthly(today: date, market: str, codes: list[str], fx: set[str] = fr
     path, (index_symbol, index_code, symbol) = Path(str(MONTHLY).format(market)), MARKETS[market]
     if path.exists() and today.weekday() != 6:
         return
+    check()
     old = pd.read_csv(path, dtype={"code": str, "month": str}) if path.exists() else pd.DataFrame(columns=["code", "month"])
     last, done = old.groupby("code")["month"].max(), (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
     first = date(today.year - HISTORY_YEARS, today.month, 1)

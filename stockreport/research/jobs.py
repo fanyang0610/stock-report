@@ -8,6 +8,7 @@ words (no DeepSeek call)."""
 import fcntl
 import json
 import logging
+import re
 import subprocess
 import sys
 import time
@@ -93,15 +94,17 @@ def work() -> int:
 def answer(job: dict, today: date) -> None:
     """Build the report (its lead line, else the issuer's next) and send the text summary, then the PDF."""
     from stockreport.research import report
-    started = time.monotonic()
+    started, why = time.monotonic(), "数据源出错"
     for line in job["lines"]:
         try:
             doc = report.built_today(line["market"], line["code"], today) or report.build(line["market"], line["code"], today)
             break
-        except Exception:
+        except Exception as e:
             log.exception("research report for %s %s failed", line["market"].upper(), line["code"])
+            if re.search(r"[\u4e00-\u9fff]", str(e)):  # a reason written for you (the input it lacks: facts.gather)
+                why = str(e).split(": ", 1)[-1]
     else:
-        deliver.retry("text", lambda: deliver.send_text(f"抱歉，{job['name']} 的研究报告这次没能生成（数据源出错），请稍后再试。"))
+        deliver.retry("text", lambda: deliver.send_text(f"抱歉，{job['name']} 的研究报告这次没能生成（{why}），请稍后再试。"))
         return
     title = f"个股研究_{doc['name']}_{doc['code']}_{today:%Y%m%d}.pdf"
     if deliver.retry("research text", lambda: deliver.send_text(doc["summary"])):

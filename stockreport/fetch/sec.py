@@ -458,7 +458,7 @@ def update_facts(today: date, codes: list[str]) -> None:
     update_ciks(today)
     cik = load_ciks()
     table = pd.read_csv(TABLE, dtype={"code": str}) if TABLE.exists() else pd.DataFrame(columns=["code"])
-    again = set(stale(TABLE, codes, today)) | set(table.loc[table.reindex(columns=["annual_years"])["annual_years"].isna(), "code"])
+    again = set(stale(TABLE, codes, today, spread=True)) | set(table.loc[table.reindex(columns=["annual_years"])["annual_years"].isna(), "code"])
     if not {"shares_cover", "op_ttm"} <= set(table.columns):
         again = set(codes)
     todo = [(c, int(cik[c]), today) for c in codes if c in again and c in cik.index]

@@ -11,6 +11,9 @@ from datetime import date, datetime
 
 import pandas as pd
 
+from dotenv import dotenv_values
+
+from stockreport.config import ROOT
 from stockreport.fetch import Http, sec
 from stockreport.research import STATEMENT, num
 
@@ -302,6 +305,30 @@ def consensus(code: str) -> dict:
         surprise = {}
     return parse_consensus(data(http, f"analyst/{sym}/earnings-forecast"), data(http, f"analyst/{sym}/targetprice"),
                            data(http, f"analyst/{sym}/ratings"), surprise)
+
+
+EQUIBLES = "https://api.equibles.com/v1/stocks/{}/analyst-estimates"  # docs: equibles.com/docs/api/endpoints/analyst-estimates
+equibles_key = lambda: dotenv_values(ROOT / ".env").get("EQUIBLES_API_KEY")  # free: 100 calls a day (your account)
+
+
+def parse_equibles(payload: dict) -> dict:
+    """Equibles' revenue consensus by fiscal year, keyed by the year the fiscal year ends (as Yahoo's): the whole
+    company's averages ("FY ending 2027-01-31"), in their currency; {} without any."""
+    out, currency = {}, None
+    for r in payload.get("data") or []:
+        fy = re.fullmatch(r"FY ending (\d{4})-\d{2}-\d{2}", r.get("period") or "")
+        if (fy and r.get("metric") == "Revenue" and r.get("statistic") == "Average" and not r.get("dimensions")
+                and not r.get("analyst") and num(r.get("value")) is not None):
+            out[fy.group(1)], currency = num(r["value"]), currency or r.get("unit")
+    return {"revenue": out, "currency": currency, "provider": payload.get("provider")} if out else {}
+
+
+def equibles(code: str) -> dict:
+    """The second source of US revenue forecasts (stage 33; Yahoo's is the first): only with EQUIBLES_API_KEY in .env.
+    Not yet called with a key: the parser follows the documented response."""
+    resp = Http(min_interval=1.0, headers={"Authorization": f"Bearer {equibles_key()}"}).get(
+        EQUIBLES.format(code), params={"metric": "Revenue", "limit": 100})
+    return parse_equibles(resp.json())
 
 
 def parse_flows(short: dict, insider: dict) -> dict:

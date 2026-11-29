@@ -165,6 +165,16 @@ def estimates(df: pd.DataFrame, table: pd.DataFrame, per_unit: pd.Series) -> pd.
                      est_n=t["analysts"].fillna(0), rev_year=fy_end(t["e1_year"]).dt.year + 1)
 
 
+def recent_trend(table: pd.DataFrame, today: date, info: dict) -> pd.DataFrame:
+    """The estimate trend for the revisions, without rows fetched more than `trend_max_days` ago (Yahoo blocked for
+    longer: its weekly refresh failed twice): their revisions are missing, at the middle as any missing component."""
+    cutoff = (today - timedelta(days=CONFIG["fetch"]["trend_max_days"])).isoformat()
+    old = table["fetched"].astype(str) < cutoff if "fetched" in table else pd.Series(False, index=table.index)
+    if old.any():
+        info["revisions_old"] = int(old.sum())
+    return table.assign(eps_e2=table["eps_e2"].where(~old), eps_e2_90=table["eps_e2_90"].where(~old))
+
+
 def trading_days(prices: pd.DataFrame) -> np.ndarray:
     """The market's trading days: days with prices for at least half as many stocks as its busiest day, so one
     stock's stray newer row doesn't make a day, and an index that skipped a day (Yahoo's ^HSI, 2026-10-20) doesn't
@@ -408,7 +418,7 @@ def build_us(today: date) -> tuple[pd.DataFrame, dict]:
     df = ratios(forward(join_consensus(df, nasdaq.CONSENSUS, CONSENSUS), today))
     trend = pd.read_csv(yahoo.US_TREND, dtype={"code": str}).set_index("code") if yahoo.US_TREND.exists() else \
         pd.DataFrame(columns=["e1_year", "eps_e2", "eps_e2_90", "analysts", "currency"])
-    df = estimates(df, trend, 1 / trend["currency"].map(yahoo.load_fx()).reindex(df.index))
+    df = estimates(df, recent_trend(trend.reindex(df.index), today, info), 1 / trend["currency"].map(yahoo.load_fx()).reindex(df.index))
     df = yahoo_balance(df, "us", "USD").assign(float_value=df["mcap"])  # US float ≈ total value by sector (PLAN.md, "Lists")
 
     # the screener's price against the closes up to its own day: a failed fetch keeps an older list (2026-11-12: the
@@ -460,7 +470,7 @@ def build_hk(today: date) -> tuple[pd.DataFrame, dict]:
     info["stages"][f"ordinary shares (largest {len(codes)})"] = len(df)
     df = screen(df, prices, today, "hk", info)
     cons = join_consensus(df[[]], yahoo.CONSENSUS, ["analysts", "e1_year", "currency", "report_currency",
-                                                    "eps_e0", "eps_e1", "eps_e2", "eps_e2_90"])
+                                                    "eps_e0", "eps_e1", "eps_e2", "eps_e2_90", "fetched"])
     df = df.join(hk_fundamentals(cons["report_currency"].dropna()).drop(columns="currency"))
     df["price"] = prices[prices["date"] == last].set_index("code")["close"].reindex(df.index)
     df["mcap"] = df["price"] * df["shares"]  # all issued shares (H + A + unlisted) at the HK price
@@ -475,7 +485,7 @@ def build_hk(today: date) -> tuple[pd.DataFrame, dict]:
     est, fx = ["eps_e0", "eps_e1", "eps_e2", "eps_e2_90"], yahoo.load_fx()
     cons[est] = cons[est].mul(cons["currency"].map(fx["HKD"] / fx), axis=0)
     df = ratios(forward(df.join(cons[["analysts", "e1_year"] + est]).assign(eps_e3=np.nan, notice_date=None), today))
-    df = estimates(df, cons, 1.0)  # already in HKD
+    df = estimates(df, recent_trend(cons, today, info), 1.0)  # already in HKD
     listed = pd.read_csv(yahoo.HK_SHARES, dtype={"code": str}).drop_duplicates("code").set_index("code")["shares_class"] \
         if yahoo.HK_SHARES.exists() else pd.Series(dtype=float)
     listed = listed.reindex(df.index)  # HK-listed shares only (an A+H issuer's H shares); never more than all shares

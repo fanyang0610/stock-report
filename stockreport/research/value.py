@@ -351,13 +351,15 @@ def reported_so_far(f: dict, fy_month: int) -> dict[str, float]:
 
 def revenue_years(f: dict, k: dict, fy_month: int) -> tuple[dict, dict, list[dict]]:
     """Revenue by fiscal year in the reporting currency: the EPS consensus's own brokers' where they publish it (CN:
-    Eastmoney's, the panel whose EPS the margin divides; cn.revenue_consensus), else Yahoo's; an estimate below what
+    Eastmoney's, the panel whose EPS the margin divides; cn.revenue_consensus), else Yahoo's, else Equibles' (US, with
+    its key: stage 33); an estimate below what
     the company has already reported for that fiscal year is rejected (a stale forecast: 摩尔线程's Yahoo 2026 at
     3.60bn after 3.29bn in nine months, Q3 alone +319%), the other source's taken if it isn't, and said."""
     c, fx = f["consensus"], yahoo.load_fx()
     sources = [("Eastmoney", c.get("revenue") or {}, c["currency"]),
                ("Yahoo", {y: d.get("revenue") for y, d in (c.get("yahoo_years") or {}).items()},
-                c.get("revenue_currency") or k["currency"])]
+                c.get("revenue_currency") or k["currency"]),
+               ("Equibles", c.get("revenue_second") or {}, c.get("revenue_second_currency") or k["currency"])]
     done, rev, src, rejected = reported_so_far(f, fy_month), {}, {}, []
     for y in sorted({y for _, t, _ in sources for y, v in t.items() if v}):
         for name, table, cur in sources:

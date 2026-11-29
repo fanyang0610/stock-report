@@ -182,7 +182,7 @@ def context(f: dict, v: dict, doc: dict) -> dict:
                    "football": charts.football(v, NAMES_CN) if v.get("target") else "",
                    "band": charts.band(val.get("own_series") or {}, "pb" if v.get("type") in ("bank", "insurer", "broker") else "pe",
                                        None)},
-        "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v), "price_date": compare.price_date(f),
+        "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v) + f.get("data_notes", []), "price_date": compare.price_date(f),
         "bars_note": compare.bars_note(f), "long_margin": compare.long_margin, "cited": cited, "findings": finds, "sections": sec,
         "fmt": {"pct": pct, "money": money, "price": price, "times": times},
         "review_status": "已读" if doc.get("review") else "暂不可用",
@@ -210,7 +210,7 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
     q, w, st, sc = v["currency"], doc["words"], v.get("street") or {}, doc["screen"]
     ok = w.get("status") == "done"
     lines = [f"【个股研究】{f['name']} {f['code']}（{MARKET_NAME[f['market']]}）{doc['date']}"]
-    lines += ["注意：" + x for x in compare.lead(v)]
+    lines += ["注意：" + x for x in compare.lead(v) + f.get("data_notes", [])]
     day = compare.price_date(f)
     if v.get("target") is None:
         lines.append(f"评级：{v['rating']}（{v.get('reason') or '无法估值'}），现价 {price(v['price'], q)}（{day}）")

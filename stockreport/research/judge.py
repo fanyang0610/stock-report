@@ -171,7 +171,8 @@ def release(f: dict, filings: list[dict], today: date) -> dict | None:
     x = f.get("latest") or {}
     if not x.get("period"):
         return None
-    after = date.fromisoformat(x["notice"]) if x.get("notice") else value.month_end(x["period"]) + timedelta(days=91)
+    notice = x.get("notice") if isinstance(x.get("notice"), str) else None  # HK's statements have none (NaN)
+    after = date.fromisoformat(notice) if notice else value.month_end(x["period"]) + timedelta(days=91)
     found = [(date.fromisoformat(r["date"]), r["title"]) for r in filings or [] if r.get("kind") == "earnings"
              and not NOT_RESULTS.search(r.get("title") or "")]
     found += [(date.fromisoformat(d), None) for d in (f["consensus"].get("next_earnings") or []) if d]

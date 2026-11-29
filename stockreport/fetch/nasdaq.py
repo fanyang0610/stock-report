@@ -107,4 +107,4 @@ def update_consensus(today: date, codes: list[str]) -> None:
     """Weekly per stock (4 at a time: each call takes 2-4 s); a stock without three years of
     estimates is stored with analysts = 0, a failed one is retried next run."""
     make = lambda: Http(min_interval=0.5, headers={"Accept": "application/json"})
-    upsert_each(CONSENSUS, make, forecast, stale(CONSENSUS, codes, today), today, 4, "us consensus")
+    upsert_each(CONSENSUS, make, forecast, stale(CONSENSUS, codes, today, spread=True), today, 4, "us consensus")

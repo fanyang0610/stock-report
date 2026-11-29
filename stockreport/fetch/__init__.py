@@ -21,6 +21,10 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
 
 
+class Blocked(RuntimeError):
+    """A source that refused us (Yahoo's 403s), asked again only after its retry time (fetch/yahoo.py)."""
+
+
 class Http:
     """Serial requests with a minimum gap between calls, retried with backoff."""
 
@@ -68,6 +72,8 @@ def each(make_http, fn, items: list, workers: int):
             local.http = make_http()
         try:
             return fn(local.http, item)
+        except Blocked:  # logged once, when the block was found
+            return None
         except Exception as e:
             log.warning("%s: %s", item, e)
             return None
@@ -114,14 +120,21 @@ def needs_refresh(path: Path, today: date, open_period: bool = False) -> bool:
             or (today - fetched).days >= CONFIG["fetch"]["fundamentals_refresh_days"])
 
 
-def stale(path: Path, codes: list[str], today: date, days: int | None = None) -> list[str]:
-    """Codes missing from a per-stock table (column `fetched`) or fetched more than `days` ago."""
+def stale(path: Path, codes: list[str], today: date, days: int | None = None, spread: bool = False) -> list[str]:
+    """Codes missing from a per-stock table (column `fetched`) or fetched `days` or more ago. With `spread` (the weekly
+    per-company refreshes), the oldest others too, up to a `days`-th of the codes a day: a table fetched in one morning
+    (3,391 companies on 2026-11-22) spreads over the week, and no code waits longer than before."""
     days = days or CONFIG["fetch"]["fundamentals_refresh_days"]
     if not path.exists():
         return list(codes)
     fetched = pd.read_csv(path, usecols=["code", "fetched"], dtype=str).groupby("code")["fetched"].max()
     cutoff = (today - timedelta(days=days)).isoformat()
-    return [c for c in codes if fetched.get(c, "") <= cutoff]
+    due = [c for c in codes if fetched.get(c, "") <= cutoff]
+    if not spread:
+        return due
+    quota = -(-len(codes) // days)
+    rest = sorted((c for c in codes if cutoff < fetched.get(c, "") < today.isoformat()), key=lambda c: fetched[c])
+    return due + rest[:max(0, quota - len(due))]
 
 
 def write(df: pd.DataFrame, path: Path) -> None:
@@ -186,13 +199,15 @@ def steps(market: str, today: date) -> list:
                 ("Yahoo fundamentals", lambda: yahoo.update_gaps(today, [c for c in eastmoney.cn_largest() if c[0] in "036"], "cn")),
                 ("consensus snapshot", lambda: snapshot(DATA / "fundamentals" / "cn_consensus.csv.gz", "cn", today))]
     if market == "us":
-        from stockreport.fetch import frames, fred, nasdaq, sec, yahoo
+        from stockreport.fetch import frames, fred, nasdaq, sec, tencent, yahoo
+        codes = lambda: tracked("us", today, nasdaq.candidates())
         return [("listing", nasdaq.update_list),
                 ("Yahoo share counts", lambda: yahoo.update_share_counts(nasdaq.candidates())),
-                ("prices", lambda: yahoo.update_prices(today, tracked("us", today, nasdaq.candidates()))),
+                ("prices", lambda: backed(lambda: yahoo.update_prices(today, codes()),
+                                          lambda: tencent.update_prices(today, codes(), "us"))),
                 ("SEC fundamentals", lambda: sec.update_facts(today, nasdaq.candidates())),
                 ("Yahoo fundamentals", lambda: yahoo.update_gaps(today, us_yahoo_codes(sec, nasdaq))),
-                ("FX", lambda: yahoo.update_fx(set(pd.read_csv(yahoo.GAPS)["currency"].dropna()))),
+                ("FX", lambda: backed(lambda: yahoo.update_fx(us_currencies(yahoo)), lambda: yahoo.fx_backup(us_currencies(yahoo)))),
                 ("consensus", lambda: nasdaq.update_consensus(today, nasdaq.candidates())),
                 ("estimate trend", lambda: yahoo.update_us_trend(today, nasdaq.candidates())),
                 ("10y yield", fred.update_yield),
@@ -202,12 +217,14 @@ def steps(market: str, today: date) -> list:
                 ("SEC frames", lambda: frames.update(today, sec.load_ciks().reindex(nasdaq.candidates()).dropna())),
                 ("consensus snapshot", lambda: snapshot(nasdaq.CONSENSUS, "us", today))]
     if market == "hk":
-        from stockreport.fetch import eastmoney, hkex, hkgb, yahoo
+        from stockreport.fetch import eastmoney, hkex, hkgb, tencent, yahoo
+        codes = lambda: tracked("hk", today, eastmoney.hk_candidates())
         return [("company list", lambda: eastmoney.update_hk_list(today)),
                 ("board lots", lambda: hkex.update_lots(today)),
                 ("fundamentals", lambda: eastmoney.update_hk_fundamentals(today)),
                 ("operating profit", lambda: eastmoney.update_hk_ebit(today)),
-                ("prices", lambda: yahoo.update_prices(today, tracked("hk", today, eastmoney.hk_candidates()), "hk")),
+                ("prices", lambda: backed(lambda: yahoo.update_prices(today, codes(), "hk"),
+                                          lambda: tencent.update_prices(today, codes(), "hk"))),
                 ("consensus and reporting currency", lambda: yahoo.update_consensus(today, eastmoney.hk_candidates())),
                 ("HK-listed shares", lambda: yahoo.update_share_counts(eastmoney.hk_candidates(), "hk")),
                 ("Yahoo fundamentals", lambda: yahoo.update_gaps(today, eastmoney.hk_candidates(), "hk")),
@@ -220,28 +237,52 @@ def steps(market: str, today: date) -> list:
     raise SystemExit(f"unknown market {market!r}")
 
 
+def backed(primary, backup) -> str | None:
+    """The primary source, else the backup at once (a Yahoo block fails without waiting: yahoo.check); returns what
+    the backup gave, for the report's line."""
+    try:
+        primary()
+        return None
+    except Exception as e:
+        log.warning("%s; the backup is used", e)
+        return backup()
+
+
+def us_currencies(yahoo) -> set[str]:
+    """The reporting currencies of the US companies Yahoo values, and the estimate trend's (its rows' currency)."""
+    cur = set(pd.read_csv(yahoo.GAPS)["currency"].dropna())
+    return cur | (set(pd.read_csv(yahoo.US_TREND)["currency"].dropna()) if yahoo.US_TREND.exists() else set())
+
+
 def us_yahoo_codes(sec, nasdaq) -> list[str]:
     """The companies SEC can't cover first (Yahoo values them), then the rest (Yahoo is their second source)."""
     gaps = sec.gaps(nasdaq.candidates())
     return gaps + [c for c in nasdaq.candidates() if c not in set(gaps)]
 
 
-def hk_fx(yahoo) -> None:
+def hk_fx(yahoo) -> str | None:
     """Today's rates for HKD and the HK reporting and estimate currencies, and their CNY history."""
     cons = pd.read_csv(yahoo.CONSENSUS)
     currencies = set(cons["currency"].dropna()) | set(cons["report_currency"].dropna())
-    yahoo.update_fx(currencies | {"HKD"})
-    yahoo.update_cny_rates(currencies)
+    note = backed(lambda: yahoo.update_fx(currencies | {"HKD"}), lambda: yahoo.fx_backup(currencies | {"HKD"}))
+    try:  # the daily CNY history converts past report periods: its last saved days stand while Yahoo is blocked
+        yahoo.update_cny_rates(currencies)
+    except Exception as e:
+        log.warning("CNY rate history not updated (%s): its saved days are used", e)
+    return note
 
 
-def fetch(market: str, today: date | None = None) -> list[str]:
-    """Update all cached data for a market. Returns the steps that failed (cache is kept for those)."""
+def fetch(market: str, today: date | None = None) -> tuple[list[str], list[str]]:
+    """Update all cached data for a market. Returns the steps that failed (cache is kept for those) and what the
+    backups gave (a step that returns a line used one)."""
     today = today or date.today()
-    failed = []
+    failed, backups = [], []
     for name, step in steps(market, today):
         try:
-            step()
+            if isinstance(note := step(), str):
+                backups.append(note)
+                log.warning("fetch %s %s: %s", market, name, note)
         except Exception as e:  # keep going: the last good cache is used for this step
             log.error("fetch %s %s failed: %s", market, name, e)
             failed.append(name)
-    return failed
+    return failed, backups

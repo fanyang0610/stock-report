@@ -178,6 +178,8 @@ def flags(f: dict) -> tuple[str | None, str | None]:
     """(status, reason) when no rating can be given: 不评级 or 评级暂停."""
     if (f.get("quote") or {}).get("problem"):  # a price that conflicts or is old (facts' price_choice)
         return "不评级", f["quote"]["problem"]
+    if f.get("unavailable"):  # an input of the value only Yahoo gives, missing or too old (stage 33)
+        return "不评级", f"缺少估值所需的{'、'.join(f['unavailable'])}：不给目标价和评级"
     op = f.get("audit_opinion")
     if op and "标准无保留" not in op and "unqualified" not in op.lower():
         return "不评级", f"audit opinion: {op}"

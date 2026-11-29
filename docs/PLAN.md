@@ -2280,14 +2280,15 @@
     the figures match, and the worse history is stated fairly. Fixed from it: pointers from stage 29's entry and
     BACKTEST.md section 32 to the new rule, and a loss worded as a loss (近 12 个月扣非亏损), not as a high P/E.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stage 32 done (below).** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32 and 33 done (below).** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
     2026-11-29 used a price from 11-20 (D1).
-  - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2).
+  - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
+    backups now, once merged).
   - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: stage 33.
+  Next: stage 34.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -2332,6 +2333,73 @@
     line's date, the card warning's test, and a price problem kept all day; the US/HK split gap is written above and in
     stage 33. Not checked: a build during the CN or HK pre-open (the index's quote may carry the day's date before the
     stock trades), which can't be seen on a Sunday: stage 33 checks it on a trading day.
+
+- **Stage 33: backup sources for both reports; month-end data (D2, D7), 2026-11-29/30.** No score, list rule or
+  valuation method changed.
+  - Inputs: "Data sources" has the table of Yahoo's inputs (what uses each, whether it changes a list or a rating, its
+    backup) and the verification of Tencent's bars against Yahoo's on 12 US and 10 HK names, the indexes and two CN
+    names, with every mismatch explained (CTVA's missing dividend, TSM's ADR dividends 2-4% low, HK half-day ticks,
+    HSBC's dividend Yahoo lacks, 03636's split-day dividend). FX: the ECB's rates (within 0.3% of Yahoo's), else the last
+    saved with its date. No free second source of HK consensus (Nasdaq: EPS only; Eastmoney: no HK rows;
+    data/history/hk_consensus.csv.gz is our own weekly snapshot of Yahoo's). US revenue forecasts: Equibles (free key,
+    100 calls a day) is wired as a slot (research/us.equibles: used after Yahoo's once EQUIBLES_API_KEY is in .env;
+    parser built from its documented response, not yet called with a key); Alpha Vantage (25 a day) is the fallback
+    candidate.
+  - The switch (fetch/yahoo.YahooHttp): a 403 is remembered in data/yahoo_blocked.json, every Yahoo call fails at once
+    until `fetch.yahoo_retry_hours` (3) have passed, one call then tries again, and each block's start and end go to
+    data/yahoo_blocks.csv (so whether the blocks stop is on record; their cause stays unproven).
+  - The daily build: US and HK prices from Tencent when Yahoo's fail (tencent.update_prices, fetch.backed): the latest
+    day from the batch quotes, bars only for a stock with a gap or a corporate action (a quote's previous close that
+    moved: seen on HII, NEE, YUM and four HK ex-dates on 11-27), one at a time, stopping at Tencent's first throttle;
+    a stock still without the day is left out (rule 5) and named while at most 5% of the market. Close as traded,
+    previous close the total return implies, so price, market value, momentum and volatility share the rows' one source
+    and adjustment; Yahoo's bars replace the backup's days for every stock when it answers again (backup_days). FX from
+    the ECB; share counts, HK-listed shares, the HK consensus and Yahoo's fundamentals keep their saved rows. A stock
+    taking bars has its first new day run from the stored close, so a switch isn't a move (02525: Tencent's 11-26
+    close 11.60, Yahoo's 11.91). Only the gap days are marked for Yahoo to replace. An
+    estimate-trend row older than 14 days gives no revision (the middle), counted in the run's output. The report's
+    data line says what came from where ("今日 Yahoo 受阻，价格来自腾讯（2026-11-27）…"). Drift alarms ran.
+  - Research: Yahoo's summary is optional (facts.street_of: its cache up to 7 days, else only the company profile);
+    a value input Yahoo alone gives (US revenue forecasts, an HK line's consensus that isn't its A line's, CN revenue
+    forecasts Eastmoney lacks) missing gives 不评级 with the reason (facts.unavailable, rating.flags); what's left out
+    is said on page 1 and in the text; the prices come from Tencent's bars (2 years daily, ~11 years monthly, dividends
+    and splits from the 2-year daily window, older splits from the saved split table, older dividends left out and
+    said); a value input counts as missing only where the value uses it (revenue forecasts feed the DCF types, not a
+    bank's, insurer's, broker's or REIT's) and where the daily build's saved Yahoo table shows analysts; Equibles'
+    forecasts are used only while Yahoo's summary is missing; an HK reporting currency from the daily build's saved table, else the report stops and
+    the WeChat reply names the missing input (jobs.answer). A quote before the market's first trade (CN 09:25, HK
+    09:20, US 09:30 local) dates nothing, so a pre-open build can't call a stock 停牌 or its price old (guarded, not
+    seen on a trading day). Stage 32's refetch test crashed on HK statements (no notice date: NaN): fixed (judge.release).
+  - Load: the weekly per-company refreshes take the oldest seventh a day besides those due (fetch.stale), so the
+    11-22/11-29 mornings of 3,400+ companies spread over the week; none waits longer.
+  - Month-end snapshots (D7): cleanup keeps each market's last of every finished month for good (~16 MB a year).
+  - Checked with every Yahoo call failing (data/yahoo_blocked.json set), on a copy of 11-29's data with the last
+    trading day removed, dated 2026-11-30: CN, US and HK lists built; against main's normal 11-29 lists the same 20/10/10
+    names in every market. US: 1,089 of 1,101 stocks from 19 batch quotes, 12 left out (event stocks whose bars were
+    throttled: ASR AU BAX COLB CW EVR FTV GIB HII NEE YUM, and SKYD.WS, which Yahoo lacks too), 787 scored (788);
+    HK: 1,183 from quotes, 16 of 18 by bars, 394 scored (393: 00699, which Yahoo has no bars for). Score-level
+    differences, each explained: forward EPS blends fiscal years by date (a day later); CN revisions' 91-day window;
+    SEC's weekly refresh due in the copy (108 US companies' figures, CRWD then off Yahoo's stale second source by 20%);
+    the 12 left out shift US size ranks; HK fundamentals at the ECB's HKD rate, 0.1-0.3% from Yahoo's. Found: SNDK's
+    Yahoo row of 11-27 implies -9.6% after its 1-for-8 split of 11-20 while the closes went 73.61 to 85.36 (+16%) and
+    Tencent shows no event, a 70-point gap in its 12-month return; Yahoo's data, not resolved here.
+    Research with Yahoo down, one uncached company per market: 600900 a full report, 持有, 47 s (37 s after the
+    review's fixes); 00388 不评级 (its EPS consensus), 60-70 s; KO 不评级 (revenue forecasts), 70 s. Daily report page 1
+    and KO's page 1 read as rendered. 02525 got +9.8% on the switch day for Yahoo's +7.0% before the review's fix.
+  - Tencent throttles its bars (501 with a challenge page after ~600 calls in 110 s, again after ~300 at 0.6 s, the
+    second for over 25 minutes; quotes kept answering): why the backup rests on the batch quotes. A US or HK market
+    behind by several days needs bars for every stock and can take several runs.
+  - The fresh-context review (one, on Sonnet) found: research's monthly dividends and splits invented (00388's report
+    had DPS 1.5 times, payout 1.16, false cuts; 600900 five false splits); the switch day as a move (02525 +9.8% for
+    Yahoo's +7.0%); a block starting mid-step swallowed and the replacement markers deleted; fc.yahoo.com's 404 ending
+    a block in the log; a new stock marking a year of backup days; 不评级 where the value doesn't use the forecasts;
+    Equibles changing a normal-day input; a coarse HK quote tolerance. All fixed and checked here (00388 rebuilt: its
+    four real dividends, payout 0.77, no splits; 600900's rating unchanged; tests for each). Also a weekend run with
+    Yahoo blocked: no new trading day, nothing added (it raised before).
+  - Not checked: DeepSeek's words (no key here); the US 10-year yield in the test build (no FRED key in the worktree:
+    that step kept its cache); a build during the CN or HK pre-open on a trading day (guarded only); Tencent's US quote
+    at 06:30 Beijing, during US after-hours; an Equibles call with a key; whether Yahoo's blocks stop (yahoo_blocks.csv
+    will show).
 
 ## Why this plan
 - **What went wrong.** Thirteen phases and two stages built engines that no successful stock-ranking product builds (a
@@ -5215,7 +5283,9 @@ above).
 - Daily snapshot: data/snapshots/<date>/<market>.csv.gz with the computed metrics and scores per stock (~1.4 MB a day
   for the three). Kept 30 days (400 until stage 8): code reads only the newest earlier one (drift alarms, verdicts) and a
   cohort's day, the day after it (the scorecard's 对照组合); the backtest's one (2026-10-18, US and HK) is copied to
-  data/backtest/today_snap_<market>.csv.gz.
+  data/backtest/today_snap_<market>.csv.gz. Stage 33 (D7): each market's last snapshot of every finished month is kept
+  for good (cleanup.month_ends; ~1.35 MB a month for the three, ~16 MB a year): the only record of the live score's
+  inputs as they stood (forward E/P, revisions, EBIT/EV), which the history lacks (S4). The first kept is 2026-10-31.
 - Reports: reports/<date>/ (PDF, summary, lists CSVs, review sources; ~3 MB a day) kept 30 days (90 until stage 8): code
   reads each market's newest lists. data/picks.csv (every report's three ratings) is tiny and kept forever.
 - The scorecard (stage 8): data/cohorts.csv.gz (each month's cohort: the three ratings, the fund, the 对照组合's names and
@@ -5263,6 +5333,65 @@ above).
   - Measured 2026-10-18: 13.8 MB in all (hk_results 4.8, cn_annual 3.4, cn_valuation 2.6, us_monthly 1.2, hk_monthly 0.9, us_annual 0.6, cn_forecasts 0.4, consensus snapshots 0.06), plus 0.3 MB for 扣非 EPS and ROE in the weekly results tables; growth ~6 MB a year, mostly consensus snapshots and monthly prices. The first build with Phase 7 backfills them once (CN ~10 min; US ~13 min, SEC companyfacts read again for every company plus 1,100 monthly series; HK ~11 min). After that a weekday build adds under 1 s (业绩预告) and a Sunday ~15 s (new months, and re-asking Yahoo for the ~40 HK symbols it has no data for).
 
 ## Data sources (free; verify each endpoint while building)
+- **Yahoo's inputs and their backups (stage 33, D2).** Yahoo's 403s stopped the US and HK lists on 5 of 13 days
+  (2026-11-16..28), each blocked call taking ~60 s. A 403 is now remembered (data/yahoo_blocked.json): every later
+  Yahoo call, in the run and in the listener, fails at once until `fetch.yahoo_retry_hours` (3) have passed, when one
+  call tries again; each block's start and end go to data/yahoo_blocks.csv, so whether they stop is on record (their
+  cause is unproven: the blocks of 11-24..26 came on days with few refreshes). The weekly per-company refreshes (SEC,
+  Nasdaq's consensus, Yahoo's fundamentals, HK consensus, the US estimate trend) take the oldest seventh each day
+  besides those due (fetch.stale), so a table fetched in one morning spreads over the week; none waits longer.
+
+  | Input (Yahoo) | Used for | Changes a list or a rating? | When Yahoo is blocked |
+  |---|---|---|---|
+  | US and HK daily bars and dividends (chart) | the price, market value, momentum, volatility, turnover, dividend yield; the trading calendar | yes | Tencent's bars (below), into the same table |
+  | US share counts and names (v7 quote) | crosscheck.us_shares' judges, the cards' names | rarely | the last saved (its date in the failed steps): counts and names change slowly, and the screener's and SEC's counts judge beside them |
+  | HK-listed shares (v7 quote) | the H-share float behind the sectors' places | rarely | the last saved |
+  | FX, `<CUR>=X` (US and HK) | gap companies' figures, estimate and reporting currencies to the quote's | slightly | the ECB's reference rates (api.frankfurter.dev: within 0.3% of Yahoo's for CNY, HKD, EUR, GBP, JPY, AUD, CAD, CHF, SGD on 2026-11-27), else the last saved rate with its date (no TWD, CLP, COP, PEN, KZT, VND) |
+  | daily `<CUR>CNY=X` history (HK) | each past report period's rate | no (past days) | its saved days |
+  | US estimate trend; HK consensus and reporting currency (quoteSummary, weekly) | revisions; HK forward E/P and the reporting currency | yes | no second free source: Nasdaq's forecasts are EPS only and have no history, Eastmoney's 研报一致预期 has no HK rows (data/history/hk_consensus.csv.gz is our own weekly snapshot of Yahoo's table, fetch.snapshot). The weekly rows stay; a row older than `fetch.trend_max_days` (14) gives no revision (the middle, as any missing component), and the run says how many |
+  | fundamentals timeseries (weekly) | US gap companies' figures, EBIT/EV, debt, cash, accruals in every market; US cross-checks | yes | the weekly rows, under the 200-day freshness rule as before |
+  | annual results, monthly closes and splits (Sundays) | long-run components, own-history P/B, issuance | slowly | the saved tables (a skipped week) |
+  | research: quoteSummary | the street's targets and ratings (shown); US revenue forecasts and an HK line's EPS consensus (the value); HK reporting currency; the profile | value inputs: yes | its cache up to `research.statements` days; older or missing: the profile stays, the rest is left out and said on page 1, and a value input Yahoo alone gives (US revenue forecasts, an HK line's consensus that isn't its A line's, CN revenue forecasts where Eastmoney has none) gives 不评级 with the reason (facts.unavailable). An HK reporting currency comes from the daily build's saved consensus table, else the report stops and says so. A second source of US revenue forecasts needs a free key (your account): Equibles' analyst-estimates API (100 calls a day; its AAPL page showed FY2027 revenue 528.24B from 34 analysts on 2026-11-29, TSMC's in TWD) or Alpha Vantage's EARNINGS_ESTIMATES (25 a day; its demo call gave IBM's 2026-27 revenue, 24 analysts). A research report needs one call: Equibles is the candidate, not wired yet |
+  | research: annual and trailing timeseries | the statements' second source (an HK REIT's only one); a 20-F filer's TTM | the REIT's, the TTM | left out of the cross-check and said; a REIT gets no statements (says so); the TTM falls back to the last fiscal year, as before |
+  | research: daily, monthly, dividends, splits | the price and its date, returns, 52-week range, beta, own-history multiples, dividend history, every year's shares on today's basis | yes | Tencent's bars (fetch/tencent.research): 2 years daily, ~11 years of raw monthly closes; dividends and splits from the daily bars only (monthly bars can't be read for them: an additive series with years of dividends taken off makes ordinary months look like splits, the stage review's 00388); older splits from the daily build's saved split table where the company is in it, older dividends left out and said on page 1 |
+
+  Tencent's bars (web.ifzq.gtimg.cn, fetch/tencent.py): `fqkline` raw bars as traded by date range, `usfqkline` /
+  `hkfqkline` / `fqkline` forward-adjusted ones (the last `count`, dates ignored); at most ~1,000 bars a call ("limit
+  error" above); a US symbol needs its exchange suffix (NVDA.OQ, BRK.B.N: the quote's field 2). The adjusted series
+  divides by a factor for most US names and subtracts each dividend for HK, CN and some US names (TSM): parse_bars picks
+  the model per series, reads an event day where it breaks, and otherwise takes the raw closes' return. A raw bar
+  names its corporate action as text (每股分配0.27美元, 每1股拆分成2股, 末期息2.93港元), so a stock's adjusted bars are asked
+  for only when one is in its window. Tencent throttles the bars: on 2026-11-29 the raw-bars endpoint answered 501 (a
+  challenge page) after ~600 calls in 110 s, lifted after ~9 minutes, and closed again after ~300 calls at 0.6 s and
+  stayed closed for over 25 minutes; the adjusted bars and the batch quotes (qt.gtimg.cn) kept answering. So the daily
+  backup (tencent.update_prices) takes the latest day from the batch quotes (60 stocks a call, ~20 calls a market:
+  price, previous close, volume) for every stock whose stored bars end the trading day before and whose quote's
+  previous close is its stored close (no gap, no corporate action, quoted_day); the index's day comes from its bars,
+  else its quote the same way. Only the others take bars, one call at a time at 1.5 s, and the first 501 stops the bars.
+  A stock still without the day is left out of the ranking (rule 5) and named in the report's line while they are at
+  most 5% of the market; more, and the market isn't built (its lists stand), as before. A multi-day gap needs bars for
+  every stock: a market behind by more than a day can take several runs (each keeps what it got). The days a backup
+  wrote are listed in data/prices/<market>_backup_days.txt, and when Yahoo answers again its bars replace them for every
+  stock (dividends too). A quote's previous close moves on an ex-date in HK: all four HK ex-dates of 2026-11-27
+  (06181, 09979, 03319, 01830) showed the adjusted previous close, equal to Yahoo's (06181: 266.80 to 245.75, a 21.05
+  dividend), so those stocks went to their bars. The US had no ex-date that day: unseen there (if a US quote's
+  previous close doesn't move, that day reads as an ordinary one until Yahoo's bars replace it).
+  Verified 2026-11-29 against Yahoo's stored rows (2025-11..2026-11-27):
+  - US (NVDA, AAPL, C, APH, CTVA, MSGK, BRK.B, TSM, GOOGL, JPM, KO, MNST): closes identical; volumes in shares,
+    within Yahoo's rounding; 12-month total returns within 0.04 points on 11; CTVA 0.19 points lower (Tencent lacks its
+    2026-03-02 dividend). Splits identical (APH and MNST 2.0, CTVA's spin-off 6.665, MSGK's 1.328). Dividends are as
+    then traded (APH's before its split are twice Yahoo's split-adjusted ones; research puts them on today's basis) and
+    read from a 2-decimal factor, so a US amount is within ~2 cents (AAPL 0.274 vs 0.27); TSM's ADR dividends are 2-4%
+    below Yahoo's (0.80 vs 0.835).
+  - HK (00700, 00005, 00016, 03636, 02299, 00941, 01398, 09988, 00388, 02318): last closes identical; dividends equal
+    to Yahoo's to 0.1%; 12-month returns identical on 7. On half-day and holiday-eve sessions (12-24, 12-29, 12-31,
+    01-02, 02-16, 02-20) Tencent's close is one tick from Yahoo's, which the next day undoes. 00005 +0.6 points: Yahoo
+    lacks HSBC's dividend of 2025-11-06 (Tencent's is right; Yahoo's HSBC dividends were already known wrong). 09988
+    +0.4 points (06-10's dividend 1.027 vs 1.030 with that day's close). 03636 -1.1 points: its 5-for-2 split of
+    2026-10-15 came with a dividend that day, which Tencent's adjusted series doesn't carry. 02299's 1-for-2
+    consolidation and 03636's split read as Yahoo's (0.5, 2.5).
+  - Indexes: us.INX and hkHSI equal ^GSPC's and ^HSI's closes (61 days). CN (688795, 600519): identical to Yahoo's
+    research bars, 600519's three dividends found.
 - CN (changed in Phase 2, see below):
   - Universe and quotes: Eastmoney datacenter daily valuation table RPT_VALUEANALYSIS_DET (close, total market value, total shares, PE-TTM, PB-MRQ, industry BOARD_NAME = the same industry field as clist f100).
   - Quarterly results for all A-shares: Eastmoney datacenter 业绩报表 RPT_LICO_FN_CPD; debt/assets from RPT_DMSK_FN_BALANCE; cash dividends from RPT_SHAREBONUS_DET.

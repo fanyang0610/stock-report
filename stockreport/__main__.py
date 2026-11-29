@@ -54,11 +54,11 @@ def scored(market: str, today: date) -> tuple[pd.DataFrame, dict]:
 
 def build_market(market: str, today: date) -> None:
     """Fetch (failed steps keep their cache), score and list one market -> its lists CSV and snapshot. A market whose
-    daily prices couldn't be updated isn't built: its newest earlier lists stand, with their date (AGENTS.md rule 4).
+    daily prices couldn't be updated (Yahoo's and Tencent's bars both failing) isn't built: its newest earlier lists stand, with their date (AGENTS.md rule 4).
     Its day-old closes against the fresh quote would drop every stock that moved over 1% (2026-11-07 06:30, Yahoo HTTP
     403s: 469 of the US 800), and the lists would come from the rest."""
-    failed = fetch_market(market, today)
-    report.save_failed(today, market, failed)
+    failed, backups = fetch_market(market, today)
+    report.save_failed(today, market, failed, backups)
     if "prices" in failed:
         raise RuntimeError(f"{market.upper()} daily prices not updated; the report keeps the newest earlier lists")
     df, info = scored(market, today)
@@ -87,11 +87,15 @@ def build_market(market: str, today: date) -> None:
     print(f"{market.upper()} data: quotes {info['quote_date']}, daily prices {info['price_date']}")
     if failed:
         print(f"WARNING: fetch failed for {', '.join(failed)}; used the last cached data")
+    if backups:
+        print(f"Backups: {'; '.join(backups)}")
     print("Universe: " + " -> ".join(f"{k} {v}" for k, v in info["stages"].items()))
     for reason, codes in info["dropped"].items():
         if codes:
             print(f"  dropped {len(codes)} ({reason}): {' '.join(codes[:12])}{' ...' if len(codes) > 12 else ''}")
     print("\n".join(info.get("checks", [])))
+    if info.get("revisions_old"):
+        print(f"Revisions missing (estimate trend older than {CONFIG['fetch']['trend_max_days']} days): {info['revisions_old']}")
     have = {c[2:]: f"{df[c].notna().mean():.0%}" for c in df.columns if c.startswith("p_")}
     print(f"Scored {len(df)}; components present: {have}")
     print("\n".join(drift))
@@ -285,7 +289,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "fetch":
         setup_logging()
-        failed = fetch_market(args.market)
+        failed, backups = fetch_market(args.market)
+        if backups:
+            print(f"Backups used: {'; '.join(backups)}", file=sys.stderr)
         if failed:
             print(f"Failed steps (cached data kept): {', '.join(failed)}", file=sys.stderr)
         return 1 if failed else 0

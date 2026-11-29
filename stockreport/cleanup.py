@@ -1,5 +1,6 @@
 """Storage retention (PLAN.md Method section 11). Only ever deletes dated entries inside
-data/raw, data/snapshots, reports and logs, and research folders (data/research/<market>/<code>) not used for a while."""
+data/raw, data/snapshots (each market's last of every month stays), reports and logs, and research folders
+(data/research/<market>/<code>) not used for a while."""
 
 import logging
 import shutil
@@ -17,13 +18,23 @@ def size_of(path: Path) -> int:
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file()) if path.exists() else 0
 
 
+def month_ends(today: date) -> set[Path]:
+    """The snapshot days kept for good (D7): each market's last of every finished month, the only record of the live
+    score's inputs as they stood (forward E/P, revisions, EBIT/EV), ~1.35 MB a day for the three."""
+    last = {}
+    for f in sorted((DATA / "snapshots").glob("????-??-??/*.csv.gz")):
+        if f.parent.name[:7] < today.strftime("%Y-%m"):
+            last[(f.parent.name[:7], f.name)] = f.parent
+    return set(last.values())
+
+
 def expired(today: date) -> list[Path]:
     keep = CONFIG["retention"]
-    out = []
+    out, kept = [], month_ends(today)
     for folder, days in ((DATA / "raw", keep["raw"]), (DATA / "snapshots", keep["snapshots"]),
                          (REPORTS, keep["reports"]), (LOGS, keep["logs"])):
         cutoff = (today - timedelta(days=days)).isoformat()
-        out += [p for p in sorted(folder.glob("????-??-??*")) if p.name[:10] < cutoff]
+        out += [p for p in sorted(folder.glob("????-??-??*")) if p.name[:10] < cutoff and p not in kept]
     cutoff = (today - timedelta(days=keep["research"])).isoformat()
     for stock in sorted((DATA / "research").glob("[a-z][a-z]/*")):  # by its newest file: the last time it was built
         newest = max((f.stat().st_mtime for f in stock.iterdir()), default=0)
