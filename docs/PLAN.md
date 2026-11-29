@@ -4695,9 +4695,12 @@ end of the previous stage with your suggested model and effort"). There is no st
 2026-11-29 ran outside the stages and is sometimes called that.
 
 How they run:
-- **One at a time, one session each.** Stage 32's worktree is cut from main, which holds this plan. Each later one is
-  cut from the previous stage's branch (the card's `source_branch`), so it doesn't wait for a merge. If main has moved
-  since, the stage merges main into its branch first.
+- **One at a time, one session each.** A card can't choose the branch its worktree is cut from (`source_branch` is
+  dropped), so it is cut from main. The first step of every stage is therefore to bring its branch up to date:
+  `git merge --ff-only main` for stage 32, and `git merge --ff-only refs/heads/<the previous stage's branch>` for the
+  others, as its brief names it (nothing to do if main already has it, so a stage doesn't wait for a merge). It then
+  checks that this part and the previous stage's Status entry are there, and stops and asks if they aren't. If main has
+  moved in the meantime, the stage merges main in and says so.
 - **What to read:** AGENTS.md, this part, the stage's own entry, the review findings it names, and the PLAN.md sections
   it changes (find them by heading). Until stage 35 don't read this file from end to end: it is over 570 KB.
 - **Data:** a worktree has no `data/` or `reports/`. Copy them from the main checkout (`cp -Rc`, which takes almost no
@@ -4713,9 +4716,9 @@ How they run:
   stage reports in 10 lines or fewer: what changed, what WeChat shows now and what it will show later, and anything not
   done.
 - **The next stage's card comes last, after the commit:** `start_session` with initiation `own_initiative`, the title
-  "Stage N: <name> (<model>, <effort>)", `model` and `effort` from the table, `source_branch` set to this stage's
-  branch, `use_worktree` true, and a complete brief that names the stage's entry and findings, what done looks like,
-  and this "How they run" part, so each stage leaves the next one's card. You start it, and can change the model or the
+  "Stage N: <name> (<model>, <effort>)" (under 60 characters), `model` and `effort` from the table, `use_worktree`
+  true, and a complete brief that names this stage's branch to fast-forward to, the next stage's entry and findings,
+  what done looks like, and this "How they run" part, so each stage leaves the next one's card. You start it, and can change the model or the
   effort on the card. The stage never starts the next one itself. If a stage can't be done as written, it stops and
   asks (rule 11) and leaves no card. If it learns something a later stage needs, it edits that entry and says so.
 - **Going live:** WeChat runs main. A stage at a merge point asks, in its closing question, to merge its branch into
