@@ -12,7 +12,7 @@ import pandas as pd
 
 from stockreport.config import CONFIG
 from stockreport.fetch import filings, frames, nasdaq, sec, yahoo
-from stockreport.research import (STATEMENT, NoAnnual, cached, checks, cn, damodaran, days, folder, fresh, hk, judge, listings,
+from stockreport.research import (STATEMENT, NoAnnual, cached, checks, cn, damodaran, days, folder, forecasts, fresh, hk, judge, listings,
                                   load, save, segments, sheet, sources, stamp, us)
 
 log = logging.getLogger(__name__)
@@ -78,6 +78,67 @@ def trailing_or_annual(st: pd.DataFrame, t: dict | None) -> dict:
     return us.from_annual(st)
 
 
+PROFIT = ("op_income", "pretax", "interest")
+
+
+def with_profit(st: pd.DataFrame, last: dict, second: pd.DataFrame | None, t: dict | None) -> tuple[pd.DataFrame, dict, list[str]]:
+    """The operating profit of a US filer whose own tags leave SEC's data without one, from the second source (rule 5:
+    another source's figure): the trailing year's when its period ends within 20 days of the filer's and its revenue and
+    net income agree within the cross-check's large gap, and each fiscal year's on the same test. Both lines come from
+    one source, so a margin isn't made of two. What isn't found stays empty (unavailable: no rating, with the reason)."""
+    large, periods = CONFIG["crosscheck"]["large"], []
+    agree = lambda a, b: all(checks.val(a, k) and checks.val(b, k) and abs(checks.val(b, k) / checks.val(a, k) - 1) <= large for k in ("revenue", "ni"))
+    if t and t.get("period") and abs((date.fromisoformat(t["period"]) - date.fromisoformat(last["period"])).days) <= 20 and agree(last, t):
+        last = last | {k: t.get(k) for k in PROFIT}
+        periods.append(f"TTM {t['period']}")
+    if second is not None and len(second):
+        st = st.copy()
+        for i, row in st[(st["months"] == 12) & st["op_income"].isna() & st["pretax"].isna()].iterrows():
+            near = second[(pd.to_datetime(second["period"]) - pd.Timestamp(row["period"])).abs() <= pd.Timedelta(days=10)]
+            if len(near) and agree(row, near.iloc[-1]):
+                for k in PROFIT:
+                    if k in near and pd.notna(near.iloc[-1][k]):
+                        st.loc[i, k] = float(near.iloc[-1][k])
+                periods.append(row["period"])
+    return st, last, periods
+
+
+def yahoo_progress(last: dict, year_end: str, year_revenue) -> dict | None:
+    """What a 20-F filer has reported of its current fiscal year, from Yahoo's quarters after its last year end (every
+    one of them there, about 91 days apart, else None)."""
+    q = [(date.fromisoformat(d), v) for d, v in last.get("quarters") or [] if d > year_end and v]
+    start, end = date.fromisoformat(year_end), date.fromisoformat(last["period"])
+    m = round((end - start).days / 91.25) * 3
+    q = [(d, v) for d, v in q if (d - start).days > 20]
+    if not 0 < m < 12 or len(q) != m // 3 or abs((q[-1][0] - end).days) > 20:
+        return None
+    prior = [v for d, v in last["quarters"] if any(abs((x - date.fromisoformat(d)).days - 365) <= 20 for x, _ in q)]
+    return {"period": last["period"], "months": m, "revenue": sum(v for _, v in q), "ni": None, "step": q[-1][1],
+            "step_months": 3, "prior": sum(prior) if len(prior) == len(q) else None, "year": year_revenue}
+
+
+def progress(market: str, g: dict, st: pd.DataFrame) -> dict | None:
+    """The reported part of the current fiscal year (forecasts.py's windows and its check of old forecasts)."""
+    if market != "us":
+        return sheet.progress(st)
+    last, a = g["latest"], st[st["months"] == 12]
+    if last.get("quarters") and len(a):
+        return yahoo_progress(last, a["period"].iloc[-1], checks.val(a.iloc[-1], "revenue"))
+    return last.get("progress")
+
+
+def results_day(last: dict, filings_: list[dict] | None, released: dict | None) -> str | None:
+    """The day of the latest results: those released after the statements (judge.release), else the statements' own
+    notice; HK's carry none, so the first results filing after the period's end."""
+    if released:
+        return released["date"]
+    if isinstance(last.get("notice"), str) and last["notice"]:
+        return last["notice"]
+    days_ = sorted(x["date"] for x in filings_ or [] if x.get("kind") == "earnings" and x["date"] > last["period"]
+                   and not judge.NOT_RESULTS.search(x.get("title") or ""))
+    return days_[0] if days_ else None
+
+
 def units(price: float, shares: float, quote: dict, listed: float | None) -> float:
     """Ordinary shares per unit a US line trades in: 1, unless the filing's count times the price is more than 20% off
     the line's market value (Tencent's quote, else Nasdaq's screener): an ADR (TSMC's is 5 shares, Alibaba's 8) or a
@@ -123,10 +184,13 @@ def listed_value(code: str) -> float | None:
 
 def predates(path, key: str) -> bool:
     """A cache written before a field it must carry existed (stage 13: the US statements' non-operating assets, Nasdaq's
-    quarters the consensus's basis is measured on): refetched however fresh, else stage 13's rules run on GAAP."""
+    quarters the consensus's basis is measured on): refetched however fresh, else stage 13's rules run on GAAP. An empty
+    one (a 20-F filer's latest.json) never carries it: kept."""
     if not path.exists():
         return False
-    return key not in (load(path) if path.suffix == ".json" else pd.read_csv(path, nrows=0).columns)
+    if path.suffix == ".json":
+        return bool(x := load(path)) and key not in x
+    return key not in pd.read_csv(path, nrows=0).columns
 
 
 PROFILE = ("country", "business", "employees", "sector", "industry", "report_currency", "currency")  # don't go stale
@@ -165,14 +229,15 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
     if market == "cn":
         g["statements"] = cached(f / "statements.csv.gz", R, lambda: cn.statements(code))
         g["segments"] = cached(f / "segments.csv.gz", S, lambda: cn.segments(code))
-        c = f / "consensus.json"  # refetched when written before stage 23's revenue consensus
-        g["consensus"] = optional(c, -1 if predates(c, "revenue") else R, lambda: cn.consensus(code, today),
+        c = f / "consensus.json"  # refetched when written before stage 37's dated brokers
+        g["consensus"] = optional(c, -1 if predates(c, "brokers") else R, lambda: cn.consensus(code, today),
                                   f"{code} Eastmoney consensus")
         g["valuation"] = cached(f / "valuation.csv.gz", D, lambda: cn.valuation(code))
         g["flows"] = cached(f / "flows.json", D, lambda: cn.flows(code, today))
     elif market == "us":
         st = f / "statements.csv.gz"
-        if not (fresh(st, R) and fresh(f / "latest.json", R)) or predates(st, "nonop") or predates(st, "securities"):
+        if not (fresh(st, R) and fresh(f / "latest.json", R)) or predates(st, "nonop") or predates(st, "securities") \
+                or predates(f / "latest.json", "progress"):
             try:
                 payload = us.companyfacts(code)  # several MB, parsed in memory and not kept
                 quote = g["tencent"] or {}
@@ -190,8 +255,13 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
         if not g["latest"]:  # a 20-F filer: no quarterly reports, and its newest annual report can be missing from
             g["statements"], g["from_second"] = newer_years(g["statements"], g["second"])  # SEC's data for months
             g["foreign"] = True
-            g["latest"] = trailing_or_annual(g["statements"], optional(f / "trailing.json", R, lambda: sources.trailing(
+            t = f / "trailing.json"
+            g["latest"] = trailing_or_annual(g["statements"], optional(t, -1 if predates(t, "quarters") else R, lambda: sources.trailing(
                 market, code), f"{code} Yahoo trailing figures"))
+        elif sheet.ebit("us", g["latest"]) is None:  # SEC has neither an operating income nor a pretax profit for the
+            g["statements"], g["latest"], g["profit_from_second"] = with_profit(  # trailing year (PulteGroup's own tags)
+                g["statements"], g["latest"], g["second"], optional(f / "trailing.json", R, lambda: sources.trailing(
+                    market, code), f"{code} Yahoo trailing figures"))
         c = f / "consensus.json"
         g["consensus"] = optional(c, -1 if predates(c, "actuals") else R, lambda: us.consensus(code), f"{code} Nasdaq consensus")
         g["flows"] = cached(f / "flows.json", D, lambda: us.flows(code))
@@ -212,7 +282,7 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
             a = a_line["code"].iloc[0]  # consensus for both lines: the A line's (Eastmoney's, the deeper: 平安's A line
             g["a_dividends"] = cached(f / "a_dividends.json", S, lambda: cn.dividends(a))  # had 6.52 / 7.53 for
             c = folder("cn", a) / "consensus.json"  # 2026-27, its H line Yahoo's 7.02 / 8.88: 14.8% vs 22.2%
-            g["consensus"] = optional(c, -1 if predates(c, "revenue") else R, lambda: cn.consensus(a, today),
+            g["consensus"] = optional(c, -1 if predates(c, "brokers") else R, lambda: cn.consensus(a, today),
                                       f"{a} Eastmoney consensus")
     g["filings"] = cached(f / "filings.json", D, lambda: filings.recent(market, code, today, 365, routine=True) or [])
     return g  # the filings on every build (D3): results since the statements are found the day they are filed
@@ -233,6 +303,8 @@ def unavailable(market: str, code: str, g: dict, cons: dict, kind: str) -> list[
     them (value.METHODS); an HK line's EPS consensus feeds every type (an A+H issuer's is its A line's, Eastmoney's). A
     company the daily build's saved Yahoo table shows with no analysts wouldn't have Yahoo's forecasts either: its
     value goes on as it would with Yahoo up."""
+    if kind not in checks.FINANCIAL | {"reit"} and g.get("no_profit"):
+        return ["营业利润（SEC 和 Yahoo 都没有）" if market == "us" else "营业利润（财报来源没有）"]
     if not g.get("street_missing"):
         return []
     why, dcf = g["street_missing"], kind not in checks.FINANCIAL | {"reit", "pre_revenue"}
@@ -336,7 +408,8 @@ def consensus(market: str, g: dict, last_fy: int) -> dict:
     y0 = min(set(eps) & set(out["eps_yahoo"]), default=None)
     out["basis"] = BASIS.get(out["source"])
     out["basis_gap_yahoo"] = abs(eps[y0] - out["eps_yahoo"][y0]) / abs(out["eps_yahoo"][y0]) if y0 and out["eps_yahoo"][y0] else None
-    if eastmoney:  # the same brokers' revenue (CNY, as their EPS), beside Yahoo's (value.consensus_years)
+    if eastmoney:  # the same brokers' revenue (CNY, as their EPS), beside Yahoo's (forecasts.consensus_years)
+        out["brokers"] = c.get("brokers") or []
         out["reports"], out["revenue"] = c.get("reports", []), {y: v for y, v in (c.get("revenue") or {}).items() if int(y) > last_fy}
     return out
 
@@ -469,12 +542,15 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     # carrying value, which book_common below leaves out of the equity) are part of it
     ebit = sheet.ebit(market, t12)
     common = None if checks.val(bal, "equity") is None else checks.val(bal, "equity") - (checks.val(bal, "pref") or 0)
-    cons = consensus(market, g, int(a.iloc[-1]["period"][:4]))
+    g["no_profit"] = ebit is None
+    last = g["latest"] if market == "us" else sheet.latest_vs_prior(st)
+    cons = forecasts.fresh(consensus(market, g, forecasts.fiscal(a.iloc[-1]["period"]).year),
+                           results_day(last, g["filings"], results(market, g, today)), shares, today)
     eps_years = sorted(cons["eps"])
     est_rate = float(fx.get(quote_cur, math.nan) / fx.get(cons["currency"], math.nan)) if cons["currency"] not in (None, quote_cur) else 1.0
     next_eps = cons["eps"][eps_years[0]] * est_rate if eps_years else None
     pe_fwd = checks.div(price, next_eps) if next_eps and next_eps > 0 else None  # a forecast loss: no forward P/E
-    g_eps = checks.cagr(cons["eps"][eps_years[-1]], cons["eps"][eps_years[0]], len(eps_years) - 1) if len(eps_years) > 1 else None
+    g_eps = forecasts.eps_growth(cons["eps"])
     year_ago = (pd.Timestamp(today) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
     if market == "cn":
         dps_12m = sum(d["dps"] for d in g["flows"].get("dividends") or [] if d["ex_date"] and d["ex_date"] > year_ago)
@@ -536,7 +612,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         "listings": lst.replace({float("nan"): None}).to_dict("records"), "other_listings": others, "industry": industry,
         "damodaran": dam, "home": street.get("country") if g.get("foreign") else None, "business": street.get("business"), "employees": street.get("employees"),
         "price": px, "quote": quote, "valuation": valuation, "summary": sheet.summary(a, kind, market), "history": sheet.history(a, dps, kind, market, held),
-        "latest": g["latest"] if market == "us" else sheet.latest_vs_prior(st),
+        "latest": last, "progress": progress(market, g, st),
         "audit_opinion": a.iloc[-1].get("opinion") if "opinion" in a else None,
         "checks": acct, "consensus": cons | ({"note": REIT_NOTE} if kind == "reit" else {}), "flows": g["flows"], "street": {k: street.get(k) for k in (
             "beta", "short_float", "short_ratio", "insiders", "institutions", "insider_buys_6m", "insider_sells_6m",
@@ -548,6 +624,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
                         "auditor": [t for t in titles if re.search(AUDITOR, t["title"])][:5]},
         "crosscheck": {"single_source": g["single"], "years_from_second": g.get("from_second") or [],
                        "cash_from_second": g.get("cash_from_second") or [],
+                       "profit_from_second": g.get("profit_from_second") or [],
                        "ttm_from_second": (g.get("latest") or {}).get("basis") == "TTM (Yahoo)",
                        "shares_per_unit": None if market != "us" or per == 1.0 else per} | check |
                       sheet.quote_check({"price": price, "mcap": mcap, "date": quote["date"]}, t | {"date": t_date}),

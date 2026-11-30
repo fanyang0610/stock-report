@@ -127,7 +127,8 @@ def parse_trailing(payload: dict) -> dict:
             v = sum(x[-1][1] for x in q)
         return abs(v) if key == "capex" else v
     point = lambda key: (near("quarterly" + SECOND[key], end) or [(None, None)])[-1][1]
-    return {"period": end.isoformat(), "months": 12, "basis": "TTM (Yahoo)", "notice": None, "currency": profit[-1][2],
+    quarters = [(d, v) for d, v, _ in series.get("quarterly" + SECOND["revenue"], []) if d <= (end + timedelta(days=20)).isoformat()]
+    return {"period": end.isoformat(), "months": 12, "basis": "TTM (Yahoo)", "notice": None, "quarters": quarters, "currency": profit[-1][2],
             "equity": point("equity"), "shares": point("shares")} | {k: at(k, end) for k in TRAILING} | {
         f"{k}_prior": at(k, end - timedelta(days=365)) for k in ("revenue", "ni", "gp", "ocf")}
 

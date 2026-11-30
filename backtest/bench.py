@@ -4,6 +4,7 @@ same way before and after each later change (stages 37-41) and decides nothing b
   uv run python -m backtest.bench sample              # the companies and their split (drawn once; --force redraws)
   uv run python -m backtest.bench facts [--max N]     # their fact sheets, built once and frozen (network, paced, resumable)
   uv run python -m backtest.bench values [--label L]  # today's values on the development companies (frozen inputs)
+  uv run python -m backtest.bench inputs37 [--market M] [--part i/n]  # stage 37's inputs added once beside the frozen fact sheets
   uv run python -m backtest.bench past [--label L]    # the yearly past tests on development companies and years
 Stage 42 adds --heldout to `values` and `past`, once. No other run reads the held-out companies or years.
 """
@@ -199,6 +200,66 @@ def freeze(done: pd.DataFrame) -> None:
             shutil.copytree(DATA / "snapshots" / day, FROZEN / "snapshots" / day)
 
 
+def inputs37(market: str | None = None, part: str = "0/1") -> None:
+    """Stage 37's inputs, which the fact sheets frozen at stage 36 lack, saved once as stage37.json beside each (the
+    sheet itself stays, so older code still reproduces its values): the brokers' dated forecasts (CN, and an A+H
+    issuer's A line's), the reported part of the fiscal year and the day of the latest results; and the R&D table.
+    A sheet stage 36's code couldn't value for a missing profit (PHM) is built again (its first one kept as
+    facts_before37.json). Network, paced; a 403 or 501 stops it."""
+    from stockreport.fetch import rd, sec
+    from stockreport.research import cn, facts as fs, folder, judge, load, save, sheet, sources, us
+    guard()
+    i, n = map(int, part.split("/"))
+    for m in [market] if market else ["cn", "us", "hk"]:
+        rd.update(m, date.today())
+        dst = FROZEN / "fundamentals" / rd.path(m).name
+        if not dst.exists():
+            shutil.copy2(rd.path(m), dst)
+        for p in sorted((FROZEN / "research" / m).glob("*/facts.json"))[i::n]:
+            out, f = p.with_name("stage37.json"), json.loads(p.read_text())
+            if out.exists():
+                continue
+            code, last, x = f["code"], f["latest"], {}
+            filings = load(p.with_name("filings.json")) if p.with_name("filings.json").exists() else []
+            x["since"] = fs.results_day(last, filings, judge.release(f, filings, date.fromisoformat(f["built"][:10])))
+            if f["consensus"]["source"].startswith("Eastmoney"):
+                a = code if m == "cn" else next(l["code"] for l in f["listings"] if l["market"] == "cn")
+                x["brokers"] = cn.profit_forecasts(a, f["consensus"]["eps"])["brokers"]
+            if m != "us":
+                st = pd.read_csv(p.with_name("statements.csv.gz"))  # empty for a REIT: its sheet reads Yahoo's fiscal years
+                x["progress"] = sheet.progress(st.sort_values("period").reset_index(drop=True)) if len(st) else None
+            elif last["basis"] == "TTM":
+                got = us.latest(code, us.companyfacts(code), date.fromisoformat(f["built"][:10]))
+                x["progress"] = got.get("progress") if got.get("period") == last["period"] else None
+            elif last["basis"].startswith("TTM"):
+                t = sources.trailing(m, code)
+                y = [h for h in f["history"] if h.get("revenue")][-1]
+                x["progress"] = fs.yahoo_progress(t, y["period"], y["revenue"]) if t.get("period") == last["period"] else None
+            if m == "us" and sheet.ebit(m, f["valuation"]["ttm"]) is None:
+                shutil.copy2(p, p.with_name("facts_before37.json"))
+                fs.build(m, code)
+                shutil.copytree(folder(m, code), p.parent, dirs_exist_ok=True)
+            save(out, x)
+            print(m, code, x.get("since"), len(x.get("brokers") or []), (x.get("progress") or {}).get("months"), flush=True)
+
+
+def upgraded(path) -> dict:
+    """A frozen fact sheet with stage 37's inputs (inputs37), as facts.build makes one now."""
+    from stockreport.research import forecasts
+    f, extra = json.loads(path.read_text()), path.with_name("stage37.json")
+    if f.get("progress") is not None or "freshness" in f["consensus"] or not extra.exists():
+        return f
+    x = json.loads(extra.read_text())
+    f["progress"] = x.get("progress")
+    c, last = f["consensus"] | {"brokers": x.get("brokers") or []}, forecasts.fiscal(f["summary"]["fy_latest"]).year
+    if last < int(f["summary"]["fy_latest"][:4]) and path.with_name("consensus.json").exists():  # a year end in early
+        raw = json.loads(path.with_name("consensus.json").read_text())["eps"]  # January: stage 36's sheets left its next
+        c["eps"] = {y: e for y, e in raw.items() if int(y) > last and e is not None}  # year's forecast out (Trimble)
+    f["consensus"] = forecasts.fresh(c, x["since"], f["valuation"]["shares"], date.fromisoformat(f["built"][:10]))
+    f["valuation"]["eps_growth_consensus"] = forecasts.eps_growth(f["consensus"]["eps"])
+    return f
+
+
 # ---------------------------------------------------------------- (b) today's values
 
 def value_one(market: str, code: str) -> dict:
@@ -209,7 +270,7 @@ def value_one(market: str, code: str) -> dict:
     from stockreport.research import market as markets
     from stockreport.fetch import yahoo
     path = FROZEN / "research" / market / code / "facts.json"
-    base = json.loads(path.read_text())
+    base = upgraded(path)
     today = date.fromisoformat(base["built"][:10])
     sheet = {"f": base}
 
@@ -219,7 +280,7 @@ def value_one(market: str, code: str) -> dict:
         other = FROZEN / "research" / m / fact_sheet.normal(m, c) / "facts.json"
         if not other.exists():
             raise RuntimeError(f"{m} {c}: not frozen")
-        return load(other)
+        return upgraded(other)
     fact_sheet.build = frozen
     rating.load = lambda p: sheet["f"] if p == path else load(p)
     rating.save = lambda *a, **kw: None  # the frozen folder stays as it was built (no valuation.json from a moved run)
@@ -270,7 +331,7 @@ def value_one(market: str, code: str) -> dict:
     if out["type"] not in {"bank", "insurer", "broker", "reit", "pre_revenue"}:  # every type that reads revenue growth
         at_g = {}
         for g in (0.19, 0.21):  # either side of the fast grower's line
-            f = json.loads(path.read_text())
+            f = upgraded(path)
             f["summary"]["rev_cagr_3y"] = g
             r = run(f)
             at_g[g] = (r["type"], r.get("fair_value"))
@@ -629,6 +690,8 @@ def main(argv: list[str]) -> None:
         print(s.groupby(["market", "group", "split"]).size().to_string())
     elif cmd == "facts":
         facts(int(opt("--max")) if opt("--max") else None, flag("--retry"), opt("--market"), opt("--part", "0/1"), flag("--others"))
+    elif cmd == "inputs37":
+        inputs37(opt("--market"), opt("--part", "0/1"))
     elif cmd == "values":
         values(flag("--heldout"), opt("--label", "before"))
     elif cmd == "values-child":

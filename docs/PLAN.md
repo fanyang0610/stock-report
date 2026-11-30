@@ -9,7 +9,7 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stage 36 on its branch (merged with 37-42). Next: stage 37.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36 and 37 on their branches (merged together after 42). Next: stage 38.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
@@ -17,7 +17,7 @@
   - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
     backups now, once merged).
   - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: stage 37.
+  Next: stage 38.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -169,6 +169,56 @@
     Yahoo); the replies as WeChat shows them (nothing sent). 北交所 research has no daily bars at all: told so now, a
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
+
+- **Stage 37: forecast inputs: fresh forecasts and margins (V5, V6; PHM), 2026-11-30.** Nothing changes on WeChat: not
+  merged (36-41 merge together after 42). The rules, reasons and sources: "Forecast" (single-stock research); the
+  measurements and the bench before and after: BACKTEST.md section 36; backtest/inputs.py.
+  - New: research/forecasts.py (the consensus functions moved out of value.py; freshness, the rest-of-year check, the
+    windows), research/peers.py, fetch/rd.py (R&D shares, weekly in each market's build), fade.margin_fade and kept
+    (stage 14's and 26's margin rates are gone), facts.progress, results_day and with_profit. The report says how many
+    brokers are fresh, that a source has no dates, that a forecast may be old or on another basis, how a year was
+    split, the closest companies' number and quartiles, and how big and how old a margin gap is; its forecast table
+    shows the revenue the value reads (Eastmoney's, where it showed Yahoo's).
+  - The bench: `inputs37` added the dated brokers, the reported part of the year and the R&D tables once beside the
+    frozen sheets, and PHM's sheet was built again. `before37` equals stage 36's `before` on all 160 rows. Median value
+    over price on development companies: CN 1.04 → 1.08, HK 1.14 → 1.07, US 1.11 → 1.08. Each change was switched off
+    alone to find its effect (the control equals `after37` exactly): (c) moves the most, the young only (loss-makers'
+    medians: CN 0.48 → 0.20, HK 0.61 → 0.45, US 1.48 → 0.69), (d) takes ordinary companies down 1-7% on average, (a)
+    moves a few a lot, (b) 1-2%. 15 of 128 ratings change. Not aimed at the price: more companies are under a
+    third of it (CN 0.15 → 0.26, HK 0.10 → 0.15, US 0.09 → 0.13).
+  - Found and fixed on the way, before the review: a range over a mean near zero (688795: -16 to 7 times); the
+    rest-of-year check run on one measure when its bounds need both (Novo Nordisk marked wrongly); profit with one
+    pattern this year and revenue's later (中国神华 to 卖出, Iron Mountain's growth 17% for 11%); companies Damodaran
+    doesn't classify sent to the whole market's 10.7% margin (Canadian National, Honda). The loss-makers' lower values
+    were tested, not changed: on past loss-makers that recovered (CN, 1,388 cases, five years on), today's gross margin
+    errs by 5.9 points on average against 6.8 for the industry's median, which is 3.3 too high; HK doesn't settle it,
+    the US can't be tested.
+  - The fresh-context review (one, on Sonnet) found, all checked here and fixed: an unknown R&D counted as 0 (Lilly,
+    Pfizer, Adobe and others read under other SEC tags, Tencent without the line; the peer test was run again on 450
+    companies, 5.9 points against 9.0, the same choice); the 21 sampled 20-F filers' SEC data fetched again on every
+    build; a year ending in a month's first week (Trimble's current-year forecast dropped out; Jacobs' and Micron's a
+    month off); the margin-gap history in net margins, looked up with operating ones (now after tax); the forecast
+    table showing a rejected revenue; the implied return's move not reported (US +0.11 to +0.12 points, CN's
+    financials -0.04); and "development companies only", which isn't true of the margin-gap rates (entry 42 has a
+    note). Checking them showed that BACKTEST.md's peer table was empty (a failed command whose error was hidden):
+    regenerated, every table checked for rows. Left as they are: margin_fade without any history (the tables always
+    have some), and the peer pool cached by day (research runs are short).
+  - Spot checks valued on the frozen inputs: 688795 68.34 → 73.86, NVIDIA 562.10 → 432.05, Novo Nordisk 148.59 →
+    144.60, PHM no value → 158.73 (持有), each explained by rule in BACKTEST.md. One rating changes: 君实生物 A (held),
+    持有 → 卖出, by (c)'s narrower margin range. 688795's fresh EPS stands beside an older revenue average (no free
+    source has revenue by broker), so its second year's margin is overstated. PHM counts as young (4 years of operating
+    margins) and 7 of its 10 closest companies aren't homebuilders.
+  - Notes for later stages: entry 41 (万科 H's value flips between about 0 and 12 as its DCF crosses 0) and entry 42
+    (above, and PHM's first sheet for the "before").
+  - Not read: O'Brien (1988), seen second-hand only, and FactSet's rule, not found; no choice rests on either. I/B/E/S's
+    rule was read (its experts' answers on WRDS). Fama and French (2000) wasn't read again.
+  - Checked live in the worktree on 2026-11-30 (facts.build and rating.build, not the report): 688795, 比亚迪 H (its A
+    line's brokers: 16 of 23 fresh), 腾讯 (Yahoo, undated), TSMC (20-F) and NVIDIA; their values are within 0.1% of the
+    frozen ones, and TSMC's second build fetched nothing (1 s against 74 s). No 403 or 501; some connections dropped and were retried
+    (比亚迪 H took 570 s, mostly retries).
+  - Not checked: DeepSeek's words (no key here); a full PDF (the page's HTML was rendered for 688795, NVIDIA and PHM
+    and read); the weekly R&D step inside a full daily build (each market's table was fetched by its own function, and
+    a failed step doesn't stop the build).
 
 - **Stage 36: a test bench for valuations (V9), 2026-11-30.** No valuation method changed; WeChat is unchanged (stages
   36-41 merge with 42).
@@ -1568,7 +1618,8 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
 #### Forecast (code)
 - Years 1-2: the consensus (revenue and EPS), the best free forecast at that horizon and known to run optimistic, its
   long-term growth more so (La Porta 1996; Chan, Karceski and Lakonishok 2003). With no consensus (small caps), the
-  company's own trend faded toward the market's base rate. Since stage 13: a consensus year is a 12-month window from
+  company's own trend faded toward the market's base rate. Stage 37 (below) chooses the fresh brokers and replaces the
+  even split of a fiscal year. Since stage 13: a consensus year is a 12-month window from
   the trailing figures' end that both the revenue consensus (Yahoo's, this and next fiscal year) and the EPS
   consensus cover, since a margin needs both; for a company whose trailing figures end mid-year that is one year.
   Until stage 23 its operating income was the trailing one grown as the consensus EPS grew from the trailing EPS on
@@ -1626,6 +1677,106 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     fact sheet has no filing date (HK), a release after the next quarter's end, the earliest a later period can be
     reported. Page 1's rating basis then says the figures predate it, the badge and the WeChat text mark the rating
     暂定, until a build reads the new periodic report. Releases aren't parsed (rule 2: numbers from tables).
+- Since stage 37 (docs/reviews/REVIEW-2026-11-29.md, V5 and V6; research/forecasts.py and peers.py, fade.py;
+  measured by backtest/inputs.py on the bench's development companies, BACKTEST.md section 36), one rule for every
+  market. Where it replaces a rule below or in the stage 23 changes above, this one applies:
+  - **Fresh forecasts** (forecasts.fresh). I/B/E/S leaves out an estimate not confirmed or updated for 180 days (stopped on
+    day 210), identifies and excludes stale estimates after reporting and guidance events, and after US guidance waits three
+    working days, then excludes brokers that haven't revised (its experts' answers on WRDS, 2026, read). Refinitiv's policy page (Stockopedia's copy, read): old estimates
+    leave the consensus once analysts start revising after a significant event, and those over 100 days old are reviewed.
+    Kaplan, Martin and Xie (2021; a blog summary read, not the paper) find that I/B/E/S in practice keeps about half of
+    the estimates it calls stale. O'Brien (1988), that the latest single forecast is at least as accurate as the mean,
+    was seen only second-hand, so no choice rests on it; FactSet's rule wasn't found. So the rule is the event: each
+    broker's latest forecast on or after the day of the latest results (its own notice; a later release,
+    judge.release, if there is one; HK the first results filing after the period), at most 180 days old. 3 or more
+    (signals.MIN_ANALYSTS): their mean EPS. 1 or 2: their mean, with the range widened to every dated broker and the
+    source's average, and the page gives the number. None: the source's average stays, marked 预测偏旧. Only
+    Eastmoney dates its brokers (its F10 page's 预测明细 table, the same request as the revenue consensus: CN, and an
+    A+H issuer's H line); its consensus is a plain average of six months, so it keeps forecasts from before the results.
+    Nasdaq's and Yahoo's averages carry no dates, and the page says so. No free source gives revenue by broker: the
+    panel's average stands beside the fresh EPS, said. A broker's EPS on a share count more than 20% off today's (a
+    bonus issue since) is its profit over today's shares.
+  - **An impossible rest of the year** (forecasts.remaining): a fiscal year's revenue forecast less what is reported,
+    against the last quarter's pace and last year's rest grown as the year so far has. Outside what companies did, the
+    forecast is marked, never replaced by a guess. The page says it may be old or on another basis than the reported
+    figures (an adjusted forecast). Without last year's same months there is no test: the bounds are measured on both. The bounds are the 5th percentile of the rest over the
+    lower of the two and the 95th over the higher, by market and months reported (nine months: CN 0.79 and 1.52, HK
+    0.65 and 1.59; 37,974 and 3,038 company-years). 5% each side was picked before these outcomes were measured (a
+    forecast varies less than an outcome, and a wrong mark costs little: the figure still counts). It wasn't picked
+    blind: 688795's case (a rest 0.35 times the lower measure) was known from the review, and 1% was considered again
+    after the measurement. The case is outside CN's 1% bound (0.50) too, so it doesn't decide between them. Too high is as old as too low. The US has no quarterly revenue history here and takes
+    CN's: a limit.
+  - **Twelve-month windows** (forecasts.split, forward). A fiscal year's months follow its reported part over its
+    forecast, so a growing year isn't spread evenly; later years are assumed to split the same way (each quarter growing
+    at the year's rate). With an old forecast, last year's same months over that year; with no interim figures, or when the
+    latest report is the year's, an even spread. A 52-53-week year that ends in a month's first week is the month
+    before's (forecasts.fiscal): Trimble's, ended 2026-01-02, is fiscal 2025, so its 2026 forecast no longer drops out. The page says which. The analysts' range is read from the first year in which every forecast is a profit: over a
+    mean near zero it says nothing. Profit has its own pattern: its reported part over the year's forecast, in the
+    later years too. Taken off this year alone, a weak last quarter read as growth between the two windows (on the
+    bench, Iron Mountain's dividend growth 17% instead of 11%, 中国神华's 0.05% instead of 4.5%). A loss or a turn to profit has no
+    share, so the reported part is taken off and the rest follows revenue. Either needs a reported part on the
+    forecast's own basis (else profit takes revenue's split): the source's reported quarters
+    (Nasdaq's, Yahoo's, all of this year's), or Eastmoney's reported profit once a broker has published since the
+    results. An older forecast doesn't hold the results, so taking them off would leave a wrong rest. The reported part
+    comes from the statements (CN, HK), SEC's year-to-date facts, and Yahoo's quarters for a 20-F filer; the fact sheet
+    keeps it as `progress`.
+  - **A young company's long-run margin** (peers.mature) is the median operating margin of the 10 closest profitable
+    companies in business, with their quartiles and number on the page. It replaces the median of its market's
+    industry. The pool is the day's three snapshots: non-financial companies with an operating profit in Damodaran's
+    sector, the one classification the three markets share; an issuer's two lines count once. The distance is the gap
+    in gross margin and in R&D over revenue, squared, each as a percentile (so a young company's R&D, large beside a small
+    revenue, can't outweigh the rest), plus 0.2 squared outside its industry. Chosen on the development companies: how far
+    the peers' median is from a profitable company's own margin, itself left out (450 companies whose R&D is known). The mean error was 9.0 points with the market industry's median and 5.9 with this rule, and 8.7 against 11.7
+    where R&D is 10% of revenue or more. Without the industry term the sector did better than the one industry at 10 and 20 companies (6.1 against 6.9
+    and 6.2 against 7.6); every company together did worse (6.3 at both). Starting with the home market was no
+    better at any minimum tried (10, 20, 30, 60 companies: 6.2 to 6.0), so the three markets count together. Counting
+    the industry at 0.1, 0.2 or 0.3 and taking 5, 10 or 20 companies differ by 0.5 points at most, most of it noise;
+    0.2 with 10 has the lowest mean error, tied with 5. 10 is Damodaran's floor for an industry average, and its
+    quartiles hold 45% of the companies against 34% for 5. A gross margin missing from the filer's data
+    (a quarter of SEC filers tag none) is the daily build's, the members' own figure. Without one, his sector or ten
+    members, Damodaran's industry average stands. That test is on companies already
+    profitable, whose gross margin and R&D are part of the margin predicted, so the gross margin was also tested on
+    those the rule is for: past loss-makers that settled into profit, read at the loss year from the companies
+    profitable then (backtest/inputs.py `recovered`; net margins, gross margin alone, no R&D history; CN 2009 on, HK
+    2015 on). Five years on, CN's 1,388 cases: mean error 5.9 points with today's gross margin, 6.8 with the
+    industry's median, which is 3.3 points too high at the median (today's: 0.1 too low). With the company's 5-year
+    median or best gross margin it is 6.2 and 7.1. Where today's gross margin is 3 points or more under its 5-year
+    median, today's is still the closest (5.5 against 6.7), so a low gross margin isn't replaced by an older, higher
+    one. HK's median error is lower too (4.3 against 5.3) but its mean isn't (8.9 against 8.4; 621 cases): not
+    established there. A company Damodaran doesn't classify (some US-listed foreign companies) is compared within its
+    own market's sector and industry. Limits: the US couldn't be tested this way; today's sectors, not dated ones; a young company's own gross margin and R&D may still move; R&D is known only where it is a line (CN's 研发费用) or a tag (the largest of three in the US: many drug and software
+    companies leave acquired R&D out of theirs). Elsewhere it is unknown, not 0 (Tencent's is in its administrative
+    costs): such a company isn't a peer of one whose R&D is known, and a young company without it is matched on gross
+    margin and industry alone. R&D shares: fetch/rd.py. For
+    an A+H issuer, its A line's, else the line's that has them (rating.shared_peers).
+  - **How long a margin gap lasts** (fade.margin_fade, kept) replaces stage 14's and stage 26's two rates. The share kept is
+    measured by the gap's size (3-6, 6-12 and 12 points or more, each twice the last) and how long it has lasted (1
+    year, 2, 3 or more) together, per market and side, net of the market's drift. The anchor is the 8-year median the
+    forecast uses (HK: the 5 years' median before, its history being short); the US reads SEC's frames (net margin, dead
+    filers kept). A horizon counts only with 5 start years: 5 years in CN and the US, 1 in HK (stage 26's years 6
+    and 7 had 4 and 3). Each group's share is pulled towards that of every gap by its sampling error, so a thin group takes
+    the general share (an empirical-Bayes weight from DerSimonian and Laird's moments: the textbook formula, the 1986
+    paper not read here). A group whose share falls and then rises by more than noise (1.645 standard errors) isn't a
+    fade and takes the general one. After the measured years the general rate applies: CN 0.875 above and 0.867 below the median (stage 14's:
+    0.909 and 0.854), US 0.872 / 0.678 (0.840 / 0.602), HK 0.884 / 0.850 (stage 14's 3-year share, unchanged). Between the size groups' median gaps
+    the share is interpolated in logs, so no step opens at a size line. The history's margins are net (CN 扣非, US and
+    HK net profit; operating margins exist only for today's US listings), so a company's operating-margin gap, and the
+    3 points that count as lasting, are read after its marginal tax. Interest and other income stay a difference
+    between the two. Reported years alone count for how long a gap has
+    lasted (a forecast isn't evidence that it lasts); a gap only the forecast opens is new. Fama and French (2000), that
+    profitability reverts faster when it is further from its mean, was not read again here: the rule rests on our
+    measurement, not on the paper. The US's large gaps show why both matter: just opened, they keep 0.20 after five
+    years, and lasting 3 years or more, 0.61. A lasting gap of 25 points keeps 0.31 in year 10, where stage 26's rate
+    kept 0.76 (0.973 a year over 10 years). Financials' ROE and the market's aggregate fade at the general rate
+    (fade.margin_keep), so the market's implied return moves with it too: on 2026-11-30 US 7.13% → 7.24%
+    (financials 8.46% → 8.59%), CN's financials 12.57% → 12.53%, the other groups unchanged. Every company of the history
+    tables is in these rates, held-out ones included, as in stages 14 and 26: they are market facts, but stage 42's
+    held-out check isn't independent of them. The moat's years after year 10 are stage 39's.
+  - **A missing operating income** (PulteGroup: facts.with_profit). Where SEC has neither an operating income nor a
+    pretax profit for the trailing year, the second source's (Yahoo's) stands in (rule 5). The trailing year's must end
+    within 20 days of the filer's, with revenue and net income within the cross-check's large gap (5%); each fiscal year
+    passes the same test. Both lines of a margin then come from one source. With none, there is no value: 不评级, with the
+    reason. A company without an operating profit used to be typed a loss-maker, which it may not be.
 - Years 3-10: growth fades to the long-run rate, no higher than the risk-free rate (Damodaran); margins move from
   today's toward the company's own 8-year median (mature) or the industry's (young or loss-making); reinvestment by its
   sales-to-capital ratio. Since 2026-11-12 (your gap check, below): beyond the analysts' revenue forecasts, growth is
@@ -1647,7 +1798,7 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
   high-growth year stays: the history shows it (NVIDIA's 82% consensus year is followed by 30%, then 17%: the review
   had proposed an even fade from the consensus year, which no measure here supports). Past the revenue consensus,
   revenue grows that way from the last consensus year, not with the consensus profit (profit growth from a margin
-  recovery isn't revenue growth). The margin (since stage 14): from the last consensus year's, the gap to an own
+  recovery isn't revenue growth). The margin (stage 14's and 26's rates, replaced in stage 37, above): from the last consensus year's, the gap to an own
   8-year median shrinks by the same share each year (Fama and French 2000's partial adjustment: profitability reverts
   about 38% a year, faster below the mean), the share measured per market and side (fade.margin_keep: the median share
   of a 3-point-or-larger gap to the 5 years' median before kept 3 years on, net of the market's drift, as an annual
@@ -1767,8 +1918,8 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     expected value and its range. The "absolute view" (Damodaran's published premium and an industry beta) left page 1
     and DeepSeek's fact keys: it decides nothing and a reader took it as a second fair value (招商银行 163 against a
     price of 44); it stays in valuation.json.
-  - An A+H issuer's two lines take one mature-peer margin: the line whose peer group has the most profitable members, at
-    equal count the A line's (rating.shared_peers), since one business doesn't settle on two margins (君实生物: Damodaran's
+  - An A+H issuer's two lines take one mature-peer margin (until stage 37, "Forecast": the line whose peer group has the
+    most profitable members, at equal count the A line's; now the A line's, else the line's that has it; rating.shared_peers), since one business doesn't settle on two margins (君实生物: Damodaran's
     global 7.5% on the A line, 24.3% from its HK peers).
   - One year that isn't the business (value.one_off): an operating profit after a loss in every fiscal year on record (3
     at least), revenue at 3 times or more the last 3 years' median, those years not growing, and no analyst forecasting a
@@ -2554,7 +2705,10 @@ How they run:
     (b) **The rating:** 买入 or 卖出 only when the price lies outside the combined range and independent methods agree on
     the side, measured against the market as stage 39 sets. When they disagree it is 持有, with why they disagree and low
     confidence. 不评级 when no method is usable or the range is too wide to say anything, with the reason. The checks
-    that act today (quality, cash flow, audit, red flags) stay. How wide is too wide is set on the bench, before the spot
+    that act today (quality, cash flow, audit, red flags) stay. A DCF at 0 gives way to the
+    next method whole (rating.main_of): 万科 H (price 1.81), whose debt is 17 times its market value, is worth about 0
+    when its DCF is just above 0 and about 12 (EV/Sales) when it reaches 0, and switching off one of stage 37's changes
+    (the windows) moves it from one to the other, so the combination must not jump there. How wide is too wide is set on the bench, before the spot
     checks are looked at, and published rating scales are read for it.
     (c) **The 12-month target** comes from the next 12 months' figures and what they support a year from now, never
     from today's price moved part of the way. It has a range too, and says what it assumes. When no target can be
@@ -2575,7 +2729,9 @@ How they run:
     the simple measures (`backtest.bench values --heldout` and `past --heldout`; the "before" values from stage 36's
     commit on the same frozen inputs, BACKTEST.md section 35). Report the bias, the spread, the error, the ranges' coverage and the link with later returns,
     with intervals, per market. Where the past can't test something, say so. Nothing is re-run after a change made
-    because of these results.
+    because of these results. Two notes from stage 37: its margin-gap rates are measured on every
+    company of the history tables (held-out ones too), so say that the check isn't independent of them; and PHM's sheet was
+    built again, so the "before" reads its first one (facts_before37.json).
     (b) Read about 20 held-out reports chosen by code and the spot checks (688795, NVIDIA, Novo Nordisk, Palantir,
     Snowflake, 君实生物, 牧原股份 and a bank) as a sceptical investor would: do the inputs, the forecasts, the range, the
     rating and the words make sense together? Check each report's price, dates and sources.
@@ -2787,7 +2943,8 @@ above).
   - cn/us/hk_consensus: the consensus table appended once a week with its snapshot date (no longer needed for the
     revisions: stage 3 reads the past estimates from Yahoo and the report archive).
   - Stage 3: cn_reports (every company research report's EPS estimates, one row per report and fiscal year, the last 300
-    days, ~0.14 MB, daily top-up); fundamentals/us_trend (next year's US consensus now and 90 days ago, weekly),
+    days, ~0.14 MB, daily top-up); fundamentals/us_trend (next year's US consensus now and 90 days ago, weekly), fundamentals/<market>_rd (stage 37: each
+    company's latest fiscal year R&D over revenue, weekly, ~130 KB for the three),
     cn_index (the CSI 300's weights, CN's free-float factors, daily; us_index, SPY's, removed in the redo),
     quotes/hk_yahoo_shares (HK-listed shares, daily); stage 3's redo: fundamentals/cn_yahoo and hk_yahoo (Yahoo's
     trailing EBIT, debt, cash, minorities and liabilities, weekly, ~0.2 MB each);
@@ -2930,6 +3087,13 @@ above).
 - HK (verified in Phase 5, 2026-10-17):
   - Company list: Eastmoney datacenter RPT_HKF10_INFO_ORGPROFILE (every HK profile: name, ORG_CODE, industry, GICS-style industry type, organisation type, listing date; ~7,000 rows incl. delisted names, weekly). The Eastmoney list (push2 clist, fs = m:128+t:3,m:128+t:4,m:128+t:1) is blocked, as for CN and US.
   - Results: Eastmoney datacenter RPT_HKF10_FN_MAININDICATOR, one market-wide table filtered by report date (periods ending in the last ~2.2 years, ~12,500 rows; weekly, daily in March, April and August): year-to-date revenue and profit, growth (in the reporting currency, like Eastmoney's CN 业绩报表), BPS, gross margin, operating cash flow, debt/assets, issued shares, and Eastmoney's market value, PE-TTM and PB for the candidate list and the consistency checks. The 1,200 largest ordinary shares by that market value are kept up to date (config `hk_candidates`). TTM = year-to-date + last fiscal year - same period a year earlier, on each company's own fiscal year (the row's start date: March, June... year ends).
+  - R&D shares (stage 37, verified 2026-11-30; fetch/rd.py, weekly): CN datacenter RPT_F10_FINANCE_GINCOME filtered by REPORT_DATE
+    and SECURITY_TYPE_CODE "058001001" without a SECUCODE (RESEARCH_EXPENSE, TOTAL_OPERATE_INCOME: 6,735 rows for 2025, 6,277 with R&D; none is 0); HK RPT_HKF10_FN_INCOME_PC's items 研发费用 / 研究及开发费用 beside 营业额 / 营运收入 / 经营收入总额
+    (799 of 2,939 companies have an R&D line; the others are unknown); US SEC frames, the largest of
+    ResearchAndDevelopmentExpense, …ExcludingAcquiredInProcessCost and …SoftwareExcludingAcquiredInProcessCost for
+    CY2025, over us_frames' revenue (2,018 of 4,700 tickers). Dated broker forecasts (stage 37): the F10 ProfitForecast page's
+    `ycmx` rows (PUBLISH_DATE, ORG_CODE, EPS and PARENT_NETPROFIT by estimated year, no revenue; up to 30 rows seen); its
+    `jgyc` row 近六月平均 repeats RPT_WEB_RESPREDICT's consensus, so that is a plain six-month average.
   - The score's EBIT (stage 28): RPT_HKF10_FN_INCOME_PC (one row per item) filtered by REPORT_DATE and STD_ITEM_NAME (除税前溢利, 融资成本, 利息收入, 应占联营公司溢利, 应占合营公司溢利), market-wide: one row per company and report in hk_ebit.csv.gz (~0.24 MB, 800 days kept). The periods of the last 400 days are refetched (~70 pages, ~90 s; 800 days the first time) when the main indicators are: weekly, daily in March, April and August. Amounts in CNY at each period end's rate, like the main indicators: back to the reporting currency, then HKD at today's rate (universe.hk_fundamentals).
   - History (Phase 7): the same table since 2015-01-01, ~70,000 rows (140 pages), also ROE_AVG and BASIC_EPS (added to the weekly fetch too). Its TOTAL_MARKET_CAP, PE_TTM and PB_TTM are today's values on every row, not history, so the history table leaves them out. Monthly prices as for US (0700.HK, ^HSI), plus HKDCNY=X, since book values are in CNY.
   - Its amounts are all in CNY, converted at each period-end rate (HSBC and AIA at 7.0288 CNY per USD for FY2025), and no field names the reporting currency. About 30% of HK companies report in HKD or USD; with the 2026 RMB move, reading their amounts as CNY at today's rate would overstate profit and book by 2-6%. So each row goes back to the reporting currency (Yahoo's, below) at that period end's rate (Yahoo '<CUR>CNY=X' close, ~0.5% from Eastmoney's rates), the TTM is summed there, and converted to HKD at today's rate.

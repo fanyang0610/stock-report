@@ -1,4 +1,5 @@
-"""Stage 26: a margin gap that has lasted, and an A+H line too short to read its own margins."""
+"""Stage 37: how a margin gap closes, by its size and how long it has lasted (fade.margin_fade); stage 26: an A+H line
+too short to read its own margins."""
 
 from datetime import date
 
@@ -7,7 +8,13 @@ import pytest
 
 from stockreport.research import compare, fade, rating, value
 
-KEEP = {"margin_keep": {"above": 0.8, "below": 0.6}, "lasting_keep": {"above": 0.95, "below": 0.9}}
+def side(shares: list[list[float]], rate: float) -> dict:
+    """One measured year: shares[size group][spell - 1]; afterwards the general rate."""
+    return {"years": 1, "rate": rate, "sizes": [0.04, 0.10, 0.20], "groups": [[[x] for x in row] for row in shares]}
+
+
+KEEP = {"margin_fade": {"above": side([[0.5, 0.6, 0.7], [0.4, 0.6, 0.9], [0.2, 0.5, 0.8]], 0.8),
+                        "below": side([[0.6] * 3] * 3, 0.6)}}
 K = {"ebit": 30.0, "shares": 10.0, "ind_margin": 0.1, "tax_effective": 0.25} | KEEP
 CONS = {"eps": [2.25], "revenue": [100.0], "eps0": 2.25}
 
@@ -17,13 +24,19 @@ def sheet(margins):
             "history": [{"ebit_margin": x} for x in margins]}
 
 
-def test_gap_spells_split_lasting_from_new():
-    d = pd.DataFrame({"gap": [0.1] * 4, "later": [0.05] * 4, "start": ["2020"] * 4,
-                      "prev1": [0.05, 0.01, 0.05, -0.04], "prev2": [0.04, 0.05, 0.01, 0.05]})
-    lasting, new = fade.gap_spells(d, "above")
-    assert list(lasting.index) == [0] and list(new.index) == [1, 3]  # row 2, two years on its side, is in neither
-    lasting, new = fade.gap_spells(d.assign(gap=-0.1, prev1=-d["prev1"], prev2=-d["prev2"]), "below")
-    assert list(lasting.index) == [0] and list(new.index) == [1, 3]
+def test_a_gap_is_grouped_by_its_size_and_how_long_it_has_lasted():
+    d = pd.DataFrame({"gap": [0.04, 0.10, 0.20, 0.20], "later": [0.02, 0.05, 0.10, 0.10], "start": ["2020"] * 4,
+                      "prev1": [0.01, 0.05, 0.05, 0.02], "prev2": [0.05, 0.01, 0.04, 0.05]})
+    g = fade.grouped(d, "above")
+    assert list(g["size"]) == [0, 1, 2, 2] and list(g["spell"]) == [1, 2, 3, 1]  # a break in the run starts it again
+    below = fade.grouped(d.assign(gap=-d["gap"], later=-d["later"], prev1=-d["prev1"], prev2=-d["prev2"]), "below")
+    assert list(below["spell"]) == [1, 2, 3, 1] and list(below["kept"]) == pytest.approx([0.5] * 4)
+
+
+def test_a_share_that_falls_then_rises_is_not_a_fade():
+    stage26 = [0.90, 0.82, 0.82, 0.79, 0.82, 0.91, 0.97]  # the US gaps above the median (the review's V5)
+    assert not fade.is_fade(stage26, [0.03] * 7) and fade.is_fade(stage26, [0.15] * 7)  # the second within its noise
+    assert fade.is_fade([0.9, 0.7, 0.5], [0.0] * 3)
 
 
 def test_margin_gaps_among_counts_the_chosen_companies_with_the_whole_tables_drift():
@@ -36,66 +49,79 @@ def test_margin_gaps_among_counts_the_chosen_companies_with_the_whole_tables_dri
     assert list(d.index) == ["a"] and d["gap"].iloc[0] == pytest.approx(0.10)
 
 
-def stepped(years: int, first: int = 3) -> pd.DataFrame:
-    """200 flat companies (no market drift) and 40 whose margin steps up 10 points for 3 years in a staggered year, then
-    keeps 90% of the gap each year."""
-    rows = {f"flat{n}": [0.10] * years for n in range(200)}
-    for n in range(40):
-        start = first + n % 3
-        rows[f"c{n}"] = [0.10 if i < start else 0.20 if i <= start + 2 else 0.10 + 0.10 * 0.9 ** (i - start - 2)
-                         for i in range(years)]
-    return pd.DataFrame(rows, index=[str(2015 + y) for y in range(years)]).T
+def history(years: int, seed: int = 3) -> pd.DataFrame:
+    """300 companies at 10% with a little noise; a third of them step up 20 points in a staggered year: the first 80
+    for one year (then back at once), the last 20 for good."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    m = 0.10 + rng.normal(0, 0.004, (300, years))
+    for n in range(100):
+        start = 3 + n % (years - 5)
+        m[n, start:start + 1 if n < 80 else years] += 0.20
+    return pd.DataFrame(m, columns=[str(2005 + y) for y in range(years)], index=[f"c{n}" for n in range(300)])
 
 
-def test_lasting_keep_reads_only_the_decided_sides(monkeypatch):
-    for fn in (fade.lasting_keep, fade.margin_keep):
-        fn.cache_clear()
-    monkeypatch.setattr(fade, "margin_table", lambda market: stepped(11))  # too short for the 8-year median's 3 horizons
-    monkeypatch.setattr(fade, "LASTING_SIDES", {"cn": ("above",), "hk": ()})
-    got = fade.lasting_keep("cn")
-    assert got["above"] == pytest.approx(0.9, abs=0.001)  # so the 5 years' median before: the path's own rate
-    assert got["below"] == pytest.approx(fade.margin_keep("cn")["below"], nan_ok=True)  # a side not decided: stage 14's
-    fade.lasting_keep.cache_clear()
-    assert fade.lasting_keep("hk") == pytest.approx(fade.margin_keep("hk"), nan_ok=True)  # no side: stage 14's rates
-    for fn in (fade.lasting_keep, fade.margin_keep):
-        fn.cache_clear()
+def fresh_fade(monkeypatch, table, market="cn"):
+    fade.margin_fade.cache_clear()
+    monkeypatch.setattr(fade, "margin_table", lambda _: table)
+    try:
+        return fade.margin_fade(market)
+    finally:
+        fade.margin_fade.cache_clear()
 
 
-def test_lasting_keep_reads_the_forecasts_8_year_median_when_the_history_allows(monkeypatch):
-    seen, real = [], fade.margin_gaps
-    def spy(m, window, current, *a, **kw):
-        seen.append((window, current))
-        return real(m, window, current, *a, **kw)
-    for fn in (fade.lasting_keep, fade.margin_keep):
-        fn.cache_clear()
-    monkeypatch.setattr(fade, "margin_table", lambda market: stepped(17, first=6))
-    monkeypatch.setattr(fade, "LASTING_SIDES", {"cn": ("above",)})
-    fade.margin_keep("cn")
-    monkeypatch.setattr(fade, "margin_gaps", spy)
-    fade.lasting_keep("cn")
-    assert set(seen) == {(8, True)}  # 17 years give the 8-year median 3 horizons: no fallback to the 5 years before
-    for fn in (fade.lasting_keep, fade.margin_keep):
-        fn.cache_clear()
+def test_the_margin_fade_stops_at_the_years_with_enough_starts(monkeypatch):
+    f = fresh_fade(monkeypatch, history(17))["above"]
+    assert f["years"] == 5  # the 8-year median from the 8th of 17 years: 9 starts one year on, 5 starts five years on
+    assert all(a >= b for g in f["groups"] for c in g for a, b in zip(c, c[1:]))  # every group a fade
+    assert 0 < f["rate"] <= 1 and f["rate"] == pytest.approx(f["general"][-1] ** (1 / 5))
+    hk = fresh_fade(monkeypatch, history(11), "hk")["above"]
+    assert hk["years"] == 1  # the 5 years' median before, 11 years: 5 starts one year on, 4 two years on
 
 
-@pytest.mark.parametrize("margins,lasting", [
-    ([0.20] * 5 + [0.30] * 3, True),  # three reported years 10 points above the 8-year median
-    ([0.20] * 6 + [0.30] * 2, False),  # two: a gap that may be a spike keeps the ordinary rate
-    ([0.20] * 5 + [0.30, 0.215, 0.30], False),  # a year back within 3 points breaks the run
+def test_a_thin_group_takes_the_general_share(monkeypatch):
+    f = fresh_fade(monkeypatch, history(17))["above"]
+    for z in range(3):
+        for sp in range(3):
+            if f["counts"][z][sp] < 2:
+                assert f["groups"][z][sp] == f["general"] and not f["used"][z][sp]
+
+
+def test_kept_reads_between_sizes_then_the_general_rate():
+    f = KEEP["margin_fade"]["above"]
+    assert fade.kept(f, 0.20, 3, 3) == pytest.approx([0.8, 0.8 * 0.8, 0.8 * 0.8 ** 2])  # one measured year, then 80%
+    assert fade.kept(f, 0.60, 3, 1) == pytest.approx([0.8])  # past the largest group's median: that group's share
+    mid = fade.kept(f, (0.10 * 0.20) ** 0.5, 3, 1)[0]
+    assert mid == pytest.approx(0.85)  # halfway in logs between 10 and 20 points: no step at a size line
+    assert fade.kept(f | {"years": 0}, 0.20, 1, 2) == pytest.approx([0.8, 0.64])  # nothing measured: the general rate
+
+
+@pytest.mark.parametrize("margins,spell,share", [
+    ([0.20] * 5 + [0.30] * 3, 3, 0.9),  # three reported years 10 points above the 8-year median
+    ([0.20] * 6 + [0.30] * 2, 2, 0.6),  # two
+    ([0.20] * 5 + [0.30, 0.215, 0.30], 1, 0.4),  # a year back within 3 points starts it again
+    ([0.20] * 8, 1, 0.4),  # a gap only the forecast opens is new
 ])
-def test_a_lasting_gap_fades_at_its_own_rate(margins, lasting):
+def test_a_gap_fades_by_its_size_and_duration(margins, spell, share):
     p = value.paths(sheet(margins), K, "ordinary", CONS, 0.02)
-    assert p["target_margin"] == pytest.approx(0.20) and p["margin_lasting"] is lasting
-    keep = 0.95 if lasting else 0.8
-    assert p["margin"][1:] == pytest.approx([0.2 + 0.1 * keep ** t for t in range(1, 10)])
+    assert p["target_margin"] == pytest.approx(0.20) and p["margin_spell"] == spell and p["margin_gap"] == pytest.approx(0.1)
+    assert p["margin"][1:] == pytest.approx([0.2 + 0.1 * share * 0.8 ** t for t in range(9)])
 
 
-def test_a_side_the_measurement_left_alone_is_not_called_lasting():
-    k = K | {"lasting_keep": {"above": 0.8, "below": 0.9}}  # CN above: stage 14's rate stands
-    p = value.paths(sheet([0.20] * 5 + [0.30] * 3), k, "ordinary", CONS, 0.02)
-    assert p["margin_lasting"] is False and p["margin"][1] == pytest.approx(0.2 + 0.1 * 0.8)
-    assert compare.margin_words(p) == "趋向自身 8 年中位数 20.0%"  # year 10 still above it (stage 32: named apart)
-    assert "持续 3 年" in compare.margin_words(value.paths(sheet([0.20] * 5 + [0.30] * 3), K, "ordinary", CONS, 0.02))
+def test_the_gaps_size_is_read_after_tax():
+    # a 20-point operating gap at a 50% tax is 10 points of net margin, the history's unit; its spell too (4 points
+    # each year are 2 after tax: not a gap)
+    taxed = K | {"tax_marginal": 0.5}
+    p = value.paths(sheet([0.10] * 5 + [0.30] * 3), taxed, "ordinary", CONS, 0.02)
+    assert p["margin_gap"] == pytest.approx(0.2) and p["margin"][1] == pytest.approx(0.1 + 0.2 * 0.9)  # the 10-point group's
+    small = value.paths(sheet([0.26] * 5 + [0.30] * 3), taxed, "ordinary", CONS, 0.02)
+    assert small["margin_spell"] == 1 and value.paths(sheet([0.26] * 5 + [0.30] * 3), K, "ordinary", CONS, 0.02)["margin_spell"] == 3
+
+
+def test_the_margins_words_name_the_gap_and_how_long_it_has_lasted():
+    words = lambda margins: compare.margin_words(value.paths(sheet(margins), K, "ordinary", CONS, 0.02))
+    assert "差距 10.0 个百分点，已持续 3 年以上" in words([0.20] * 5 + [0.30] * 3)
+    assert "新出现" in words([0.20] * 8)
 
 
 def test_a_short_line_reads_its_issuers_longer_line(monkeypatch):
@@ -116,4 +142,4 @@ def test_a_short_line_reads_its_issuers_longer_line(monkeypatch):
     assert p["target_margin"] == pytest.approx(0.25) and p["margin_source"] == "other line's 8-year median"
     assert value.sales_to_capital(h, k, p["margin_source"]) == (pytest.approx(1.25), "its CN line's 5-year median")
     alone = value.paths(h, K | {"mature_margin": 0.18}, "ordinary", CONS, 0.02)  # without the other line it was young
-    assert alone["target_margin"] == 0.18 and alone["margin_source"] == "profitable peers' median"
+    assert alone["target_margin"] == 0.18 and alone["margin_source"] == value.YOUNG_SOURCES[0]

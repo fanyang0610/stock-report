@@ -137,7 +137,10 @@ def latest(code: str, payload: dict, today: date) -> dict:
     extra = {k: sec.ttm(sec.values(gaap, names), f["period"]) for k, names in (
         ("pretax", EXTRA["pretax"][0]), ("interest", EXTRA["interest"][0]), ("da", EXTRA["da"][0]),
         ("capex", sec.TAXONOMIES["us-gaap"][0]["capex"]), ("op_income", sec.TAXONOMIES["us-gaap"][0]["op_income"]))}
-    return {"period": f["period"], "months": 12, "basis": "TTM", "notice": f.get("notice_date"), "equity": f.get("equity"),
+    get = lambda names: sec.values(gaap, names)
+    so_far = sec.year_to_date(sec.revenue(get, sec.DURATION["revenue"], sec.CHECKS["us-gaap"]), f["period"])
+    progress = so_far and {"period": f["period"], "ni": None} | so_far  # the consensus's basis is the source's quarters
+    return {"period": f["period"], "months": 12, "basis": "TTM", "progress": progress, "notice": f.get("notice_date"), "equity": f.get("equity"),
             "shares": f.get("shares_cover") or f.get("shares_basic")} | extra | {
         f"{k}{s}": f.get(f"{src}_{w}") for k, src in (("revenue", "revenue"), ("ni", "np"), ("gp", "gp"), ("ocf", "ocf"))
         for s, w in (("", "ttm"), ("_prior", "prior"))}
@@ -283,7 +286,7 @@ def parse_consensus(forecast: dict, target: dict, ratings: dict, surprise: dict 
     """Nasdaq: EPS by fiscal year (the year it ends in) with the estimate count, the consensus target and range, the
     buy / hold / sell counts behind it, and the last four quarters' reported EPS on the consensus's own basis (Zacks's:
     before items it deems non-recurring, mostly the companies' adjusted figures; Snowflake's are GAAP), which
-    value.consensus_years measures the consensus's growth from."""
+    forecasts.trailing_eps measures the consensus's growth from."""
     actual = [{"quarter": datetime.strptime(r["fiscalQtrEnd"], "%b %Y").strftime("%Y-%m"), "eps": num(r.get("eps"))}
               for r in ((surprise or {}).get("earningsSurpriseTable") or {}).get("rows") or []]
     rows = (forecast.get("yearlyForecast") or {}).get("rows") or []
@@ -301,7 +304,7 @@ def consensus(code: str) -> dict:
     http, sym = nasdaq(), code.replace(".", "-")
     try:
         surprise = data(http, f"company/{sym}/earnings-surprise")
-    except RuntimeError:  # without it the consensus stands, its basis unmeasured (value.consensus_years says so)
+    except RuntimeError:  # without it the consensus stands, its basis unmeasured (forecasts.trailing_eps says so)
         surprise = {}
     return parse_consensus(data(http, f"analyst/{sym}/earnings-forecast"), data(http, f"analyst/{sym}/targetprice"),
                            data(http, f"analyst/{sym}/ratings"), surprise)

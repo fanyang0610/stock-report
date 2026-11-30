@@ -184,7 +184,7 @@ def snapshot(src: Path, market: str, today: date, days: int = 7) -> None:
 def steps(market: str, today: date) -> list:
     from stockreport.track import tracked
     if market == "cn":
-        from stockreport.fetch import eastmoney, index, swclass, tdx, tencent, yahoo
+        from stockreport.fetch import eastmoney, index, rd, swclass, tdx, tencent, yahoo
         return [("prices", lambda: tdx.update_prices(today)),
                 ("tradable shares", lambda: eastmoney.update_cn_free(list(tdx.load_prices()["date"].unique()))),
                 ("shares a year ago", lambda: eastmoney.update_cn_shares_ago(list(tdx.load_prices()["date"].unique()))),
@@ -201,9 +201,10 @@ def steps(market: str, today: date) -> list:
                 ("research reports", lambda: eastmoney.update_reports(today)),
                 ("CSI 300 float factors", index.update),
                 ("Yahoo fundamentals", lambda: yahoo.update_gaps(today, [c for c in eastmoney.cn_largest() if c[0] in "036"], "cn")),
+                ("R&D shares", lambda: rd.update("cn", today)),
                 ("consensus snapshot", lambda: snapshot(DATA / "fundamentals" / "cn_consensus.csv.gz", "cn", today))]
     if market == "us":
-        from stockreport.fetch import frames, fred, nasdaq, sec, tencent, yahoo
+        from stockreport.fetch import frames, fred, nasdaq, rd, sec, tencent, yahoo
         codes = lambda: tracked("us", today, nasdaq.candidates())
         return [("listing", nasdaq.update_list),
                 ("Yahoo share counts", lambda: yahoo.update_share_counts(nasdaq.candidates())),
@@ -219,9 +220,10 @@ def steps(market: str, today: date) -> list:
                 ("monthly prices", lambda: yahoo.update_monthly(
                     today, "us", nasdaq.candidates(), {f"{c}=X" for c in sec.history_currencies()})),
                 ("SEC frames", lambda: frames.update(today, sec.load_ciks().reindex(nasdaq.candidates()).dropna())),
+                ("R&D shares", lambda: rd.update("us", today)),
                 ("consensus snapshot", lambda: snapshot(nasdaq.CONSENSUS, "us", today))]
     if market == "hk":
-        from stockreport.fetch import eastmoney, hkex, hkgb, tencent, yahoo
+        from stockreport.fetch import eastmoney, hkex, hkgb, rd, tencent, yahoo
         codes = lambda: tracked("hk", today, eastmoney.hk_candidates())
         return [("company list", lambda: eastmoney.update_hk_list(today)),
                 ("board lots", lambda: hkex.update_lots(today)),
@@ -237,6 +239,7 @@ def steps(market: str, today: date) -> list:
                 ("10y yield", hkgb.update_yield),
                 ("history", lambda: eastmoney.update_hk_history(today)),
                 ("monthly prices", lambda: yahoo.update_monthly(today, "hk", eastmoney.hk_candidates(), {"HKDCNY=X"})),
+                ("R&D shares", lambda: rd.update("hk", today)),
                 ("consensus snapshot", lambda: snapshot(yahoo.CONSENSUS, "hk", today))]
     raise SystemExit(f"unknown market {market!r}")
 

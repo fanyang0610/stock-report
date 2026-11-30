@@ -2,7 +2,7 @@
 persistence above the median and recovery below it are overstated; CN's tables also hold the delisted A-shares since
 stage 27, cn_dead): margins against their own median,
 revenue growth above its size fifth's, returns above their cost. backtest/persistence.py prints the full
-measurement; value.py uses the rates PLAN.md's rules name (margin_keep, lasting_keep, growth_shares, excess_keep)."""
+measurement; value.py uses the rates PLAN.md's rules name (margin_fade, margin_keep, growth_shares, excess_keep)."""
 
 import os
 from functools import lru_cache
@@ -62,7 +62,7 @@ def margin_table(market: str) -> pd.DataFrame:
 def margin_gaps(m: pd.DataFrame, window: int, current: bool, h: int, side: str, net: bool = True,
                 among: pd.DataFrame | None = None) -> pd.DataFrame:
     """Each company-year's gap to its own median over `window` years (ending with the year, or the year before), the
-    two years before it against the same median (`prev1`, `prev2`: gap_spells) and the margin's distance from that
+    two years before it against the same median (`prev1`, `prev2`: grouped) and the margin's distance from that
     median `h` years on; `net`: less the market's drift (the median company's distance from its own median h years on:
     CN margins fell through 2010-2025, US margins rose, a trend of the decade a forecast shouldn't carry); `among`:
     the companies counted in each start year (the drift stays the whole table's)."""
@@ -171,39 +171,19 @@ def pav(x: list[float]) -> list[float]:
     return [v for v, n in blocks for _ in range(n)]
 
 
-KEPT_YEARS = 3  # the margin horizon every market measures with 3+ start years (US and HK: 11 complete years)
-
-
-@lru_cache(maxsize=3)
-def margin_keep(market: str) -> dict:
-    """The share of a margin's gap to its own median kept each year, above and below apart: the median share kept
-    3 years on (median of the 5 years before, net of the market's drift, gaps of 3+ points), as an annual rate (Fama
-    and French 2000's partial-adjustment model: the gap shrinks by the same share each year)."""
-    m, out = margin_table(market), {}
-    for side in ("above", "below"):
-        kept = margin_kept(m, 5, False, KEPT_YEARS, side)["median"]
-        out[side] = float(min(max(kept, 0.0), 1.0) ** (1 / KEPT_YEARS))
-    return out
-
-
-LASTING_YEARS = 3  # a lasting gap: on its side in each of the last 3 years
-LASTING_SIDES = {"cn": ("below",), "us": ("above", "below"), "hk": ("below",)}  # where a gap that has lasted 3 years
-# keeps more than one that just opened, the 90% interval above zero against both the 5 years' median before and the
-# 8-year median the forecast anchors on (backtest/persistence.py; PLAN.md "Forecast")
-LASTING_HORIZON = 8  # the longest horizon read, where the history has 3 start years for it (a 10-year forecast's rate)
-
-
-def gap_spells(d: pd.DataFrame, side: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """margin_gaps' rows split: the gap has lasted (3 points or more on its side in each of the last 3 years), or it
-    opened in the last year (the year before wasn't on its side). A 2-year gap is in neither."""
-    s = 1 if side == "above" else -1
-    return d[(s * d["prev1"] >= MIN_GAP) & (s * d["prev2"] >= MIN_GAP)], d[s * d["prev1"] < MIN_GAP]
+KEPT_YEARS = 3  # the general rate's horizon where the history has fewer measured years (HK's tables start in 2015)
+MIN_STARTS = 5  # a horizon counts with 5 start years or more: fewer (stage 26's years 6 and 7) are one episode of the cycle
+SIZES = (0.06, 0.12)  # the gap's size groups, each twice the last: 3-6, 6-12 and 12 points or more
+SPELLS = 3  # how long it has lasted: 1 year (or not yet a reported one), 2, and 3 or more
+NOISE = 1.645  # a later share above an earlier one by more than this many standard errors isn't a fade
+ANCHOR = {"cn": (8, True), "us": (8, True), "hk": (5, False)}  # the 8-year median the forecast anchors on; HK's history
+# gives it 3 start years for one year on, so HK reads the 5 years' median before
 
 
 @lru_cache(maxsize=1)
 def frames_margins() -> tuple[pd.DataFrame, pd.DataFrame]:
     """US net margin per filer and year from SEC's frames (2009 on, dead filers kept), and which filers are among the
-    largest by revenue that year, as many as the screening's US candidates. The US's lasting gaps are read here: the
+    largest by revenue that year, as many as the screening's US candidates. The US's margin gaps are read here: the
     operating-margin table has 3 start years, all 2020-22, and today's listings only."""
     t = pd.read_csv(DATA / "history" / "us_frames.csv.gz", dtype={"cik": str}, usecols=["year", "cik", "revenue", "ni"])
     t = t.assign(code=t["cik"], year=t["year"].astype(str), m=(t["ni"] / t["revenue"].where(t["revenue"] > 0)).clip(-1, 1))
@@ -211,29 +191,109 @@ def frames_margins() -> tuple[pd.DataFrame, pd.DataFrame]:
     return m, wide(t, "revenue").reindex(columns=m.columns).rank(ascending=False) <= CONFIG["universe"]["us_candidates"]
 
 
-def lasting_panel(market: str) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+def margin_panel(market: str) -> tuple[pd.DataFrame, pd.DataFrame | None]:
     return frames_margins() if market == "us" else (margin_table(market), None)
 
 
+def grouped(d: pd.DataFrame, side: str) -> pd.DataFrame:
+    """margin_gaps' rows with the share kept, the size group and how many years the gap has lasted (1, 2, 3 or more)."""
+    s = 1 if side == "above" else -1
+    one, two = s * d["prev1"] >= MIN_GAP, s * d["prev2"] >= MIN_GAP
+    return d.assign(kept=d["later"] / d["gap"], size=np.digitize(s * d["gap"], SIZES), spell=1 + one + (one & two))
+
+
+def median_error(x: pd.DataFrame) -> tuple[float, float]:
+    """The median share kept and its standard error (a normal sample's 1.253 x sd / sqrt(n), the sd from the quartiles),
+    each company counted once: its years overlap."""
+    n = x.index.nunique()
+    if n < 2:
+        return float("nan"), float("inf")
+    return float(x["kept"].median()), float(0.929 * (x["kept"].quantile(0.75) - x["kept"].quantile(0.25)) / n ** 0.5)
+
+
+def is_fade(shares: list[float], errors: list[float]) -> bool:
+    """No later share stands above an earlier one by more than sampling noise: a share that falls and then rises isn't
+    a fade (stage 26's US gaps above the median: 0.90, 0.79, then 0.97)."""
+    return not any(shares[j] - shares[i] > NOISE * (errors[i] ** 2 + errors[j] ** 2) ** 0.5
+                   for j in range(len(shares)) for i in range(j))
+
+
 @lru_cache(maxsize=3)
-def lasting_keep(market: str) -> dict:
-    """The share kept each year of a margin gap that has lasted 3 years, above and below apart: the annual rate that
-    fits the median share kept at each horizon with 3 start years and 30 gaps (through the origin in logs, so the long
-    horizons a 10-year forecast depends on weigh most). The gap is to the 8-year median ending with the year, the
-    forecast's own anchor; where that leaves under 3 horizons (HK's tables start in 2015), to the 5 years' median
-    before. Stage 14's rate where a lasting gap keeps no more (LASTING_SIDES)."""
-    out, (m, among) = dict(margin_keep(market)), lasting_panel(market)
-    for side in LASTING_SIDES[market]:
-        for window, current in ((8, True), (5, False)):
-            fit = []
-            for h in range(1, LASTING_HORIZON + 1):
-                d = gap_spells(margin_gaps(m, window, current, h, side, among=among), side)[0]
-                if len(d) >= 30 and d["start"].nunique() >= 3:
-                    fit.append((h, float(np.log(np.clip((d["later"] / d["gap"]).median(), 0.01, 1.0)))))
-            if len(fit) >= 3:
-                out[side] = float(np.exp(sum(h * x for h, x in fit) / sum(h * h for h, _ in fit)))
+def margin_fade(market: str) -> dict:
+    """How a margin's gap to its own median closes, above and below apart, by the gap's size and how long it has lasted
+    together (stage 37; net of the market's drift, gaps of 3+ points). Fama and French (2000) find profitability
+    reverting faster the further it is from its expected level, so size matters; a gap that has lasted is partly a
+    moved level (stage 26), so its duration matters.
+    - The years measured are those with MIN_STARTS start years (CN and the US 5, HK 1).
+    - A group's median share kept each year is pulled towards that of every gap by its sampling error: weight t2 / (t2 +
+      se2), t2 the groups' true variance (DerSimonian and Laird 1986's moments), so a thin group takes the general share.
+    - A group whose shares aren't a fade (is_fade) takes the general ones.
+    - After the years measured the general rate applies (kept), `rate`: the general share at the last one as an annual
+      rate (HK: the 3-year share, stage 14's).
+    {side: {"years", "general": [...], "rate", "sizes": [each size group's median gap], "groups": [size][spell - 1] ->
+    [share kept by year], "counts": [size][spell - 1] -> companies, "used": [size][spell - 1]}}"""
+    (m, among), (window, current), out = margin_panel(market), ANCHOR[market], {}
+    for side in ("above", "below"):
+        by_year = []
+        for h in range(1, len(m.columns)):
+            d = grouped(margin_gaps(m, window, current, h, side, among=among), side)
+            if d["start"].nunique() < MIN_STARTS:
                 break
+            by_year.append(d)
+        general = pav([min(max(float(d["kept"].median()), 0.0), 1.0) for d in by_year])
+        if len(by_year) >= KEPT_YEARS:
+            rate = general[-1] ** (1 / len(by_year))
+        else:
+            d = margin_gaps(m, 5, False, KEPT_YEARS, side, among=among)
+            rate = min(max(float((d["later"] / d["gap"]).median()), 0.0), 1.0) ** (1 / KEPT_YEARS) if len(d) else float("nan")
+        cells = [(z, sp) for z in range(len(SIZES) + 1) for sp in range(1, SPELLS + 1)]
+        raw = {c: [median_error(d[(d["size"] == c[0]) & (d["spell"] == c[1])]) for d in by_year] for c in cells}
+        pulled = {c: [] for c in cells}
+        for h, g in enumerate(general):
+            known = [(raw[c][h][0] - g) ** 2 - raw[c][h][1] ** 2 for c in cells if np.isfinite(raw[c][h][1])]
+            t2 = max(float(np.mean(known)), 0.0) if known else 0.0
+            for c in cells:
+                x, se = raw[c][h]
+                w = t2 / (t2 + se ** 2) if np.isfinite(se) and t2 > 0 else 0.0
+                pulled[c].append(g + w * (x - g) if w else g)
+        used = {c: all(np.isfinite(e) for _, e in raw[c]) and is_fade(*map(list, zip(*raw[c]))) if by_year else False for c in cells}
+        curve = {c: pav([min(max(x, 0.0), 1.0) for x in pulled[c]]) if used[c] else general for c in cells}
+        s, first = 1 if side == "above" else -1, by_year[0] if by_year else None
+        rows = lambda t: [[t(z, sp) for sp in range(1, SPELLS + 1)] for z in range(len(SIZES) + 1)]
+        out[side] = {"years": len(by_year), "general": general, "rate": float(rate),
+                     "sizes": [float((s * first.loc[first["size"] == z, "gap"]).median()) if first is not None and (first["size"] == z).any()
+                               else x for z, x in enumerate((MIN_GAP * 1.5, MIN_GAP * 3, MIN_GAP * 6))],
+                     "groups": rows(lambda z, sp: curve[(z, sp)]), "used": rows(lambda z, sp: used[(z, sp)]),
+                     "counts": rows(lambda z, sp: int(first[(first["size"] == z) & (first["spell"] == sp)].index.nunique())
+                                    if first is not None else 0)}
     return out
+
+
+def spell(rows: pd.Series, target: float, side: str) -> int:
+    """How many of the last reported years the margin was 3 points or more on this side of its long-run target, one
+    after another: at least 1 (a gap the forecast opens is new) and at most SPELLS."""
+    n = 0
+    for x in reversed(list(rows)):
+        if not (x - target) * (1 if side == "above" else -1) >= MIN_GAP:  # NaN stops it too
+            break
+        n += 1
+    return min(max(n, 1), SPELLS)
+
+
+def kept(f: dict, gap: float, years_on_side: int, years: int) -> list[float]:
+    """The share of a margin gap kept in each of the next `years` years (f: margin_fade's side): the groups' shares for
+    its duration, between the size groups' median gaps in logs so no step opens at a size line; past the years measured
+    the general rate."""
+    size = float(np.log(max(abs(gap), 1e-6)))
+    at = [float(np.interp(size, np.log(f["sizes"]), [g[years_on_side - 1][h] for g in f["groups"]])) for h in range(f["years"])]
+    last = at[-1] if at else 1.0
+    return [at[t] if t < len(at) else last * f["rate"] ** (t - len(at) + 1) for t in range(years)]
+
+
+def margin_keep(market: str) -> dict:
+    """The general rate: the share of any margin gap kept each year, above and below apart (margin_fade). Financials'
+    ROE and the market's aggregate fade at it, and a company's margin past the years its group is measured."""
+    return {side: f["rate"] for side, f in margin_fade(market).items()}
 
 
 @lru_cache(maxsize=6)

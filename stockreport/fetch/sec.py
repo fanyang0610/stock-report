@@ -197,6 +197,19 @@ def ttm(vals: dict, end: str, short_year: bool = False) -> float | None:
     return vals[(s, e)] + last_fy - prior
 
 
+def year_to_date(vals: dict, end: str) -> dict | None:
+    """What a filer has reported of its current fiscal year to `end` (ttm's year-to-date period): its amount and months,
+    the last quarter's amount, the same period a year earlier and the last fiscal year. None at a year's end."""
+    if near(vals, end, 365, tol=15) is not None:
+        return None
+    ytd = [(days(s, e), s, e) for s, e in vals if s and abs(days(e, end)) <= 12 and 80 <= days(s, e) < 340]
+    if not ytd:
+        return None
+    length, s, e = max(ytd)
+    return {"revenue": vals[(s, e)], "months": round(length / 91.25) * 3, "step": near(vals, e, 91, tol=10), "step_months": 3,
+            "prior": near(vals, shift(e, -364), length, tol=12), "year": near(vals, shift(s, -1), 365, tol=15)}
+
+
 def chain(vals: dict, end: str) -> float | None:
     """The 12 months to `end` from the fewest reported periods added and subtracted end to end, back to a date
     a year earlier (within 15 days): a fiscal-year change's transition period (Ferguson), a merger's predecessor

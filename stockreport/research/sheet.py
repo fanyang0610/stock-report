@@ -52,6 +52,27 @@ def latest_vs_prior(st: pd.DataFrame) -> dict:
     return out
 
 
+def progress(st: pd.DataFrame) -> dict | None:
+    """What the company has reported of its current fiscal year (year-to-date statements: CN and HK): revenue and profit
+    so far and the months, the last step's revenue and months, the same months a year earlier and the last full year's
+    revenue. None when the latest report is the year's."""
+    last = st.iloc[-1]
+    m = int(last["months"] or 0)
+    if not 0 < m < 12 or val(last, "revenue") is None:
+        return None
+    end, rows = pd.Timestamp(last["period"]), st[st["revenue"].notna()]
+    same = rows[(rows["months"] == m) & (rows["period"].str[:7] == (end - pd.DateOffset(years=1)).strftime("%Y-%m"))]
+    fy = rows[(rows["months"] == 12) & (pd.to_datetime(rows["period"]) > end - pd.DateOffset(years=1)) & (rows["period"] < last["period"])]
+    ends = pd.to_datetime(rows["period"])
+    before = rows[(rows["months"] < m) & (rows["months"] > 0) & (ends < end)
+                  & (((end.year - ends.dt.year) * 12 + end.month - ends.dt.month) == m - rows["months"])]
+    b = before.iloc[-1] if len(before) else None
+    return {"period": last["period"], "months": m, "revenue": val(last, "revenue"), "ni": val(last, "ni"),
+            "step": val(last, "revenue") - (b["revenue"] if b is not None else 0.0),
+            "step_months": m - (int(b["months"]) if b is not None else 0),
+            "prior": val(same.iloc[-1], "revenue") if len(same) else None, "year": val(fy.iloc[-1], "revenue") if len(fy) else None}
+
+
 def quarters(st: pd.DataFrame, n: int = 8) -> pd.DataFrame:
     """Single quarters from year-to-date reports (CN: 3, 6, 9, 12 months), with growth on the same quarter a year
     earlier: era-alpha's 4-8 quarter trend."""

@@ -33,7 +33,7 @@ import re
 from collections import Counter
 from datetime import date, timedelta
 
-from stockreport.research import value
+from stockreport.research import forecasts, value
 from stockreport.research.checks import FINANCIAL
 
 LEVELS = [("low", 0.20, 0.25), ("medium", 0.30, 0.35), ("high", 0.40, 0.55), ("very high", 0.50, 0.75),
@@ -172,7 +172,7 @@ def release(f: dict, filings: list[dict], today: date) -> dict | None:
     if not x.get("period"):
         return None
     notice = x.get("notice") if isinstance(x.get("notice"), str) else None  # HK's statements have none (NaN)
-    after = date.fromisoformat(notice) if notice else value.month_end(x["period"]) + timedelta(days=91)
+    after = date.fromisoformat(notice) if notice else forecasts.month_end(x["period"]) + timedelta(days=91)
     found = [(date.fromisoformat(r["date"]), r["title"]) for r in filings or [] if r.get("kind") == "earnings"
              and not NOT_RESULTS.search(r.get("title") or "")]
     found += [(date.fromisoformat(d), None) for d in (f["consensus"].get("next_earnings") or []) if d]

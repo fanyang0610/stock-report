@@ -2422,3 +2422,382 @@ What today's code can't answer:
 - **US survivorship:** the past US panel holds today's candidates only, so the dead are missing from both the
   measures and the sector averages.
 
+## 36. Stage 37: the forecast inputs (2026-11-30; backtest/inputs.py, backtest/bench.py)
+
+PLAN.md "Forecast" has the rules, their reasons and sources. This section has what they rest on and what they change.
+No held-out company's value was computed, except the spot checks, which the bench always values and lists apart. The
+peers, recovered and remaining tests predict development companies only (`bench.held`). **The margin-gap rates (fade) use
+every company of the history tables, held-out ones and the years to 2025 included**, as in stages 14 and 26: they are
+market facts, but stage 42's check isn't independent of them (noted in entry 42). The spot checks
+are listed apart, and no constant was set on them (one was known before its bound was set: see below). Commands:
+
+    uv run python -m backtest.inputs remaining|recovered
+    STOCKREPORT_DATA=data/backtest/bench/frozen uv run python -m backtest.inputs peers|fade
+    uv run python -m backtest.bench inputs37 [--market m] [--part i/n]   # the inputs added to the frozen sheets, once
+    uv run python -m backtest.bench values --label after37
+
+### Frozen inputs added
+
+`inputs37` saves stage37.json beside each of the 263 frozen fact sheets (95 CN, 79 US, 89 HK; the sheets themselves
+aren't changed, so older code still gives its values): Eastmoney's dated brokers (its F10 page: CN, and an A+H issuer's
+H line from its A line's), the reported part of the fiscal year, and the day of the latest results. The three R&D tables
+are copied beside them. `bench.upgraded` applies them as `facts.build` does now. They were fetched on 2026-11-30, the
+day the sheets were built. PHM's sheet was built again with the new code (its first one is facts_before37.json), since
+its own inputs changed. `values --label before37`, run before any change, equals stage 36's `before` on all 160 rows.
+
+### The rest of a year's revenue (forecasts.remaining)
+
+The rest of the year's revenue over the lower (low) and the higher (high) of the last quarter's pace and last year's
+rest grown as the year so far; years to 2025. The rule uses the 5th and 95th percentiles. 5% was picked before these
+were measured, but 688795 (0.35) was known from the review, and 1% was considered again after the measurement; the case
+is outside both. The US has no quarterly history here and takes CN's bounds. Neither says how often a *forecast* this
+far out was wrong: dated forecasts weren't kept.
+
+| market | months | company-years | low 5% | high 95% | low 1% | high 99% |
+|---|---|---|---|---|---|---|
+| cn | 3 | 36784 | 0.8500 | 1.7000 | 0.6100 | 3.5900 |
+| cn | 6 | 39371 | 0.7800 | 1.4700 | 0.5400 | 2.7900 |
+| cn | 9 | 37974 | 0.7900 | 1.5200 | 0.5000 | 2.9600 |
+| hk | 3 | 3051 | 0.7100 | 1.8000 | 0.3200 | 4.7400 |
+| hk | 6 | 15036 | 0.6400 | 1.7100 | 0.2800 | 4.5600 |
+| hk | 9 | 3038 | 0.6500 | 1.5900 | 0.2300 | 2.8200 |
+
+### Which companies predict a margin (research/peers.py)
+
+A profitable company's operating margin, itself left out, against the median of different peers, on the 2026-11-30
+snapshots (non-financial, with a gross margin, a known R&D share and Damodaran's industry, and ten companies or more
+in every pool; held-out companies can be peers, as a market fact, never the one predicted). "Inside the quartiles" should be half. Numbers after the rule are the companies taken.
+
+| rule | companies | mean error | median error | bias (median) | inside the quartiles | mean error, R&D 10%+ |
+|---|---|---|---|---|---|---|
+| market industry's median (before) | 450 | 0.0903 | 0.0660 | 0.0056 | 0.4689 | 0.1168 |
+| industry, gross, 5 | 450 | 0.0673 | 0.0438 | -0.0021 | 0.3600 | 0.1056 |
+| industry, gross, 10 | 450 | 0.0686 | 0.0466 | -0.0022 | 0.4267 | 0.1005 |
+| industry, gross, 20 | 450 | 0.0760 | 0.0519 | 0.0022 | 0.4556 | 0.1026 |
+| industry, gross+rd, 5 | 450 | 0.0641 | 0.0448 | -0.0029 | 0.3422 | 0.0842 |
+| industry, gross+rd, 10 | 450 | 0.0692 | 0.0478 | -0.0037 | 0.4244 | 0.0926 |
+| industry, gross+rd, 20 | 450 | 0.0755 | 0.0534 | 0.0014 | 0.4733 | 0.0974 |
+| sector, gross, 5 | 450 | 0.0724 | 0.0454 | -0.0006 | 0.3378 | 0.1183 |
+| sector, gross, 10 | 450 | 0.0667 | 0.0411 | -0.0012 | 0.4400 | 0.1079 |
+| sector, gross, 20 | 450 | 0.0665 | 0.0429 | -0.0005 | 0.4711 | 0.1054 |
+| sector, gross+rd, 5 | 450 | 0.0627 | 0.0415 | -0.0008 | 0.3200 | 0.0986 |
+| sector, gross+rd, 10 | 450 | 0.0608 | 0.0406 | -0.0023 | 0.4556 | 0.0924 |
+| sector, gross+rd, 20 | 450 | 0.0617 | 0.0421 | -0.0016 | 0.4667 | 0.0906 |
+| every company, gross, 5 | 450 | 0.0791 | 0.0531 | 0.0039 | 0.3600 | 0.1170 |
+| every company, gross, 10 | 450 | 0.0733 | 0.0465 | 0.0032 | 0.4422 | 0.1108 |
+| every company, gross, 20 | 450 | 0.0712 | 0.0457 | 0.0026 | 0.4644 | 0.1052 |
+| every company, gross+rd, 5 | 450 | 0.0701 | 0.0437 | -0.0016 | 0.3044 | 0.1063 |
+| every company, gross+rd, 10 | 450 | 0.0632 | 0.0363 | 0.0005 | 0.3911 | 0.0930 |
+| every company, gross+rd, 20 | 450 | 0.0634 | 0.0392 | -0.0023 | 0.4600 | 0.0914 |
+| home market if 10 or more, sector + industry 0.2, gross+rd, 10 | 450 | 0.0622 | 0.0422 | 0.0004 | 0.4733 | 0.0940 |
+| home market if 20 or more, sector + industry 0.2, gross+rd, 10 | 450 | 0.0613 | 0.0434 | 0.0002 | 0.4711 | 0.0915 |
+| home market if 30 or more, sector + industry 0.2, gross+rd, 10 | 450 | 0.0608 | 0.0425 | 0.0010 | 0.4689 | 0.0915 |
+| home market if 60 or more, sector + industry 0.2, gross+rd, 10 | 450 | 0.0602 | 0.0423 | -0.0012 | 0.4689 | 0.0897 |
+| sector + industry 0.1, gross+rd, 5 | 450 | 0.0607 | 0.0429 | 0.0003 | 0.3133 | 0.0918 |
+| sector + industry 0.1, gross+rd, 10 | 450 | 0.0594 | 0.0385 | 0.0002 | 0.4444 | 0.0882 |
+| sector + industry 0.1, gross+rd, 20 | 450 | 0.0616 | 0.0415 | -0.0016 | 0.4844 | 0.0894 |
+| sector + industry 0.2, gross+rd, 5 | 450 | 0.0587 | 0.0417 | 0.0005 | 0.3400 | 0.0871 |
+| sector + industry 0.2, gross+rd, 10 | 450 | 0.0587 | 0.0404 | -0.0001 | 0.4467 | 0.0867 |
+| sector + industry 0.2, gross+rd, 20 | 450 | 0.0627 | 0.0446 | -0.0016 | 0.5067 | 0.0912 |
+| sector + industry 0.3, gross+rd, 5 | 450 | 0.0621 | 0.0438 | 0.0006 | 0.3378 | 0.0880 |
+| sector + industry 0.3, gross+rd, 10 | 450 | 0.0606 | 0.0414 | -0.0001 | 0.4289 | 0.0864 |
+| sector + industry 0.3, gross+rd, 20 | 450 | 0.0640 | 0.0427 | -0.0006 | 0.5133 | 0.0931 |
+
+- **Gross margin does most of the work**; R&D helps mainly where it is large. The sector beats the one industry at 10
+  and 20 companies. Starting with the home market is no better at any minimum. The chosen rule (sector, industry counted as
+  0.2, both measures, 10 companies) has the lowest mean error, tied with 5 companies, whose quartiles hold a third of
+  the companies. The weights 0.1-0.3 and 5-20 companies are within 0.5 points of each other, mostly noise.
+- A first version counted an unknown R&D as 0 (Lilly, Pfizer, Adobe and Tencent among them; found by the stage review):
+  its 649 companies gave 6.4 points against 10.1, and the same choice.
+- **This isn't the group the rule is used on**, and a profitable company's gross margin is part of the margin it
+  predicts. So the gross margin was also tested on past loss-makers that settled into profit (a positive median net
+  margin over the years around t + 3 or t + 5), read at t from the companies profitable then:
+
+| market | years on | rule | cases | companies | mean error | median error | bias (median) | cases with a low gross margin | their mean error | their bias |
+|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 3 | industry's median | 1800 | 1052 | 0.0665 | 0.0573 | 0.0371 | 841 | 0.0647 | 0.0424 |
+| cn | 3 | 10 closest, today's gross margin | 1800 | 1052 | 0.0569 | 0.0347 | 0.0039 | 841 | 0.0529 | -0.0007 |
+| cn | 3 | 10 closest, 5-year median gross margin | 1800 | 1052 | 0.0610 | 0.0401 | 0.0147 | 841 | 0.0626 | 0.0229 |
+| cn | 3 | 10 closest, 5-year best gross margin | 1800 | 1052 | 0.0716 | 0.0523 | 0.0299 | 841 | 0.0784 | 0.0471 |
+| cn | 5 | industry's median | 1388 | 841 | 0.0675 | 0.0576 | 0.0333 | 598 | 0.0665 | 0.0391 |
+| cn | 5 | 10 closest, today's gross margin | 1388 | 841 | 0.0593 | 0.0360 | -0.0011 | 598 | 0.0550 | -0.0065 |
+| cn | 5 | 10 closest, 5-year median gross margin | 1388 | 841 | 0.0622 | 0.0415 | 0.0076 | 598 | 0.0625 | 0.0141 |
+| cn | 5 | 10 closest, 5-year best gross margin | 1388 | 841 | 0.0705 | 0.0506 | 0.0210 | 598 | 0.0761 | 0.0376 |
+| hk | 3 | industry's median | 834 | 475 | 0.0864 | 0.0536 | 0.0312 | 239 | 0.0752 | 0.0289 |
+| hk | 3 | 10 closest, today's gross margin | 834 | 475 | 0.0871 | 0.0416 | 0.0104 | 239 | 0.0718 | 0.0026 |
+| hk | 3 | 10 closest, 5-year median gross margin | 834 | 475 | 0.0890 | 0.0437 | 0.0168 | 239 | 0.0774 | 0.0254 |
+| hk | 3 | 10 closest, 5-year best gross margin | 834 | 475 | 0.0953 | 0.0520 | 0.0264 | 239 | 0.0886 | 0.0375 |
+| hk | 5 | industry's median | 621 | 348 | 0.0836 | 0.0526 | 0.0321 | 164 | 0.0760 | 0.0277 |
+| hk | 5 | 10 closest, today's gross margin | 621 | 348 | 0.0890 | 0.0426 | 0.0133 | 164 | 0.0767 | 0.0063 |
+| hk | 5 | 10 closest, 5-year median gross margin | 621 | 348 | 0.0950 | 0.0508 | 0.0160 | 164 | 0.0858 | 0.0290 |
+| hk | 5 | 10 closest, 5-year best gross margin | 621 | 348 | 0.0958 | 0.0568 | 0.0275 | 164 | 0.0973 | 0.0490 |
+
+- In CN today's gross margin is the closest at both horizons, with almost no bias, and also where it is 3 points or
+  more under its 5-year median. The industry's median (the old kind of rule) is 3.3-3.7 points too high, so the lower
+  values of CN loss-makers below are a correction of that. The check was made because those values fell so far: an
+  older, higher gross margin looked like the fix, and the history says it would be worse.
+- **Not established in HK:** the typical error is lower with today's gross margin, the mean error isn't. Not testable in
+  the US (its tables hold today's largest since 2015). Net margins stand in for operating ones; R&D has no history;
+  the sectors are today's; only companies that recovered are counted (a target margin is a margin given success).
+
+### How a margin gap closes (fade.margin_fade)
+
+Net of the market's drift, gaps of 3 points or more. "Used: general" is a group whose share isn't a fade, or with too
+few companies. The shares are after the pull towards the general one. The margins are net (CN 扣非,
+US and HK net profit), so a company's operating-margin gap is looked up after its marginal tax. A trial that put only the
+size after tax (not the 3 points that count as lasting) moved 38 of 152 companies, 0.3% at the median, 10 of them by over 2%
+and one by 29% (01972), and changed one rating. General rates, stage 14's → these: CN 0.909 / 0.854 → 0.875 / 0.867, US
+0.840 / 0.602 → 0.872 / 0.678, HK unchanged. They also set the market's implied return (2026-11-30): US 7.13% → 7.24%,
+US financials 8.46% → 8.59%, CN financials 12.57% → 12.53%, the others unchanged.
+
+| market | side | group | companies | kept each year | then a year | used |
+|---|---|---|---|---|---|---|
+| cn | above | every gap |  | 1.00 / 0.82 / 0.65 / 0.60 / 0.51 | 0.875 |  |
+| cn | above | 3-6 points, 1 years | 1268 | 1.00 / 0.97 / 0.76 / 0.74 / 0.58 |  | yes |
+| cn | above | 3-6 points, 2 years | 539 | 1.00 / 0.86 / 0.74 / 0.68 / 0.52 |  | yes |
+| cn | above | 3-6 points, 3+ years | 347 | 1.00 / 0.86 / 0.55 / 0.37 / 0.37 |  | yes |
+| cn | above | 6-12 points, 1 years | 646 | 1.00 / 0.77 / 0.53 / 0.53 / 0.53 |  | yes |
+| cn | above | 6-12 points, 2 years | 515 | 1.00 / 0.85 / 0.72 / 0.63 / 0.58 |  | yes |
+| cn | above | 6-12 points, 3+ years | 403 | 1.00 / 0.82 / 0.71 / 0.56 / 0.38 |  | yes |
+| cn | above | 12+ points, 1 years | 350 | 0.92 / 0.58 / 0.44 / 0.38 / 0.34 |  | yes |
+| cn | above | 12+ points, 2 years | 379 | 0.90 / 0.64 / 0.56 / 0.52 / 0.44 |  | yes |
+| cn | above | 12+ points, 3+ years | 299 | 0.98 / 0.85 / 0.67 / 0.67 / 0.63 |  | yes |
+| cn | below | every gap |  | 0.72 / 0.63 / 0.56 / 0.53 / 0.49 | 0.867 |  |
+| cn | below | 3-6 points, 1 years | 1725 | 0.68 / 0.61 / 0.59 / 0.59 / 0.59 |  | yes |
+| cn | below | 3-6 points, 2 years | 884 | 0.65 / 0.64 / 0.64 / 0.64 / 0.57 |  | yes |
+| cn | below | 3-6 points, 3+ years | 695 | 0.66 / 0.64 / 0.64 / 0.56 / 0.56 |  | yes |
+| cn | below | 6-12 points, 1 years | 1245 | 0.73 / 0.64 / 0.57 / 0.55 / 0.55 |  | yes |
+| cn | below | 6-12 points, 2 years | 1005 | 0.79 / 0.77 / 0.77 / 0.74 / 0.64 |  | yes |
+| cn | below | 6-12 points, 3+ years | 896 | 0.85 / 0.83 / 0.82 / 0.79 / 0.79 |  | yes |
+| cn | below | 12+ points, 1 years | 1228 | 0.53 / 0.45 / 0.29 / 0.23 / 0.14 |  | yes |
+| cn | below | 12+ points, 2 years | 1372 | 0.73 / 0.59 / 0.43 / 0.32 / 0.23 |  | yes |
+| cn | below | 12+ points, 3+ years | 1166 | 0.75 / 0.62 / 0.55 / 0.52 / 0.52 |  | yes |
+| us | above | every gap |  | 0.67 / 0.55 / 0.50 / 0.50 / 0.50 | 0.872 |  |
+| us | above | 3-6 points, 1 years | 377 | 0.72 / 0.64 / 0.53 / 0.53 / 0.53 |  | yes |
+| us | above | 3-6 points, 2 years | 170 | 0.78 / 0.76 / 0.76 / 0.76 / 0.66 |  | yes |
+| us | above | 3-6 points, 3+ years | 78 | 0.95 / 0.82 / 0.82 / 0.82 / 0.66 |  | yes |
+| us | above | 6-12 points, 1 years | 223 | 0.52 / 0.41 / 0.39 / 0.37 / 0.37 |  | yes |
+| us | above | 6-12 points, 2 years | 145 | 0.65 / 0.62 / 0.57 / 0.57 / 0.57 |  | yes |
+| us | above | 6-12 points, 3+ years | 94 | 0.84 / 0.70 / 0.66 / 0.64 / 0.56 |  | yes |
+| us | above | 12+ points, 1 years | 151 | 0.30 / 0.22 / 0.20 / 0.20 / 0.20 |  | yes |
+| us | above | 12+ points, 2 years | 112 | 0.64 / 0.38 / 0.38 / 0.38 / 0.38 |  | yes |
+| us | above | 12+ points, 3+ years | 68 | 0.81 / 0.73 / 0.73 / 0.61 / 0.61 |  | yes |
+| us | below | every gap |  | 0.49 / 0.33 / 0.24 / 0.24 / 0.14 | 0.678 |  |
+| us | below | 3-6 points, 1 years | 298 | 0.57 / 0.31 / 0.31 / 0.24 / 0.14 |  | yes |
+| us | below | 3-6 points, 2 years | 95 | 0.82 / 0.55 / 0.55 / 0.24 / 0.14 |  | yes |
+| us | below | 3-6 points, 3+ years | 48 | 0.72 / 0.49 / 0.23 / 0.23 / 0.14 |  | yes |
+| us | below | 6-12 points, 1 years | 207 | 0.38 / 0.21 / 0.16 / 0.16 / 0.14 |  | yes |
+| us | below | 6-12 points, 2 years | 94 | 0.78 / 0.63 / 0.49 / 0.24 / 0.14 |  | yes |
+| us | below | 6-12 points, 3+ years | 59 | 0.68 / 0.55 / 0.39 / 0.24 / 0.14 |  | yes |
+| us | below | 12+ points, 1 years | 182 | 0.14 / 0.12 / 0.12 / 0.12 / 0.12 |  | yes |
+| us | below | 12+ points, 2 years | 110 | 0.49 / 0.33 / 0.24 / 0.24 / 0.14 |  | general |
+| us | below | 12+ points, 3+ years | 59 | 0.48 / 0.44 / 0.40 / 0.24 / 0.14 |  | yes |
+| hk | above | every gap |  | 0.97 | 0.884 |  |
+| hk | above | 3-6 points, 1 years | 391 | 1.00 |  | yes |
+| hk | above | 3-6 points, 2 years | 156 | 1.00 |  | yes |
+| hk | above | 3-6 points, 3+ years | 60 | 1.00 |  | yes |
+| hk | above | 6-12 points, 1 years | 319 | 0.98 |  | yes |
+| hk | above | 6-12 points, 2 years | 181 | 1.00 |  | yes |
+| hk | above | 6-12 points, 3+ years | 92 | 1.00 |  | yes |
+| hk | above | 12+ points, 1 years | 602 | 0.67 |  | yes |
+| hk | above | 12+ points, 2 years | 412 | 0.84 |  | yes |
+| hk | above | 12+ points, 3+ years | 220 | 1.00 |  | yes |
+| hk | below | every gap |  | 0.72 | 0.850 |  |
+| hk | below | 3-6 points, 1 years | 544 | 0.64 |  | yes |
+| hk | below | 3-6 points, 2 years | 257 | 0.68 |  | yes |
+| hk | below | 3-6 points, 3+ years | 131 | 0.69 |  | yes |
+| hk | below | 6-12 points, 1 years | 437 | 0.67 |  | yes |
+| hk | below | 6-12 points, 2 years | 373 | 0.74 |  | yes |
+| hk | below | 6-12 points, 3+ years | 227 | 0.77 |  | yes |
+| hk | below | 12+ points, 1 years | 761 | 0.67 |  | yes |
+| hk | below | 12+ points, 2 years | 854 | 0.79 |  | yes |
+| hk | below | 12+ points, 3+ years | 645 | 0.80 |  | yes |
+
+### Before and after (development companies)
+
+Value over price, before → after. The last four columns (without 万科 H, whose value sits at 0: below) show what each change adds **on top of the other three**: the
+mean log change of the value with it on against with it switched back, and in brackets the mean size of that change
+(one-off script, not committed: stage 36's even months, peers and fade.py's rates put back one at a time). The run
+with nothing switched back equals `after37` exactly. They don't add up to the move where the changes act together.
+(a) fresh brokers, (b) windows, (c) the young's margin, (d) margin gaps. (e) is PHM alone.
+
+#### By market
+
+| market | n | median | middle half | under 1/3 | over 3 | median move | a | b | c | d |
+|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 39 → 39 | 1.04 → 1.08 | 0.54-1.88 → 0.37-1.91 | 0.15 → 0.26 | 0.13 → 0.13 | -2% | -0.02 (0.04) | -0.02 (0.02) | -0.23 (0.34) | -0.04 (0.04) |
+| hk | 40 → 40 | 1.14 → 1.07 | 0.63-2.24 → 0.54-2.30 | 0.10 → 0.15 | 0.12 → 0.12 | +0% | +0.00 (0.01) | -0.01 (0.01) | -0.16 (0.26) | -0.00 (0.02) |
+| us | 45 → 45 | 1.11 → 1.08 | 0.71-1.47 → 0.70-1.45 | 0.09 → 0.13 | 0.09 → 0.07 | -2% | +0.00 (0.00) | -0.01 (0.01) | -0.03 (0.12) | -0.03 (0.04) |
+
+#### By type
+
+| market | type | n | median | middle half | under 1/3 | over 3 | median move | a | b | c | d |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | bank | 2 → 2 | 1.55 → 1.55 | 1.53-1.56 → 1.53-1.56 | 0.00 → 0.00 | 0.00 → 0.00 | -0% | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | broker | 1 → 1 | 0.75 → 0.75 | 0.75-0.75 → 0.75-0.75 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | cyclical | 6 → 6 | 1.75 → 1.76 | 0.95-1.83 → 0.95-1.83 | 0.00 → 0.00 | 0.17 → 0.17 | +0% | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | fast_grower | 8 → 8 | 0.70 → 1.21 | 0.52-1.95 → 0.46-2.28 | 0.12 → 0.25 | 0.12 → 0.12 | -1% | +0.02 (0.02) | -0.00 (0.01) | +0.08 (0.40) | -0.07 (0.07) |
+| cn | income | 1 → 1 | 1.30 → 1.13 | 1.30-1.30 → 1.13-1.13 | 0.00 → 0.00 | 0.00 → 0.00 | -13% | -0.07 (0.07) | +0.00 (0.00) | +0.00 (0.00) | -0.06 (0.06) |
+| cn | loss_making | 6 → 6 | 0.48 → 0.20 | 0.13-0.77 → 0.12-0.28 | 0.50 → 0.83 | 0.17 → 0.17 | -37% | +0.00 (0.00) | -0.01 (0.01) | -1.58 (1.66) | +0.00 (0.00) |
+| cn | ordinary | 15 → 15 | 1.08 → 1.08 | 0.60-2.30 → 0.49-2.19 | 0.13 → 0.20 | 0.13 → 0.13 | -8% | -0.07 (0.08) | -0.04 (0.04) | +0.00 (0.00) | -0.07 (0.07) |
+| hk | bank | 1 → 1 | 1.10 → 1.09 | 1.10-1.10 → 1.09-1.09 | 0.00 → 0.00 | 0.00 → 0.00 | -1% | -0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | broker | 1 → 1 | 0.99 → 0.99 | 0.99-0.99 → 0.99-0.99 | 0.00 → 0.00 | 0.00 → 0.00 | -0% | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | cyclical | 1 → 1 | 9.33 → 9.33 | 9.33-9.33 → 9.33-9.33 | 0.00 → 0.00 | 1.00 → 1.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | fast_grower | 7 → 7 | 1.59 → 2.46 | 1.19-2.57 → 1.20-3.00 | 0.00 → 0.14 | 0.29 → 0.29 | +3% | -0.00 (0.00) | +0.00 (0.00) | -0.13 (0.55) | +0.01 (0.01) |
+| hk | holding | 1 → 1 | 2.48 → 2.73 | 2.48-2.48 → 2.73-2.73 | 0.00 → 0.00 | 0.00 → 0.00 | +10% | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.00) | +0.09 (0.09) |
+| hk | insurer | 2 → 2 | 1.87 → 1.83 | 1.70-2.05 → 1.64-2.01 | 0.00 → 0.00 | 0.00 → 0.00 | -3% | -0.03 (0.03) | +0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | loss_making | 11 → 11 | 0.61 → 0.45 | 0.31-0.78 → 0.27-0.56 | 0.27 → 0.36 | 0.00 → 0.00 | -20% | +0.01 (0.01) | -0.04 (0.04) | -0.41 (0.50) | +0.00 (0.00) |
+| hk | ordinary | 16 → 16 | 1.63 → 1.66 | 0.82-2.68 → 0.83-2.36 | 0.06 → 0.06 | 0.12 → 0.12 | +2% | +0.01 (0.01) | -0.00 (0.00) | -0.08 (0.08) | -0.01 (0.05) |
+| us | bank | 3 → 3 | 1.11 → 1.15 | 1.11-1.24 → 1.14-1.25 | 0.00 → 0.00 | 0.00 → 0.00 | +2% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.01 (0.02) |
+| us | cyclical | 2 → 2 | 1.50 → 1.46 | 1.46-1.53 → 1.43-1.50 | 0.00 → 0.00 | 0.00 → 0.00 | -2% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | -0.02 (0.02) |
+| us | fast_grower | 2 → 2 | 1.13 → 1.25 | 1.05-1.21 → 1.20-1.29 | 0.00 → 0.00 | 0.00 → 0.00 | +11% | +0.00 (0.00) | -0.00 (0.00) | +0.09 (0.09) | +0.01 (0.03) |
+| us | income | 5 → 5 | 1.29 → 1.30 | 0.71-1.31 → 0.70-1.31 | 0.00 → 0.00 | 0.00 → 0.00 | -0% | +0.00 (0.00) | +0.00 (0.01) | +0.00 (0.00) | -0.00 (0.00) |
+| us | insurer | 2 → 2 | 1.21 → 1.33 | 1.09-1.34 → 1.14-1.51 | 0.00 → 0.00 | 0.00 → 0.00 | +7% | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.00) | +0.07 (0.07) |
+| us | loss_making | 6 → 6 | 1.48 → 0.69 | 0.68-2.41 → 0.36-1.84 | 0.17 → 0.17 | 0.17 → 0.00 | -20% | +0.00 (0.00) | -0.03 (0.03) | -0.37 (0.73) | -0.02 (0.02) |
+| us | ordinary | 24 → 24 | 1.00 → 0.97 | 0.50-1.49 → 0.62-1.49 | 0.12 → 0.21 | 0.12 → 0.12 | -3% | +0.00 (0.00) | -0.00 (0.01) | +0.04 (0.04) | -0.06 (0.06) |
+| us | reit | 1 → 1 | 0.93 → 0.93 | 0.93-0.93 → 0.93-0.93 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | -0.00 (0.00) |
+
+#### By size (thirds)
+
+| market | size | n | median | middle half | under 1/3 | over 3 | median move | a | b | c | d |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | high | 14 → 14 | 0.65 → 0.94 | 0.32-1.72 → 0.31-1.85 | 0.29 → 0.29 | 0.14 → 0.21 | -0% | -0.01 (0.03) | -0.02 (0.02) | -0.37 (0.66) | -0.03 (0.03) |
+| cn | low | 14 → 14 | 1.58 → 1.60 | 0.71-2.59 → 0.50-2.35 | 0.07 → 0.21 | 0.21 → 0.14 | -4% | -0.00 (0.01) | -0.00 (0.00) | -0.17 (0.19) | -0.04 (0.04) |
+| cn | mid | 11 → 11 | 1.04 → 0.69 | 0.71-1.49 → 0.41-1.47 | 0.09 → 0.27 | 0.00 → 0.00 | -4% | -0.07 (0.08) | -0.03 (0.03) | -0.12 (0.12) | -0.06 (0.06) |
+| hk | high | 14 → 14 | 1.54 → 1.52 | 1.00-2.42 → 1.01-2.59 | 0.07 → 0.07 | 0.14 → 0.21 | +2% | +0.00 (0.01) | +0.00 (0.00) | +0.05 (0.05) | -0.01 (0.05) |
+| hk | low | 13 → 13 | 1.04 → 0.76 | 0.66-1.80 → 0.48-2.54 | 0.08 → 0.08 | 0.08 → 0.08 | +0% | +0.01 (0.01) | -0.02 (0.02) | -0.26 (0.39) | +0.01 (0.01) |
+| hk | mid | 13 → 13 | 0.74 → 0.64 | 0.38-1.96 → 0.29-2.04 | 0.15 → 0.31 | 0.15 → 0.08 | -13% | +0.00 (0.00) | -0.01 (0.02) | -0.30 (0.37) | +0.01 (0.01) |
+| us | high | 15 → 15 | 1.30 → 1.15 | 1.03-1.40 → 0.95-1.33 | 0.07 → 0.07 | 0.07 → 0.00 | -2% | +0.00 (0.00) | -0.01 (0.01) | -0.10 (0.24) | -0.04 (0.05) |
+| us | low | 16 → 16 | 1.10 → 1.17 | 0.66-1.58 → 0.65-1.62 | 0.12 → 0.12 | 0.12 → 0.12 | -0% | +0.00 (0.00) | -0.00 (0.01) | +0.07 (0.07) | -0.02 (0.05) |
+| us | mid | 14 → 14 | 0.94 → 0.94 | 0.66-1.19 → 0.44-1.19 | 0.07 → 0.21 | 0.07 → 0.07 | -2% | +0.00 (0.00) | -0.01 (0.01) | -0.05 (0.05) | -0.03 (0.03) |
+
+#### By growth (thirds)
+
+| market | growth | n | median | middle half | under 1/3 | over 3 | median move | a | b | c | d |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | high | 14 → 14 | 0.76 → 0.61 | 0.51-1.79 → 0.23-2.01 | 0.21 → 0.36 | 0.07 → 0.07 | -3% | -0.00 (0.03) | -0.02 (0.02) | -0.06 (0.35) | -0.04 (0.04) |
+| cn | low | 12 → 12 | 1.53 → 1.45 | 0.74-2.59 → 0.67-2.48 | 0.08 → 0.17 | 0.25 → 0.25 | -0% | -0.01 (0.01) | -0.00 (0.00) | -0.07 (0.09) | -0.02 (0.02) |
+| cn | mid | 13 → 13 | 1.04 → 0.69 | 0.66-1.58 → 0.52-1.57 | 0.15 → 0.23 | 0.08 → 0.08 | -0% | -0.06 (0.07) | -0.02 (0.03) | -0.56 (0.56) | -0.06 (0.06) |
+| hk | high | 13 → 13 | 0.99 → 0.99 | 0.38-1.59 → 0.44-2.46 | 0.08 → 0.23 | 0.15 → 0.15 | +1% | -0.00 (0.00) | -0.02 (0.03) | -0.11 (0.39) | +0.00 (0.00) |
+| hk | low | 13 → 13 | 1.10 → 1.09 | 0.85-2.48 → 0.73-2.72 | 0.15 → 0.15 | 0.08 → 0.08 | +2% | +0.01 (0.01) | -0.00 (0.00) | -0.10 (0.11) | -0.01 (0.06) |
+| hk | mid | 13 → 13 | 1.52 → 1.46 | 0.64-2.25 → 0.63-2.20 | 0.08 → 0.08 | 0.15 → 0.15 | -4% | +0.00 (0.01) | -0.00 (0.01) | -0.28 (0.28) | +0.00 (0.00) |
+| us | high | 14 → 14 | 0.97 → 0.94 | 0.70-1.30 → 0.36-1.27 | 0.14 → 0.21 | 0.00 → 0.00 | +0% | +0.00 (0.00) | -0.02 (0.02) | -0.14 (0.24) | +0.00 (0.03) |
+| us | low | 14 → 14 | 1.02 → 1.10 | 0.69-1.58 → 0.68-1.59 | 0.14 → 0.14 | 0.14 → 0.07 | -2% | +0.00 (0.00) | -0.00 (0.01) | -0.03 (0.06) | -0.01 (0.01) |
+| us | mid | 14 → 14 | 1.20 → 1.11 | 0.90-1.76 → 0.88-1.64 | 0.00 → 0.07 | 0.14 → 0.14 | -3% | +0.00 (0.00) | +0.00 (0.00) | +0.06 (0.06) | -0.08 (0.09) |
+
+#### By margin (thirds)
+
+| market | margin | n | median | middle half | under 1/3 | over 3 | median move | a | b | c | d |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | high | 14 → 14 | 1.47 → 1.49 | 0.58-1.86 → 0.57-1.84 | 0.07 → 0.07 | 0.07 → 0.07 | -0% | +0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | -0.04 (0.04) |
+| cn | low | 12 → 12 | 0.73 → 0.48 | 0.45-1.10 → 0.22-1.88 | 0.25 → 0.50 | 0.08 → 0.17 | -4% | +0.00 (0.01) | -0.01 (0.01) | -0.74 (1.10) | -0.01 (0.01) |
+| cn | mid | 13 → 13 | 1.30 → 1.13 | 0.70-2.08 → 0.52-2.06 | 0.15 → 0.23 | 0.23 → 0.15 | -9% | -0.08 (0.09) | -0.04 (0.04) | +0.00 (0.00) | -0.08 (0.08) |
+| hk | high | 14 → 14 | 1.45 → 1.47 | 1.00-2.42 → 1.00-2.60 | 0.07 → 0.07 | 0.07 → 0.14 | +2% | +0.00 (0.01) | +0.00 (0.00) | +0.00 (0.00) | -0.01 (0.05) |
+| hk | low | 13 → 13 | 0.61 → 0.45 | 0.34-0.66 → 0.25-0.55 | 0.23 → 0.38 | 0.00 → 0.00 | -21% | +0.01 (0.01) | -0.03 (0.03) | -0.56 (0.63) | +0.00 (0.00) |
+| hk | mid | 13 → 13 | 1.80 → 2.04 | 1.52-4.51 → 1.46-2.73 | 0.00 → 0.00 | 0.31 → 0.23 | +2% | -0.00 (0.00) | +0.00 (0.00) | +0.04 (0.19) | +0.01 (0.01) |
+| us | high | 15 → 15 | 1.29 → 1.31 | 1.09-1.44 → 1.10-1.42 | 0.00 → 0.00 | 0.07 → 0.07 | -0% | +0.00 (0.00) | +0.00 (0.00) | +0.06 (0.06) | -0.01 (0.04) |
+| us | low | 15 → 15 | 0.97 → 1.00 | 0.67-2.33 → 0.37-1.86 | 0.07 → 0.20 | 0.20 → 0.13 | -3% | +0.00 (0.00) | -0.02 (0.02) | -0.14 (0.30) | -0.03 (0.03) |
+| us | mid | 15 → 15 | 0.93 → 0.83 | 0.44-1.34 → 0.42-1.20 | 0.20 → 0.20 | 0.00 → 0.00 | -2% | +0.00 (0.00) | +0.00 (0.01) | +0.00 (0.00) | -0.06 (0.06) |
+
+| | CN | US | HK |
+|---|---|---|---|
+| value-weighted total over price (sampling weights) | 2.36 → 2.33 | 1.12 → 1.04 | 1.60 → 1.75 |
+| slope of log value over price per tenfold size | -0.35 → -0.39 | -0.29 → -0.35 | +0.16 → +0.33 |
+| per 10 points of growth | -0.11 → -0.03 | -0.02 → -0.02 | +0.05 → +0.04 |
+| per 10 points of margin | +0.19 → +0.53 | +0.05 → +0.05 | +0.21 → +0.29 |
+| long-run margin at its quartiles: median size of the move | 32% → 28% | 19% → 18% | 42% → 27-28% |
+| highest method over lowest, median | 1.95 → 2.24 | 1.73 → 1.85 | 2.16 → 2.35 |
+
+This table is from values_after37.md, so its US column counts PHM (46 companies; the median is then 1.11).
+
+What moved each group:
+- **(c) moves the most, and only the young.** The loss-makers' median falls in all three markets (CN 0.48 → 0.20, HK
+  0.61 → 0.45, US 1.48 → 0.69): their closest profitable companies earn less than their industry's median did. Fast
+  growers with a loss year go both ways (CN's median 0.70 → 1.21, HK's 1.59 → 2.46, with a single company moving a
+  median of 7-8). In CN the history above backs the direction. In HK and the US it doesn't settle it. A value far
+  below the price also rests on the rate and the growth method (stages 38 and 39).
+- **(d) takes ordinary companies down** (on average CN -7%, US -6%, HK -1%): margins above their median fade faster than
+  at stage 26's rates. The largest moves are big gaps that have just opened or lasted a short time: 永鼎股份 600105 -42% (a forecast
+  operating margin 21 points above its median), 太古地产 01972 -37% (31 points), T-Mobile -37%. It raises Amazon 10%.
+  Financials read the general rate (their ROE, and the market's implied return): under 4% for all but Heritage Insurance
+  (HRTG) +16%.
+- **(a) moves a few companies a lot and most hardly at all**: in CN 300136 -35%, 300567 -23%, 301269 -15%, where the
+  brokers since the results forecast less than the six-month average; in HK 02865 +13% and 00981 +12%. Of the 47 CN
+  development lines (the spot checks among them) 24 have 3 or more fresh brokers, 11 one or two, 5 none and 7 no
+  dates. It can't move the US, or the HK lines on Yahoo's average.
+- **(b) moves values by 1-2% on average**, 3-4% for CN's ordinary companies and the loss-makers of HK and the US: less
+  of next year's larger quarters falls into a fast grower's windows. The largest, apart from 万科 H: 300567 -23%, 301269
+  -16%, Honda -13%, 云知声 -11%. An earlier version, with one pattern of profit this year and revenue's later, moved
+  the dividend model wrongly (PLAN.md); that was fixed before these tables.
+- **(e)** PHM had no value (a TypeError); now 158.73 against 134.49, 持有. With 4 years of operating margins (Yahoo's)
+  it counts as young and takes its closest companies' 12.4%, though it has been profitable for ten years: the test
+  reads operating margins only. Its R&D is unknown and only 3 of the 10 are homebuilders: sector-wide matching by gross
+  margin can bring in companies from other industries.
+- **Trimble's** 2026 forecast, dropped because its year ended on 2026-01-02, counts again (28.40 → 26.52 in all, 持有).
+- **Ratings:** 15 of 128 rated development companies change: 6 from 持有 to 买入, 8 from 持有 to 卖出 and 1 from 卖出 to
+  持有. The largest change by itself is (c) for 9, (d) for 3, (a) for 2 and (b) for 1.
+- **The spread isn't smaller.** More companies are under a third of the price (CN 0.15 → 0.26, HK 0.10 → 0.15, US 0.09
+  → 0.13); the methods disagree a little more: the DCF moved, the multiples didn't. Closeness to the price isn't the
+  aim, and nothing was changed because of it.
+- **A jump at zero, not new:** 万科 H (02202, price 1.81) owes 309bn against 18bn of market value, so its DCF sits at
+  about 0: 0.0001 now (0.002 before). With (b) switched off the DCF is 0, EV/Sales stands in (rating.main_of) and the
+  value is 11.89. It was 12.24 in an earlier run, with the unknown R&D counted as 0. Noted in entry 41, which combines the methods.
+
+### The spot checks (never in the tables; held ones were valued as in stage 36)
+
+| market | code | split | type | price | before | after | rating | a | b | c | d |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 688180 | held | loss_making | 26.66 | 11.78 | 11.54 | 持有 → 卖出 | -0.00 | -0.01 | -0.02 | +0.00 |
+| cn | 002594 | dev | fast_grower | 75.30 | 143.34 | 138.57 | 持有 | -0.01 | -0.02 | +0.00 | -0.01 |
+| cn | 000858 | dev | income | 72.13 | 118.93 | 116.69 | 买入 | -0.01 | +0.00 | +0.00 | -0.01 |
+| cn | 600036 | held | bank | 42.09 | 62.42 | 62.08 | 买入 | -0.00 | +0.00 | +0.00 | -0.00 |
+| cn | 600276 | held | ordinary | 48.78 | 35.13 | 35.57 | 卖出 | +0.02 | -0.00 | +0.00 | -0.01 |
+| cn | 600519 | dev | ordinary | 1460.39 | 1813.41 | 1821.63 | 持有 | +0.00 | +0.00 | +0.00 | -0.00 |
+| cn | 601088 | dev | income | 49.57 | 53.07 | 52.62 | 持有 | -0.01 | -0.00 | +0.00 | +0.00 |
+| cn | 601318 | dev | insurer | 56.42 | 68.43 | 69.98 | 持有 | +0.02 | +0.01 | +0.00 | +0.00 |
+| cn | 688235 | held | fast_grower | 296.17 | 151.81 | 208.34 | 卖出 | +0.01 | +0.00 | +0.30 | +0.00 |
+| cn | 688795 | dev | loss_making | 318.71 | 68.34 | 73.86 | 卖出 | +0.06 | -0.10 | +0.11 | +0.00 |
+| us | SNOW | dev | loss_making | 276.29 | 91.65 | 33.26 | 卖出 | +0.00 | +0.03 | -1.00 | -0.02 |
+| us | AAPL | dev | ordinary | 358.54 | 278.82 | 275.13 | 卖出 | +0.00 | +0.00 | +0.00 | -0.01 |
+| us | AMZN | dev | ordinary | 254.12 | 155.72 | 168.75 | 卖出 | +0.00 | -0.02 | +0.00 | +0.10 |
+| us | BABA | held | ordinary | 89.68 | 138.19 | 136.52 | 买入 | +0.00 | -0.02 | +0.00 | +0.01 |
+| us | JPM | held | bank | 322.96 | 381.73 | 380.36 | 持有 | +0.00 | -0.00 | +0.00 | -0.00 |
+| us | LLY | dev | fast_grower | 1392.38 | 792.32 | 749.87 | 卖出 | +0.00 | -0.01 | +0.00 | -0.04 |
+| us | MU | held | cyclical | 646.95 | 760.06 | 752.78 | 持有 | +0.00 | +0.00 | +0.00 | -0.01 |
+| us | NVDA | dev | fast_grower | 150.49 | 562.10 | 432.05 | 买入 | +0.00 | -0.04 | +0.00 | -0.22 |
+| us | NVO | dev | fast_grower | 41.07 | 148.59 | 144.60 | 买入 | +0.00 | +0.00 | +0.00 | -0.03 |
+| us | O | dev | reit | 60.51 | 61.77 | 61.59 | 持有 | +0.00 | -0.00 | +0.00 | -0.00 |
+| us | PLTR | dev | fast_grower | 172.17 | 28.83 | 36.15 | 卖出 | +0.00 | -0.02 | +0.26 | -0.02 |
+| us | TSM | held | ordinary | 353.34 | 511.65 | 476.32 | 买入 | +0.00 | -0.03 | +0.00 | -0.04 |
+| hk | 00700 | dev | ordinary | 357.60 | 469.74 | 471.29 | 持有 | +0.00 | -0.00 | +0.00 | +0.00 |
+| hk | 00823 | dev | reit | 39.72 | 53.79 | 53.79 | 买入 | +0.00 | +0.00 | +0.00 | +0.00 |
+| hk | 01211 | dev | fast_grower | 59.40 | 105.35 | 104.15 | 持有 | -0.01 | -0.02 | +0.00 | +0.02 |
+| hk | 02318 | held | insurer | 53.85 | 63.89 | 64.92 | 持有 | +0.02 | +0.01 | +0.00 | +0.00 |
+| hk | 03968 | dev | bank | 51.70 | 58.47 | 58.38 | 持有 | -0.00 | +0.00 | +0.00 | +0.00 |
+
+- **688795 (68.34 → 73.86, 卖出):** its 2 brokers since Q3's results forecast more (2027 EPS 2.50 against the average's
+  1.48), +6%. Its 2026 revenue forecast is marked (0.54bn left for Q4, after 1.55bn in Q3), and the windows use last
+  year's pattern, -9%. Its closest companies (海光, 圣邦, Marvell, AMD and others) earn 17.6%, against 15.9%, +12%. The
+  fresh EPS sits beside an older revenue average (no free source has revenue by broker), so the second window's
+  margin (25%) is overstated, and fades to 17.6% by year 5.
+- **NVIDIA (562.10 → 432.05, 买入):** its operating-margin gap of 24 points (18 after tax) has lasted 3 years or more.
+  Such gaps keep 35% by year 10 (from year 1) where stage 26 kept 78%, so the year-10 margin is 43% instead of 54%,
+  -20%. The windows take 4%. Its forecasts have no dates. Its value still rests on the growth paths (stage 38) and the
+  rate (stage 39).
+- **Novo Nordisk (148.59 → 144.60, 买入):** (d) -3%: a new 3-point gap below its median. It is still 3.5 times its
+  price: the growth band's step (stage 38). The rest-of-year check doesn't run on it (no figures for last year's same
+  months), so its forecast isn't marked.
+- **君实生物 A (688180, held; 11.78 → 11.54) goes from 持有 to 卖出**, the one spot check whose rating changes. Its value
+  moves 2%, and with (c) switched off it is 持有. Its closest companies' margin quartiles are narrower (6.5-28.7%
+  against 10.4-46.2%), so bear to bull is 4.4-15.0 instead of 1.4-16.7 and its uncertainty very high instead of extreme.
+  卖出 then starts at 1.75 times fair value instead of 4, and the price (26.66) is 2.45 times.
+- **Snowflake (91.65 → 33.26):** (c): its closest profitable companies (Okta, Workday, Guidewire, Synopsys and others) earn 9.6%.
+  **Palantir (28.83 → 36.15)** and **百济神州 A (151.81 → 208.34):** (c) raises them (Palantir's earn 32.6%: Fortinet,
+  Salesforce, Microsoft and others).
+- **Amazon +8%** and **TSMC -7%** ((b) and (d)), **Lilly -5%** ((b) and (d)). The rest move by under 4%.
+
+### What this can't answer
+
+- Whether fresh forecasts, the windows or the bounds make *forecasts* more accurate: no dated consensus was kept before 2026.
+- Whether (c) helps in the US, or with R&D, on companies that were young: there is no history of either.
+- The held-out companies: stage 42.

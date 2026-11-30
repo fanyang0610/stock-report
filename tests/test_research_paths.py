@@ -139,12 +139,12 @@ def test_a_one_year_deal_is_not_read_as_a_business(monkeypatch):
 def test_an_a_and_h_issuer_settles_on_one_peer_margin(monkeypatch):
     a = {"market": "cn", "kind": "general", "code": "688180"}
     h = {"market": "hk", "kind": "general", "code": "01877"}
-    groups = {"cn": {"mature_margin": None, "profitable": 7}, "hk": {"mature_margin": 0.243, "profitable": 22}}
-    monkeypatch.setattr(value, "peer_medians", lambda x, today, q=0.5: groups[x["market"]])
+    groups = {"cn": {"mature_margin": None, "peers": 0}, "hk": {"mature_margin": 0.243, "peers": 10}}
+    monkeypatch.setattr(rating.peers, "mature", lambda x, today: groups[x["market"]])
     monkeypatch.setattr(rating, "other_lines", lambda x, today: [({"market": "hk"}, h)] if x is a else [({"market": "cn"}, a)])
     today = date(2026, 11, 23)
     assert rating.shared_peers(a, today)["mature_margin"] == 0.243 and rating.shared_peers(h, today)["mature_margin"] == 0.243
-    groups["cn"] = {"mature_margin": 0.18, "profitable": 22}  # as many in each: the A line's, for both
+    groups["cn"] = {"mature_margin": 0.18, "peers": 10}  # both have them: the A line's, for both
     assert rating.shared_peers(a, today)["mature_margin"] == 0.18 and rating.shared_peers(h, today)["mature_margin"] == 0.18
 
 

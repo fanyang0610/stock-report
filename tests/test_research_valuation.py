@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from stockreport.research import dcf, fade, judge, market, rating, texts, value
+from stockreport.research import forecasts, dcf, fade, judge, market, rating, texts, value
 
 # Damodaran's simple Ginzu (fcffsimpleginzu.xlsx, downloaded 2026-11-09 from pages.stern.nyu.edu/~adamodar): his
 # worked example, Almarai (SAR millions), with the spreadsheet's default assumptions. Its valuation output sheet shows
@@ -93,9 +93,9 @@ def test_reverse_solves_for_the_price():
 
 def test_forward_twelve_months_weights_fiscal_years():
     eps = {"2026": 60.0, "2027": 72.0, "2028": 84.0}
-    assert value.forward(eps, 12, date(2026, 11, 9), 0) == pytest.approx(60 * 2 / 12 + 72 * 10 / 12)
-    assert value.forward(eps, 9, date(2026, 11, 9), 0) == pytest.approx(72 * 11 / 12 + 84 / 12)  # FY to September
-    assert value.forward(eps, 12, date(2026, 11, 9), 24) is None  # December 2028-October 2029 isn't covered
+    assert forecasts.forward(eps, 12, date(2026, 11, 9), 0) == pytest.approx(60 * 2 / 12 + 72 * 10 / 12)
+    assert forecasts.forward(eps, 9, date(2026, 11, 9), 0) == pytest.approx(72 * 11 / 12 + 84 / 12)  # FY to September
+    assert forecasts.forward(eps, 12, date(2026, 11, 9), 24) is None  # December 2028-October 2029 isn't covered
 
 
 def test_moat_is_graded():
@@ -436,7 +436,13 @@ def test_rates_at_another_equity_return():
     assert got["stable_wacc"] == got["wacc"]  # the DCF's cost doesn't step: a beta of 1 from year 1
 
 
-KEEP = {"margin_keep": {"above": 0.9, "below": 0.6}}
+def even_fade(above: float, below: float) -> dict:
+    """fade.margin_fade's shape with one share kept a year, whatever the gap's size and duration."""
+    side = lambda r: {"years": 1, "rate": r, "sizes": [0.045, 0.09, 0.18], "groups": [[[r]] * 3] * 3}
+    return {"above": side(above), "below": side(below)}
+
+
+KEEP = {"margin_keep": {"above": 0.9, "below": 0.6}, "margin_fade": even_fade(0.9, 0.6)}
 
 
 def test_forecast_paths_follow_the_consensus_then_fade():
@@ -472,19 +478,19 @@ def test_consensus_margins_on_the_consensus_basis():
 
 def test_trailing_eps_on_the_consensus_basis(monkeypatch):
     from datetime import date
-    monkeypatch.setattr(value.yahoo, "load_fx", lambda: {"USD": 0.14, "TWD": 4.5})  # units per CNY
+    monkeypatch.setattr(forecasts.yahoo, "load_fx", lambda: {"USD": 0.14, "TWD": 4.5})  # units per CNY
     q = [{"quarter": m, "eps": e} for m, e in (("2025-12", 7.54), ("2026-03", 8.55), ("2026-06", 8.38), ("2026-09", 7.48))]
     f = {"consensus": {"source": "Nasdaq", "currency": "USD", "actuals": q}, "latest": {"period": "2026-09-30"},
          "valuation": {"ttm": {"ni": 26.3e9}}}
     k = {"shares": 0.897e9, "currency": "USD"}
-    assert value.trailing_eps(f, k) == (pytest.approx(31.95), "Nasdaq's last four quarters")  # Lilly's, not GAAP's 29.3
+    assert forecasts.trailing_eps(f, k) == (pytest.approx(31.95), "Nasdaq's last four quarters")  # Lilly's, not GAAP's 29.3
     late = f | {"latest": {"period": "2026-06-30"}}  # quarters that end after the trailing figures: the reported basis
-    assert value.trailing_eps(late, k)[0] == pytest.approx(26.3 / 0.897)
+    assert forecasts.trailing_eps(late, k)[0] == pytest.approx(26.3 / 0.897)
     tsm = f | {"consensus": f["consensus"] | {"actuals": [r | {"eps": r["eps"] / 2} for r in q]}}  # USD per ADR
-    assert value.trailing_eps(tsm, k | {"currency": "TWD"})[0] == pytest.approx(31.95 / 2 * 4.5 / 0.14)
+    assert forecasts.trailing_eps(tsm, k | {"currency": "TWD"})[0] == pytest.approx(31.95 / 2 * 4.5 / 0.14)
     cn = {"consensus": {"source": "Eastmoney 研报一致预期"}, "latest": {"period": "2026-09-30"}, "valuation": {"ttm": {"ni": 10.0}}}
-    assert value.trailing_eps(cn, {"shares": 4.0})[0] == 2.5
-    assert value.month_end("2026-02") == date(2026, 2, 28)
+    assert forecasts.trailing_eps(cn, {"shares": 4.0})[0] == 2.5
+    assert forecasts.month_end("2026-02") == date(2026, 2, 28)
 
 
 def test_growth_beyond_the_consensus_is_the_base_rate():
@@ -626,8 +632,6 @@ def test_peer_medians_need_ten_members(monkeypatch):
     p = value.peer_medians(f, date(2026, 11, 9))
     assert (p["by"], p["group"], p["count"]) == ("sector", "Tech", 29)  # 5 in its industry: the sector, itself left out
     assert p["pe"] == pytest.approx(25.0) and p["ev_sales"] == pytest.approx(2.0) and p["peg"] == pytest.approx(2.0)
-    assert p["mature_margin"] == pytest.approx(0.2) and p["profitable"] == 15
-    assert p["mature_quartiles"] == [pytest.approx(0.2)] * 2  # every profitable member at 20%
     assert value.peer_medians(f, date(2026, 11, 9), 0.25)["pe"] == pytest.approx(18.0)  # a scenario's quartile (11-39)
     f["peers"]["group"], f["code"] = "Software", "C10"
     assert value.peer_medians(f, date(2026, 11, 9))["by"] == "industry"  # 25 in its industry
@@ -763,7 +767,7 @@ def test_trailing_quarters_that_match_the_fact_sheet(monkeypatch):
                                                 ("2026-10", 2.10))]
     f = {"consensus": {"source": "Nasdaq", "currency": "USD", "actuals": q}, "latest": {"period": "2026-07-26"},
          "valuation": {"ttm": {"ni": 120.0}}}
-    eps, basis = value.trailing_eps(f, {"shares": 24.0, "currency": "USD"})
+    eps, basis = forecasts.trailing_eps(f, {"shares": 24.0, "currency": "USD"})
     assert eps == pytest.approx(1.30 + 1.62 + 1.87 + 1.05) and basis == "Nasdaq's last four quarters"
 
 
@@ -781,13 +785,12 @@ def test_revenue_consensus_from_the_eps_brokers_and_stale_estimates_rejected(mon
     assert em == {"2026": pytest.approx(3825692727.27), "2027": pytest.approx(6793751818.18)}  # A years and blanks out
     f = {"consensus": {"currency": "CNY", "revenue": {"2026": 3.0e9, "2027": 6.8e9},
                        "yahoo_years": {"2026": {"revenue": 3.6e9}, "2028": {"revenue": 9.0e9}}, "revenue_currency": "CNY"},
-         "latest": {"period": "2026-09-30", "months": 9, "basis": "year to date", "revenue": 3.29e9}}
-    rev, src, rejected = value.revenue_years(f, {"currency": "CNY"}, 12)
+         "progress": {"period": "2026-09-30", "months": 9, "revenue": 3.29e9}}
+    rev, src, rejected = forecasts.revenue_years(f, {"currency": "CNY"}, 12)
     assert rev == {"2026": 3.6e9, "2027": 6.8e9, "2028": 9.0e9} and src == {"2026": "Yahoo", "2027": "Eastmoney", "2028": "Yahoo"}
     assert rejected == [{"year": "2026", "source": "Eastmoney", "revenue": 3.0e9, "reported": 3.29e9}]
-    assert value.reported_so_far({"latest": {"period": "2026-03-31", "months": 9, "basis": "year to date",
-                                             "revenue": 5.0}}, 6) == {"2026": 5.0}  # a June year: FY2026's nine months
-    assert value.reported_so_far({"latest": {"period": "2026-09-30", "months": 12, "basis": "TTM", "revenue": 5.0}}, 12) == {}
+    june = {"progress": {"period": "2026-03-31", "months": 9, "revenue": 5.0}}
+    assert forecasts.progress_year(june, 6)[0] == "2026" and forecasts.progress_year({}, 6) is None  # a June year's
 
 
 def test_a_young_company_takes_its_industrys_sales_to_capital():
@@ -796,7 +799,7 @@ def test_a_young_company_takes_its_industrys_sales_to_capital():
     h = [{"revenue": 32.0, "equity": 100.0, "debt": 0.0, "cash": 0.0, "nonop": 0.0}] * 5
     f = {"history": h, "valuation": {"balance": {}}}
     k = {"ind_sales_to_capital": 1.11}
-    assert value.sales_to_capital(f, k, "profitable peers' median") == (1.11, "industry (its long-run margin is mature peers')")
+    assert value.sales_to_capital(f, k, value.YOUNG_SOURCES[0]) == (1.11, "industry (its long-run margin is mature peers')")
     assert value.sales_to_capital(f, k, "industry")[0] == 1.11
     assert value.sales_to_capital(f, k, "own 8-year median") == (pytest.approx(0.32), "own 5-year median")
     # the year-10 return on capital: NOPAT 30 over today's 100 + the first nine years' reinvestment (9 x 10)

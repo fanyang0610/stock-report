@@ -94,9 +94,10 @@ def test_results_after_the_statements_refetch_them(monkeypatch):
 
 def test_the_margin_shown_is_the_one_used():
     """NVIDIA's DCF of 2026-11-29: 53.5% from year 10, moving towards its 8-year median of 34.9%."""
-    path = {"margin": [0.586, 0.56, 0.535], "target_margin": 0.3489, "margin_source": "own 8-year median", "margin_lasting": True}
+    path = {"margin": [0.586, 0.56, 0.535], "target_margin": 0.3489, "margin_source": "own 8-year median",
+            "margin_gap": 0.2371, "margin_spell": 3}
     assert compare.long_margin(path) == 0.535
-    assert compare.margin_words(path) == "趋向自身 8 年中位数 34.9%；当前差距已持续 3 年以上，回归更慢"
+    assert compare.margin_words(path) == "趋向自身 8 年中位数 34.9%；差距 23.7 个百分点，已持续 3 年以上，按同类差距的历史速度收窄"
 
 
 def test_one_analysts_target_is_not_a_consensus():

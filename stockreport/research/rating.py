@@ -23,7 +23,7 @@ import numpy as np
 from stockreport import review
 from stockreport.signals import MIN_ANALYSTS
 from stockreport.fetch import yahoo
-from stockreport.research import comparables, dcf, fade, folder, judge, load, save, sheet, stamp, texts, value
+from stockreport.research import comparables, dcf, fade, folder, forecasts, judge, load, peers, save, sheet, stamp, texts, value
 from stockreport.research import market as markets
 from stockreport.research.checks import FINANCIAL, cagr
 
@@ -56,7 +56,7 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
     q = k.get("quantile")  # a scenario: the multiples' quartile in place of their median (stage 18)
     pick = lambda key, at: own[key].get(at.replace("median", f"q{round(q * 100)}") if q else at)
     multiple = lambda key: pick(key, window) or pick(key, "median")
-    peers = value.peer_medians(f, today, q or 0.5) if w & {"pe_peers", "evs_peers", "peg_peers"} else {}
+    group = value.peer_medians(f, today, q or 0.5) if w & {"pe_peers", "evs_peers", "peg_peers"} else {}
     case = lambda m: value.moat_case(m, k.get("moat_case"))  # a scenario: the moat off or on
     quartiles = lambda h: (h.quantile(0.75) - h.quantile(0.25)) / 2  # half the interquartile range: a quartile's move
     if {"dcf", "dcf_normal"} & set(w):
@@ -64,7 +64,7 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
         g_dcf = dcf.tested_growth(lambda x: dcf.terminal(1.0, x, k["stable_wacc"], roic["ronic"]), k["g"])
         path = value.paths(f, k, kind, cons | {"eps": eps}, g_dcf)
         m = value.line_rows(f, k, "ebit_margin", 10).dropna()
-        peers_q = k.get("mature_quartiles") if path["margin_source"] == "profitable peers' median" else None
+        peers_q = k.get("mature_quartiles") if path["margin_source"] == value.YOUNG_SOURCES[0] else None
         step = min((peers_q[1] - peers_q[0]) / 2 if peers_q else quartiles(m), abs(path["target_margin"])) \
             if len(m) >= 3 or peers_q else 0.0  # the long-run margin's quartile move: its own 10 years', or the mature
         # peers' whose median it takes (a young firm's losses say how it got here, not where it settles: Damodaran)
@@ -84,19 +84,19 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
             "pv_terminal_share": res["pv_terminal"] / res["operating"] if res["operating"] > 0 else None}
     if "pe_own" in w and multiple("pe") and eps_ntm > 0:
         out["pe_own"] = {"multiple": multiple("pe"), "target": multiple("pe") * eps_ntm / fx}
-    if "pe_peers" in w and peers.get("pe") and not np.isnan(peers["pe"]) and eps_ntm > 0:
-        out["pe_peers"] = {"multiple": peers["pe"], "group": peers["group"], "count": peers["count"],
-                           "target": peers["pe"] * eps_ntm / fx}
+    if "pe_peers" in w and group.get("pe") and not np.isnan(group["pe"]) and eps_ntm > 0:
+        out["pe_peers"] = {"multiple": group["pe"], "group": group["group"], "count": group["count"],
+                           "target": group["pe"] * eps_ntm / fx}
     if "pb_own" in w and multiple("pb") and fwd_book:
         out["pb_own"] = {"multiple": multiple("pb"), "target": multiple("pb") * fwd_book / shares / fx}
-    if "evs_peers" in w and peers.get("ev_sales") and not np.isnan(peers["ev_sales"]):
+    if "evs_peers" in w and group.get("ev_sales") and not np.isnan(group["ev_sales"]):
         rev = cons["ntm_revenue"] or (value.one_off(f) or {}).get("revenue") or t["revenue"] * (1 + (v.get("eps_growth_consensus") or 0))
-        ev = peers["ev_sales"] * rev * eps_factor
-        out["evs_peers"] = {"multiple": peers["ev_sales"], "target": per(ev - k["debt"] - k["minority"] - k["pref"] + k["cash"])}
+        ev = group["ev_sales"] * rev * eps_factor
+        out["evs_peers"] = {"multiple": group["ev_sales"], "target": per(ev - k["debt"] - k["minority"] - k["pref"] + k["cash"])}
     growth = v.get("eps_growth_consensus")
-    if "peg_peers" in w and peers.get("peg") and not np.isnan(peers["peg"]) and growth and growth > 0 and eps_ntm > 0:
-        out["peg_peers"] = {"multiple": peers["peg"], "pe": peers["peg"] * growth * 100,
-                            "target": peers["peg"] * growth * 100 * eps_ntm / fx}
+    if "peg_peers" in w and group.get("peg") and not np.isnan(group["peg"]) and growth and growth > 0 and eps_ntm > 0:
+        out["peg_peers"] = {"multiple": group["peg"], "pe": group["peg"] * growth * 100,
+                            "target": group["peg"] * growth * 100 * eps_ntm / fx}
     income = f["checks"]["income"]
     if "yield_own" in w and income.get("yield_avg_5y") and dps:
         out["yield_own"] = {"yield": income["yield_avg_5y"], "dividend": dps, "target": dps / income["yield_avg_5y"]}
@@ -286,7 +286,7 @@ def typed(f: dict) -> tuple[str, str, dict, float | None]:
     """The type (value.kind_of) on the fact sheet's figures and its market's norm, the last 5-year window's median
     growth, with the base rates of companies of its size and its revenue in the history tables' currency."""
     market, t = f["market"], f["valuation"]["ttm"]
-    rev = value.convert(yahoo.load_fx(), t["revenue"], f["valuation"]["report_currency"], TABLE_CURRENCY[market]) if t["revenue"] else None
+    rev = forecasts.convert(yahoo.load_fx(), t["revenue"], f["valuation"]["report_currency"], TABLE_CURRENCY[market]) if t["revenue"] else None
     rates = fade.base_rates(market, rev, {}) if rev else {}
     return *value.kind_of(f, {"ebit": sheet.ebit(market, t)}, rates.get("recent_median")), rates, rev
 
@@ -321,19 +321,11 @@ def other_lines(f: dict, today: date):
 
 
 def shared_peers(f: dict, today: date) -> dict:
-    """The mature peers a young company's long-run margin takes (value.paths): for an A+H issuer, one business, the
-    line whose peer group has the most profitable members (at equal count the A line's), so its two lines don't settle
-    on different margins (君实生物: Damodaran's global 7.5% on the A line, whose peers have under 10 profitable members,
-    against 24.3% from its HK peers)."""
-    best, mine = value.peer_medians(f, today), f["market"]
-    for o, of in other_lines(f, today):
-        if of["kind"] != f["kind"]:
-            continue
-        x = value.peer_medians(of, today)
-        rank = lambda p, m: (p.get("mature_margin") is not None, p.get("profitable") or 0, m == "cn")
-        if rank(x, o["market"]) > rank(best, mine):
-            best, mine = x, o["market"]
-    return best
+    """The profitable companies closest in business whose margin a young company moves towards (peers.mature): for an
+    A+H issuer, one business, its A line's, else the line's that has them, so its two lines settle on one margin."""
+    lines = [(f["market"], f)] + [(o["market"], of) for o, of in other_lines(f, today) if of["kind"] == f["kind"]]
+    found = [peers.mature(x, today) for _, x in sorted(lines, key=lambda l: l[0] != "cn")]
+    return next((p for p in found if p["mature_margin"] is not None), found[0])
 
 
 def long_line(f: dict, today: date) -> dict | None:
@@ -408,16 +400,16 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     k["groups"] = {key: (markets.implied(priced, today, key == "financial", home) or {}).get("r")  # page 1: the gap between
                    for key in ("financial", "other")}  # the forms, so the sector view is said, not hidden in every rating
     pm = shared_peers(f, today)  # the young's target margin (value.paths) and its quartiles (the scenarios)
-    k["mature_margin"], k["mature_quartiles"] = pm.get("mature_margin"), pm.get("mature_quartiles")
+    k |= pm
     kind, why, rates, cur_rev = typed(f)
     kind, why = one_type(f, today) or (kind, why)
     k["long_line"] = long_line(f, today)  # a line too short to read its own margins reads its issuer's other line
     k["base_growth"] = rates.get("fifth_recent")  # companies of this size now: growth beyond the consensus (value.paths)
     k |= {"growth_shares": fade.growth_shares(market, 1), "trend_shares": fade.growth_shares(market, 3),
-          "margin_keep": fade.margin_keep(market), "lasting_keep": fade.lasting_keep(market),  # stage 14's and 26's
-          "excess_keep": fade.excess_keep(market)}  # measured rates
+          "margin_keep": fade.margin_keep(market), "margin_fade": fade.margin_fade(market),  # stage 37's, measured
+          "excess_keep": fade.excess_keep(market)}  # stage 14's
     k["comparables"] = None if kind in FINANCIAL | {"reit", "pre_revenue"} else path_group(f, cur_rev, today)  # stage 25
-    cons = value.consensus_years(f, k, today)
+    cons = forecasts.consensus_years(f, k, today)
     status, reason = flags(f) if kind != "pre_revenue" else ("不评级", why)
     out = {"code": f["code"], "market": market, "name": f["name"], "built": stamp(), "price": v["price"],
            "currency": v["quote_currency"], "type": kind, "type_reason": why, "inputs": k, "consensus": cons}
@@ -552,6 +544,10 @@ def show(r: dict) -> str:
     for x in rv.get("needs") or []:
         lines.append(f"  price needs: margin {x['margin']:.1%}, year-10 revenue {'-' if x['multiple'] is None else f"{x['multiple']:.1f}x"}, reached by "
                      f"{'-' if x['share'] is None else f"{x['share']:.1%}"} of comparable companies")
+    fr, rm = c.get("freshness") or {}, c.get("remaining") or {}
+    lines.append(f"  consensus: {fr.get('status')} ({fr.get('fresh')} of {fr.get('brokers')} dated brokers since {fr.get('since')}); "
+                 f"window split {c.get('split')} (profit {c.get('split_profit')})" + (f"; FY{rm['year']} leaves {rm['rest']:,.0f} for "
+                 f"{12 - rm['months']} months (pace {rm['pace'] or 0:,.0f}, pattern {rm['pattern'] or 0:,.0f}): {'OLD' if rm['old'] else 'fits'}" if rm else ""))
     for x in c.get("revenue_rejected") or []:
         lines.append(f"  rejected: {x['source']}'s FY{x['year']} revenue {x['revenue']:,.0f} below the {x['reported']:,.0f} already reported")
     if r.get("provisional"):

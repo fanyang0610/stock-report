@@ -137,21 +137,33 @@ def consensus(code: str, today: date) -> dict:
                         "neutral": num(r.get("RATING_NEUTRAL_NUM")), "reduce": num(r.get("RATING_REDUCE_NUM")),
                         "sell": num(r.get("RATING_SALE_NUM"))},
             "target_high": num(r.get("DEC_AIMPRICEMAX")), "target_low": num(r.get("DEC_AIMPRICEMIN")),
-            "industry": r.get("INDUSTRY_BOARD"), "reports": reports, "revenue": revenue_consensus(code, eps)}
+            "industry": r.get("INDUSTRY_BOARD"), "reports": reports} | profit_forecasts(code, eps)
 
 
-def revenue_consensus(code: str, eps: dict) -> dict:
-    """The same brokers' revenue (营业总收入, the statements' revenue) by estimated year, from Eastmoney's F10 profit
+def profit_forecasts(code: str, eps: dict) -> dict:
+    """Eastmoney's F10 profit forecast page: `brokers`, each dated broker forecast of EPS and profit (its 预测明细 table,
+    stage 37; no revenue by broker), and `revenue`, the same brokers' revenue (营业总收入, the statements' revenue) by estimated year, from Eastmoney's F10 profit
     forecast (its 预测统计 table: the 研报一致预期 panel, whose EPS it repeats), for the years the EPS consensus has; empty
-    when the page fails (Yahoo's revenue then stands alone, value.consensus_years)."""
+    when the page fails (Yahoo's revenue then stands alone, forecasts.revenue_years, and the forecasts are undated)."""
     market = secucode(code).split(".")[1]
     try:
         payload = Http(min_interval=1.0, headers={"Referer": "https://emweb.securities.eastmoney.com/"}).get(
             "https://emweb.securities.eastmoney.com/PC_HSF10/ProfitForecast/PageAjax", params={"code": f"{market}{code}"}).json()
     except Exception as e:
-        log.warning("%s Eastmoney revenue consensus: %s", code, e)
-        return {}
-    return revenue_rows(payload.get("yctj_list") or [], eps)
+        log.warning("%s Eastmoney profit forecasts: %s", code, e)
+        return {"revenue": {}, "brokers": []}
+    return {"revenue": revenue_rows(payload.get("yctj_list") or [], eps), "brokers": broker_rows(payload.get("ycmx") or [])}
+
+
+def broker_rows(rows: list[dict]) -> list[dict]:
+    """预测明细: date, broker, and its EPS and profit to shareholders by estimated year."""
+    out = []
+    for x in rows:
+        years = [(str(x[f"YEAR{i}"]), i) for i in range(1, 5) if x.get(f"YEAR_MARK{i}") == "E"]
+        out.append({"date": (x.get("PUBLISH_DATE") or "")[:10], "broker": x.get("ORG_CODE") or x.get("ORG_NAME_ABBR"),
+                    "name": x.get("ORG_NAME_ABBR"), "eps": {y: num(x.get(f"EPS{i}")) for y, i in years},
+                    "profit": {y: num(x.get(f"PARENT_NETPROFIT{i}")) for y, i in years}})
+    return out
 
 
 def revenue_rows(rows: list[dict], eps: dict) -> dict:

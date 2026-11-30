@@ -27,7 +27,7 @@ CHECK = {"quality_screen": "去劣筛选", "checklist_veto": "买入前清单", 
 SIGNAL = {"receivables_faster": "应收快于营收", "inventory_faster": "存货快于营收", "cash_below_profit_widening": "现金流低于利润且差距扩大"}
 QUALITY = {"roe_10y": "10 年平均 ROE", "fcf_5y": "5 年自由现金流", "interest_cover": "利息保障倍数", "gross_margin_avg": "长期毛利率",
            "ocf_to_profit_5y": "经营现金流 / 净利润", "net_margin_avg": "长期净利率", "share_growth_5y": "5 年股本扩张"}
-MARGIN_SOURCE = {"10-year average": "自身 10 年平均", "profitable peers' median": "盈利同行的中位数", "industry": "行业平均",
+MARGIN_SOURCE = {"10-year average": "自身 10 年平均", "closest profitable companies' median": "业务最接近的盈利公司的中位数", "industry": "行业平均",
                  "own 8-year median": "自身 8 年中位数", "other line's 8-year median": "同一公司另一上市地的 8 年中位数"}
 
 
@@ -38,12 +38,18 @@ def long_margin(path: dict) -> float | None:
 
 
 def margin_words(path: dict) -> str | None:
-    """The margin the long-run margin moves towards and its source, and that a gap of 3 years or more closes more
-    slowly (stage 26)."""
+    """The margin the long-run margin moves towards and its source, and how far and how long the gap that closes by
+    its history's measure (stage 37: gaps of its size that have lasted as long)."""
     words, used, toward = MARGIN_SOURCE.get(path.get("margin_source")), long_margin(path), path.get("target_margin")
     if words and toward is not None and used is not None and abs(used - toward) >= 0.0005:
         words = f"趋向{words} {pct(toward)}"
-    return f"{words}；当前差距已持续 3 年以上，回归更慢" if words and path.get("margin_lasting") else words
+    if words and path.get("margin_peers") and path.get("margin_quartiles"):
+        low, high = path["margin_quartiles"]
+        words += f"（三个市场里毛利率、研发占比和行业最接近的 {path['margin_peers']} 家，中间一半在 {pct(low)} 到 {pct(high)}）"
+    n, gap = path.get("margin_spell"), path.get("margin_gap")
+    if not words or not n or abs(gap or 0) < 0.03:
+        return words
+    return f"{words}；差距 {abs(gap) * 100:.1f} 个百分点，" + ("新出现" if n == 1 else f"已持续 {n} 年" + ("以上" if n == 3 else "")) + "，按同类差距的历史速度收窄"
 
 
 def screening(facts: dict, val: dict, market_pe: float | None, findings: list[dict] | None = None) -> dict:
@@ -119,6 +125,34 @@ def street(facts: dict, val: dict) -> list[str]:
     return out
 
 
+SPLIT = {"reported": "已披露的部分占全年预测的比例（以后各年假设相同，即各季按全年增速增长）", "last year": "去年同期占全年的比例",
+         "even": "平均分到每个月"}
+
+
+def forecast_notes(cons: dict) -> list[str]:
+    """What the forecasts rest on (stage 37): how many brokers have published since the results, whether the year's
+    forecast still fits what is reported, and how a fiscal year is split into twelve-month windows."""
+    out, fr, rest = [], cons.get("freshness") or {}, cons.get("remaining")
+    since = fr.get("since")
+    if fr.get("status") == "fresh":
+        out.append(f"每股收益预测取最近一次业绩（{since}）后更新的 {fr['fresh']} 家券商的平均（有日期的共 {fr['brokers']} 家）；营收预测没有分券商的日期，是数据源的平均值。")
+    elif fr.get("status") == "few":
+        out.append(f"最近一次业绩（{since}）后只有 {fr['fresh']} 家券商更新了预测（有日期的共 {fr['brokers']} 家），每股收益取这 {fr['fresh']} 家的平均；"
+                   "预测区间因此放宽到全部有日期的券商和数据源的平均。营收预测没有分券商的日期，是数据源的平均值。")
+    elif fr.get("status") == "old":
+        out.append(f"预测偏旧：最近一次业绩（{since}）后没有券商更新预测（有日期的共 {fr['brokers']} 家），仍用业绩前的平均值，没有用其他数字代替。")
+    elif fr.get("status") == "undated":
+        out.append("预测来源只给平均值，没有各家券商的日期，看不出有多少是最近一次业绩后更新的。")
+    if rest and rest["old"]:
+        out.append(f"营收预测和已披露的数字对不上，可能偏旧，也可能口径不同：{rest['year']} 财年的预测减去已披露的 {rest['months']} 个月，剩下 {12 - rest['months']} 个月的营收与最近一季的水平和"
+                   "去年同期的规律都对不上（历史上约九成的公司年度在这个范围内）。仍用这个预测，没有用其他数字代替。")
+    if cons.get("eps") and cons.get("split"):
+        why = "" if cons["split"] != "even" else "（没有本财年已披露的数字）" if not cons.get("reported_months") else "（缺少可用的营收预测或去年同期数字）"
+        out.append("12 个月预测按财年拆分：营收按" + SPLIT[cons["split"]] + why + {"own": "；利润按已披露的利润占全年预测的比例（以后各年相同）", "reported": "；利润先扣除已披露的部分，其余按营收的比例"}.get(
+            cons.get("split_profit"), "，利润按营收的比例") + "。")
+    return out
+
+
 def forecast(facts: dict, val: dict) -> dict:
     """Three forward years (12-month windows from where the trailing figures end): ours from the valuation's own
     paths, and the consensus by fiscal year beside it. Amounts in the reporting currency."""
@@ -150,11 +184,12 @@ def forecast(facts: dict, val: dict) -> dict:
     dd = m.get("ddm")
     if dd:
         rows.append(("每股股息", [dd["dividend"] * k.get("fx", 1) * (1 + dd["growth_5y"]) ** i for i in range(3)], "per"))
-    c = facts["consensus"]
-    fy = [{"year": yy, "eps": c["eps"][yy], "revenue": ((c.get("yahoo_years") or {}).get(yy) or {}).get("revenue")} for yy in sorted(c["eps"])]
+    c, fr = facts["consensus"], cons.get("freshness") or {}  # the analysts behind the EPS, the revenue the value read
+    fy = [{"year": yy, "eps": c["eps"][yy], "revenue": (cons.get("revenue_years") or {}).get(yy)} for yy in sorted(c["eps"])]
     return {"columns": cols, "rows": rows, "currency": k.get("currency"), "unit": CUR.get(k.get("currency"), ""),
-            "consensus": fy, "consensus_currency": c.get("currency"), "source": c.get("source"), "analysts": c.get("analysts"),
-            "margin_source": margin_words((d or {}).get("path", {}))}
+            "consensus": fy, "consensus_currency": c.get("currency"), "source": c.get("source"),
+            "analysts": fr["fresh"] if fr.get("status") in ("fresh", "few") else c.get("analysts"),
+            "margin_source": margin_words((d or {}).get("path", {})), "notes": forecast_notes(cons)}
 
 
 def needs(x: dict, main: str, shares: dict) -> str:

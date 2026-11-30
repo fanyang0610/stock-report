@@ -26,7 +26,7 @@ them into the target, the scenarios and the rating. Every choice below is a publ
 
 import math
 import re
-from datetime import date, timedelta
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -34,6 +34,7 @@ import pandas as pd
 from stockreport.config import DATA
 from stockreport.fetch import yahoo
 from stockreport.research import damodaran, dcf, fade, sheet
+from stockreport.research.forecasts import convert
 from stockreport.research.checks import FINANCIAL
 
 RATE_OF = {"CNY": "cn", "USD": "us", "HKD": "hk"}
@@ -91,12 +92,6 @@ def industry(dam: dict, kind: str) -> dict:
     t = damodaran.load(f"industries_{region}")
     name = dam.get("industry") or ("Total Market" if kind in FINANCIAL else "Total Market (without financials)")
     return t[t["industry"] == name].iloc[0].to_dict() | {"region": region, "name": name}
-
-
-def convert(fx, value, src: str | None, dst: str) -> float | None:
-    if value is None or src in (None, dst):
-        return value
-    return value * float(fx.get(dst, math.nan)) / float(fx.get(src, math.nan))
 
 
 def country_of(f: dict) -> str:
@@ -191,18 +186,14 @@ def line_rows(f: dict, k: dict, key: str, n: int) -> pd.Series:
     return pd.Series(line[key][-n:] if line else [h.get(key) for h in f["history"]][-n:], dtype=float)
 
 
-def lasted(rows: pd.Series, target: float, side: str) -> bool:
-    """The margin was 3 points or more on this side of its long-run target in each of the last 3 reported years."""
-    last = rows.tail(fade.LASTING_YEARS)
-    return len(last) == fade.LASTING_YEARS and bool(((last - target) * (1 if side == "above" else -1) >= fade.MIN_GAP).all())
-
-
 def kind_of(f: dict, k: dict, norm: float | None) -> tuple[str, str]:
     """The type and why (PLAN.md's type table; the tests' sources are cited at the constants)."""
     kind, s, t, dam = f["kind"], f["summary"], f["valuation"]["ttm"], f["damodaran"] or {}
     if kind in FINANCIAL or kind == "reit":
         return kind, f"listing type and industry: {kind}"
     rev, ebit = t["revenue"], k["ebit"]
+    if rev and ebit is None:  # no profit to test: rated 不评级 (facts.unavailable)
+        return "ordinary", "no operating profit in its sources: the type's tests can't run"
     if not rev or rev <= 0 or (ebit is not None and -ebit > rev):
         return "pre_revenue", "no revenue, or operating costs over twice the revenue"
     m, growing = history(f, "ebit_margin", 10), ""
@@ -300,115 +291,6 @@ def next_dividend(f: dict, k: dict, cons: dict) -> float:
     return max(cons["ntm_eps"], 0.0) * min(payout, 1.0) / k["fx"]
 
 
-def forward(by_year: dict, fy_month: int, today: date, offset: int) -> float | None:
-    """The 12 months starting `offset` months from today, from fiscal-year figures weighted by their months in it."""
-    s, total, months = today.year * 12 + today.month - 1 + offset, 0.0, 0
-    for y, value in by_year.items():
-        end = int(y) * 12 + fy_month - 1
-        lo, hi = max(end - 11, s), min(end, s + 11)
-        if value is not None and hi >= lo:
-            total, months = total + value * (hi - lo + 1) / 12, months + hi - lo + 1
-    return total if months == 12 else None
-
-
-def month_end(label: str) -> date:
-    """The last day of a "YYYY-MM" or "YYYY-MM-DD" quarter label's month."""
-    y, m = int(label[:4]), int(label[5:7])
-    return date(y + m // 12, m % 12 + 1, 1) - timedelta(days=1)
-
-
-def trailing_eps(f: dict, k: dict) -> tuple[float | None, str]:
-    """The last twelve months' EPS on the consensus's own basis, in the reporting currency, so the consensus years
-    grow from the figure they are forecast against. Nasdaq's (Zacks's) and Yahoo's consensus are mostly the companies'
-    adjusted figures (Lilly's leave out acquired research and amortization, NVIDIA's and Amazon's their stakes' gains):
-    the source's own four quarters that end with the trailing figures (within 20 days: 52-53-week years; a source run
-    a quarter past the fact sheet, NVIDIA's Nasdaq actuals after its release, keeps the four that match).
-    Eastmoney's 研报一致预期 forecasts reported profit to shareholders (归母净利润) per share: the trailing profit.
-    Without either, the trailing reported profit, said."""
-    c, v = f["consensus"], f["valuation"]
-    reported = v["ttm"]["ni"] / k["shares"] if v["ttm"].get("ni") is not None else None
-    if c["source"].startswith("Eastmoney"):
-        return reported, "reported (归母净利润 per share, the consensus's own basis)"
-    rows = ([(r["quarter"], r["eps"]) for r in c.get("actuals") or []] if c["source"] == "Nasdaq" else
-            [(r["quarter"], r.get("actual")) for r in c.get("surprises") or [] if r.get("quarter")])
-    end = date.fromisoformat(f["latest"]["period"])
-    rows = sorted(r for r in rows if (month_end(r[0]) - end).days <= 20)[-4:]
-    if len(rows) == 4 and all(e is not None for _, e in rows) and abs((month_end(rows[-1][0]) - end).days) <= 20 \
-            and 250 <= (month_end(rows[-1][0]) - month_end(rows[0][0])).days <= 290:
-        return convert(yahoo.load_fx(), sum(e for _, e in rows), c["currency"], k["currency"]), f"{c['source']}'s last four quarters"
-    return reported, "reported (no trailing figures on the consensus's own basis)"
-
-
-def reported_so_far(f: dict, fy_month: int) -> dict[str, float]:
-    """Revenue the company has already reported for its current fiscal year (the fact sheet's year-to-date figures:
-    CN and HK; a US fact sheet carries the trailing twelve months, not the year to date)."""
-    x = f.get("latest") or {}
-    if x.get("basis") != "year to date" or not 0 < (x.get("months") or 0) < 12 or not x.get("revenue"):
-        return {}
-    end = date.fromisoformat(x["period"])
-    return {str(end.year if end.month <= fy_month else end.year + 1): x["revenue"]}
-
-
-def revenue_years(f: dict, k: dict, fy_month: int) -> tuple[dict, dict, list[dict]]:
-    """Revenue by fiscal year in the reporting currency: the EPS consensus's own brokers' where they publish it (CN:
-    Eastmoney's, the panel whose EPS the margin divides; cn.revenue_consensus), else Yahoo's, else Equibles' (US, with
-    its key: stage 33); an estimate below what
-    the company has already reported for that fiscal year is rejected (a stale forecast: 摩尔线程's Yahoo 2026 at
-    3.60bn after 3.29bn in nine months, Q3 alone +319%), the other source's taken if it isn't, and said."""
-    c, fx = f["consensus"], yahoo.load_fx()
-    sources = [("Eastmoney", c.get("revenue") or {}, c["currency"]),
-               ("Yahoo", {y: d.get("revenue") for y, d in (c.get("yahoo_years") or {}).items()},
-                c.get("revenue_currency") or k["currency"]),
-               ("Equibles", c.get("revenue_second") or {}, c.get("revenue_second_currency") or k["currency"])]
-    done, rev, src, rejected = reported_so_far(f, fy_month), {}, {}, []
-    for y in sorted({y for _, t, _ in sources for y, v in t.items() if v}):
-        for name, table, cur in sources:
-            if not table.get(y):
-                continue
-            x = convert(fx, table[y], cur, k["currency"])
-            if y in done and x < done[y]:
-                rejected.append({"year": y, "source": name, "revenue": x, "reported": done[y]})
-                continue
-            rev[y], src[y] = x, name
-            break
-    return rev, src, rejected
-
-
-def consensus_years(f: dict, k: dict, today: date) -> dict:
-    """The consensus in the reporting currency: EPS and revenue (revenue_years) over the two 12-month windows after
-    the trailing figures end (PLAN.md: years 1-2; their growth is then a true 12 months'), the next 12 months from
-    today (the multiples' base), and the analysts' low and high EPS for the first year (Yahoo; CN: the brokers'
-    reports). `basis_gap`: the trailing year's profit on the consensus's basis less the reported (adjusted EPS: stock
-    pay, amortization), held at its amount so the consensus profit is taken back to reported terms (paths)."""
-    c, fx, fy_month = f["consensus"], yahoo.load_fx(), int(f["summary"]["fy_latest"][5:7])
-    eps = {y: convert(fx, e, c["currency"], k["currency"]) for y, e in c["eps"].items() if e is not None}
-    yy = c.get("yahoo_years") or {}
-    rev, rev_source, rejected = revenue_years(f, k, fy_month)
-    end = date.fromisoformat(f["latest"]["period"])
-    base = date(end.year + end.month // 12, end.month % 12 + 1, 1)
-    eps0, basis = trailing_eps(f, k)
-    ni0 = f["valuation"]["ttm"].get("ni")
-    gap = eps0 * k["shares"] - ni0 if eps0 is not None and ni0 is not None and not basis.startswith("reported") else 0.0
-    out = {"eps": [], "revenue": [], "from": base.isoformat(), "ntm_eps": forward(eps, fy_month, today, 0),
-           "ntm_revenue": forward(rev, fy_month, today, 0), "eps0": eps0, "eps0_basis": basis, "basis_gap": gap,
-           "revenue_source": rev_source, "revenue_rejected": rejected}
-    for i in range(2):
-        e = forward(eps, fy_month, base, 12 * i)
-        if e is None:
-            break
-        out["eps"].append(e)
-        out["revenue"].append(forward(rev, fy_month, base, 12 * i))
-    out["range"] = None  # the first forecast year's low and high over its mean, within one source
-    first = min(eps, default=None)
-    reports = [r["eps"][first] for r in c.get("reports") or [] if first and (r.get("eps") or {}).get(first) is not None]
-    mean_y, d = (c.get("eps_yahoo") or {}).get(first), yy.get(first) or {}
-    if len(reports) >= 3 and c["eps"][first] > 0:  # CN: the brokers' own forecasts of the last six months
-        out["range"] = (min(reports) / c["eps"][first], max(reports) / c["eps"][first])
-    elif mean_y and mean_y > 0 and d.get("eps_low") is not None and d.get("eps_high") is not None:
-        out["range"] = (d["eps_low"] / mean_y, d["eps_high"] / mean_y)
-    return out
-
-
 def normal(f: dict, k: dict) -> dict | None:
     """A cyclical's normal year (stage 18), Damodaran's normalization by scaled averages ("Investment Valuation", ch.
     22): "average the firm's return on investment or profit margins over prior periods ... a firm with an average
@@ -446,10 +328,9 @@ def paths(f: dict, k: dict, kind: str, cons: dict, g_term: float) -> dict:
       years' for the 3-year trend a company without a consensus starts from), to year 5, then in equal steps to the
       stable rate by year 10 (the Ginzu's two stages). Without a base rate, growth falls from the last consensus year's
       to the stable rate.
-    - Margin: an own 8-year median target is approached as the market's history says a margin's gap to its median
-      shrinks, the same share each year, above and below the median apart (k["margin_keep"]; Fama and French 2000's
-      partial adjustment), a gap that has lasted 3 reported years at its own measured rate (k["lasting_keep"], stage
-      26: part of a lasting gap is a moved level, not noise); a cyclical's 10-year average (normalized earnings after the years the consensus sees) and
+    - Margin: an own 8-year median target is approached as the market's history says gaps of this size that have lasted
+      this long close, above and below the median apart (k["margin_fade"], stage 37: fade.margin_fade, fade.kept; its
+      size after the marginal tax, as the history's are net margins; the years it has lasted are reported ones); a cyclical's 10-year average (normalized earnings after the years the consensus sees) and
       the young's mature-peer margin are reached by year 5 (the Ginzu's default). The young (PLAN.md "Forecast"): a
       loss-maker, a fast grower with a loss year (else its margin is established), under 5 years of history or a
       negative 8-year median. With no consensus: the 3-year revenue trend."""
@@ -500,20 +381,21 @@ def paths(f: dict, k: dict, kind: str, cons: dict, g_term: float) -> dict:
         growth += [base + shares[t_ - n - 1] * (growth[n - 1] - base) for t_ in range(n + 1, CONVERGENCE + 1)]
         g5 = growth[-1]
         growth += [g5 + (g_term - g5) * (t_ - CONVERGENCE) / (dcf.YEARS - CONVERGENCE) for t_ in range(CONVERGENCE + 1, dcf.YEARS + 1)]
-    last, lasting = margin[-1], False
+    last, spell = margin[-1], None
     if kind == "cyclical" or young:
         margin += [target if t_ >= CONVERGENCE else last + (target - last) * (t_ - n) / (CONVERGENCE - n)
                    for t_ in range(n + 1, dcf.YEARS + 1)]
     else:
         side = "above" if last > target else "below"
-        keep = k["margin_keep"][side]
-        if lasted(rows, target, side):  # the rate differs only where the measurement found lasting gaps keep more
-            keep, lasting = (k.get("lasting_keep") or {}).get(side, keep), (k.get("lasting_keep") or {}).get(side, keep) != keep
-        margin += [target + (last - target) * keep ** (t_ - n) for t_ in range(n + 1, dcf.YEARS + 1)]
-    return {"growth": growth, "margin": margin, "target_margin": target, "margin_lasting": lasting, "consensus_years": n,
+        net = 1 - (k.get("tax_marginal") or 0.0)  # the history's gaps are net margins': this one's size after tax
+        spell = fade.spell(rows * net, target * net, side)
+        margin += [target + (last - target) * x for x in fade.kept(k["margin_fade"][side], (last - target) * net, spell, dcf.YEARS - n)]
+    return {"growth": growth, "margin": margin, "target_margin": target, "margin_gap": None if spell is None else last - target, "margin_spell": spell,
+            "margin_peers": k.get("peers") if young and k.get("mature_margin") is not None else None,
+            "margin_quartiles": k.get("mature_quartiles") if young else None, "consensus_years": n,
             "fixed_years": fixed, "eps_check": check,
             **({"revenue0": rev0, "one_off": True} if odd else {}),
-            "margin_source": "10-year average" if kind == "cyclical" else "profitable peers' median" if young and target == k.get("mature_margin")
+            "margin_source": "10-year average" if kind == "cyclical" else "closest profitable companies' median" if young and target == k.get("mature_margin")
             else "industry" if young else "other line's 8-year median" if k.get("long_line") else "own 8-year median"}
 
 
@@ -543,7 +425,7 @@ def capital_now(f: dict, k: dict) -> float:
     return capital(f, {"equity": equity, "debt": k["debt"], "cash": k["cash"], "nonop": k["nonop"]})
 
 
-YOUNG_SOURCES = ("profitable peers' median", "industry")  # paths' margin sources for a young company
+YOUNG_SOURCES = ("closest profitable companies' median", "industry")  # paths' margin sources for a young company
 
 
 def sales_to_capital(f: dict, k: dict, margin_source: str | None = None) -> tuple[float, str]:
@@ -612,9 +494,8 @@ def dcf_value(f: dict, k: dict, path: dict, s2c: float, ronic: list[float], cost
 
 
 def peer_medians(f: dict, today: date, q: float = 0.5) -> dict:
-    """The peers' medians in the day's snapshot, the company left out: P/E, EV/Sales, PEG (forward P/E over consensus
-    growth) and the profitable members' operating margin (the mature firms' margin a young company's target takes,
-    Damodaran's advice). The group is the fact sheet's industry when it has at least 10 members (Damodaran's floor for
+    """The peers' medians in the day's snapshot, the company left out: P/E, EV/Sales and PEG (forward P/E over
+    consensus growth); a young company's long-run margin has its own peers (research/peers.py). The group is the fact sheet's industry when it has at least 10 members (Damodaran's floor for
     an industry average, damodaran.MIN_FIRMS; Apple's industry is IBM, Dell, HP and Super Micro), else its sector.
     `q`: another quantile of the multiples (a stand-in multiple's scenarios take the peers' quartiles, stage 18)."""
     snap, p = sheet.snapshot(f["market"], today), f.get("peers") or {}
@@ -628,10 +509,5 @@ def peer_medians(f: dict, today: date, q: float = 0.5) -> dict:
     g = g[g["code"] != f["code"]]
     evs = (g["ev"] / g["revenue_ttm"]).where((g["ev"] > 0) & (g["revenue_ttm"] > 0))
     peg = (g["fwd_pe"] / (g["fwd_growth"] * 100)).where((g["fwd_growth"] > 0) & (g["fwd_pe"] > 0))
-    margin = (g["ebit"] / g["revenue_ttm"]).where(g["revenue_ttm"] > 0)
-    profitable = margin[margin > 0]
     return {"by": by, "group": group, "count": len(g), "pe": g["pe"].where(g["pe"] > 0).quantile(q), "ev_sales": evs.quantile(q),
-            "peg": peg.quantile(q), "profitable": len(profitable),
-            "mature_margin": float(profitable.median()) if len(profitable) >= damodaran.MIN_FIRMS else None,
-            "mature_quartiles": [float(profitable.quantile(0.25)), float(profitable.quantile(0.75))]
-            if len(profitable) >= damodaran.MIN_FIRMS else None}
+            "peg": peg.quantile(q)}
