@@ -2,7 +2,8 @@
 persistence above the median and recovery below it are overstated; CN's tables also hold the delisted A-shares since
 stage 27, cn_dead): margins against their own median,
 revenue growth above its size fifth's, returns above their cost. backtest/persistence.py prints the full
-measurement; value.py uses the rates PLAN.md's rules name (margin_fade, margin_keep, growth_shares, excess_keep)."""
+measurement; value.py uses the rates PLAN.md's rules name (margin_fade, margin_keep, excess_keep), and the market's
+aggregate growth_shares too (market.py; a company's growth is growth.py's since stage 38)."""
 
 import os
 from functools import lru_cache

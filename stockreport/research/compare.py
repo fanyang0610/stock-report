@@ -14,13 +14,13 @@ Each driver is a sentence with fact keys ({wacc}); words.py fills them in and De
   business terms and the expected value over comparable companies' paths; the absolute view (Damodaran's published
   premium) left page 1: it decides nothing and read as a second fair value (招商银行 163 against a price of 44)."""
 
-from stockreport.research import CUR, pct, price, times, value
+from stockreport.research import CUR, growth, pct, price, times, value
 from stockreport.research.rating import ABSOLUTE
 
 VIEW = {"买入": 1, "偏多": 1, "持有": 0, "中性": 0, "卖出": -1, "偏空": -1}
 METHOD = {"dcf": "现金流折现", "dcf_normal": "正常化现金流折现", "pe_own": "自身历史市盈率", "pe_peers": "同行市盈率",
           "pe_normal": "正常化盈利的市盈率", "pb_own": "自身历史市净率", "pb_roe": "平均 ROE 的超额收益模型",
-          "evs_peers": "同行企业价值/销售额", "peg_peers": "同行 PEG", "ddm": "股息折现", "yield_own": "自身 5 年平均股息率",
+          "evs_peers": "同行企业价值/销售额", "ddm": "股息折现", "yield_own": "自身 5 年平均股息率",
           "excess_return": "超额收益模型"}
 CHECK = {"quality_screen": "去劣筛选", "checklist_veto": "买入前清单", "dividend_uncovered": "股息的现金覆盖",
          "beneish": "Beneish M 值", "earnings_signals": "财报异常信号"}
@@ -28,7 +28,8 @@ SIGNAL = {"receivables_faster": "应收快于营收", "inventory_faster": "存�
 QUALITY = {"roe_10y": "10 年平均 ROE", "fcf_5y": "5 年自由现金流", "interest_cover": "利息保障倍数", "gross_margin_avg": "长期毛利率",
            "ocf_to_profit_5y": "经营现金流 / 净利润", "net_margin_avg": "长期净利率", "share_growth_5y": "5 年股本扩张"}
 MARGIN_SOURCE = {"10-year average": "自身 10 年平均", "closest profitable companies' median": "业务最接近的盈利公司的中位数", "industry": "行业平均",
-                 "own 8-year median": "自身 8 年中位数", "other line's 8-year median": "同一公司另一上市地的 8 年中位数"}
+                 "own 8-year median": "自身 8 年中位数", "other line's 8-year median": "同一公司另一上市地的 8 年中位数",
+                 value.BLEND: "自身 8 年中位数和业务最接近公司的中位数（按比例）"}
 
 
 def long_margin(path: dict) -> float | None:
@@ -194,10 +195,10 @@ def forecast(facts: dict, val: dict) -> dict:
 
 def needs(x: dict, main: str, shares: dict) -> str:
     """What the main method would need to reach a cross-check's value, in its own terms (with the base rate: the share
-    of companies of the same size that grew that fast)."""
+    of companies like it today that grew that fast)."""
     n, share = x.get("needs") or {}, shares.get(x["method"])
     if main in ("dcf", "dcf_normal"):
-        parts = ([f"未来 5 年营收每年增长 {pct(n['implied_growth_5y'], True)}" + (f"（同等规模公司中做到的占 {pct(share, digits=0)}）"
+        parts = ([f"未来 5 年营收每年增长 {pct(n['implied_growth_5y'], True)}" + (f"（规模和增速相近的公司中做到的占 {pct(share, digits=0)}）"
                   if share is not None else "")] if n.get("implied_growth_5y") is not None else []) + \
                 ([f"长期营业利润率 {pct(n['implied_margin'])}"] if n.get("implied_margin") is not None else [])
         return "或".join(parts)
@@ -328,23 +329,42 @@ def price_needs(v: dict) -> str | None:
     return f"现价需要：10 年后营收达到{base}的 " + one(rows[0]) + ("；或 " + one(rows[-1]) if len(rows) > 1 else "")
 
 
-def path_value(v: dict) -> str | None:
-    """The expected value over comparable companies' revenue paths (comparables.spread) and its range, a year on."""
+HISTORY = {"us": "美国的历史含后来退市的公司；换了申报编号的公司（如 2015 年的 Google）看起来像被收购，没有计入",
+           "cn": "A 股的历史含 2012 年以后退市的公司，更早退市的缺失",
+           "hk": "港股的历史只含今天仍上市的公司，失败的公司缺失，平均值可能偏高"}
+
+
+def path_quartiles(v: dict) -> tuple[float, float] | None:
+    """The middle half of the paths' values (comparables.spread), a year on as the fair value is: the range around the
+    fair value also has the analysts' and the moat's (rating.build)."""
     p = ((v.get("methods") or {}).get(v.get("main")) or {}).get("paths")
-    if not p:
+    return (p["p25"] * v["fair_value"] / p["mean"], p["p75"] * v["fair_value"] / p["mean"]) if p and p["mean"] else None
+
+
+def path_value(v: dict) -> str | None:
+    """The expected value over the comparable companies' revenue paths (growth.group, comparables.spread): who they are,
+    how few for the largest, the mean beside the median and what the top of the paths supplies, and the history's
+    limits."""
+    p, mid = ((v.get("methods") or {}).get(v.get("main")) or {}).get("paths"), path_quartiles(v)
+    if not mid:
         return None
-    q, size = v["currency"], {0: "同等规模", 1: "规模相近"}.get(p["near"], "各种规模")
-    band = "" if p["band"] == "不分增长" else f"、近 3 年{p['band']}"
-    tail = f"（第 {p['years'] + 1}-10 年按本模型的增长递减）" if p["years"] < 10 else ""
-    line = (f"期望价值 {price(v['fair_value'], q)}：{p['firms']} 家{size}{band}的公司真实走过的 {p['years']} 年营收路径{tail}的平均；"
-            f"合理价值有一半的可能落在 {price(v['fair_bear'], q)} 至 {price(v['fair_bull'], q)}（页首的 12 个月区间是股价向它靠拢三分之一后的位置）")
-    if v["fair_value"] > v["fair_bull"]:
-        line += "，少数大赢家把平均值拉到了这个区间之上"
+    q, scale, years = v["currency"], v["fair_value"] / p["mean"], f"{p['starts'][0]}-{p['starts'][1]}"
+    tail = f"（第 {p['years'] + 1} 年起按本模型递减）" if p["years"] < 10 else ""
+    line = (f"期望价值 {price(v['fair_value'], q)}：历史上规模和增速最接近的 {p['firms']} 家公司（{years} 年起步，越接近权重越大）"
+            f"后来真实走过的 {p['years']} 年营收路径{tail}，按可能性平均；中间一半的路径值 {price(mid[0], q)} 至 {price(mid[1], q)}，"
+            f"中位数 {price(p['median'] * scale, q)}" + (f"，最好的 10% 路径占平均值的 {pct(p['top_part'], digits=0)}" if p["top_part"] is not None else ""))
+    if v["fair_value"] > mid[1]:
+        line += "，少数大赢家把平均值拉到了中间一半之上"
+    if p["thin"]:
+        line += (f"；历史上这样规模的公司很少：按相近程度折算只相当于 {p['effective']:.0f} 家（一般是 {growth.COMPANIES} 家），起步时和它一样大或更大的只有 "
+                 f"{p['larger']} 家，把握更低")
+    if p["limited"] >= 0.005:
+        line += f"；{pct(p['limited'], digits=0)} 的路径压在上限以内：不快过历史上同样大或更大的公司，也不超过全球产出占比的最高纪录（路径期内最多 {p['limit']:.1f} 倍）"
+    if p.get("growing"):
+        line += f"；跨周期增长接近成长企业，{pct(p['growing']['share'], digits=0)} 按成长企业估值，其余按正常年份"
     if p["failed_share"] > 0:
         line += f"；其中 {pct(p['failed_share'])} 中途失败，按变卖价值计"
-    if v.get("market") != "us":
-        line += "；历史表只含今天仍上市的公司，失败的公司大多缺失，平均值可能偏高"
-    return line
+    return line + f"。{HISTORY[p['market']]}；同一家公司的几个起点互相重叠，不是独立样本"
 
 
 def provisional(p: dict) -> str:

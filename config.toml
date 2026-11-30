@@ -115,3 +115,15 @@ timeout = 150                 # seconds per call
 # USD per 1M tokens at the peak price (input cache hit, cache miss, output), api-docs.deepseek.com 2026-11-09;
 # off-peak (outside 01:00-04:00 and 06:00-10:00 UTC on weekdays) is half
 prices = { "deepseek-flash" = [0.006, 0.3, 1.2], "deepseek-v4-pro" = [0.044, 1.32, 3.96] }
+
+[gdp]                         # nominal GDP growth ahead (PLAN.md "Forecast", stage 38; fetch/gdp.py, research/growth.py)
+# The IMF's World Economic Outlook, October 2026, read from its DataMapper API on 2026-11-30 (it answered 403 on
+# 2026-12-01, so the app never calls it). Update after each Outlook (April, October). The US and China: real growth
+# (NGDP_RPCH) and consumer inflation (PCPIPCH) compounded, since the API has no deflator; the world: its dollar GDP
+# (NGDPD). The past years are the World Bank's, fetched monthly.
+source = "IMF World Economic Outlook, October 2026"
+
+[gdp.growth]
+USA = { "2026" = 0.0598, "2027" = 0.0516, "2028" = 0.0424, "2029" = 0.0384, "2030" = 0.0373, "2031" = 0.0373 }
+CHN = { "2026" = 0.0554, "2027" = 0.0546, "2028" = 0.0566, "2029" = 0.0567, "2030" = 0.0537, "2031" = 0.0537 }
+WLD = { "2026" = 0.0803, "2027" = 0.0554, "2028" = 0.0465, "2029" = 0.0463, "2030" = 0.0459, "2031" = 0.0452 }

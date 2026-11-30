@@ -41,7 +41,7 @@ RATE_OF = {"CNY": "cn", "USD": "us", "HKD": "hk"}
 COUNTRY = {"cn": "China", "hk": "Hong Kong", "us": "United States"}
 MARGINAL_TAX = {"China": 0.25, "Hong Kong": 0.165, "United States": 0.25}  # CN EIT, HK profits tax, US federal + state
 LARGE_USD = 5e9  # Damodaran's cut between his large-firm and smaller-firm rating tables
-FAST = 0.20  # Lynch's fast growers grow 20-25% a year ("One Up on Wall Street", 1989)
+FAST, FULL = 0.20, 0.25  # Lynch's fast growers grow 20-25% a year ("One Up on Wall Street", 1989)
 MOAT_YEARS = 5  # the plan's minimum for a company's own history (as for its margin)
 STAGE2 = 15  # Morningstar's longest stage II (excess returns fading to the cost of capital): 10-15 years for a wide moat
 CONVERGENCE = 5  # the simple Ginzu's default year of margin convergence
@@ -49,10 +49,10 @@ CYCLICAL_SECTORS = {"Materials", "Energy"}  # with these industries: the plan's 
 CYCLICAL_INDUSTRIES = {"Semiconductor", "Semiconductor Equip", "Shipbuilding & Marine", "Transportation"}
 DDM_FIT = (0.8, 1.1)  # dividends 80-110% of FCFE over 5 years: the dividend model, else the FCFE model (Damodaran)
 PRE_REVENUE = re.compile(r"-[A-Z]*[UB][A-Z]*$")  # HKEX "-B" (chapter 18A biotech), STAR "-U" where a name keeps it (CNINFO drops it)
+OPERATING = ["dcf", "pe_own", "pe_peers", "evs_peers"]  # one playbook (stage 38): the three names describe the company on
+# the page and set nothing. Its multiple is P/E with a trailing operating profit, EV/Sales without (applies)
 METHODS = {  # PLAN.md's type table: the main method first (the fair value), then the cross-checks
-    "ordinary": ["dcf", "pe_own", "pe_peers"],
-    "fast_grower": ["dcf", "evs_peers", "peg_peers"],
-    "loss_making": ["dcf", "evs_peers"],
+    "ordinary": OPERATING, "fast_grower": OPERATING, "loss_making": OPERATING,
     "cyclical": ["dcf_normal", "pe_normal", "pb_roe"],
     "income": ["ddm", "dcf", "yield_own"],
     "reit": ["ddm", "yield_own"],
@@ -62,6 +62,23 @@ METHODS = {  # PLAN.md's type table: the main method first (the fair value), the
     "holding": ["dcf", "pb_own"],
     "pre_revenue": [],
 }
+
+
+def applies(k: dict, kind: str) -> set[str]:
+    """The type's methods that apply to its accounts: an operating business's multiple is P/E with a trailing operating
+    profit and EV/Sales without one, whatever its growth."""
+    names = set(METHODS[kind])
+    if METHODS[kind] is not OPERATING:
+        return names
+    return names - ({"evs_peers"} if (k.get("ebit") or 0) > 0 else {"pe_own", "pe_peers"})
+
+
+def growing(g: float | None) -> float:
+    """How far a company's growth is through Lynch's fast growers' 20-25% a year (0 at FAST or below, 1 at FULL or
+    above): what was a step at 20% is in proportion (stage 38). Nothing changes below 20%: a range from the market's
+    norm, tried first, had no source, and good years lasted no longer in faster-growing cyclicals (BACKTEST.md section
+    37: few companies, wide intervals). Unknown growth counts as slow."""
+    return 0.0 if g is None else min(max((g - FAST) / (FULL - FAST), 0.0), 1.0)
 
 
 def labelled(f: dict) -> bool:
@@ -205,7 +222,7 @@ def kind_of(f: dict, k: dict, norm: float | None) -> tuple[str, str]:
             return "pre_revenue", "one year's deal after losses in every year on record; in a normal year operating costs are over twice the revenue"
         return "loss_making", "a trailing profit after losses in every year on record, on revenue that wasn't growing: one year's deal, not yet a business"
     if ebit is None or ebit <= 0:  # a cyclical at its trough: the normal year is the cycle's average margin, if positive
-        if cycle and m.mean() > 0 and (commodity or (cycle_growth(f) or 0.0) < FAST):
+        if cycle and m.mean() > 0 and (commodity or (cycle_growth(f) or 0.0) < FULL):
             return "cyclical", (f"a cyclical industry and a margin that fell below half its median (low {m.min():.0%}, median "
                                 f"{m.median():.0%}); the trailing year is a loss, its normal year the 10-year average margin")
         return "loss_making", "an operating loss over the last twelve months"
@@ -213,15 +230,15 @@ def kind_of(f: dict, k: dict, norm: float | None) -> tuple[str, str]:
         return "holding", "Damodaran's industry: diversified holding"
     if cycle:
         g = cycle_growth(f)
-        if commodity or g is None or g < FAST:
+        if commodity or g is None or g < FULL:  # from FAST, valued in part as the growing business it is turning into
             return "cyclical", f"a cyclical industry and a margin that fell below half its median (low {m.min():.0%}, median {m.median():.0%})"
         growing = f"a cyclical industry, but revenue up {g:.0%} a year across the cycle (a growth firm, not a mature cyclical); "
-    if (s.get("rev_cagr_3y") or 0) >= FAST:
-        return "fast_grower", growing + f"revenue up {s['rev_cagr_3y']:.0%} a year over 3 years (Lynch's fast growers: 20-25%)"
-    payout = payout_5y(f)
+    payout = payout_5y(f)  # before growth: a dividend payer's economics differ, and a fast grower is only a name (stage 38)
     if dam.get("sector") == "Utilities" or (payout and payout >= 0.6 and norm is not None and (s.get("rev_cagr_5y") or 0) < norm):
         return "income", (f"utility" if dam.get("sector") == "Utilities" else
                           f"5-year payout {payout:.0%} and revenue growth below the market's median ({norm:.1%})")
+    if (s.get("rev_cagr_3y") or 0) >= FAST:
+        return "fast_grower", growing + f"revenue up {s['rev_cagr_3y']:.0%} a year over 3 years (Lynch's fast growers: 20-25%)"
     return "ordinary", "a profitable business without a special type"
 
 
@@ -274,6 +291,14 @@ def cycle_growth(f: dict) -> float | None:
     return float((r.tail(half).mean() / r.head(half).mean()) ** (1 / (len(r) - half)) - 1)
 
 
+def cycle_share(f: dict) -> float:
+    """How much of a cyclical is valued as the growing business it is turning into (the rest on its normal year):
+    `growing` of its revenue growth across the cycle, so nothing steps where kind_of stops normalizing it (FULL).
+    Damodaran normalizes "cyclical firms in mature businesses" (ch. 22). 0 for a commodity producer, whose revenue is its
+    price."""
+    return 0.0 if (f["damodaran"] or {}).get("sector") in CYCLICAL_SECTORS else growing(cycle_growth(f))
+
+
 def payout_5y(f: dict) -> float | None:
     """Dividends over profit across the last 5 fiscal years (dividends per share on today's basis x shares)."""
     h = f["history"][-5:]
@@ -317,86 +342,129 @@ def normal(f: dict, k: dict) -> dict | None:
             "revenue": ebit / margin, "ebit": ebit, "roc": float(np.mean(roc)), "capital": now, "years": len(roc)}
 
 
-def paths(f: dict, k: dict, kind: str, cons: dict, g_term: float) -> dict:
-    """Ten years of revenue growth and margins: the consensus years first, each a 12-month window both the revenue
-    consensus (revenue_years) and the profit consensus cover (a margin needs both: a window past the revenue forecasts
-    ends them, where NVIDIA's second year put 50% more profit on base-rate revenue, a 79% margin), its operating income
-    from the consensus profit (consensus_ebit). Then (stage 14, PLAN.md "Forecast"):
-    - Growth: the base rate (k["base_growth"]: the median 5-year revenue growth of companies of the same size,
-      Mauboussin's base rates) plus the share of the last consensus year's excess over it that the market's history
-      keeps in each following year (k["growth_shares"], measured on one year's excess; k["trend_shares"] on three
-      years' for the 3-year trend a company without a consensus starts from), to year 5, then in equal steps to the
-      stable rate by year 10 (the Ginzu's two stages). Without a base rate, growth falls from the last consensus year's
-      to the stable rate.
-    - Margin: an own 8-year median target is approached as the market's history says gaps of this size that have lasted
+def latest_growth(f: dict) -> float | None:
+    """The latest trend: the latest period's revenue on the same months a year before (the US: the last twelve
+    months'), else the last fiscal year's growth. Not the past three years' (V4: Novo Nordisk, 20% a year over three
+    and 6% in the latest)."""
+    x, r = f.get("latest") or {}, [h.get("revenue") for h in f["history"][-2:]]
+    if (x.get("revenue") or 0) > 0 and (x.get("revenue_prior") or 0) > 0:
+        return x["revenue"] / x["revenue_prior"] - 1
+    return r[1] / r[0] - 1 if len(r) == 2 and all((v or 0) > 0 for v in r) else None
+
+
+def consensus_growth(f: dict, cons: dict) -> list[float]:
+    """Revenue growth in each 12-month window both the revenue and the profit consensus cover: a margin needs both, so
+    a window past the revenue forecasts ends them (NVIDIA's second year put 50% more profit on base-rate revenue, a 79%
+    margin)."""
+    out, last = [], f["valuation"]["ttm"]["revenue"]
+    for _, r in zip(cons["eps"], cons["revenue"]):
+        if not r or last <= 0:
+            break
+        out.append(r / last - 1)
+        last = r
+    return out
+
+
+def handover(f: dict, k: dict, kind: str, cons: dict) -> tuple[float, float | None, int]:
+    """Where the comparable companies' paths take over (growth.group): the revenue there, its growth that year and how
+    many years ahead that is. After the consensus years, at their last one's growth; without any, today at the latest
+    trend. A cyclical starts from its normal year and a one-off year from the business's own (one_off), matched on size
+    alone: their latest growth is the cycle's or the deal's ("double counting growth, once by normalizing earnings and
+    again by using a higher growth rate", Damodaran, "Ups and Downs")."""
+    if kind == "cyclical" and (nm := normal(f, k)):
+        return nm["revenue"], None, 0
+    if kind == "loss_making" and (odd := one_off(f)):
+        return odd["revenue"], None, 0
+    rev, growth = f["valuation"]["ttm"]["revenue"], consensus_growth(f, cons)
+    if not growth:
+        return rev, latest_growth(f), 0
+    return rev * math.prod(1 + g for g in growth), growth[-1], len(growth)
+
+
+def carried(growth: list[float], c: dict | None, g_term: float) -> list[float]:
+    """The ten years' growth: the years given, then the comparable companies' (c: growth.group's `central`); past their
+    data, in equal steps to the stable rate by year 10 (HK's after 7 years; without a group, after the years given)."""
+    out = (growth + (c["central"] if c else []))[:dcf.YEARS]
+    n, last = len(out), out[-1] if out else g_term
+    return out + [last + (g_term - last) * (t - n) / (dcf.YEARS - n) for t in range(n + 1, dcf.YEARS + 1)]
+
+
+def young_share(own: pd.Series, m0: float) -> float:
+    """How much of the long-run margin is its closest profitable companies' rather than its own 8-year median's: all of
+    it with under 5 reported years or a median of 0 or less; a trailing loss in proportion, all of it at fade.MIN_GAP (3
+    points: less is noise). Until stage 38 the type names did this in steps: any trailing loss, and any loss year on
+    record from 20% growth. Measured (backtest/growth.py `losses`, CN and HK): after a loss of 3 points or more the peers'
+    margin predicts the later one better, after a smaller one the company's own does, and after a past loss year its own
+    does at every growth rate in CN (HK doesn't settle it), so growth no longer counts."""
+    if len(own) < MOAT_YEARS or own.median() <= 0:
+        return 1.0
+    return min(max(-m0 / fade.MIN_GAP, 0.0), 1.0)
+
+
+def paths(f: dict, k: dict, kind: str, cons: dict, g_term: float, c: dict | None = None) -> dict:
+    """Ten years of revenue growth and margins: the consensus years first (consensus_growth), their operating income
+    from the consensus profit (consensus_ebit). Then (PLAN.md "Forecast"):
+    - Growth (stage 38): the comparable companies' mean revenue by year (`c`: growth.group, from handover), the centre of
+      the paths the value is the mean over (comparables.spread).
+    - Margin: towards the company's own 8-year median as the market's history says gaps of this size that have lasted
       this long close, above and below the median apart (k["margin_fade"], stage 37: fade.margin_fade, fade.kept; its
-      size after the marginal tax, as the history's are net margins; the years it has lasted are reported ones); a cyclical's 10-year average (normalized earnings after the years the consensus sees) and
-      the young's mature-peer margin are reached by year 5 (the Ginzu's default). The young (PLAN.md "Forecast"): a
-      loss-maker, a fast grower with a loss year (else its margin is established), under 5 years of history or a
-      negative 8-year median. With no consensus: the 3-year revenue trend."""
-    t, s = f["valuation"]["ttm"], f["summary"]
+      size after the marginal tax, as the history's are net margins; the years it has lasted are reported ones), or to
+      the closest profitable companies' by year 5 (the Ginzu's default), or both in proportion (young_share). A
+      cyclical's is its 10-year average (normalized earnings after the years the consensus sees)."""
+    t = f["valuation"]["ttm"]
     rev0, ebit0, eps0 = t["revenue"], k["ebit"], cons.get("eps0")
-    m0, base, odd = ebit0 / rev0, k.get("base_growth"), one_off(f) if kind == "loss_making" else None
+    m0, odd = ebit0 / rev0, one_off(f) if kind == "loss_making" else None
     if odd:  # the trailing year was a one-off: the forecast starts from the normal year's revenue and margin
         rev0, m0 = odd["revenue"], odd["margin"]
-    growth, margin, check, prev_r = [], [], [], rev0
-    for e, r in [] if odd else zip(cons["eps"], cons["revenue"]):
-        if not r or prev_r <= 0:  # a margin needs the revenue and the profit of the same 12 months
-            break
-        growth.append(r / prev_r - 1)
-        margin.append(consensus_ebit(f, k, cons, e) / r)
-        check.append(ebit0 * e / eps0 / r if eps0 and eps0 > 0 and e > 0 else None)  # the EPS-growth figure: a check
-        prev_r = r
-    n = len(growth)
+    growth = [] if odd else consensus_growth(f, cons)
+    windows = list(zip(cons["eps"], cons["revenue"]))[:len(growth)]
+    margin = [consensus_ebit(f, k, cons, e) / r for e, r in windows]
+    check = [ebit0 * e / eps0 / r if eps0 and eps0 > 0 and e > 0 else None for e, r in windows]  # EPS growth's: a check
+    fixed = len(growth)
     nm = normal(f, k) if kind == "cyclical" else None
-    if nm:  # the consensus years as earned, then the normal year growing at the base rate: no consensus excess
-        # carried on ("double counting growth, once by normalizing earnings and again by using a higher growth rate",
-        # "Ups and Downs"; the measured shares are every company's, and a cyclical's consensus year is its cycle)
+    if nm:  # the consensus years as earned, then the normal year on the comparable companies' growth
         earned, r = [], rev0
         for g_, m_ in zip(growth, margin):
             r *= 1 + g_
             earned.append((r, r * m_))
-        g0 = base if base is not None else g_term
-        return {"growth": [g0] * CONVERGENCE + [g0 + (g_term - g0) * t_ / (dcf.YEARS - CONVERGENCE) for t_ in range(1, 6)],
-                "margin": [nm["margin"]] * dcf.YEARS, "target_margin": nm["margin"], "consensus_years": n,
-                "revenue0": nm["revenue"], "earned": earned, "normal": nm, "margin_source": "10-year average", "eps_check": check,
-                "sales_to_capital": nm["revenue"] / nm["capital"] if nm["capital"] else None}
-    shares, fixed = k.get("growth_shares") or [0.0] * CONVERGENCE, len(growth)  # the years the consensus fixes
-    if not growth:
-        growth = [s.get("rev_cagr_3y") or s.get("rev_cagr_5y") or g_term]
-        margin, shares = [m0], k.get("trend_shares") or [0.0] * CONVERGENCE
+        return {"growth": carried([], c, g_term), "margin": [nm["margin"]] * dcf.YEARS, "target_margin": nm["margin"],
+                "consensus_years": fixed, "revenue0": nm["revenue"], "earned": earned, "normal": nm, "margin_source": "10-year average",
+                "eps_check": check, "young": 0.0, "sales_to_capital": nm["revenue"] / nm["capital"] if nm["capital"] else None}
     rows = line_rows(f, k, "ebit_margin", 8)
-    own = rows.dropna()
-    young = kind == "loss_making" or kind == "fast_grower" and (own <= 0).any() or len(own) < 5 or own.median() <= 0
-    if kind == "cyclical":
+    own, n = rows.dropna(), len(margin)
+    if not margin:  # no consensus: the trailing margin is year 1's, as the fade's first
+        margin, n = [m0], 1
+    last = margin[-1]
+    linear = lambda to: [to if t_ >= CONVERGENCE else last + (to - last) * (t_ - n) / (CONVERGENCE - n)
+                         for t_ in range(n + 1, dcf.YEARS + 1)]
+    young = 0.0 if kind == "cyclical" else young_share(own, m0)
+    peers, gap, spell = k.get("mature_margin") or k["ind_margin"], None, None
+    if kind == "cyclical":  # its cycle's average is a loss: no normal year
         target = history(f, "ebit_margin", 10).mean()
-    elif young:  # mature firms' margin
-        target = k.get("mature_margin") or k["ind_margin"]
+        rest = linear(target)
+    elif young >= 1:
+        target, rest = peers, linear(peers)
     else:
-        target = own.median()
-    n = len(growth)
-    if base is None:
-        growth += [growth[-1] + (g_term - growth[-1]) * (t_ - n) / (dcf.YEARS - n) for t_ in range(n + 1, dcf.YEARS + 1)]
-    else:
-        growth += [base + shares[t_ - n - 1] * (growth[n - 1] - base) for t_ in range(n + 1, CONVERGENCE + 1)]
-        g5 = growth[-1]
-        growth += [g5 + (g_term - g5) * (t_ - CONVERGENCE) / (dcf.YEARS - CONVERGENCE) for t_ in range(CONVERGENCE + 1, dcf.YEARS + 1)]
-    last, spell = margin[-1], None
-    if kind == "cyclical" or young:
-        margin += [target if t_ >= CONVERGENCE else last + (target - last) * (t_ - n) / (CONVERGENCE - n)
-                   for t_ in range(n + 1, dcf.YEARS + 1)]
-    else:
-        side = "above" if last > target else "below"
-        net = 1 - (k.get("tax_marginal") or 0.0)  # the history's gaps are net margins': this one's size after tax
+        target, net = float(own.median()), 1 - (k.get("tax_marginal") or 0.0)  # the history's gaps are net margins': this
+        side, gap = "above" if last > target else "below", last - target  # one's size after tax
         spell = fade.spell(rows * net, target * net, side)
-        margin += [target + (last - target) * x for x in fade.kept(k["margin_fade"][side], (last - target) * net, spell, dcf.YEARS - n)]
-    return {"growth": growth, "margin": margin, "target_margin": target, "margin_gap": None if spell is None else last - target, "margin_spell": spell,
+        rest = [target + gap * x for x in fade.kept(k["margin_fade"][side], gap * net, spell, dcf.YEARS - n)]
+        if young:
+            rest = [(1 - young) * mine + young * theirs for mine, theirs in zip(rest, linear(peers))]
+            target = (1 - young) * target + young * peers
+    return {"growth": carried(growth, c, g_term), "margin": margin + rest, "target_margin": target, "margin_gap": gap, "margin_spell": spell,
             "margin_peers": k.get("peers") if young and k.get("mature_margin") is not None else None,
-            "margin_quartiles": k.get("mature_quartiles") if young else None, "consensus_years": n,
-            "fixed_years": fixed, "eps_check": check,
-            **({"revenue0": rev0, "one_off": True} if odd else {}),
-            "margin_source": "10-year average" if kind == "cyclical" else "closest profitable companies' median" if young and target == k.get("mature_margin")
-            else "industry" if young else "other line's 8-year median" if k.get("long_line") else "own 8-year median"}
+            "margin_quartiles": k.get("mature_quartiles") if young else None, "consensus_years": fixed,
+            "fixed_years": fixed, "eps_check": check, "young": young, "margin_source": margin_source(k, kind, young),
+            **({"revenue0": rev0, "one_off": True} if odd else {})}
+
+
+def margin_source(k: dict, kind: str, young: float) -> str:
+    if kind == "cyclical":
+        return "10-year average"
+    if young >= 1:
+        return "closest profitable companies' median" if k.get("mature_margin") else "industry"
+    return BLEND if young else "other line's 8-year median" if k.get("long_line") else "own 8-year median"
 
 
 def consensus_ebit(f: dict, k: dict, cons: dict, eps: float) -> float:
@@ -425,23 +493,27 @@ def capital_now(f: dict, k: dict) -> float:
     return capital(f, {"equity": equity, "debt": k["debt"], "cash": k["cash"], "nonop": k["nonop"]})
 
 
-YOUNG_SOURCES = ("closest profitable companies' median", "industry")  # paths' margin sources for a young company
+BLEND = "own 8-year median and closest companies, in proportion"  # paths' margin source between the two
 
 
-def sales_to_capital(f: dict, k: dict, margin_source: str | None = None) -> tuple[float, str]:
+def sales_to_capital(f: dict, k: dict, young: float = 0.0) -> tuple[float, str]:
     """Revenue over invested capital (equity + debt - cash - the stakes valued apart, as sheet.history's return on
     capital: their revenue isn't in revenue), its 5-year median when invested capital is positive in at least 3 of
-    them; else the industry's. A company whose long-run margin is mature peers' (a young one, paths) takes its
-    industry's, as its margin (stage 23: Damodaran's young-firm default, the Ginzu's and "Valuing Young, Start-up and
-    Growth Companies", 2009): capital built while revenue was small doesn't set a mature firm's needs, and own capital
-    beside peers' margin made growth destroy value (摩尔线程: own 0.32 x 18.1% x 75% = 4.3% on new capital against a
-    6.8% cost)."""
-    if margin_source in YOUNG_SOURCES and k.get("ind_sales_to_capital"):
-        return k["ind_sales_to_capital"], "industry (its long-run margin is mature peers')"
-    if (k.get("long_line") or {}).get("s2c"):
-        return k["long_line"]["s2c"], f"its {k['long_line']['market'].upper()} line's 5-year median"
-    own = own_s2c(f)
-    return (own, "own 5-year median") if own else (k["ind_sales_to_capital"], "industry")
+    them; else the industry's. The part of a company's long-run margin that is mature peers' (`young`, young_share)
+    takes its industry's (stage 23: Damodaran's young-firm default, the Ginzu's and "Valuing Young, Start-up and Growth
+    Companies", 2009): capital built while revenue was small doesn't set a mature firm's needs, and own capital beside
+    peers' margin made growth destroy value (摩尔线程: own 0.32 x 18.1% x 75% = 4.3% on new capital against a 6.8%
+    cost). In between, the capital a unit of revenue takes is in proportion."""
+    ind, line = k.get("ind_sales_to_capital"), k.get("long_line") or {}
+    if young >= 1 and ind:
+        return ind, "industry (its long-run margin is mature peers')"
+    own = line.get("s2c") or own_s2c(f)
+    if not own:
+        return ind, "industry"
+    source = f"its {line['market'].upper()} line's 5-year median" if line.get("s2c") else "own 5-year median"
+    if young and ind:
+        return 1 / ((1 - young) / own + young / ind), f"{source} and the industry's, in proportion"
+    return own, source
 
 
 def own_s2c(f: dict) -> float | None:
@@ -494,8 +566,7 @@ def dcf_value(f: dict, k: dict, path: dict, s2c: float, ronic: list[float], cost
 
 
 def peer_medians(f: dict, today: date, q: float = 0.5) -> dict:
-    """The peers' medians in the day's snapshot, the company left out: P/E, EV/Sales and PEG (forward P/E over
-    consensus growth); a young company's long-run margin has its own peers (research/peers.py). The group is the fact sheet's industry when it has at least 10 members (Damodaran's floor for
+    """The peers' medians in the day's snapshot, the company left out: P/E and EV/Sales; a young company's long-run margin has its own peers (research/peers.py). The group is the fact sheet's industry when it has at least 10 members (Damodaran's floor for
     an industry average, damodaran.MIN_FIRMS; Apple's industry is IBM, Dell, HP and Super Micro), else its sector.
     `q`: another quantile of the multiples (a stand-in multiple's scenarios take the peers' quartiles, stage 18)."""
     snap, p = sheet.snapshot(f["market"], today), f.get("peers") or {}
@@ -508,6 +579,4 @@ def peer_medians(f: dict, today: date, q: float = 0.5) -> dict:
         g = snap[snap["sector"] == group]
     g = g[g["code"] != f["code"]]
     evs = (g["ev"] / g["revenue_ttm"]).where((g["ev"] > 0) & (g["revenue_ttm"] > 0))
-    peg = (g["fwd_pe"] / (g["fwd_growth"] * 100)).where((g["fwd_growth"] > 0) & (g["fwd_pe"] > 0))
-    return {"by": by, "group": group, "count": len(g), "pe": g["pe"].where(g["pe"] > 0).quantile(q), "ev_sales": evs.quantile(q),
-            "peg": peg.quantile(q)}
+    return {"by": by, "group": group, "count": len(g), "pe": g["pe"].where(g["pe"] > 0).quantile(q), "ev_sales": evs.quantile(q)}

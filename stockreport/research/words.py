@@ -88,6 +88,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
     q, r = v["currency"], k.get("currency") or val["report_currency"]
     st, rev = v.get("street") or {}, v.get("reverse") or {}
     need, br = st.get("implied") or {}, (v.get("base_rates") or {}).get("share_at_least") or {}
+    middle = compare.path_quartiles(v)
     m = v.get("methods") or {}
     d, er, own = m.get("dcf") or m.get("dcf_normal") or {}, m.get("excess_return") or {}, val.get("own_history") or {}
     lt, px, inc = f.get("latest") or {}, f["price"], ck.get("income") or {}
@@ -132,7 +133,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "needs_margin": ("达到这一营收时对应的长期营业利润率", pct(nd["margin"]) if nd else None),
         "needs_share": ("同类公司里做到这一营收的比例", pct(nd.get("share")) if nd else None),
         "paths_mean": ("按同类公司真实营收路径平均的期望价值（一年后）", price(v.get("fair_value"), q) if d.get("paths") else None),
-        "paths_range": ("这些路径中间一半结果的范围", f"{price(v.get('fair_bear'), q)} 至 {price(v.get('fair_bull'), q)}" if d.get("paths") else None),
+        "paths_range": ("这些路径中间一半结果的范围", f"{price(middle[0], q)} 至 {price(middle[1], q)}" if middle else None),
         "implied_wacc": ("现价隐含的资本成本", pct(rev.get("implied_wacc"))),
         "implied_growth": ("现价隐含的未来 5 年营收年增长", pct(rev.get("implied_growth_5y"), True)),
         "implied_margin": ("现价隐含的长期营业利润率", pct(rev.get("implied_margin"))),

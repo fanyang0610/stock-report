@@ -25,7 +25,7 @@ from stockreport.research import facts as fact_sheet
 log = logging.getLogger(__name__)
 NAMES_CN = {"dcf": "现金流折现（DCF）", "dcf_normal": "现金流折现（正常化利润）", "pe_own": "市盈率 × 自身历史",
             "pe_peers": "市盈率 × 同行", "pe_normal": "自身市盈率 × 正常化盈利", "pb_own": "市净率 × 自身历史",
-            "pb_roe": "超额收益模型（平均 ROE）", "evs_peers": "企业价值/销售额 × 同行", "peg_peers": "PEG × 同行",
+            "pb_roe": "超额收益模型（平均 ROE）", "evs_peers": "企业价值/销售额 × 同行",
             "ddm": "股息折现（两阶段）", "yield_own": "股息率 × 自身 5 年均值", "excess_return": "超额收益模型（账面权益）"}
 TYPES = {"ordinary": "普通盈利企业", "fast_grower": "快速成长企业", "loss_making": "亏损但有收入", "pre_revenue": "尚无收入（未盈利生物科技等）",
          "bank": "银行", "insurer": "保险", "broker": "券商 / 资管", "cyclical": "周期性企业", "income": "高股息成熟企业 / 公用事业",

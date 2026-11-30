@@ -11,7 +11,7 @@ from datetime import date
 import pandas as pd
 
 from stockreport.config import CONFIG
-from stockreport.fetch import filings, frames, nasdaq, sec, yahoo
+from stockreport.fetch import filings, frames, gdp, nasdaq, sec, yahoo
 from stockreport.research import (STATEMENT, NoAnnual, cached, checks, cn, damodaran, days, folder, forecasts, fresh, hk, judge, listings,
                                   load, save, segments, sheet, sources, stamp, us)
 
@@ -458,6 +458,10 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     if a.empty:
         raise NoAnnual(market, code)
     snap = sheet.snapshot(market, today)
+    try:
+        gdp.update(today)
+    except Exception as e:  # the saved table stands (none yet: the valuation can't put past revenues in today's money)
+        log.warning("gdp: %s", e)
     try:
         damodaran.update(today)
         dam = damodaran.industry_of(market, code)

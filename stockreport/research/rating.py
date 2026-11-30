@@ -9,9 +9,9 @@ implies), the sensitivity grid and the comparison with the street; saved as data
   come out at their price; Damodaran's published premium gives the absolute view, one line beside it.
 - The 12-month target: the price a year on if it earns its cost of equity and closes a third of its (log) gap to the
   fair value, as the gap closes over about three years (CONVERGE); bear and bull the same way.
-- Bear and bull: the first forecast year's analysts' low and high (Yahoo; CN: the brokers' reports) and the long-run
-  margin (financials: ROE) one standard deviation of the company's own 10 years lower and higher, at most the margin's
-  own size.
+- Bear and bull (judge.scenarios): the first forecast year's analysts' low and high (Yahoo; CN: the brokers' reports)
+  and the moat off and on; with a DCF, the comparable paths' quartiles (growth and the long-run margin together, stage
+  38: one rule for every type); else the margin's or ROE's, the book's growth's and a stand-in multiple's quartiles.
 - 不评级 / 评级暂停: pre-revenue; a non-standard audit opinion or a hard red flag of the results review (investigation,
   going concern: no target); a pending takeover suspends the rating."""
 
@@ -23,7 +23,7 @@ import numpy as np
 from stockreport import review
 from stockreport.signals import MIN_ANALYSTS
 from stockreport.fetch import yahoo
-from stockreport.research import comparables, dcf, fade, folder, forecasts, judge, load, peers, save, sheet, stamp, texts, value
+from stockreport.research import comparables, dcf, fade, folder, forecasts, growth, judge, load, peers, save, sheet, stamp, texts, value
 from stockreport.research import market as markets
 from stockreport.research.checks import FINANCIAL, cagr
 
@@ -34,7 +34,7 @@ CONVERGE = 3  # years for the price to reach fair value: Morningstar's "generall
 TABLE_CURRENCY = {"cn": "CNY", "us": "USD", "hk": "CNY"}  # Eastmoney's HK amounts are CNY (stage 9)
 NAMES = {"dcf": "DCF (FCFF, 10 years)", "dcf_normal": "DCF, normalized on capital", "pe_own": "P/E against own history",
          "pe_peers": "P/E against peers", "pe_normal": "own P/E on normalized EPS", "pb_own": "P/B against own history",
-         "pb_roe": "excess-return model on average ROE", "evs_peers": "EV/Sales against peers", "peg_peers": "PEG against peers",
+         "pb_roe": "excess-return model on average ROE", "evs_peers": "EV/Sales against peers",
          "ddm": "dividend discount (two-stage)", "yield_own": "yield against own 5-year average",
          "excess_return": "excess-return model on book equity"}
 
@@ -43,7 +43,7 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
             only: set | None = None) -> dict:
     """Each method of the type's playbook (or `only` these): {name: {value (today), target (12 months), ...}} per
     share, quote currency."""
-    v, t, own, w = f["valuation"], f["valuation"]["ttm"], f["valuation"]["own_history"], set(value.METHODS[kind]) & (only or set(value.METHODS[kind]))
+    v, t, own, w = f["valuation"], f["valuation"]["ttm"], f["valuation"]["own_history"], value.applies(k, kind) & (only or set(value.METHODS[kind]))
     shares, fx, coe, g = k["shares"], k["fx"], k["cost_equity"], k["g"]
     dps = value.next_dividend(f, k, cons) * eps_factor
     roll = 1 + coe - dps / v["price"]
@@ -56,28 +56,34 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
     q = k.get("quantile")  # a scenario: the multiples' quartile in place of their median (stage 18)
     pick = lambda key, at: own[key].get(at.replace("median", f"q{round(q * 100)}") if q else at)
     multiple = lambda key: pick(key, window) or pick(key, "median")
-    group = value.peer_medians(f, today, q or 0.5) if w & {"pe_peers", "evs_peers", "peg_peers"} else {}
+    group = value.peer_medians(f, today, q or 0.5) if w & {"pe_peers", "evs_peers"} else {}
     case = lambda m: value.moat_case(m, k.get("moat_case"))  # a scenario: the moat off or on
     quartiles = lambda h: (h.quantile(0.75) - h.quantile(0.25)) / 2  # half the interquartile range: a quartile's move
     if {"dcf", "dcf_normal"} & set(w):
         roic = case(value.moat(value.line_rows(f, k, "roic", 10).dropna(), k["wacc"], k["stable_wacc"], k["excess_keep"]))
         g_dcf = dcf.tested_growth(lambda x: dcf.terminal(1.0, x, k["stable_wacc"], roic["ronic"]), k["g"])
-        path = value.paths(f, k, kind, cons | {"eps": eps}, g_dcf)
-        m = value.line_rows(f, k, "ebit_margin", 10).dropna()
-        peers_q = k.get("mature_quartiles") if path["margin_source"] == value.YOUNG_SOURCES[0] else None
-        step = min((peers_q[1] - peers_q[0]) / 2 if peers_q else quartiles(m), abs(path["target_margin"])) \
-            if len(m) >= 3 or peers_q else 0.0  # the long-run margin's quartile move: its own 10 years', or the mature
-        # peers' whose median it takes (a young firm's losses say how it got here, not where it settles: Damodaran)
-        if shift and step:  # a scenario: the long-run margin at its source's 25th / 75th percentile
-            path["margin"] = [x + step * shift * min(i + 1, value.CONVERGENCE) / value.CONVERGENCE for i, x in enumerate(path["margin"])]
-        s2c, s2c_source = (path["sales_to_capital"], "normal: new capital earns the cycle's average return") \
-            if path.get("sales_to_capital") else value.sales_to_capital(f, k, path["margin_source"])
-        x, res = value.dcf_value(f, k, path, s2c, roic["ronic"], g_term=g_dcf)
-        x, c = max(x, 0.0), k.get("comparables") if kind in comparables.TYPES else None
-        over = comparables.spread(f, k, path, s2c, roic["ronic"], g_dcf, c, float(step)) if c else None  # the mean over the
-        worth = over["mean"] if over else x  # comparable companies' revenue paths (stage 25), else the one path
+        m, peers_q = value.line_rows(f, k, "ebit_margin", 10).dropna(), k.get("mature_quartiles")
+        def part(as_kind: str, share: float, c: dict | None) -> dict:
+            path = value.paths(f, k, as_kind, cons | {"eps": eps}, g_dcf, c)
+            own = quartiles(m) if len(m) >= 3 else 0.0  # the long-run margin's quartile move: its own 10 years', or the
+            theirs = (peers_q[1] - peers_q[0]) / 2 if peers_q else own  # mature peers' for the part it takes from them (a
+            step = min((1 - path["young"]) * own + path["young"] * theirs, abs(path["target_margin"]))  # young firm's losses say how
+            # it got here, not where it settles: Damodaran)
+            if shift and step:  # a scenario: the long-run margin at its source's 25th / 75th percentile
+                path["margin"] = [x + step * shift * min(i + 1, value.CONVERGENCE) / value.CONVERGENCE for i, x in enumerate(path["margin"])]
+            s2c, source = (path["sales_to_capital"], "normal: new capital earns the cycle's average return") \
+                if path.get("sales_to_capital") else value.sales_to_capital(f, k, path["young"])
+            return {"share": share, "path": path, "s2c": s2c, "s2c_source": source, "step": float(step), "group": c}
+        cs, turning = k.get("comparables") or {}, (k.get("cycle_share") or 0.0) if kind == "cyclical" else 0.0
+        parts = [part(kind, 1 - turning, cs.get("main"))] + ([part("ordinary", turning, cs.get("growing"))] if turning else [])
+        path, s2c, s2c_source = parts[0]["path"], parts[0]["s2c"], parts[0]["s2c_source"]
+        runs = [value.dcf_value(f, k, p["path"], p["s2c"], roic["ronic"], g_term=g_dcf) for p in parts]
+        x, res = sum(p["share"] * max(v, 0.0) for p, (v, _) in zip(parts, runs)), runs[0][1]
+        over = comparables.spread(f, k, parts, roic["ronic"], g_dcf) if all(p["group"] for p in parts) else None  # the mean
+        worth = over["mean"] if over else x  # over the comparable companies' revenue paths, else the one path
         out["dcf_normal" if kind == "cyclical" else "dcf"] = {
-            "value": worth, "target": worth * roll, "one_path": x, "paths": over, "path": path, "sales_to_capital": s2c, "s2c_source": s2c_source,
+            "value": worth, "target": worth * roll, "one_path": x, "paths": over, "parts": parts, "path": path,
+            "sales_to_capital": s2c, "s2c_source": s2c_source,
             **year10_return(f, k, res),
             "moat": roic, "g": g_dcf, "terminal_multiple": dcf.terminal(1.0, g_dcf, k["stable_wacc"], roic["ronic"]),
             "years": {key: res[key] for key in ("revenue", "ebit", "nopat", "reinvestment", "fcff")},
@@ -93,10 +99,6 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
         rev = cons["ntm_revenue"] or (value.one_off(f) or {}).get("revenue") or t["revenue"] * (1 + (v.get("eps_growth_consensus") or 0))
         ev = group["ev_sales"] * rev * eps_factor
         out["evs_peers"] = {"multiple": group["ev_sales"], "target": per(ev - k["debt"] - k["minority"] - k["pref"] + k["cash"])}
-    growth = v.get("eps_growth_consensus")
-    if "peg_peers" in w and group.get("peg") and not np.isnan(group["peg"]) and growth and growth > 0 and eps_ntm > 0:
-        out["peg_peers"] = {"multiple": group["peg"], "pe": group["peg"] * growth * 100,
-                            "target": group["peg"] * growth * 100 * eps_ntm / fx}
     income = f["checks"]["income"]
     if "yield_own" in w and income.get("yield_avg_5y") and dps:
         out["yield_own"] = {"yield": income["yield_avg_5y"], "dividend": dps, "target": dps / income["yield_avg_5y"]}
@@ -243,8 +245,7 @@ def sensitivity(f: dict, k: dict, found: dict) -> dict:
     if d:
         fn = lambda c, g: value.dcf_value(f, k, d["path"], d["sales_to_capital"], d["moat"]["ronic"], c, g)[0]
         if d.get("paths"):  # the grid around the fair value: the mean over the same paths
-            fn = lambda c, g: comparables.spread(f, k, d["path"], d["sales_to_capital"], d["moat"]["ronic"], g, k["comparables"],
-                                                 d["paths"]["margin_step"], c)["mean"]
+            fn = lambda c, g: comparables.spread(f, k, d["parts"], d["moat"]["ronic"], g, c)["mean"]
         return {"method": "dcf", "cost_shift": costs, "growth": around(d["g"]), "values": dcf.grid(fn, costs, around(d["g"]))}
     if found.get("ddm"):
         x = found["ddm"]
@@ -256,8 +257,9 @@ def sensitivity(f: dict, k: dict, found: dict) -> dict:
 
 
 def main_of(found: dict, order: list[str]) -> str | None:
-    """The type's first method with a value: a DCF whose equity value is negative (counted as 0: limited liability)
-    can't give a fair value, so the next method stands in (the report names the one skipped)."""
+    """The type's first method with a value: a DCF worth 0 on every path (a negative equity value counts as 0: limited
+    liability) can't give a fair value, so the next method stands in (the report names the one skipped). Since stage 38
+    every type has paths, so a few good outcomes keep a near-zero DCF as the main method (entry 41)."""
     return next((m for m in order if ((found.get(m) or {}).get("target") or 0) > 0), None)
 
 
@@ -282,13 +284,13 @@ def implied(f: dict, k: dict, kind: str, cons: dict, today: date, main: str) -> 
     return r
 
 
-def typed(f: dict) -> tuple[str, str, dict, float | None]:
+def typed(f: dict) -> tuple[str, str, dict]:
     """The type (value.kind_of) on the fact sheet's figures and its market's norm, the last 5-year window's median
-    growth, with the base rates of companies of its size and its revenue in the history tables' currency."""
+    growth, and that market's base rates (fade.base_rates: the norm, and financials' book growth)."""
     market, t = f["market"], f["valuation"]["ttm"]
     rev = forecasts.convert(yahoo.load_fx(), t["revenue"], f["valuation"]["report_currency"], TABLE_CURRENCY[market]) if t["revenue"] else None
     rates = fade.base_rates(market, rev, {}) if rev else {}
-    return *value.kind_of(f, {"ebit": sheet.ebit(market, t)}, rates.get("recent_median")), rates, rev
+    return *value.kind_of(f, {"ebit": sheet.ebit(market, t)}, rates.get("recent_median")), rates
 
 
 def years(f: dict) -> int:
@@ -345,17 +347,24 @@ def long_line(f: dict, today: date) -> dict | None:
     return best[1] if best else None
 
 
-def path_group(f: dict, revenue: float | None, today: date) -> dict | None:
-    """The comparable companies whose revenue paths value it (comparables.group). An A+H issuer is one business on one
-    set of paths: the A market's, whose table is the longer (four 10-year cohorts against Hong Kong's one of 7), and the
-    A line's 3-year growth, else its own, else the other line's (a line without 3 clean years: 百济神州's A line)."""
-    lines = {o["market"]: of for o, of in other_lines(f, today)}
-    a = lines.get("cn") or (f if f["market"] == "cn" else None)
-    grew = next((x["summary"]["rev_cagr_3y"] for x in (a, f, *lines.values()) if x and x["summary"].get("rev_cagr_3y") is not None), None)
-    return comparables.group("cn" if a else f["market"], revenue, grew)
+def path_groups(f: dict, k: dict, kind: str, cons: dict, today: date) -> dict:
+    """The comparable companies whose revenue paths value it (growth.group), from where its own forecast ends
+    (value.handover): `main`; `growing` for the part of a cyclical valued as a growing business (value.cycle_share); and
+    `today`, from today's revenue and latest trend, for the base rates of the next 5 years. An A+H issuer is one
+    business on one set of paths: the A market's, whose table is the longer (10-year windows against Hong Kong's 7).
+    Empty for the types without a DCF of their own."""
+    if kind in FINANCIAL | {"reit", "pre_revenue"}:
+        return {}
+    market = "cn" if "cn" in {f["market"], *(o["market"] for o, _ in other_lines(f, today))} else f["market"]
+    fx, cur = yahoo.load_fx(), f["valuation"]["report_currency"]
+    at = lambda rev, g, n: growth.group(market, forecasts.convert(fx, rev, cur, TABLE_CURRENCY[market]), g, n,
+                                        forecasts.convert(fx, rev, cur, "USD"))
+    return {"main": at(*value.handover(f, k, kind, cons)),
+            "today": at(f["valuation"]["ttm"]["revenue"], value.latest_growth(f), 0),
+            **({"growing": at(*value.handover(f, k, "ordinary", cons))} if kind == "cyclical" and k.get("cycle_share") else {})}
 
 
-def one_type(f: dict, today: date) -> tuple[str, str] | None:
+def one_type(f: dict, today: date) -> tuple[str, str, dict] | None:
     """An A+H issuer's type from the line whose fact sheet has the longer history (years()), typed as that line is:
     one company with one set of accounts is one type (Damodaran's playbook types the business, not the listing).
     中国海油's A line, listed in 2022, has 8 years from 2018 and was ordinary; its H line's 10 years carry 2016's loss
@@ -363,15 +372,15 @@ def one_type(f: dict, today: date) -> tuple[str, str] | None:
     the type's tests read the operating margin, and the A line's statements (Eastmoney's CN template) give each line the
     operating profit leaves out its own row (investment income, fair-value changes: "Valuation and target price"),
     where the HK template has no row for fair-value changes, so its profit keeps them; its consensus and dividends
-    stand for both lines since stage 19. None
+    stand for both lines since stage 19. With the line's fact sheet (its cycle's growth, value.cycle_share). None
     when no other line's history is longer (or the line is the A line at equal length), or its fact sheet is of another
     kind (a financial, a REIT) or can't be built."""
     for o, of in other_lines(f, today):
         n, mine = years(of), years(f)
         if of["kind"] == f["kind"] and (n > mine or n == mine and o["market"] == "cn"):
-            kind, why, _, _ = typed(of)
+            kind, why, _ = typed(of)
             return kind, (f"its {o['market'].upper()} line's " + ("longer history" if n > mine else "type at equal history") +
-                          f" ({n} years): {why}")
+                          f" ({n} years): {why}"), of
     return None
 
 
@@ -401,15 +410,15 @@ def build(market: str, code: str, today: date | None = None) -> dict:
                    for key in ("financial", "other")}  # the forms, so the sector view is said, not hidden in every rating
     pm = shared_peers(f, today)  # the young's target margin (value.paths) and its quartiles (the scenarios)
     k |= pm
-    kind, why, rates, cur_rev = typed(f)
-    kind, why = one_type(f, today) or (kind, why)
+    kind, why, rates = typed(f)
+    kind, why, typed_by = one_type(f, today) or (kind, why, f)
     k["long_line"] = long_line(f, today)  # a line too short to read its own margins reads its issuer's other line
-    k["base_growth"] = rates.get("fifth_recent")  # companies of this size now: growth beyond the consensus (value.paths)
-    k |= {"growth_shares": fade.growth_shares(market, 1), "trend_shares": fade.growth_shares(market, 3),
-          "margin_keep": fade.margin_keep(market), "margin_fade": fade.margin_fade(market),  # stage 37's, measured
-          "excess_keep": fade.excess_keep(market)}  # stage 14's
-    k["comparables"] = None if kind in FINANCIAL | {"reit", "pre_revenue"} else path_group(f, cur_rev, today)  # stage 25
+    k["base_growth"] = rates.get("fifth_recent")  # companies of this size now: the book's growth (financials)
+    k |= {"margin_keep": fade.margin_keep(market), "margin_fade": fade.margin_fade(market),  # stage 37's, measured
+          "excess_keep": fade.excess_keep(market),  # stage 14's
+          "cycle_share": value.cycle_share(typed_by)}  # stage 38: in proportion, no step at 20%
     cons = forecasts.consensus_years(f, k, today)
+    k["comparables"] = path_groups(f, k, kind, cons, today)  # stage 38: every type valued by a DCF
     status, reason = flags(f) if kind != "pre_revenue" else ("不评级", why)
     out = {"code": f["code"], "market": market, "name": f["name"], "built": stamp(), "price": v["price"],
            "currency": v["quote_currency"], "type": kind, "type_reason": why, "inputs": k, "consensus": cons}
@@ -424,16 +433,14 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         return target if x is None else x  # base (a value of 0 stands)
     lo, hi = cons["range"] or (1.0, 1.0)
     q = rates.get("fifth_recent_quartiles") if k.get("base_growth") is not None else None
-    over = found[main].get("paths")
-    if over:  # the comparable paths' own quartiles, a year on as the value is (Morningstar's bear and bull)
+    over, cases = found[main].get("paths"), {"analysts": (at(lo), at(hi)), "moat": (at(moat_case="off"), at(moat_case="on"))}
+    if over:  # growth and the margin: the comparable paths' quartiles, a year on as the value is
         step = target / found[main]["value"]
-        cases = {"paths": (over["p25"] * step, over["p75"] * step)}
-        bear, bull = cases["paths"]
+        cases["paths"] = (over["p25"] * step, over["p75"] * step)
     else:
-        cases = {"analysts": (at(lo), at(hi)), "margin": (at(s=-1), at(s=+1)), "moat": (at(moat_case="off"), at(moat_case="on")),
-                 "growth": (at(base_growth=q[0]), at(base_growth=q[1])) if q else (target, target),
-                 "multiple": (at(quantile=0.25), at(quantile=0.75)) if main not in ABSOLUTE else (target, target)}
-        bear, bull = judge.scenarios(target, cases)
+        cases |= {"margin": (at(s=-1), at(s=+1)), "growth": (at(base_growth=q[0]), at(base_growth=q[1])) if q else (target, target),
+                  "multiple": (at(quantile=0.25), at(quantile=0.75)) if main not in ABSOLUTE else (target, target)}
+    bear, bull = judge.scenarios(target, cases)  # one rule for every type since stage 38: a label no longer sets the range
     dividend = value.next_dividend(f, k, cons)
     acts = judge.checks(f, kind)
     u = judge.uncertainty(target, bear, bull, bool(acts["widen"]), k["market_return"])
@@ -445,7 +452,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     d = found.get("dcf") or found.get("dcf_normal")
     ours = cagr(d["years"]["revenue"][4], v["ttm"]["revenue"], 5) if d else None
     rev = reverse(f, k, kind, cons, found) | {"implied_return": implied(f, k, kind, cons, today, main),
-                                              "needs": comparables.needs(f, k, d, price, k["comparables"]) if d else []}
+                                              "needs": comparables.needs(f, k, d, price, k["comparables"].get("main")) if d else []}
     roll = 1 + k["cost_equity"] - dividend / price  # as the absolute methods' targets roll forward
     for x in j["cross"]:  # what the main method would need to reach a cross-check that rates it differently
         if x["view"] != j["main_view"]:
@@ -477,15 +484,22 @@ def build(market: str, code: str, today: date | None = None) -> dict:
             "tail": judge.tail(f, sections, target, price, dividend, k["market_return"], u, j["rating"]),
             "forecast_lag": judge.lag(f),  # the price far from where the consensus moved: page 1 says the implied
             # return may move with the forecasts (sluggish forecasts)
-            "base_rates": fade.base_rates(market, cur_rev, {"forecast": ours, "implied": rev.get("implied_growth_5y"),
-                                                       "street": needs.get("implied_growth_5y")} |
-                                          {x["method"]: (x.get("needs") or {}).get("implied_growth_5y") for x in j["cross"]}) if cur_rev else {},
+            "base_rates": base_rates(k["comparables"].get("today"), {"forecast": ours, "implied": rev.get("implied_growth_5y"),
+                                                                     "street": needs.get("implied_growth_5y")} |
+                                     {x["method"]: (x.get("needs") or {}).get("implied_growth_5y") for x in j["cross"]}),
             "forecast_growth_5y": ours,
             "street": {"target": street, "upside": street / price - 1 if street else None, "ours_vs_street":
                        target / street - 1 if street else None, "target_vs_street": target12 / street - 1 if street else None, "ratings": c.get("ratings") or c.get("ratings_yahoo"),
                        "analysts": c.get("analysts"), "implied": needs, "few": few},
             "screening": {kk: f["screening"].get(kk) for kk in ("rating", "fifth", "score_rank", "universe", "in_universe", "reason")}}
     return finish(out)
+
+
+def base_rates(c: dict | None, rates: dict[str, float | None]) -> dict:
+    """How often companies like it today (growth.group: the same model as the value) grew revenue this fast over the
+    next 5 years."""
+    return {"starts": c["starts"], "firms": c["firms"], "thin": c["thin"],
+            "share_at_least": {name: growth.share_at_least(c, x) for name, x in rates.items()}} if c else {}
 
 
 def year10_return(f: dict, k: dict, res: dict) -> dict:
@@ -500,6 +514,7 @@ def year10_return(f: dict, k: dict, res: dict) -> dict:
 
 def finish(out: dict) -> dict:
     out["inputs"] = {key: x for key, x in out["inputs"].items() if key != "comparables"}  # the windows' arrays
+    out["methods"] = {m: {key: x for key, x in d.items() if key != "parts"} for m, d in (out.get("methods") or {}).items()}
     save(folder(out["market"], out["code"]) / "valuation.json", out)
     return out
 
@@ -539,8 +554,12 @@ def show(r: dict) -> str:
                      f"{'-' if d.get('roic_industry') is None else f'{d['roic_industry']:.1%}'})")
         if d.get("paths"):
             o = d["paths"]
-            lines.append(f"  paths: mean {o['mean']:.2f}, quartiles {o['p25']:.2f} / {o['p75']:.2f}, one path {d['one_path']:.2f}; {o['firms']} companies, "
-                         f"{o['windows']} windows, size fifth {o['fifth']} ({o['band']}), {o['years']} years, failed {o['failed_share']:.1%} at {o['distress']:.2f}")
+            lines.append(f"  paths: mean {o['mean']:.2f}, median {o['median']:.2f}, quartiles {o['p25']:.2f} / {o['p75']:.2f}, one path {d['one_path']:.2f}, "
+                         f"top {comparables.TOP:.0%} of paths {'-' if o['top_part'] is None else f'{o['top_part']:.0%}'} of the mean; {o['firms']} companies "
+                         f"({o['effective']:.0f} effective{', THIN' if o['thin'] else ''}; {o['smallest']:.2f}-{o['largest']:.2f} times its size, {o['larger']} as large), {o['years']} years "
+                         f"from {o['starts'][0]}-{o['starts'][1]}, failed {o['failed_share']:.1%} at {o['distress']:.2f}; at most {o['limit']:.1f}x ({o['limited']:.1%} held to it)")
+            if o.get("growing"):
+                lines.append(f"  turning: {o['growing']['share']:.0%} as a growing business ({o['growing']['mean']:.2f}), the rest on its normal year ({o['growing']['normal']:.2f})")
     for x in rv.get("needs") or []:
         lines.append(f"  price needs: margin {x['margin']:.1%}, year-10 revenue {'-' if x['multiple'] is None else f"{x['multiple']:.1f}x"}, reached by "
                      f"{'-' if x['share'] is None else f"{x['share']:.1%}"} of comparable companies")

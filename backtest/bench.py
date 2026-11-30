@@ -34,7 +34,8 @@ FAST = 0.20  # the type line's growth (value.FAST), here only to draw the sample
 UNSCORED = 10
 FUNDS = r"\bETF\b|\bfund\b|\btrust\b|\bportfolio\b|bitcoin|ether|\bnotes?\b|acquisition|\bshares\b"
 PAUSE = 2.0  # seconds between two companies' fact sheets (each source's client paces its own requests too)
-SHARED = ["rates.csv", "fx.csv", "fx_cny.csv.gz", "history", "fundamentals", "research/damodaran", "research/listings.csv.gz"]
+SHARED = ["rates.csv", "fx.csv", "fx_cny.csv.gz", "history", "fundamentals", "research/damodaran", "research/listings.csv.gz",
+          "research/gdp.csv"]
 MONTH = "06"  # the yearly date: June, after every market's annual reports are out
 
 

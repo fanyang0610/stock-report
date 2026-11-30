@@ -10,8 +10,9 @@ discrete risks as a scenario, never in the discount rate.
   the discount, 卖出 at or above 1 + the premium, else 持有. Until stage 18 a symmetric 10-75% band on the gap.
 - The level: Morningstar's bear and bull are the outcomes with a 25% chance of worse and of better, and "the distance
   between the bull and bear cases in relation to the fair value estimate was used to assign an uncertainty rating".
-  Each scenario input of the main method moves to its own quartile (rating.build: the analysts' range, the margin or
-  ROE, growth beyond the consensus, the moat off or on, a stand-in multiple's quartiles), and their effects are
+  Each scenario input of the main method moves to its own quartile (rating.build: the analysts' range, the moat off or
+  on and, with a DCF, the comparable paths' quartiles; else the margin or ROE, the book's growth or a stand-in
+  multiple's quartiles), and their effects are
   combined as independent (the root of the sum of squares: moving every input to its quartile at once is a far rarer
   case than 1 in 4). The level is the lowest whose 5-star discount covers the bear-to-bull half-range (Morningstar
   publishes no cut-offs: code's reading); an earnings red flag moves it one level up.

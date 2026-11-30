@@ -390,18 +390,12 @@
  },
  "tail": [],
  "base_rates": {
-  "years": "2009-2025",
-  "fifth": 5,
-  "count": 9941,
-  "median": 0.07314134705984499,
-  "fifth_recent": 0.04917360227684364,
-  "recent_window": "2019-2024",
-  "fifth_recent_quartiles": [
-   -0.02014526398031824,
-   0.1123623486283094
+  "starts": [
+   2010,
+   2015
   ],
-  "market_median": 0.11002944408320692,
-  "recent_median": 0.0668047641672388,
+  "firms": 125,
+  "thin": false,
   "share_at_least": {
    "forecast": 0.5886731717131073,
    "implied": 0.7469067498239613,

@@ -140,6 +140,6 @@ def test_a_short_line_reads_its_issuers_longer_line(monkeypatch):
     k = K | {"ind_sales_to_capital": 1.07, "long_line": line, "mature_margin": 0.18}
     p = value.paths(h, k, "ordinary", CONS, 0.02)
     assert p["target_margin"] == pytest.approx(0.25) and p["margin_source"] == "other line's 8-year median"
-    assert value.sales_to_capital(h, k, p["margin_source"]) == (pytest.approx(1.25), "its CN line's 5-year median")
+    assert value.sales_to_capital(h, k, p["young"]) == (pytest.approx(1.25), "its CN line's 5-year median")
     alone = value.paths(h, K | {"mature_margin": 0.18}, "ordinary", CONS, 0.02)  # without the other line it was young
-    assert alone["target_margin"] == 0.18 and alone["margin_source"] == value.YOUNG_SOURCES[0]
+    assert alone["target_margin"] == 0.18 and alone["margin_source"] == "closest profitable companies' median" and alone["young"] == 1.0

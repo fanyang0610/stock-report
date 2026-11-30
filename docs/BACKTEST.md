@@ -2801,3 +2801,507 @@ What moved each group:
 - Whether fresh forecasts, the windows or the bounds make *forecasts* more accurate: no dated consensus was kept before 2026.
 - Whether (c) helps in the US, or with R&D, on companies that were young: there is no history of either.
 - The held-out companies: stage 42.
+
+## 37. Stage 38: one growth model for every company (2026-12-01; backtest/growth.py, backtest/bench.py)
+
+PLAN.md "Forecast" ("Since stage 38") has the model, its reasons, sources and limits. This section has what the choices
+rest on and what they change. Only development companies are predicted or tabled (`bench.held`); the spot checks are
+listed apart. **The held-out companies' own past years are among the comparable companies**, as market facts (noted in
+entry 42). Every choice was made before any valuation was run with it, except those of the stage review's fixes (the last
+part of "Nothing steps" and "Whose margin after a loss?": a test or the review's figures decided them, no spot check)
+and three, each after seeing a value: the range a
+growing company's share rises over (Micron's value), when a DCF gives way (the values that fell to about 0; the rule
+first tried was taken out again), and keeping the analysts and the moat in the bear and bull (Tencent's rating changed
+when its range lost them, for a reason that has nothing to do with growth). Commands:
+
+    STOCKREPORT_DATA=data/backtest/bench/frozen uv run python -m backtest.growth compare|average|cycle|losses
+    uv run python -m backtest.bench values --label after38
+
+`values --label before38`, run before any change, equals `after37` on all 160 rows. One input was added to the frozen
+root, the World Bank's GDP table (`research/gdp.csv`, 2026-12-01), which the earlier code doesn't read; the IMF's growth
+ahead is in config.toml. backtest/growth.py reads the frozen listings to know which US filers are held out. Its first
+runs read the main checkout's copy, where 17 tickers differ: the same draw then predicted 736 US companies instead of
+753, so the US figures moved.
+
+### The weights
+
+A past company-year stands in for a company and its outcome, revenue over GDP 5 and 10 (HK 7) years on, is compared with the spread of
+what its comparable companies did, its own rows left out, by the continuous ranked probability score (lower is better)
+of the log multiples; a failure counts as 0.1 times. The table has each rule's score less the chosen one's (100
+companies, 5 times the gap in growth, 3 times in size, one year's growth): above 0 is worse. In brackets is the standard
+error, with each company counted once.
+
+All:
+
+| rule | CN (838 companies), 5 years | US (753 companies), 5 years | HK (1000 companies), 5 years | CN, 10 years | US, 10 years | HK, 7 years |
+|---|---|---|---|---|---|---|
+| 60 companies | +0.0019 (0.0008) | +0.0018 (0.0017) | +0.0014 (0.0008) | +0.0032 (0.0011) | +0.0038 (0.0017) | +0.0015 (0.0010) |
+| 200 companies | -0.0018 (0.0008) | +0.0024 (0.0019) | -0.0007 (0.0010) | -0.0019 (0.0011) | +0.0018 (0.0021) | -0.0005 (0.0011) |
+| 400 companies | -0.0020 (0.0013) | +0.0082 (0.0033) | +0.0018 (0.0019) | -0.0010 (0.0017) | +0.0066 (0.0036) | +0.0024 (0.0021) |
+| speed 1 | +0.0009 (0.0011) | +0.0042 (0.0016) | -0.0003 (0.0013) | +0.0004 (0.0015) | +0.0050 (0.0018) | +0.0018 (0.0015) |
+| speed 2 | +0.0007 (0.0007) | +0.0014 (0.0009) | -0.0005 (0.0008) | +0.0004 (0.0010) | +0.0018 (0.0010) | +0.0006 (0.0008) |
+| speed 10 | -0.0006 (0.0005) | +0.0003 (0.0006) | -0.0001 (0.0004) | +0.0003 (0.0008) | +0.0004 (0.0006) | -0.0001 (0.0004) |
+| no size reach | +0.0010 (0.0009) | -0.0045 (0.0033) | +0.0003 (0.0015) | +0.0013 (0.0008) | -0.0021 (0.0031) | +0.0010 (0.0020) |
+| size alone | +0.0067 (0.0028) | +0.0152 (0.0036) | +0.0052 (0.0026) | +0.0046 (0.0033) | +0.0157 (0.0040) | +0.0065 (0.0028) |
+| growth alone | +0.0188 (0.0043) | +0.0209 (0.0094) | +0.0108 (0.0032) | +0.0245 (0.0051) | +0.0277 (0.0092) | +0.0113 (0.0039) |
+| 2 years' growth | +0.0020 (0.0024) | -0.0002 (0.0028) | -0.0037 (0.0022) | +0.0024 (0.0029) | -0.0016 (0.0029) | -0.0013 (0.0025) |
+| 3 years' growth | -0.0007 (0.0027) | +0.0003 (0.0030) | -0.0021 (0.0024) | -0.0058 (0.0034) | -0.0024 (0.0033) | -0.0031 (0.0028) |
+| bands (stage 25) | -0.0005 (0.0030) | +0.0039 (0.0071) | +0.0047 (0.0033) | +0.0006 (0.0037) | +0.0012 (0.0068) | +0.0038 (0.0043) |
+
+Largest tenth:
+
+| rule | CN (182 companies), 5 years | US (120 companies), 5 years | HK (110 companies), 5 years | CN, 10 years | US, 10 years | HK, 7 years |
+|---|---|---|---|---|---|---|
+| 60 companies | +0.0022 (0.0014) | +0.0004 (0.0013) | +0.0028 (0.0013) | +0.0019 (0.0023) | +0.0012 (0.0012) | +0.0016 (0.0023) |
+| 200 companies | -0.0010 (0.0014) | +0.0017 (0.0017) | -0.0006 (0.0009) | +0.0030 (0.0022) | +0.0037 (0.0020) | +0.0001 (0.0029) |
+| 400 companies | -0.0010 (0.0020) | +0.0039 (0.0024) | -0.0006 (0.0009) | +0.0059 (0.0028) | +0.0060 (0.0026) | +0.0001 (0.0029) |
+| speed 1 | +0.0025 (0.0016) | +0.0016 (0.0012) | -0.0005 (0.0008) | +0.0041 (0.0022) | +0.0024 (0.0014) | +0.0009 (0.0019) |
+| speed 2 | +0.0013 (0.0011) | +0.0003 (0.0006) | -0.0002 (0.0006) | +0.0024 (0.0015) | +0.0009 (0.0009) | +0.0008 (0.0008) |
+| speed 10 | -0.0008 (0.0010) | -0.0007 (0.0005) | +0.0001 (0.0001) | -0.0003 (0.0014) | +0.0001 (0.0009) | +0.0000 (0.0002) |
+| no size reach | +0.0001 (0.0010) | -0.0018 (0.0021) | +0.0025 (0.0011) | +0.0002 (0.0011) | -0.0004 (0.0025) | -0.0062 (0.0041) |
+| size alone | +0.0026 (0.0028) | +0.0047 (0.0028) | -0.0001 (0.0013) | +0.0070 (0.0032) | +0.0055 (0.0023) | +0.0013 (0.0030) |
+| growth alone | +0.0304 (0.0079) | +0.0073 (0.0133) | +0.0537 (0.0086) | +0.0236 (0.0087) | +0.0261 (0.0152) | +0.0270 (0.0143) |
+| 2 years' growth | +0.0008 (0.0019) | +0.0004 (0.0021) | +0.0004 (0.0009) | +0.0052 (0.0026) | +0.0022 (0.0014) | -0.0026 (0.0032) |
+| 3 years' growth | -0.0002 (0.0026) | +0.0019 (0.0022) | -0.0003 (0.0006) | +0.0059 (0.0034) | +0.0021 (0.0020) | -0.0075 (0.0036) |
+| bands (stage 25) | +0.0014 (0.0032) | -0.0014 (0.0060) | +0.0185 (0.0066) | +0.0087 (0.0044) | +0.0031 (0.0062) | -0.0053 (0.0139) |
+
+20%+ over gdp:
+
+| rule | CN (272 companies), 5 years | US (264 companies), 5 years | HK (205 companies), 5 years | CN, 10 years | US, 10 years | HK, 7 years |
+|---|---|---|---|---|---|---|
+| 60 companies | +0.0018 (0.0019) | +0.0028 (0.0033) | +0.0007 (0.0023) | +0.0015 (0.0026) | +0.0069 (0.0036) | +0.0021 (0.0025) |
+| 200 companies | -0.0016 (0.0020) | -0.0026 (0.0039) | +0.0029 (0.0026) | -0.0008 (0.0026) | -0.0037 (0.0043) | +0.0001 (0.0028) |
+| 400 companies | -0.0015 (0.0032) | -0.0001 (0.0066) | +0.0043 (0.0054) | -0.0019 (0.0042) | -0.0027 (0.0076) | -0.0000 (0.0055) |
+| speed 1 | +0.0019 (0.0025) | +0.0001 (0.0030) | +0.0015 (0.0029) | -0.0003 (0.0036) | +0.0023 (0.0035) | -0.0002 (0.0030) |
+| speed 2 | +0.0002 (0.0016) | +0.0001 (0.0016) | +0.0004 (0.0014) | -0.0016 (0.0023) | +0.0006 (0.0019) | -0.0003 (0.0013) |
+| speed 10 | -0.0003 (0.0012) | -0.0012 (0.0008) | -0.0000 (0.0002) | +0.0011 (0.0016) | -0.0007 (0.0009) | -0.0001 (0.0002) |
+| no size reach | -0.0019 (0.0012) | -0.0034 (0.0072) | -0.0071 (0.0053) | -0.0008 (0.0019) | -0.0005 (0.0071) | -0.0073 (0.0070) |
+| size alone | +0.0085 (0.0065) | +0.0106 (0.0069) | +0.0093 (0.0075) | +0.0036 (0.0074) | +0.0102 (0.0081) | +0.0029 (0.0069) |
+| growth alone | +0.0083 (0.0074) | +0.0502 (0.0200) | -0.0011 (0.0088) | +0.0137 (0.0093) | +0.0500 (0.0201) | -0.0087 (0.0108) |
+| 2 years' growth | -0.0014 (0.0049) | -0.0105 (0.0058) | +0.0022 (0.0053) | -0.0010 (0.0062) | -0.0071 (0.0069) | +0.0017 (0.0057) |
+| 3 years' growth | -0.0083 (0.0059) | -0.0034 (0.0062) | +0.0041 (0.0060) | -0.0050 (0.0076) | -0.0079 (0.0075) | -0.0088 (0.0067) |
+| bands (stage 25) | -0.0086 (0.0060) | +0.0202 (0.0160) | +0.0059 (0.0103) | -0.0060 (0.0083) | +0.0247 (0.0156) | -0.0132 (0.0136) |
+
+- **Size and growth both matter.** Over 5 years size alone is worse for all companies in all three markets (2.4, 4.2 and 2.0
+  standard errors in CN, the US and HK), and so is growth alone (4.4, 2.2 and 3.4), most for the largest of CN and HK
+  (3.8 and 6.2). A first run, before the faults below were fixed, had growth alone best for the
+  largest 2% of the US: 128 rows from 38 companies, some of them breaks in the data, not growth.
+- **The number and the weight on growth hardly matter:** 2 and 10 are within 1.8 standard errors of 5 for all companies.
+  60 companies are worse over the last horizon (2.9, 2.2 and 1.5), and 400 in the US (2.5 at 5 years) and for the
+  largest of CN and the US at the last horizon (2.1 and 2.3). 200 is slightly better in CN (2.2 at 5 years). Theising, Wied and Ziggel (2022) also find that their class's size
+  matters little.
+- **The weights don't predict better than stage 25's bands overall.** For all companies the bands are within 1.4
+  standard errors in every market. For the largest, the weights do better in HK at 5 years (2.8) and not at 7, and in
+  CN at 10 years (2.0). A first run, on the history before its faults
+  were fixed and other samples, had the weights better in the US by about 2 standard errors; that didn't hold. The
+  reason for the weights is that nothing steps.
+- **Three years' growth is slightly better over the last horizon** in all three markets (1.7, 0.7 and 1.1 standard
+  errors) and isn't used (PLAN.md).
+- **The size limit isn't there to predict better.** Without it, the US is slightly better (1.4 standard errors at 5
+  years, 0.7 at 10). With it, HK's largest are better at 5 years (2.3) and worse at 7 (1.5). Entry 38(b) asks for it.
+
+Without a size limit, how many times smaller than the company its smallest comparable company is, for the middle 80%
+of companies by size. The limit of 3 follows the 90th percentile:
+
+| market | median | 90th percentile | 95th |
+|---|---|---|---|
+| cn | 1.21 | 1.55 | 2.05 |
+| us | 1.52 | 3.11 | 5.76 |
+| hk | 1.65 | 3.41 | 6.71 |
+
+### Mean, trimmed mean or median
+
+The comparable companies' revenue multiple over the last measured year (10; HK 7), over the company-years
+predicted, summed, against what those companies did: 1 is right. In brackets are the 5th and 95th percentiles of 400
+resamples of companies. The start years are the same on both sides, so it doesn't test whether the next decade is like
+the last.
+
+| market | companies predicted | n | mean | trimmed 10% each side | trimmed top 10% | median |
+|---|---|---|---|---|---|---|
+| cn | all | 2477 | 0.84 (0.70-1.00) | 0.55 (0.45-0.66) | 0.50 (0.42-0.59) | 0.46 (0.38-0.56) |
+| cn | small third | 1062 | 0.71 (0.55-0.99) | 0.42 (0.32-0.57) | 0.38 (0.29-0.52) | 0.34 (0.25-0.46) |
+| cn | middle third | 984 | 1.04 (0.94-1.13) | 0.74 (0.67-0.81) | 0.66 (0.61-0.72) | 0.63 (0.58-0.69) |
+| cn | large third | 827 | 1.06 (0.98-1.15) | 0.82 (0.76-0.88) | 0.74 (0.68-0.80) | 0.72 (0.67-0.78) |
+| cn | largest tenth | 250 | 1.06 (0.97-1.15) | 0.90 (0.83-0.98) | 0.81 (0.75-0.88) | 0.81 (0.75-0.89) |
+| cn | 20%+ over GDP | 940 | 0.91 (0.70-1.16) | 0.56 (0.43-0.73) | 0.50 (0.38-0.66) | 0.44 (0.33-0.59) |
+| cn | 0-20% over GDP | 1391 | 1.01 (0.94-1.09) | 0.73 (0.68-0.78) | 0.66 (0.61-0.71) | 0.63 (0.59-0.68) |
+| cn | below GDP | 1647 | 0.71 (0.51-0.96) | 0.46 (0.32-0.65) | 0.41 (0.30-0.57) | 0.38 (0.28-0.55) |
+| us | all | 1862 | 1.02 (0.73-1.45) | 0.36 (0.27-0.51) | 0.32 (0.24-0.47) | 0.26 (0.18-0.37) |
+| us | small third | 798 | 1.01 (0.67-1.74) | 0.18 (0.12-0.30) | 0.16 (0.10-0.26) | 0.07 (0.04-0.11) |
+| us | middle third | 672 | 1.09 (0.91-1.27) | 0.74 (0.63-0.86) | 0.66 (0.55-0.77) | 0.63 (0.53-0.74) |
+| us | large third | 553 | 1.00 (0.93-1.07) | 0.86 (0.80-0.93) | 0.78 (0.73-0.85) | 0.81 (0.76-0.87) |
+| us | largest tenth | 144 | 0.98 (0.89-1.08) | 0.89 (0.81-0.97) | 0.81 (0.74-0.90) | 0.82 (0.75-0.91) |
+| us | 20%+ over GDP | 857 | 0.85 (0.57-1.48) | 0.25 (0.18-0.42) | 0.22 (0.15-0.37) | 0.13 (0.09-0.22) |
+| us | 0-20% over GDP | 1107 | 1.10 (0.95-1.28) | 0.69 (0.60-0.79) | 0.62 (0.54-0.71) | 0.60 (0.52-0.69) |
+| us | below GDP | 1299 | 1.19 (0.75-1.93) | 0.33 (0.22-0.51) | 0.29 (0.20-0.46) | 0.24 (0.16-0.39) |
+| us | $50m revenue or more | 1373 | 1.07 (0.95-1.17) | 0.76 (0.68-0.84) | 0.68 (0.62-0.76) | 0.66 (0.59-0.72) |
+| us | $300m or more, below GDP | 698 | 1.17 (1.09-1.25) | 0.91 (0.84-0.97) | 0.82 (0.76-0.88) | 0.85 (0.80-0.91) |
+| us | $300m or more, 0-20% over GDP | 763 | 1.01 (0.96-1.07) | 0.85 (0.81-0.90) | 0.77 (0.73-0.82) | 0.79 (0.75-0.84) |
+| us | $300m or more, 20%+ over GDP | 391 | 1.03 (0.78-1.35) | 0.69 (0.53-0.88) | 0.62 (0.47-0.79) | 0.56 (0.40-0.72) |
+| hk | all | 1342 | 1.06 (0.92-1.24) | 0.59 (0.51-0.69) | 0.54 (0.45-0.62) | 0.51 (0.43-0.59) |
+| hk | small third | 523 | 1.14 (0.88-1.55) | 0.41 (0.32-0.55) | 0.37 (0.29-0.49) | 0.32 (0.24-0.43) |
+| hk | middle third | 534 | 0.98 (0.86-1.11) | 0.72 (0.64-0.81) | 0.64 (0.56-0.72) | 0.62 (0.55-0.71) |
+| hk | large third | 458 | 0.97 (0.92-1.03) | 0.86 (0.81-0.91) | 0.78 (0.74-0.84) | 0.81 (0.76-0.86) |
+| hk | largest tenth | 149 | 0.96 (0.88-1.04) | 0.89 (0.81-0.97) | 0.81 (0.75-0.88) | 0.84 (0.77-0.92) |
+| hk | 20%+ over GDP | 571 | 1.10 (0.85-1.42) | 0.53 (0.40-0.67) | 0.47 (0.37-0.61) | 0.42 (0.33-0.54) |
+| hk | 0-20% over GDP | 743 | 0.94 (0.81-1.06) | 0.68 (0.61-0.77) | 0.62 (0.54-0.69) | 0.62 (0.54-0.70) |
+| hk | below GDP | 1024 | 1.11 (0.85-1.41) | 0.59 (0.47-0.74) | 0.53 (0.41-0.67) | 0.50 (0.40-0.64) |
+
+- **The mean is the only one that isn't too low nearly everywhere.** Its range leaves out 1 in CN's small third and
+  companies growing below GDP (0.71 both: too low) and, most clearly, in US companies of $300m or more growing below GDP
+  (1.17, 1.09-1.25: too high). With this many groups some would by chance. Nothing was fitted to them; entry 42 checks the two growing below GDP on the held-out companies.
+- A few companies with extreme growth swing the totals (US shells' 10-year multiples reach 1,741). A first run on 2,500
+  company-years gave CN 1.06 (0.99-1.14): its sample missed them, so its range looked too sure.
+
+In the valuations of the development companies whose main method is the DCF (medians and middle halves; "thin" is under
+100 effective companies):
+
+| market | companies | mean over median | top 10% of paths' part of the mean | median path worth 0 | thin | over 0.5% of weight held to a limit | most held |
+|---|---|---|---|---|---|---|---|
+| cn | 33 | 1.24 (1.12-1.27) | 27% (22%-33%) | 2 | 1 | 1 | 3% |
+| hk | 36 | 1.09 (1.05-1.18) | 24% (18%-33%) | 7 | 4 | 11 | 3% |
+| us | 37 | 1.06 (1.02-1.14) | 21% (17%-29%) | 6 | 1 | 4 | 1% |
+
+The spot checks valued by a DCF (per share, before the 12 months' roll; "like" is the effective number of companies,
+"as large" how many were at least as large at a start, and "limit" the most a path may multiply revenue by to year 10):
+
+| market | code | mean | median | top 10% | companies | like | as large | held to a limit | limit |
+|---|---|---|---|---|---|---|---|---|---|
+| cn | 688180 | 12.42 | 10.36 | 30% | 126 | 100 | 1509 | 0% | 58.6x |
+| cn | 002594 | 112.49 | 109.83 | 16% | 23 | 20 | 6 | 3% | 2.6x |
+| cn | 000858 | 123.24 | 108.31 | 20% | 119 | 100 | 232 | 0% | 15.0x |
+| cn | 600276 | 36.44 | 33.32 | 19% | 123 | 100 | 259 | 0% | 15.0x |
+| cn | 600519 | 1918.13 | 1651.26 | 24% | 124 | 100 | 60 | 3% | 7.1x |
+| cn | 601088 | 71.47 | 64.71 | 19% | 92 | 74 | 24 | 2% | 4.0x |
+| cn | 688235 | 197.04 | 174.54 | 20% | 128 | 100 | 186 | 0% | 11.6x |
+| cn | 688795 | 70.01 | 53.77 | 29% | 133 | 100 | 1023 | 0% | 58.6x |
+| us | SNOW | 30.49 | 27.30 | 21% | 131 | 100 | 447 | 0% | 27.5x |
+| us | AAPL | 203.50 | 191.52 | 17% | 20 | 17 | 3 | 4% | 2.4x |
+| us | AMZN | 107.62 | 106.26 | 14% | 10 | 6 | 2 | 38% | 1.5x |
+| us | BABA | 115.21 | 109.70 | 16% | 78 | 65 | 22 | 2% | 5.4x |
+| us | LLY | 492.68 | 445.33 | 22% | 128 | 100 | 41 | 1% | 8.4x |
+| us | MU | 629.25 | 611.10 | 16% | 122 | 100 | 52 | 1% | 9.6x |
+| us | NVDA | 173.27 | 156.94 | 19% | 20 | 17 | 3 | 6% | 2.5x |
+| us | NVO | 83.79 | 78.29 | 19% | 125 | 100 | 96 | 0% | 9.6x |
+| us | PLTR | 35.45 | 26.10 | 32% | 138 | 100 | 325 | 1% | 27.5x |
+| us | TSM | 302.49 | 272.20 | 20% | 66 | 54 | 18 | 4% | 4.6x |
+| hk | 00700 | 462.17 | 455.08 | 15% | 29 | 24 | 5 | 13% | 2.9x |
+| hk | 01211 | 84.99 | 81.85 | 15% | 23 | 20 | 6 | 3% | 2.6x |
+
+### Faults found in the history
+
+Found by looking at which company sets each limit: financials among the companies (Ping An and Prudential set limits),
+HK's RMB counters and share classes counted twice, and Tigo Energy's revenue tagged 1,000 times too high in every year.
+All are fixed in `growth.panel`: 136 financials leave CN; 77 duplicate lines and then 206 financials leave HK; the
+units test takes Tigo and Glucotrack out of the US, and 578 financials leave it. PLAN.md has the rules and what remains: Prudential, filers whose
+number changed, and revenue that changed definition. The effect on the values is the "history" column below.
+
+### Do a growing cyclical's good years last?
+
+Economy-driven cyclicals (value.CYCLICAL_INDUSTRIES; today's listings; spot checks and held-out companies left out) in a
+year whose net margin was 3 points or more above its average of up to 10 years: what was left 3 and 5 years later, by
+revenue growth across the cycle (70 companies; medians, with the 5th and 95th percentiles of resampled companies).
+
+| years on | growth across the cycle | good years | companies | gap kept | profit | revenue |
+|---|---|---|---|---|---|---|
+| 3 | up to 6% | 57 | 27 | 0.89 (0.38-1.28) | 0.91 (0.67-1.21) | 0.96 (0.78-1.23) |
+| 3 | 6-12% | 47 | 28 | 0.19 (-0.20-0.82) | 0.48 (0.39-0.95) | 0.92 (0.83-1.19) |
+| 3 | 12-20% | 36 | 22 | 0.49 (0.04-0.79) | 0.82 (0.54-0.99) | 1.14 (1.00-1.24) |
+| 3 | 20-25% | 8 | 8 | 0.07 (-0.81-2.33) | 0.48 (0.21-2.19) | 1.23 (0.85-1.35) |
+| 3 | 25% or more | 27 | 17 | -0.13 (-0.67-0.84) | 0.64 (0.43-0.90) | 1.04 (0.90-1.45) |
+| 5 | up to 6% | 40 | 19 | 1.13 (0.29-1.77) | 1.09 (0.55-1.90) | 1.37 (0.64-1.99) |
+| 5 | 6-12% | 23 | 17 | 0.18 (0.06-1.88) | 0.83 (0.40-1.62) | 1.21 (1.09-1.81) |
+| 5 | 12-20% | 18 | 10 | 0.17 (-0.26-0.84) | 0.79 (0.35-1.14) | 1.25 (1.05-1.83) |
+| 5 | 20-25% | 2 | 2 | 0.98 (0.73-1.23) | 1.35 (1.29-1.41) | 1.33 (1.28-1.39) |
+| 5 | 25% or more | 10 | 6 | 0.03 (-2.32-1.56) | 0.94 (-0.52-1.08) | 1.70 (1.19-1.78) |
+
+Good years don't last longer in faster-growing cyclicals, and the groups are small (2-28 companies), so it can't show
+where the share should start. The first version started it at the market's norm, with no source: it made Micron (a spot
+check) 47% a growing business and nearly doubled its value (752.78 → 1,455.86), because a peak year raises both the
+measure and the forecasts it is valued on. The range became the one this plan already cites, Lynch's 20-25% (Micron
+674.74). The change came after seeing that value, so it is said here; the source and this table, not Micron's value,
+are the reason.
+
+### Whose margin after a loss?
+
+Whose margin a company with losses settles on was left as it was before the stage review, whose figures showed that its
+growth rule was a step. So it was tested: company-years in CN (from 2009) and HK (from 2015) with 5 years' net margins
+or more of the last 8 and a positive median. One rule reads the company's own 8-year median; the other, the median of
+the 10 profitable companies closest in gross margin and industry that year. Each is compared with the median margin
+around 3 and 5 years later (losses counted). The last column is the peers' error less its own: **above 0, its own
+predicts better** (the standard error in brackets, each company counted once).
+
+| market | years on | group | company-years | companies | its own median's error | its peers' error | peers' less its own (standard error) |
+|---|---|---|---|---|---|---|---|
+| cn | 3 | a loss now, 3 points or more | 1687 | 973 | 0.1951 | 0.1956 | -0.0039 (0.0021) |
+| cn | 3 | a loss now, under 3 points | 277 | 242 | 0.0891 | 0.0936 | +0.0032 (0.0028) |
+| cn | 3 | a past loss, grew 0-10% | 781 | 461 | 0.0844 | 0.0964 | +0.0122 (0.0025) |
+| cn | 3 | a past loss, grew 10-20% | 628 | 391 | 0.0867 | 0.0965 | +0.0103 (0.0030) |
+| cn | 3 | a past loss, grew 20-25% | 202 | 164 | 0.0962 | 0.1033 | +0.0064 (0.0041) |
+| cn | 3 | a past loss, grew 25% or more | 880 | 382 | 0.1162 | 0.1188 | +0.0054 (0.0034) |
+| cn | 3 | a past loss, grew below 0 | 988 | 518 | 0.1305 | 0.1390 | +0.0090 (0.0026) |
+| cn | 5 | a loss now, 3 points or more | 1071 | 698 | 0.1728 | 0.1725 | -0.0041 (0.0028) |
+| cn | 5 | a loss now, under 3 points | 152 | 137 | 0.0946 | 0.0982 | +0.0027 (0.0029) |
+| cn | 5 | a past loss, grew 0-10% | 530 | 343 | 0.1008 | 0.1093 | +0.0081 (0.0029) |
+| cn | 5 | a past loss, grew 10-20% | 415 | 278 | 0.1089 | 0.1170 | +0.0069 (0.0035) |
+| cn | 5 | a past loss, grew 20-25% | 141 | 123 | 0.1081 | 0.1165 | +0.0070 (0.0041) |
+| cn | 5 | a past loss, grew 25% or more | 653 | 291 | 0.1424 | 0.1515 | +0.0116 (0.0036) |
+| cn | 5 | a past loss, grew below 0 | 731 | 409 | 0.1400 | 0.1457 | +0.0064 (0.0028) |
+| hk | 3 | a loss now, 3 points or more | 557 | 342 | 0.3578 | 0.3386 | -0.0180 (0.0068) |
+| hk | 3 | a loss now, under 3 points | 150 | 122 | 0.1240 | 0.1311 | +0.0056 (0.0064) |
+| hk | 3 | a past loss, grew 0-10% | 141 | 109 | 0.2142 | 0.2107 | +0.0050 (0.0122) |
+| hk | 3 | a past loss, grew 10-20% | 99 | 76 | 0.1887 | 0.1947 | +0.0084 (0.0087) |
+| hk | 3 | a past loss, grew 20-25% | 23 | 22 | 0.2065 | 0.2289 | +0.0208 (0.0090) |
+| hk | 3 | a past loss, grew 25% or more | 112 | 74 | 0.2297 | 0.2202 | -0.0146 (0.0151) |
+| hk | 3 | a past loss, grew below 0 | 192 | 137 | 0.3014 | 0.2995 | -0.0074 (0.0137) |
+| hk | 5 | a loss now, 3 points or more | 251 | 203 | 0.3645 | 0.3321 | -0.0315 (0.0111) |
+| hk | 5 | a loss now, under 3 points | 75 | 68 | 0.1343 | 0.1586 | +0.0245 (0.0100) |
+| hk | 5 | a past loss, grew 0-10% | 61 | 55 | 0.2552 | 0.2724 | +0.0179 (0.0102) |
+| hk | 5 | a past loss, grew 10-20% | 44 | 38 | 0.2078 | 0.2175 | +0.0108 (0.0136) |
+| hk | 5 | a past loss, grew 20-25% | 7 | 7 | 0.1301 | 0.1164 | -0.0137 (0.0245) |
+| hk | 5 | a past loss, grew 25% or more | 57 | 46 | 0.3652 | 0.3634 | -0.0053 (0.0249) |
+| hk | 5 | a past loss, grew below 0 | 66 | 59 | 0.3117 | 0.3201 | +0.0140 (0.0182) |
+| cn | 3 | a past loss, all | 3479 | 911 | 0.1066 | 0.1146 | +0.0108 (0.0018) |
+| cn | 5 | a past loss, all | 2470 | 713 | 0.1252 | 0.1329 | +0.0091 (0.0020) |
+| hk | 3 | a past loss, all | 567 | 268 | 0.2420 | 0.2406 | -0.0007 (0.0086) |
+| hk | 5 | a past loss, all | 235 | 157 | 0.2852 | 0.2929 | +0.0083 (0.0089) |
+
+- **A past loss year:** in CN its own median is closer at every growth rate, 25% or more included (3 years on +0.0108,
+  6.0 standard errors, and 5 years on +0.0091, 4.6, over all rates). HK's is no different at 3 years and 0.9 at 5. So growth doesn't decide whose
+  margin it is, and a past loss year no longer takes anything from its own median.
+- **A loss now of 3 points or more:** the peers' is closer (CN 1.9 and 1.5 standard errors, HK 2.6 and 2.8). **Under 3
+  points,** its own is, most clearly in HK over 5 years (2.5). So the share from its peers rises from 0 at no loss to all of it at 3
+  points. Where the lines between them should be wasn't tested.
+- Limits: net margins; the US can't be tested (its tables start in 2015 and hold today's largest); gross margin alone
+  for the peers; today's sectors.
+
+### Nothing steps
+
+- **The old line:** the bench's 19% to 21% test moves only the past 3 years' growth. Before, the value changed by a
+  median of 0.11 (CN), 0.05 (HK) and 0.18 (US), and by 0.94, 0.86 and 2.16 at the 90th percentile. Now it changes by 0 for
+  every one of the 132 companies tested, spot checks included, though 81 of them change name there (ordinary to fast grower).
+- **What the stage review found:** a version whose median and 90th percentile were 0, 0 and 0 and 0, 0.12 and 0.22 (CN,
+  HK and the US) still had steps, which the report of those two figures hid. Growth was tested before the payout, so 8 dividend payers (PG&E
+  -83%, Kimberly-Clark -39%, 中国神华 +38%, Blackstone +14%) changed their main method at 20%. And a past loss year counted
+  from 20% to 25% growth, so 12 companies' values moved by 7% to 208% between 19% and 21% (国泰航空 100%, Live Nation
+  77%). The payout now comes first; the growth rule for a past loss year is gone (next part). Against the version reviewed, 6 of 152
+  values move by more than 5%, 4 of them HK companies with a past loss year, and 2 ratings change. The other fixes: the 10 nearest
+  companies all count (one had no weight), and a company's growth is set against its own year's GDP growth as the
+  history's is (it was the years' average: 4.1% in the US, against 6.0% in 2026).
+- **A real move:** growth now comes from the forecast, so the growth where the paths start was moved itself, on the 104
+  development companies valued by a DCF (one-off script). The value changes by a median of 0.9% from 17% to 19%, 0.8%
+  from 19% to 21% and 0.7% from 21% to 23% (90th percentile: 4.8%, 4.1% and 5.0%). The largest single changes are 0.39,
+  0.47 and 0.20 (in logs). Revenue 1% higher where the paths start moves it by a median of 0.1% (90th percentile 1.1%;
+  the largest 0.11).
+- **The limits do step** where a company passes a record holder's size (over 10 years, the US's fall from 9.6 times at
+  $100bn to 4.8 at $200bn and 3.1 from $300bn, CN's from 11.3 at ¥100bn to 3.3 from ¥1,000bn). They hold few paths, so it
+  hardly shows: moving the revenue where the paths start by a point at a time, from -10% to +10%, the largest
+  single-point change in the value is 0.5% for NVIDIA, Apple, Amazon, TSMC, Lilly, Tencent and BYD A (one-off script).
+- **A cyclical at 25%:** its DCF is continuous there, but its cross-checks change (entry 41).
+- tests/test_research_growth.py walks across each old growth band in steps of a tenth of a point, and each old size
+  fifth in steps of half a percent.
+
+### Before and after (development companies)
+
+Value over price, before → after. The later columns are what each change adds: the mean log change of the value with it
+on against with it switched back, with the mean size of that change in brackets, on companies with the same main method
+and a value over 2% of the price both ways. They come from a one-off script, not committed. **The run with nothing
+switched back equals `after38` on all 157 valued rows.** They don't add up: the changes act together.
+- **G** is the growth model as a whole. Stage 37's growth rules (its bands, the one path and its base rates) put back in
+  the new code give `before38` within 0.5% for 129 of 152 values and within 2% for 133; the others differ by the
+  changes that aren't growth.
+- The rest switch off one part of the new model: **pace** (matching on growth as well as size), **reach** (the size
+  limit), **limits**, **mean** (the mean instead of the median), **history** (the faults fixed), **GDP ahead** (the
+  IMF's growth instead of the last five years'), **paths** (the types that had one path, on the mean of the paths
+  instead of the new central path), **young** (the long-run margin without the old steps at a loss and at 20% growth),
+  **cyclical** (its share in proportion) and **payout first** (dividend payers before growth: no effect at the
+  companies' real growth).
+
+#### By market
+
+| market | n | median | middle half | under 1/3 | over 3 | median move | G | pace | reach | limits | mean | history | GDP ahead | paths | young | cyclical | payout first |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 39 | 1.08 → 0.93 | 0.37-1.91 → 0.34-2.03 | 0.26 → 0.26 | 0.13 → 0.10 | +9% | +0.11 (0.13) | +0.02 (0.06) | +0.00 (0.00) | -0.00 (0.00) | +0.16 (0.16) | -0.00 (0.01) | -0.03 (0.03) | +0.03 (0.04) | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | 40 | 1.07 → 1.18 | 0.54-2.30 → 0.50-1.86 | 0.15 → 0.15 | 0.12 → 0.15 | +0% | +0.07 (0.15) | -0.00 (0.07) | -0.04 (0.05) | -0.00 (0.00) | +0.13 (0.15) | -0.04 (0.06) | -0.00 (0.03) | +0.01 (0.02) | -0.08 (0.08) | +0.00 (0.00) | +0.00 (0.00) |
+| us | 46 | 1.11 → 0.91 | 0.72-1.44 → 0.37-1.20 | 0.13 → 0.24 | 0.07 → 0.07 | -10% | -0.01 (0.19) | -0.04 (0.07) | +0.00 (0.00) | -0.00 (0.00) | +0.06 (0.07) | -0.00 (0.01) | -0.05 (0.16) | +0.01 (0.04) | -0.04 (0.04) | +0.00 (0.00) | +0.00 (0.00) |
+#### By type
+
+| market | type | n | median | middle half | under 1/3 | over 3 | median move | G | pace | reach | limits | mean | history | GDP ahead | paths | young | cyclical | payout first |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | bank | 2 | 1.55 → 1.55 | 1.53-1.56 → 1.53-1.56 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | broker | 1 | 0.75 → 0.75 | 0.75-0.75 → 0.75-0.75 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | cyclical | 6 | 1.76 → 1.98 | 0.95-1.83 → 1.18-2.07 | 0.00 → 0.00 | 0.17 → 0.17 | +17% | +0.17 (0.17) | +0.00 (0.00) | +0.00 (0.00) | -0.00 (0.00) | +0.25 (0.25) | +0.00 (0.01) | -0.04 (0.04) | +0.05 (0.06) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | fast_grower | 8 | 1.21 → 0.57 | 0.46-2.28 → 0.25-1.82 | 0.25 → 0.38 | 0.12 → 0.00 | -2% | +0.03 (0.08) | +0.02 (0.07) | +0.00 (0.00) | +0.00 (0.00) | +0.11 (0.12) | -0.01 (0.02) | -0.03 (0.04) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | income | 1 | 1.13 → 1.35 | 1.13-1.13 → 1.35-1.35 | 0.00 → 0.00 | 0.00 → 0.00 | +20% | +0.18 (0.18) | +0.12 (0.12) | +0.00 (0.00) | +0.00 (0.00) | +0.22 (0.22) | -0.00 (0.00) | -0.03 (0.03) | -0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | loss_making | 6 | 0.20 → 0.25 | 0.12-0.28 → 0.16-0.49 | 0.83 → 0.67 | 0.17 → 0.17 | -4% | -0.04 (0.04) | +0.01 (0.07) | +0.00 (0.00) | +0.00 (0.00) | +0.12 (0.12) | +0.00 (0.01) | -0.01 (0.02) | +0.00 (0.00) | -0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | ordinary | 15 | 1.08 → 1.09 | 0.49-2.19 → 0.47-2.50 | 0.20 → 0.20 | 0.13 → 0.13 | +13% | +0.19 (0.19) | +0.03 (0.07) | +0.00 (0.00) | -0.00 (0.00) | +0.20 (0.20) | -0.00 (0.01) | -0.03 (0.03) | +0.05 (0.08) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | bank | 1 | 1.09 → 1.09 | 1.09-1.09 → 1.09-1.09 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | broker | 1 | 0.99 → 0.99 | 0.99-0.99 → 0.99-0.99 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | cyclical | 1 | 9.33 → 10.56 | 9.33-9.33 → 10.56-10.56 | 0.00 → 0.00 | 1.00 → 1.00 | +13% | +0.12 (0.12) | +0.00 (0.00) | +0.00 (0.00) | -0.00 (0.00) | +0.17 (0.17) | -0.03 (0.03) | -0.04 (0.04) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | fast_grower | 7 | 2.46 → 1.40 | 1.20-3.00 → 1.29-1.66 | 0.14 → 0.14 | 0.29 → 0.14 | -36% | +0.06 (0.10) | +0.01 (0.07) | +0.01 (0.01) | -0.00 (0.00) | +0.15 (0.15) | -0.02 (0.02) | -0.03 (0.03) | +0.00 (0.00) | -0.49 (0.49) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | holding | 1 | 2.73 → 2.84 | 2.73-2.73 → 2.84-2.84 | 0.00 → 0.00 | 0.00 → 0.00 | +4% | +0.04 (0.04) | -0.00 (0.00) | +0.00 (0.00) | -0.00 (0.00) | +0.05 (0.05) | -0.01 (0.01) | -0.02 (0.02) | -0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | insurer | 2 | 1.83 → 1.83 | 1.64-2.01 → 1.64-2.01 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | loss_making | 11 | 0.45 → 0.44 | 0.27-0.56 → 0.21-0.53 | 0.36 → 0.36 | 0.00 → 0.00 | -0% | -0.11 (0.14) | +0.03 (0.13) | -0.14 (0.14) | +0.00 (0.00) | +0.02 (0.07) | -0.14 (0.16) | +0.02 (0.03) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | ordinary | 16 | 1.66 → 1.66 | 0.83-2.36 → 0.77-2.46 | 0.06 → 0.06 | 0.12 → 0.25 | +6% | +0.19 (0.23) | -0.03 (0.04) | -0.02 (0.02) | -0.00 (0.00) | +0.20 (0.22) | -0.00 (0.02) | -0.00 (0.04) | +0.03 (0.04) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | bank | 3 | 1.15 → 1.15 | 1.14-1.25 → 1.14-1.25 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | cyclical | 2 | 1.46 → 1.30 | 1.43-1.50 → 1.26-1.35 | 0.00 → 0.00 | 0.00 → 0.00 | -11% | -0.12 (0.12) | +0.00 (0.00) | +0.00 (0.00) | -0.00 (0.00) | +0.20 (0.20) | +0.01 (0.02) | -0.22 (0.22) | -0.03 (0.03) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | fast_grower | 2 | 1.25 → 1.07 | 1.20-1.29 → 1.02-1.11 | 0.00 → 0.00 | 0.00 → 0.00 | -15% | -0.16 (0.16) | +0.02 (0.02) | +0.00 (0.00) | -0.00 (0.00) | +0.10 (0.10) | +0.01 (0.01) | -0.18 (0.18) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | income | 5 | 1.30 → 0.66 | 0.70-1.31 → 0.37-1.31 | 0.00 → 0.20 | 0.00 → 0.00 | +0% | +0.10 (0.13) | +0.05 (0.05) | +0.00 (0.00) | -0.00 (0.00) | +0.09 (0.09) | -0.01 (0.01) | +0.05 (0.09) | +0.14 (0.17) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | insurer | 2 | 1.33 → 1.33 | 1.14-1.51 → 1.14-1.51 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | loss_making | 6 | 0.69 → 0.58 | 0.36-1.84 → 0.28-1.03 | 0.17 → 0.50 | 0.00 → 0.17 | -13% | +0.31 (0.43) | +0.01 (0.03) | +0.01 (0.02) | -0.01 (0.01) | +0.07 (0.09) | +0.00 (0.01) | +0.02 (0.26) | +0.00 (0.00) | -0.34 (0.34) | +0.00 (0.00) | +0.00 (0.00) |
+| us | ordinary | 25 | 1.05 → 0.74 | 0.67-1.45 → 0.31-1.10 | 0.20 → 0.28 | 0.12 → 0.08 | -15% | -0.10 (0.19) | -0.09 (0.11) | +0.00 (0.00) | +0.00 (0.00) | +0.05 (0.07) | -0.00 (0.02) | -0.08 (0.19) | -0.02 (0.04) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | reit | 1 | 0.93 → 0.93 | 0.93-0.93 → 0.93-0.93 | 0.00 → 0.00 | 0.00 → 0.00 | +0% | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+#### By size
+
+| market | size | n | median | middle half | under 1/3 | over 3 | median move | G | pace | reach | limits | mean | history | GDP ahead | paths | young | cyclical | payout first |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | high | 14 | 0.94 → 0.68 | 0.31-1.85 → 0.33-1.71 | 0.29 → 0.29 | 0.21 → 0.14 | +8% | +0.07 (0.08) | +0.02 (0.05) | +0.00 (0.00) | -0.00 (0.00) | +0.12 (0.12) | -0.01 (0.01) | -0.03 (0.03) | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | low | 14 | 1.60 → 1.95 | 0.50-2.35 → 0.85-2.76 | 0.21 → 0.21 | 0.14 → 0.14 | +18% | +0.17 (0.20) | +0.03 (0.08) | +0.00 (0.00) | -0.00 (0.00) | +0.22 (0.22) | -0.00 (0.01) | -0.03 (0.04) | -0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | mid | 11 | 0.69 → 0.76 | 0.41-1.47 → 0.31-1.49 | 0.27 → 0.27 | 0.00 → 0.00 | +5% | +0.06 (0.08) | +0.01 (0.04) | +0.00 (0.00) | -0.00 (0.00) | +0.14 (0.15) | -0.00 (0.01) | -0.02 (0.02) | +0.12 (0.13) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | high | 14 | 1.52 → 1.56 | 1.01-2.59 → 1.01-2.09 | 0.07 → 0.07 | 0.21 → 0.14 | +1% | +0.07 (0.09) | -0.02 (0.02) | +0.00 (0.00) | -0.00 (0.00) | +0.08 (0.10) | +0.00 (0.01) | +0.00 (0.03) | +0.00 (0.01) | -0.13 (0.13) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | low | 13 | 0.76 → 0.76 | 0.48-2.54 → 0.46-1.61 | 0.08 → 0.08 | 0.08 → 0.23 | +9% | +0.18 (0.27) | +0.04 (0.13) | -0.13 (0.13) | -0.00 (0.00) | +0.24 (0.27) | -0.12 (0.14) | -0.00 (0.03) | +0.03 (0.03) | -0.03 (0.03) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | mid | 13 | 0.64 → 0.69 | 0.29-2.04 → 0.24-1.65 | 0.31 → 0.31 | 0.08 → 0.08 | -4% | -0.05 (0.10) | -0.04 (0.05) | -0.00 (0.01) | +0.00 (0.00) | +0.07 (0.09) | -0.01 (0.01) | -0.00 (0.03) | +0.00 (0.01) | -0.06 (0.06) | +0.00 (0.00) | +0.00 (0.00) |
+| us | high | 16 | 1.15 → 0.90 | 0.85-1.32 → 0.64-1.16 | 0.12 → 0.25 | 0.00 → 0.00 | -13% | +0.03 (0.21) | -0.03 (0.05) | -0.00 (0.00) | -0.00 (0.00) | +0.06 (0.07) | -0.00 (0.01) | -0.02 (0.17) | +0.04 (0.06) | -0.13 (0.13) | +0.00 (0.00) | +0.00 (0.00) |
+| us | low | 16 | 1.17 → 0.90 | 0.65-1.62 → 0.45-1.47 | 0.12 → 0.19 | 0.12 → 0.19 | -11% | -0.05 (0.20) | -0.03 (0.07) | +0.01 (0.01) | -0.00 (0.00) | +0.09 (0.10) | -0.01 (0.02) | -0.11 (0.15) | -0.02 (0.04) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | mid | 14 | 1.02 → 0.91 | 0.71-1.20 → 0.32-1.09 | 0.14 → 0.29 | 0.07 → 0.00 | -4% | -0.03 (0.13) | -0.07 (0.10) | +0.00 (0.00) | +0.00 (0.00) | +0.02 (0.04) | +0.01 (0.01) | -0.02 (0.17) | -0.00 (0.03) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+#### By growth
+
+| market | growth | n | median | middle half | under 1/3 | over 3 | median move | G | pace | reach | limits | mean | history | GDP ahead | paths | young | cyclical | payout first |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | high | 14 | 0.61 → 0.57 | 0.23-2.01 → 0.22-1.68 | 0.36 → 0.43 | 0.07 → 0.00 | -1% | +0.04 (0.08) | +0.02 (0.07) | +0.00 (0.00) | +0.00 (0.00) | +0.13 (0.14) | -0.01 (0.02) | -0.03 (0.03) | -0.00 (0.01) | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | low | 12 | 1.45 → 1.64 | 0.67-2.48 → 0.63-2.79 | 0.17 → 0.25 | 0.25 → 0.25 | +8% | +0.15 (0.16) | +0.05 (0.06) | +0.00 (0.00) | -0.00 (0.00) | +0.17 (0.17) | -0.00 (0.01) | -0.03 (0.03) | -0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | mid | 13 | 0.69 → 0.93 | 0.52-1.57 → 0.56-1.87 | 0.23 → 0.08 | 0.08 → 0.08 | +20% | +0.15 (0.15) | -0.00 (0.03) | +0.00 (0.00) | -0.00 (0.00) | +0.18 (0.18) | +0.00 (0.00) | -0.02 (0.02) | +0.09 (0.10) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | high | 13 | 0.99 → 0.99 | 0.44-2.46 → 0.43-1.40 | 0.23 → 0.23 | 0.15 → 0.08 | -4% | -0.01 (0.11) | +0.01 (0.06) | +0.00 (0.00) | -0.00 (0.00) | +0.09 (0.11) | -0.01 (0.01) | -0.01 (0.03) | +0.00 (0.00) | -0.25 (0.25) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | low | 13 | 1.09 → 1.17 | 0.73-2.72 → 0.57-2.84 | 0.15 → 0.08 | 0.08 → 0.23 | +7% | +0.20 (0.30) | -0.04 (0.06) | -0.14 (0.14) | -0.00 (0.00) | +0.26 (0.27) | -0.12 (0.14) | +0.01 (0.04) | +0.03 (0.05) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | mid | 13 | 1.46 → 1.46 | 0.63-2.20 → 0.55-2.15 | 0.08 → 0.15 | 0.15 → 0.15 | +0% | +0.02 (0.05) | +0.03 (0.08) | -0.00 (0.00) | -0.00 (0.00) | +0.04 (0.06) | -0.00 (0.02) | -0.00 (0.02) | +0.00 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | high | 14 | 0.94 → 0.52 | 0.36-1.27 → 0.23-0.97 | 0.21 → 0.50 | 0.00 → 0.00 | -13% | +0.09 (0.27) | +0.00 (0.06) | -0.00 (0.00) | -0.00 (0.00) | +0.08 (0.09) | +0.00 (0.01) | +0.02 (0.20) | +0.07 (0.08) | -0.10 (0.10) | +0.00 (0.00) | +0.00 (0.00) |
+| us | low | 15 | 1.05 → 0.86 | 0.69-1.57 → 0.40-1.16 | 0.13 → 0.27 | 0.07 → 0.00 | -9% | -0.04 (0.12) | -0.02 (0.07) | +0.00 (0.00) | -0.00 (0.00) | +0.06 (0.08) | +0.01 (0.01) | -0.04 (0.17) | -0.03 (0.03) | -0.05 (0.05) | +0.00 (0.00) | +0.00 (0.00) |
+| us | mid | 14 | 1.16 → 1.09 | 0.89-1.64 → 0.76-1.48 | 0.07 → 0.00 | 0.14 → 0.14 | -12% | -0.13 (0.15) | -0.10 (0.10) | +0.00 (0.00) | +0.00 (0.00) | +0.05 (0.06) | -0.01 (0.01) | -0.10 (0.13) | -0.01 (0.03) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+#### By margin
+
+| market | margin | n | median | middle half | under 1/3 | over 3 | median move | G | pace | reach | limits | mean | history | GDP ahead | paths | young | cyclical | payout first |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | high | 14 | 1.49 → 1.55 | 0.57-1.84 → 0.79-2.03 | 0.07 → 0.07 | 0.07 → 0.07 | +16% | +0.18 (0.19) | +0.02 (0.07) | +0.00 (0.00) | -0.00 (0.00) | +0.18 (0.18) | -0.01 (0.01) | -0.04 (0.04) | -0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | low | 12 | 0.48 → 0.42 | 0.22-1.88 → 0.21-1.09 | 0.50 → 0.50 | 0.17 → 0.08 | -2% | +0.02 (0.08) | +0.01 (0.05) | +0.00 (0.00) | -0.00 (0.00) | +0.12 (0.13) | -0.00 (0.01) | -0.01 (0.02) | +0.03 (0.03) | -0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) |
+| cn | mid | 13 | 1.13 → 1.35 | 0.52-2.06 → 0.40-2.02 | 0.23 → 0.23 | 0.15 → 0.15 | +8% | +0.10 (0.10) | +0.03 (0.04) | +0.00 (0.00) | -0.00 (0.00) | +0.17 (0.17) | -0.00 (0.01) | -0.03 (0.03) | +0.07 (0.08) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | high | 14 | 1.47 → 1.53 | 1.00-2.60 → 1.01-2.68 | 0.07 → 0.07 | 0.14 → 0.21 | +2% | +0.08 (0.12) | -0.03 (0.06) | +0.00 (0.00) | -0.00 (0.00) | +0.13 (0.15) | +0.00 (0.01) | -0.00 (0.03) | -0.00 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | low | 13 | 0.45 → 0.44 | 0.25-0.55 → 0.19-0.50 | 0.38 → 0.38 | 0.00 → 0.00 | -0% | -0.09 (0.12) | +0.03 (0.12) | -0.12 (0.12) | +0.00 (0.00) | +0.02 (0.06) | -0.13 (0.14) | +0.02 (0.03) | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| hk | mid | 13 | 2.04 → 1.65 | 1.46-2.73 → 1.46-2.09 | 0.00 → 0.00 | 0.23 → 0.23 | +3% | +0.18 (0.20) | +0.00 (0.02) | -0.03 (0.03) | -0.00 (0.00) | +0.18 (0.19) | -0.02 (0.02) | -0.01 (0.03) | +0.03 (0.04) | -0.23 (0.23) | +0.00 (0.00) | +0.00 (0.00) |
+| us | high | 16 | 1.31 → 1.14 | 1.07-1.41 → 0.79-1.32 | 0.00 → 0.12 | 0.06 → 0.06 | -13% | -0.06 (0.14) | -0.04 (0.07) | +0.00 (0.00) | -0.00 (0.00) | +0.07 (0.07) | -0.00 (0.01) | -0.09 (0.14) | +0.03 (0.07) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+| us | low | 15 | 1.00 → 0.71 | 0.37-1.86 → 0.24-1.09 | 0.20 → 0.40 | 0.13 → 0.13 | -17% | +0.01 (0.31) | -0.08 (0.09) | +0.01 (0.01) | -0.00 (0.00) | +0.10 (0.11) | +0.00 (0.02) | -0.05 (0.25) | -0.01 (0.03) | -0.13 (0.13) | +0.00 (0.00) | +0.00 (0.00) |
+| us | mid | 15 | 0.83 → 0.74 | 0.42-1.25 → 0.42-1.09 | 0.20 → 0.20 | 0.00 → 0.00 | +0% | +0.02 (0.12) | +0.00 (0.05) | +0.00 (0.00) | -0.00 (0.00) | +0.02 (0.05) | +0.00 (0.01) | -0.01 (0.11) | -0.01 (0.03) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) |
+
+| | CN | US | HK |
+|---|---|---|---|
+| value-weighted total over price (sampling weights) | 2.33 → 2.44 | 1.04 → 0.87 | 1.75 → 1.54 |
+| slope of log value over price per tenfold size | -0.39 → -0.13 | -0.35 → -0.27 | +0.33 → -0.02 |
+| per 10 points of growth | -0.03 → -0.10 | -0.02 → -0.03 | +0.04 → -0.22 |
+| per 10 points of margin | +0.53 → +0.18 | +0.05 → -0.12 | +0.29 → +0.23 |
+| highest method over lowest, median | 2.24 → 2.16 | 1.85 → 2.31 | 2.35 → 2.37 |
+
+What moved each group (closeness to the price wasn't the aim, and nothing was changed for it):
+- **CN and HK rise most in the types that had one path:** ordinary companies (G: +0.19 in both) and cyclicals (+0.17 and
+  +0.12). Their growth after the consensus was the size fifth's median plus a small share of their own excess; it is
+  now the mean of what comparable companies did, and a mean of skewed paths is above their median (the "mean" column:
+  +0.20 for ordinary companies in both markets). The "paths" column is small (+0.03 to +0.05 for CN's and HK's ordinary
+  companies and CN's cyclicals): the new central path is
+  that mean already, so valuing each path adds little but the floor at 0 and failures.
+- **The US falls (median move -10%):** growth ahead is 4.1% a year where the last five years had 7.6%, which lowers
+  cyclicals by 0.22, fast growers by 0.18 and ordinary companies by 0.08 on average. The ordinary average hides moves of 0.19
+  either way, because lower growth raises the value of a company whose new capital earns less than it costs (GPN, Honda
+  and D). Matching on growth takes another 0.09 from ordinary companies, whose slow growers now draw on slow growers; the
+  mean adds 0.05.
+- **Fast growers:** CN's median (1.21 → 0.57) is 8 companies, whose values move -2% at the median; one is 南方航空
+  (3.37 → 0.18, its cross-check). **HK's fall most (2.46 → 1.40, median move -36%), almost all from the margin ("young", -0.49 on
+  average):** 国泰航空 (-1.84: 131.17 → 24.53), 09901 (-0.66) and 06699 (-0.44) had a loss year on record and grew 20% or more, so
+  they took their peers' margin. They keep their own 8-year median now, which the test above backs in CN and leaves open
+  in HK. In the US, 50% of the fastest-growing third is now under a third of the price (21% before), though its G is +0.09 on average: the
+  few large falls are the changes below.
+- **Size:** CN's slope on size falls from -0.39 to -0.13 and HK's from +0.33 to -0.02: similar companies now come from
+  any size near the company's own, not from a fifth. **Margin:** CN's and HK's slopes flatten (+0.53 → +0.18 and +0.29 → +0.23),
+  and the US's turns from +0.05 to -0.12. **Growth:** HK's turns from +0.04 to -0.22, with the fast growers above.
+- **Single companies behind group figures:** HK loss-makers' reach and history (-0.14 each) are one company, 00672
+  (-1.35 and -1.48; 0.00 and +0.01 without it). The US loss-makers' margin ("young", -0.34) and growth (+0.31) are mostly Honda
+  (-1.28 and +1.22) and ArcelorMittal (-0.74): a small trailing loss now keeps most of the own 8-year median. 08290 is
+  a penny stock (0.08 → 0.36 at a price of 0.03).
+- **The main method changes for 9 of 125:** 7 had a DCF of exactly 0, or below, with another method standing in: 601866,
+  GPN, CNH, AGM, GEL, 00981 (now a cyclical, 28% of it growing: it is typed as its A line, whose revenue grew 21% a
+  year across the cycle) and D. Now a few
+  good outcomes keep a near-zero DCF as the main method (AGM 252.21 → 0.03; it is a lender typed an ordinary company).
+  The other two: 南方航空, a fast grower whose cross-check was EV/Sales, is now on P/E (16.37 → 0.88), and 688126 is on
+  EV/Sales (0.00 → 12.88). A DCF giving way when the expected cash flows leave holders nothing was tried, after seeing
+  these values: it put most of the seven back, but moved eight growth and loss-making companies to a multiple (Honda
+  11.89 → 355.17 on EV/Sales) and left two without a rating, 12 changes in all. The averaging alone was kept: it is stage 25's
+  rule for every type and adds no rule of its own. Entry 41 has both.
+- **Ratings: 31 of 125 change:** 14 from 持有 to 卖出, 7 from 买入 to 持有, 6 from 卖出 to 持有, 3 from 持有 to 买入 and
+  1 (D) from 买入 to 卖出. With stage 37's growth rules put back, 20 of the 31 keep their earlier rating; the median
+  instead of the mean, pace and the GDP ahead give back 8 each, the one path 5 and the old steps of "young" 3 (they
+  overlap). **Five move the value by less than 10%**
+  (000999, 002064, UTL, BALL and 00268): the one range rule (the paths' quartiles, with the analysts and the moat) gives
+  another uncertainty level, so other lines for 买入 and 卖出. Stage 41 sets the range again.
+
+### The spot checks (never in the tables; held-out ones were valued as in stage 36)
+
+| market | code | split | type | price | before | after | rating | G | pace | reach | limits | mean | history | GDP ahead | paths | young | cyclical | payout first |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 688180 | held | loss_making | 26.66 | 11.54 | 13.20 | 卖出 → 持有 | +0.13 | +0.02 | +0.00 | +0.00 | +0.18 | -0.00 | -0.03 | +0.00 | +0.00 | +0.00 | +0.00 |
+| cn | 002594 | dev | fast_grower | 75.30 | 138.57 | 117.90 | 持有 | -0.16 | -0.00 | +0.04 | -0.00 | +0.02 | -0.01 | -0.04 | +0.00 | +0.00 | +0.00 | +0.00 |
+| cn | 000858 | dev | income | 72.13 | 116.69 | 126.76 | 买入 | +0.08 | -0.06 | +0.00 | +0.00 | +0.13 | -0.00 | -0.04 | -0.00 | +0.00 | +0.00 | +0.00 |
+| cn | 600036 | held | bank | 42.09 | 62.08 | 62.08 | 买入 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| cn | 600276 | held | ordinary | 48.78 | 35.57 | 38.47 | 卖出 → 持有 | +0.08 | -0.01 | +0.00 | +0.00 | +0.09 | -0.01 | -0.03 | -0.01 | +0.00 | +0.00 | +0.00 |
+| cn | 600519 | dev | ordinary | 1460.39 | 1821.63 | 1979.64 | 持有 | +0.08 | +0.01 | +0.00 | -0.01 | +0.15 | +0.01 | -0.04 | -0.01 | +0.00 | +0.00 | +0.00 |
+| cn | 601088 | dev | income | 49.57 | 52.62 | 52.62 | 持有 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| cn | 601318 | dev | insurer | 56.42 | 69.98 | 69.98 | 持有 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| cn | 688235 | held | fast_grower | 296.17 | 208.34 | 209.43 | 卖出 | +0.01 | -0.02 | +0.00 | +0.00 | +0.12 | -0.01 | -0.03 | +0.00 | +0.00 | +0.00 | +0.00 |
+| cn | 688795 | dev | loss_making | 318.71 | 73.86 | 74.41 | 卖出 | +0.01 | +0.11 | +0.00 | +0.00 | +0.26 | +0.01 | -0.03 | +0.00 | +0.00 | +0.00 | +0.00 |
+| us | SNOW | dev | loss_making | 276.29 | 33.26 | 32.72 | 卖出 | -0.02 | +0.03 | +0.00 | +0.00 | +0.11 | -0.01 | -0.08 | +0.00 | +0.00 | +0.00 | +0.00 |
+| us | AAPL | dev | ordinary | 358.54 | 275.13 | 217.78 | 卖出 | -0.23 | +0.00 | +0.04 | -0.02 | +0.06 | -0.00 | -0.18 | +0.00 | +0.00 | +0.00 | +0.00 |
+| us | AMZN | dev | ordinary | 254.12 | 168.75 | 115.49 | 卖出 | -0.38 | -0.00 | -0.03 | -0.03 | +0.01 | -0.02 | -0.11 | -0.00 | +0.00 | +0.00 | +0.00 |
+| us | BABA | held | ordinary | 89.68 | 136.52 | 124.89 | 买入 | -0.09 | +0.00 | +0.03 | -0.01 | +0.05 | +0.01 | -0.12 | -0.02 | +0.00 | +0.00 | +0.00 |
+| us | JPM | held | bank | 322.96 | 380.36 | 380.36 | 持有 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| us | LLY | dev | fast_grower | 1392.38 | 749.87 | 521.04 | 卖出 | -0.36 | -0.03 | +0.02 | -0.00 | +0.10 | +0.02 | -0.20 | +0.00 | +0.00 | +0.00 | +0.00 |
+| us | MU | held | cyclical | 646.95 | 752.78 | 674.74 | 持有 | -0.11 | +0.00 | +0.00 | -0.00 | +0.03 | +0.00 | -0.09 | -0.03 | +0.00 | +0.00 | +0.00 |
+| us | NVDA | dev | fast_grower | 150.49 | 432.05 | 185.34 | 买入 → 持有 | -0.85 | -0.00 | +0.03 | -0.02 | +0.10 | -0.00 | -0.18 | +0.00 | +0.00 | +0.00 | +0.00 |
+| us | NVO | dev | fast_grower | 41.07 | 144.60 | 85.22 | 买入 | -0.53 | -0.11 | +0.00 | +0.00 | +0.07 | -0.02 | -0.24 | +0.00 | +0.00 | +0.00 | +0.00 |
+| us | O | dev | reit | 60.51 | 61.59 | 61.59 | 持有 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| us | PLTR | dev | fast_grower | 172.17 | 36.15 | 38.04 | 卖出 | +0.05 | +0.12 | -0.00 | -0.00 | +0.31 | -0.01 | -0.19 | +0.00 | +0.00 | +0.00 | +0.00 |
+| us | TSM | held | ordinary | 353.34 | 476.32 | 319.58 | 买入 → 持有 | -0.40 | +0.00 | +0.04 | -0.02 | +0.11 | +0.02 | -0.20 | -0.02 | +0.00 | +0.00 | +0.00 |
+| hk | 00700 | dev | ordinary | 357.60 | 471.29 | 501.31 | 持有 → 买入 | +0.06 | -0.00 | -0.00 | -0.01 | +0.02 | +0.03 | -0.03 | -0.05 | +0.00 | +0.00 | +0.00 |
+| hk | 00823 | dev | reit | 39.72 | 53.79 | 53.79 | 买入 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| hk | 01167 | dev | pre_revenue | 3.94 |  |  | 不评级 | - | - | - | - | - | - | - | - | - | - | - |
+| hk | 01211 | dev | fast_grower | 59.40 | 104.15 | 91.25 | 持有 | -0.13 | -0.00 | +0.03 | -0.00 | +0.04 | -0.01 | -0.03 | +0.00 | +0.00 | +0.00 | +0.00 |
+| hk | 02318 | held | insurer | 53.85 | 64.92 | 64.92 | 持有 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| hk | 03968 | dev | bank | 51.70 | 58.38 | 58.38 | 持有 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+
+- **NVIDIA (432.05 → 185.34, 买入 → 持有).** Its forecast ends after one year, at $551bn and growing 82%. The bands
+  compared it with 45 companies from the two largest size fifths that had grown 50% or more a year over 3 years. Their
+  revenue grew 3.92 times on average over the 9 years after that, which gives $2,157bn in year 10. By distance, without the
+  size limit, it is 1.95 times: the closest companies by size and growth together, mostly large ones. The size limit
+  makes it 1.76 (20 companies, like 17 at equal weight, 3 as large at a start); the IMF's 4.1% a year instead of the
+  last five years' 7.6%, 1.32; and the limits, 1.27 (6% of the paths are held, at most 2.5 times), $702bn in year 10. Matched on
+  size alone it is the same 1.27: there aren't 100 companies of its size, so growth no longer narrows them. Most of the fall, 3.92 to
+  1.95, is the companies compared, V3's finding (NVIDIA was 144 times their median revenue).
+- **Novo Nordisk (144.60 → 85.22, 买入).** Its forecast ends after one year, at $46bn and 6.1% lower. Its past three
+  years' 20.4% had put it in the 20-50% growth band, 118 companies whose revenue then grew 2.22 times. By distance, with
+  its forecast's growth, it is 1.61; with the IMF's growth ahead, 1.21 (125 companies, like 100). The limits don't touch it. Matched on
+  size alone it would be 1.35: its forecast takes 10% off the value (0.11 in logs). That is V4's finding.
+- **688795 (73.86 → 74.41, 卖出):** hardly changed (G +0.01). Its mean is well above its median, and the top 10% of its
+  paths supply nearly 30% of it (the table above). **Palantir (36.15 → 38.04)** and **Snowflake (33.26 → 32.72)** too.
+- **The other large US companies fall for the same reasons:** Amazon (168.75 → 115.49; 10 companies, like 6, 2 as large;
+  38% of its paths are held to the limit, because its revenue is already 0.61% of world output and the highest on file
+  is 0.67%; without any limits it would be 3% higher), TSMC (476.32 → 319.58, 买入 → 持有), Lilly (749.87 → 521.04) and
+  Apple (275.13 → 217.78).
+- **Micron (752.78 → 674.74, 持有)** stays on its normal year (its revenue grew 14% a year across the cycle).
+- **Tencent (471.29 → 501.31, 持有 → 买入):** 29 companies like it, 5 as large; 13% of the paths held to a limit. HK's
+  history is survivors only (1.6% of its windows failed, 14% of the US's), so its values can be too high, and 买入 ratings there are the
+  most exposed; the history can't measure it (entry 42). **恒瑞 A (35.57 → 38.47)** and **君实生物 A (11.54 → 13.20)** go from 卖出 to 持有 (both held out).
+- Banks, insurers, REITs and 中国神华 (valued on its dividends) don't move: their methods have no growth paths.
+
+### What this can't answer
+
+- Whether the model is better at valuing companies: no past forecasts or rates exist to test it on, so it was tested on
+  revenue, not value.
+- Whether the weights match a forecast as well as a realized growth rate: the history has only the latter.
+- Whether the next decade is like the last: the history's start years are 2010-2015 (HK 2016-2018).
+- The HK history's survivor bias: both sides of every test here are survivors.
+- The held-out companies: stage 42, whose check isn't independent of this history (entry 42).

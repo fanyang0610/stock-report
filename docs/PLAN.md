@@ -9,7 +9,7 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36 and 37 on their branches (merged together after 42). Next: stage 38.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36, 37 and 38 on their branches (merged together after 42). Next: stage 39.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
@@ -17,7 +17,7 @@
   - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
     backups now, once merged).
   - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: stage 38.
+  Next: stage 39.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -170,6 +170,64 @@
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
 
+- **Stage 38: one growth model for every company (V3, V4), 2026-12-01.** Nothing changes on WeChat: not merged (36-41
+  merge together after 42). The model, its reasons, sources and limits: "Forecast" ("Since stage 38"); the measurements
+  and the bench before and after: BACKTEST.md section 37; backtest/growth.py.
+  - New: research/growth.py (the history, the weights, the limits), fetch/gdp.py (the World Bank's GDP, monthly; the
+    IMF's growth ahead in config.toml, updated by hand each April and October). comparables.py values every type with
+    a DCF over the paths and gives the median and the part of the mean from the top 10%. The three operating names
+    (ordinary, fast grower, loss-making) only describe the company. The page says how many companies, how few for the
+    largest, the limits, the median and what the history lacks. PEG is gone (the same consensus as the forward P/E, and
+    it made the cross-checks change at 20%).
+  - The bench: `before38` equals `after37` on all 160 rows. Median value over price on development companies: CN 1.08 →
+    0.93, HK 1.07 → 1.18, US 1.11 → 0.91 (its growth ahead is 4.1% a year, not the last five years' 7.6%). 31 of 125
+    ratings change, 5 of them with a value move under 10% (the one rule for the range), and 9 main methods. The
+    control run equals `after38` on all 157 valued rows; stage 37's growth rules in the new code give `before38` within
+    0.5% for 129 of 152 values.
+  - No step: from 19% to 21% past growth, none of the bench's 132 companies' values moves at all (before, by a median of
+    0.05-0.18). Moving the growth where the paths start, which sets them now, changes values by 0.9% (median) from 17%
+    to 19%, 0.8% from 19% to 21% and 0.7% from 21% to 23%. The limits do step with size, by at most 0.5% of the value
+    for a one-point change in revenue at the largest. A cyclical's cross-checks step at 25% (entry 41).
+  - Spot checks: NVIDIA 432.05 → 185.34 (买入 → 持有): mostly the companies it is compared with (3.92 times revenue
+    over the last 9 years with the bands, 1.95 by distance), then the growth ahead, the size limit and the limits. Novo
+    Nordisk 144.60 → 85.22: its forecast, not its past three years, sets its growth. 688795 73.86 → 74.41. Micron
+    752.78 → 674.74. Each is explained by rule in BACKTEST.md.
+  - Found on the way: financials, HK's RMB counters and second share classes, and a filer 1,000 times too large in the
+    old history (all fixed; "Forecast"). The IMF's full dataset answered 401 and its DataMapper 403 (after earlier
+    calls had worked), so neither is called.
+  - Corrected before the review: the first measurements, on the history before its faults were fixed, had the weights better than the
+    bands in the US and the mean within 6% of what happened in CN. On the fixed history the weights predict no
+    better than the bands overall, and CN's mean is 0.84 (0.70-1.00). The case for the weights is that nothing steps. Three
+    choices came after seeing a value and are said so in "Forecast" and BACKTEST.md: the 20-25% range (Micron), the
+    bear and bull's inputs (Tencent), and a rule for near-zero DCFs that was tried and taken out.
+  - The fresh-context review (one, on Sonnet) found, all checked here and fixed: steps that the first report, with only
+    a median and a 90th percentile, hid (8 dividend payers changed their main method at 20% growth, PG&E -83%; a past
+    loss year counted from 20% to 25% growth, up to 208% of a value between 19% and 21%); only 9 of the 10 nearest
+    companies counted; a company's growth was set against the average GDP growth ahead instead of its year's (the US: 4.1% against
+    6.0% in 2026); a revenue that can't be converted raised an error; no GDP table on the first report after the merge
+    stopped it (it is fetched then); a misleading message when the World Bank's figures and the Outlook don't meet;
+    docstrings on the old rule. The past-loss rule was removed on a new test (backtest/growth.py `losses`), not
+    softened. One found here on the way: the measurements read the live listings (a live build refreshes them), so the US
+    sample changed from 736 to 753 companies; they read the frozen ones now. Left as they are and written as limits: the
+    limits' steps with size, HK's survivors (entry 42), the GDP of the table's currency, filers whose number changed
+    (a map of SEC's former numbers would mend it), and the cyclical's range without evidence. The review also says
+    UNITS rests on two filers: a filer without a profit or equity figure isn't tested.
+  - Known limits: the mean is 17% too high for US companies of $300m or more growing below GDP (not fitted); the size
+    limit doesn't predict better; the share of world output is Walmart's 0.67%, stricter than the record if General
+    Motors' 1965 share (about 1.04%, second-hand, not used) is right (it matters to Amazon by at most 3%); a forecast is compared with a
+    realized growth rate.
+  - Notes for later stages: entry 39 (the aggregate's growth rule and the growth ahead beside the yield), 40 (PEG is
+    out; the cross-checks step at a profit of 0), 41 (near-zero DCFs now stay the main method, with the companies) and
+    42 (the choices, the two biases to check, the Outlook).
+  - Not read: Damodaran's chapter 33 and Pástor and Veronesi (2003): neither opens without a download, and the choice of the
+    mean rests on arithmetic and the measurement. Opening the first in the browser brought up a save dialog, and nothing was
+    saved. Seen second-hand only, and no choice rests on them: Mauboussin's largest companies, Lovallo's abstract, and
+    General Motors' share. Theising, Wied and Ziggel (2022) were read in HTML (sections 1-6, not the tables).
+  - Checked live in the worktree on 2026-12-01: facts.build for 600519, 00700 and NVIDIA, before the review's fixes; no
+    403 or 501. With them, rating.build on those fact sheets without network: 1,979.16, 500.97 and 185.33 (at 151.05),
+    within 0.1% of the frozen ones. The page's HTML was rendered for the three (read before the fixes).
+  - Not checked: DeepSeek's words (no key here); a full PDF; gdp.update inside a full report build (its World Bank
+    request was run on its own); the World Bank after its next update.
 - **Stage 37: forecast inputs: fresh forecasts and margins (V5, V6; PHM), 2026-11-30.** Nothing changes on WeChat: not
   merged (36-41 merge together after 42). The rules, reasons and sources: "Forecast" (single-stock research); the
   measurements and the bench before and after: BACKTEST.md section 36; backtest/inputs.py.
@@ -1495,6 +1553,7 @@ no daily bars yet) says what is missing and when; 数据源出错 only for a req
 | Price, index, FX, rates | Tencent, 通达信, ChinaBond | Yahoo, HKGB | Yahoo, FRED |
 | News | Eastmoney | Eastmoney | Yahoo RSS |
 | Flows and holders | 融资融券, 股东户数, 解禁, 质押, 增减持, 机构调研, 龙虎榜 (a-stock-data's endpoints) | Southbound holdings, HKEX short selling | Nasdaq short interest, Form 4 |
+| Nominal GDP (stage 38) | the World Bank's past years (api.worldbank.org, NY.GDP.MKTP.CN and .CD: free, no key, monthly); the IMF's forecasts by hand in config.toml, dated | same | the mainland's |
 | Valuation inputs | Damodaran's datasets, refreshed each January and July: equity risk premium by country, industry betas, margins, sales-to-capital and cost of capital (US, China and global files), the rating and default-spread table | same | same |
 
 As built in stage 9 (2026-11-08; stockreport/research): CN statements from Eastmoney's F10 tables for every report
@@ -1539,14 +1598,12 @@ and the target price are code's: DeepSeek is told them and can't change them.
 #### Which playbook: the company's type (code, from data; Damodaran's playbook by life cycle and business)
 | Type | Spotted by | Valuation | Stressed |
 |---|---|---|---|
-| Ordinary profitable business | default | DCF; cross-checks: P/E against its own history and its peers | returns on capital, cash conversion |
-| Fast grower | revenue growth well above its market's norm, profitable or near | since stage 25 the mean of the DCF over comparable companies' actual revenue paths, margins converging; cross-checks: EV/Sales and PEG against peers | what the price needs and the base rate |
-| Loss-making with revenue | operating loss, or (stage 25) one trailing year's profit that isn't yet a business (value.one_off) | since stage 25 the mean of the DCF over comparable companies' actual revenue paths, to an industry target margin; cross-check: EV/Sales against peers (the fair value when every path's equity value is 0) | cash runway, path to profit |
+| Operating business: ordinary, fast grower (3-year revenue growth of 20% a year or more) or loss-making (a trailing operating loss, or one year's profit that isn't yet a business, value.one_off) | default; one playbook since stage 38, the three names only describe it on the page | the mean of the DCF over comparable companies' actual revenue paths (since stage 25 for the last two, stage 38 for all); cross-check: P/E against its own history and its peers with a trailing operating profit, EV/Sales against peers without | returns on capital, cash conversion; cash runway, path to profit; what the price needs and the base rate |
 | Pre-revenue (biotech) | no revenue, or operating costs over twice the revenue, in a normal year when the trailing one is a one-off (stage 25; the "-B" / "-U" label alone no longer: stage 24) | 不评级: a pipeline can't be valued from free data | cash runway, dilution |
 | Bank | industry | excess-return model on book equity; cross-check: P/B against its history | NIM, bad loans, provisions, capital |
 | Insurer | industry; since stage 21 also an insurance carrier Damodaran files under Financials or not at all (below) | the same excess-return model (embedded value isn't reliably free; said so); cross-check: P/B against its history | solvency, combined ratio, investment yield |
 | Broker / asset manager | industry | the excess-return model on the cycle's ROE (8-year average); cross-check: P/B against its history | dependence on market turnover |
-| Cyclical (materials, energy, shipping, chemicals, memory chips) | industry and a volatile margin history, a mature business (since stage 19: not growing like a fast grower across the cycle, unless a commodity producer) | DCF on a normal year (since stage 18: the cycle's average return on capital x today's capital, the consensus years above it as residual income); cross-checks: its own P/E on normalized earnings, the excess-return model on the 10-year average ROE | where in the cycle it stands |
+| Cyclical (materials, energy, shipping, chemicals, memory chips) | industry and a volatile margin history, a mature business (since stage 19: not growing like a fast grower across the cycle, unless a commodity producer; since stage 38 in proportion from 20% to 25%) | DCF on a normal year (since stage 18: the cycle's average return on capital x today's capital, the consensus years above it as residual income); cross-checks: its own P/E on normalized earnings, the excess-return model on the 10-year average ROE | where in the cycle it stands |
 | Utility / high-dividend mature | industry and payout history | two-stage dividend discount on the dividend free cash flow covers; cross-checks: DCF, yield against its own history (since stage 19 the DCF is main when 5 years' dividends were outside 80-110% of FCFE: Damodaran's FCFE rule, "Rating") | payout cover, regulation |
 | REIT | listing type | dividend discount; cross-check: yield against its own history (P/FFO history and NAV aren't free) | occupancy, leverage, rates |
 | Holding company / conglomerate | industry | DCF; cross-check: P/B against its own history (no reliable free segment values for a sum of the parts; said so) | the discount's history |
@@ -1677,6 +1734,116 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     fact sheet has no filing date (HK), a release after the next quarter's end, the earliest a later period can be
     reported. Page 1's rating basis then says the figures predate it, the badge and the WeChat text mark the rating
     暂定, until a build reads the new periodic report. Releases aren't parsed (rule 2: numbers from tables).
+- **Since stage 38** (V3 and V4; research/growth.py, comparables.py, fetch/gdp.py; measured by backtest/growth.py,
+  BACKTEST.md section 37), one growth model for every type valued by a DCF. Where an earlier rule on growth after the
+  consensus, size fifths, growth bands or base rates differs, this one applies (the market's aggregate and financials'
+  book growth keep theirs until stage 39):
+  - **The history:** every company-year with the year before it and the next 10 of its own year-by-year growth (HK,
+    whose tables start in 2015: 7, the fewest that leaves 3 start years). Starts: CN and the US 2010-2015, HK
+    2016-2018. Its limits: the US keeps dead filers, but a filer whose number changed (Google in 2015, Disney in 2019)
+    reads as bought: 30 of the 100 largest of 2012 and 24 of 2015's are left out, as bought or with a gap in their
+    figures; CN has the A-shares delisted from 2012; HK has survivors only; a company's windows overlap, so they aren't
+    independent; some filers' revenue changed definition (Philip Morris International's fell from $78bn in 2017 to
+    $30bn in 2018, when excise tax left it). Failures are kept, as in stage 25.
+  - **Three faults in the old history, found by looking at who set the limits below:** financials were in it (Ping An
+    and Prudential set limits; their revenue carries investment gains, no DCF values them, and Theising, Wied and Ziggel
+    leave them out). They are out now, health insurers apart (a DCF values those); US SIC codes cover every
+    company of $1bn or more in the history and 74% of all of them; Prudential is on neither of HK's two lists and stays. HK's RMB counters (80700 for
+    Tencent) and share classes counted a company twice: a row equal to another's in every year counts once. Tigo
+    Energy's $81m of sales is tagged as $81bn in every year, so no jump shows it: a filer whose profit and equity are
+    both reported and under 0.1% of its revenue is dropped (two filers).
+  - **Today's money:** revenue as a share of nominal GDP that year, times today's, and growth above that year's
+    nominal GDP growth. The company's growth is set against its own year's GDP growth in the same way. The GDP is the one
+    of the table's currency (the US's for foreign companies listed there, China's for HK's), not of where each company
+    sells: a limit. Nominal GDP rather than prices: prices alone would carry China's fast real growth of the 2010s into
+    a valuation at today's yields. A path then
+    grows at its growth over GDP plus the growth forecast for the next years. Past GDP is the World Bank's (free, no
+    key, monthly). The years ahead are the IMF's World Economic Outlook of October 2026 (real growth and consumer
+    inflation compounded: no deflator in its open API; the US 4.1% a year over 2027-31, China 5.5%; the IMF's own
+    nominal growth over 2026-31 is 4.4% and 5.4%, against 4.5% and 5.5% on this basis). They are in config.toml with
+    their date, and a person updates them after each Outlook (April, October): the IMF's full dataset answered 401 and
+    its DataMapper 403, so the app calls neither. If they run out, the report stops and says so. The last five years'
+    growth instead (US 7.6%, covid's rebound and inflation in it) would be a past rate on future cash flows.
+  - **Where the paths start** (value.handover): where the company's own forecast ends, at that year's revenue and
+    growth, against the history's revenue and growth in a start year. Without a forecast, today at the latest trend:
+    the latest period on the same months a year before, else the last fiscal year. A cyclical starts at its normal
+    year and a one-off at the business's own year, both matched on size alone. Known weakness: a forecast is compared
+    with a realized growth rate, which holds more noise, and no dated forecasts exist to test the difference.
+  - **The weights** (growth.weigh): the distance is the gap in log revenue and 5 times the gap in log growth over GDP.
+    A window's weight falls from 1 at no distance to 0 at the reach, which is the one that gives 100 effective
+    companies (the squared sum of the weights over the sum of their squares: Kish's formula, the textbook one). A
+    company counts once: its windows share its closest one's weight. The closest published work is Theising, Wied and
+    Ziggel (2022, arXiv 2107.11133): classes of similar companies, by rank on one variable at a time, for sales growth
+    after 1 to 10 years. They need at least 20 companies, and the class's size "does not influence the results
+    substantially"; past changes in operating margin did best there, sales worse. Ours match on two variables at once,
+    which they leave to later work. Measured on past company-years (its own rows left out, only companies not held out
+    predicted, by the score of the whole spread of outcomes): size alone is worse (2.4, 4.2 and 2.0 standard errors at 5 years in CN,
+    the US and HK), and so is growth alone (4.4, 2.2 and 3.4; worst for the largest of CN and HK, 3.8 and 6.2). 60
+    companies are worse at the last horizon (2.9, 2.2 and 1.5), and 400 in the US (2.5 at 5 years) and for the largest
+    of CN and the US at the last horizon (2.1 and 2.3); 200 is slightly better in CN (2.2 at 5 years). A weight of 2 or 10 on growth
+    instead of 5 is within 1.8 for all companies.
+    **The new weights don't predict better than stage 25's bands overall** (5 years: CN -0.0005 ± 0.0030, the US
+    +0.0039 ± 0.0071, HK +0.0047 ± 0.0033 for the bands less the weights); they do better for HK's largest at 5 years
+    (2.8), not at 7, and CN's at 10 (2.0). They are here because nothing steps. Three years' growth instead of the
+    latest year's is slightly better over the last horizon in all three markets (1.7, 0.7 and 1.1 standard errors), not used: it can't be the forecast's, and
+    entry 38 asks for forecasts or the latest trend.
+  - **Companies larger than almost any:** nothing more than 3 times larger or smaller counts, so a thin group isn't
+    filled with much smaller companies' growth. 3 is the range nine in ten mid-sized companies use without a limit (CN
+    1.6, US 3.1, HK 3.4 times smaller). Where that gives under 100 effective companies, growth stops narrowing it:
+    every company of that size counts, and the page says how many, what they amount to at equal weight and how many
+    were as large. With fewer than 10 that close (Damodaran's floor), it goes to the 10 nearest, and all 10 count. This
+    limit is entry 38(b)'s rule, not a better forecast: without it the US does slightly better (1.4 standard errors at 5
+    years, 0.7 at 10); with it HK's largest do better at 5 years (2.3) and worse at 7 (1.5).
+  - **Limits on a path** (growth.limits), from where it starts: the fastest growth over the same years of a company
+    that large or larger (fewer than 10: the 10 largest), never less than over fewer years, on every company-year with
+    that many years of figures, those later bought included. And the largest share of world output on file: Walmart's
+    0.67% in fiscal 2009 (SEC's revenue over the World Bank's world GDP). General Motors' in 1965 was about 1.04% by a
+    search result's reading of Fortune's archive, which couldn't be opened, so it isn't used: the limit is stricter
+    than the true record. "Real" growth here is growth over nominal GDP, for the reason above. The limits step where a
+    company passes a record holder's size (over 10 years, the US's fall from 9.6 times at $100bn to 4.8 at $200bn and
+    3.1 from $300bn), which follows from entry 38(b)'s wording. It hardly shows in a value: a one-point change in the revenue
+    where the paths start moves those of seven of the largest companies by at most 0.5%. Among the development companies
+    valued by a DCF, 16 of 106 have more than 0.5% of their weight held, and none more than 3%. Amazon has 38%: its revenue is already 0.61% of world output and
+    only 2 companies were as large. Without any limits its value is 3% higher, so that is the most the 1965 record
+    could be worth to it.
+  - **The value is the mean** over the paths, each with the floor of 0 and a failure's sale value. A share is worth its
+    expected cash flows, and present values add up, so every outcome counts by its chance. The median drops what a few
+    large winners add, and a trimmed mean drops outcomes that happen. On past company-years, the comparable
+    companies' mean revenue multiple over what the companies then did, summed, is 0.84 in CN (90% range 0.70-1.00),
+    1.02 in the US (0.73-1.45) and 1.06 in HK (0.92-1.24); trimming the top and bottom 10% gives 0.55, 0.36 and 0.59,
+    and the median 0.46, 0.26 and 0.51. A few extreme growers swing CN's and the US's. **Biases not fixed:** the
+    range leaves out 1 in CN for its small third and companies growing below GDP (both 0.71: too low) and, most
+    clearly, in the US for those of $300m or more growing below GDP (1.17, 1.09-1.25: too high). With this many groups some would by chance; the last is the surest. Perhaps a
+    slow grower's closest companies are skewed towards average growth (not tested); fitting one group would be tuning. The page gives the mean, the median and the part of the mean from the top 10% of paths. The sources
+    looked for (Damodaran's chapter on probabilistic valuation, Pástor and Veronesi's on uncertainty about growth)
+    couldn't be opened without a download, so the choice rests on the arithmetic and on this measurement.
+  - **No step at a label** (V4). The three operating names (ordinary, fast grower, loss-making) set nothing. **Dividend
+    payers** (utilities, and a payout of 60% or more with growth below the market's) are tested before growth: the stage review found 8 on the bench
+    that changed their main method where their growth crossed 20%. **The long-run margin** a company moves towards, and
+    the capital its revenue takes, no longer depend on its growth or name. The share from its closest profitable
+    companies instead of its own 8-year median (value.young_share) is all of it with under 5 reported years or a median
+    of 0 or less, and otherwise rises with a trailing loss, all of it at 3 points (fade.MIN_GAP). Measured on CN and HK
+    (backtest/growth.py `losses`): after a loss of 3 points or more the peers' margin predicts the later one better (1.9
+    and 1.5 standard errors at 3 and 5 years in CN, 2.6 and 2.8 in HK), and after a smaller loss its own does (2.5 in HK
+    over 5 years, about 1 elsewhere). After a past loss year its own does at every growth rate in CN, 25% or more
+    included (6.0 and 4.6 over all rates); HK shows no clear difference. So growth no longer counts: until now a loss year on record gave the
+    margin to the peers from 20% growth, and this stage's first version, from 20% to 25%, still moved 12 values by 7-208%
+    between 19% and 21%. The US can't be tested. With all of it, the bench's 19% to 21% test moves none of its 132
+    companies at all. **A cyclical** in an economy-driven industry
+    is all normal year up to 20% growth across the cycle, all growing business from 25%, and in proportion between: the
+    two values' outcomes, each by its share. A commodity producer stays on its normal year. The first range tried ran from the market's
+    norm to 20%, with no source; Micron (a spot check) showed the problem, as a peak year raises both the measure that
+    sets the share and the figures it is valued on. A test on 70 other cyclicals (backtest/growth.py `cycle`, 8-28
+    companies a group for 3 years on) found no sign that good years last longer in faster-growing ones, so the range became the one this plan
+    already cites. Lynch's range describes fast growers, not cyclicals turning into them, so this is smoothing without
+    evidence (Micron is held out by its code): not a better forecast, a step removed. At 25% its DCF doesn't step but
+    its cross-checks do (entry 41).
+  - **The range** (bear and bull) is one rule for every type too: the paths' quartiles (growth and the long-run margin
+    together), the analysts' range and the moat off and on, combined as before (judge.scenarios). Growth types used
+    the paths alone and the others their own inputs. The first version used the paths alone for every type; Tencent
+    (a spot check) showed that this drops two of an ordinary company's inputs and so moves ratings for a reason that
+    has nothing to do with growth, so they were kept. Five of the bench's 31 rating changes move the value by less than
+    10%: they come from this rule.
 - Since stage 37 (docs/reviews/REVIEW-2026-11-29.md, V5 and V6; research/forecasts.py and peers.py, fade.py;
   measured by backtest/inputs.py on the bench's development companies, BACKTEST.md section 36), one rule for every
   market. Where it replaces a rule below or in the stage 23 changes above, this one applies:
@@ -1878,7 +2045,9 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
   swan or very obvious impactful events ... that hard to be missed by the street consensus but only captured by you").
 - The street's target and rating are shown for comparison only and never feed ours; the report says where and why ours
   differs.
-- Growth companies over their base-rate paths (stage 25; docs/reviews/REVIEW-2026-11-23.md, F3; research/comparables.py).
+- Companies over comparable companies' paths (stage 25 for fast growers and loss-makers, every type with a DCF since
+  stage 38, which replaces the comparable companies, today's terms, where the paths take over and the range below:
+  "Forecast"; docs/reviews/REVIEW-2026-11-23.md, F3; research/comparables.py).
   Value is convex in growth, so a DCF on the median path sits below the average over the paths that can happen; for a
   mature company the paths are close, for a fast grower or a turnaround the gap is most of the answer. For the fast-grower
   and loss-maker types the fair value is the mean of the DCF over the revenue paths comparable companies actually took
@@ -2671,7 +2840,11 @@ How they run:
     reported.
     (c) **One set of rules.** The same rules value the market's aggregate and its members, including stages 37 and 38.
     Where the aggregate can't use a company-level rule, it is built from the members (or a sample that reproduces
-    them), never from a simpler rule.
+    them), never from a simpler rule. From stage 38: the members' growth is growth.group's, but the aggregate still
+    grows at the largest size fifth's base rate plus the measured shares of its excess growth (fade.growth_shares), and
+    financials' book growth still steps at a size fifth. Members' growth over GDP is added to the IMF's forecast (the US
+    4.1% a year, China 5.5%) while the rate and the growth after year 10 start from the yield (4.9% and 1.6%): settle
+    the two together. It moves the US most (BACKTEST.md section 37).
     (d) **A stock against its market:** show the market's own value over price, and compare the stock with it in the
     value, not by changing the rate. State the choice for financials and HK's mainland companies. The absolute and the
     relative view both stay visible, and the page says which one the rating uses and why.
@@ -2689,6 +2862,8 @@ How they run:
     its measured error allows. The limit is a measured group, not a name.
     (b) **Forward multiples against the closest companies** in business, growth, margin and size, not the whole
     industry's median, with the number used. The same consensus used twice (PEG beside forward P/E) counts once.
+    Stage 38 took PEG out, so no cross-check changes at 20% growth: an operating business's is now P/E with a trailing
+    operating profit and EV/Sales without, which still steps at a profit of 0.
     (c) **Testing:** the regression runs on every past snapshot of the history frames using only figures known then, so
     its gap to the price can be tested against later returns, beside E/P and B/P. The forward multiples are tested only
     where dated forecasts exist. Without evidence on returns, a method describes how the market prices such a company
@@ -2708,7 +2883,14 @@ How they run:
     that act today (quality, cash flow, audit, red flags) stay. A DCF at 0 gives way to the
     next method whole (rating.main_of): 万科 H (price 1.81), whose debt is 17 times its market value, is worth about 0
     when its DCF is just above 0 and about 12 (EV/Sales) when it reaches 0, and switching off one of stage 37's changes
-    (the windows) moves it from one to the other, so the combination must not jump there. How wide is too wide is set on the bench, before the spot
+    (the windows) moves it from one to the other, so the combination must not jump there. Stage 38 made this more common: now
+    that every type's DCF is a mean of outcomes floored at 0, a few good ones keep a near-zero DCF as the main method
+    where a DCF of exactly 0 used to give way. On the bench: AGM (252 → 0.03; it is a lender typed an ordinary
+    company), GPN, CNH, GEL, 中远海发 601866, 中芯国际 H 00981 and Dominion (D), whose capital earns less than it costs
+    under heavy debt. A rule that gave way when the expected cash flows leave holders nothing was tried: it moved eight
+    growth and loss-making companies to a multiple instead (Honda 11.9 → 355 on EV/Sales) and gave two no rating, so
+    the choice of when a DCF stops counting is left to this stage. Cross-checks also still step: a cyclical's at 25%
+    growth across the cycle (pe_normal and pb_roe become P/E or EV/Sales), and an operating business's at a profit of 0. How wide is too wide is set on the bench, before the spot
     checks are looked at, and published rating scales are read for it.
     (c) **The 12-month target** comes from the next 12 months' figures and what they support a year from now, never
     from today's price moved part of the way. It has a range too, and says what it assumes. When no target can be
@@ -2731,7 +2913,13 @@ How they run:
     with intervals, per market. Where the past can't test something, say so. Nothing is re-run after a change made
     because of these results. Two notes from stage 37: its margin-gap rates are measured on every
     company of the history tables (held-out ones too), so say that the check isn't independent of them; and PHM's sheet was
-    built again, so the "before" reads its first one (facts_before37.json).
+    built again, so the "before" reads its first one (facts_before37.json). From stage 38: its choices (100 companies, the growth weight, the size limit, the mean)
+    were measured by predicting only companies that aren't held out, but the held-out ones' own past years are among the comparable companies, as market
+    facts. Check its two known biases on the held-out companies: CN companies growing below GDP (too low), and US
+    companies of $300m or more growing below it (17% too high). HK's history is survivors only, and nothing here can
+    measure that bias: say that HK's 买入 ratings are the most exposed to it. bench.issuers reads the live listings, which a build refreshes
+    (stage 38's US figures moved with them): use the frozen ones for the held-out set. Update the IMF's growth in config.toml if a new
+    Outlook is out, and say if it moves any value.
     (b) Read about 20 held-out reports chosen by code and the spot checks (688795, NVIDIA, Novo Nordisk, Palantir,
     Snowflake, 君实生物, 牧原股份 and a bank) as a sceptical investor would: do the inputs, the forecasts, the range, the
     rating and the words make sense together? Check each report's price, dates and sources.
@@ -2820,6 +3008,13 @@ How they run:
 - The DeepSeek notes (folded into the results review); WeChat and PDF delivery; the scoreboard.
 
 ## Sources for the method
+Stage 38's growth model: Theising, Wied and Ziggel, "Reference class selection in similarity-based forecasting of
+corporate sales growth" (2022, arXiv 2107.11133; its sections 1-6 were read in the HTML copy, not its tables); the
+World Bank's GDP series and the IMF's World Economic Outlook, October 2026 (read as data). Not read, and no choice
+rests on them: Damodaran's chapter 33 (probabilistic approaches) and Pástor and Veronesi (2003), neither of which could
+be opened without a download; Lovallo, Clarke and Camerer (2012; the abstract), Mauboussin and Callahan's growth tables
+for the largest companies (2016; second-hand), and General Motors' 1965 share of world output (a search result).
+
 Stockopedia StockRanks and NAPS (stockopedia.com/academy, "What are the StockRanks", "Strategies for systematic
 investors"); AAII Shadow Stock Portfolio (aaii.com/model-portfolios/shadowstockinvesting); Jensen, Kelly and Pedersen,
 "Is there a replication crisis in finance?" (JF 2023); McLean and Pontiff (JF 2016); Liu, Stambaugh and Yuan, "Size and
@@ -2930,7 +3125,7 @@ above).
 - Stage 9 (research): data/research/<market>/<code>/ keeps one stock's extracted tables and its fact sheet (~140-320
   KB; statements, consensus and filing titles reused 7 days, prices, quotes and flows 1 day); a folder not touched for
   400 days is deleted by `cleanup`. data/research/damodaran (~140 KB, refreshed after each January and July update) and
-  listings.csv.gz (~330 KB, weekly). SEC companyfacts and Damodaran's 22 MB company list are parsed in memory, never
+  listings.csv.gz (~330 KB, weekly), and gdp.csv (2 KB, monthly; stage 38). SEC companyfacts and Damodaran's 22 MB company list are parsed in memory, never
   stored.
 - Phase 11, since 2026-11-07: data/passages/<market>/ keeps the passages cut from each periodic report read (a few KB each, at most 45 a day, deleted after 400 days; data/deepdive/ before); filing documents are read in memory and never stored; data/verdicts.csv is tiny.
 - History tables (Phase 7, data/history/, kept; cleanup doesn't touch them), for valuations v2/v3 and the backtest:
