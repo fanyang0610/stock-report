@@ -9,7 +9,7 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below). Next: stage 36.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stage 36 on its branch (merged with 37-42). Next: stage 37.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
@@ -17,7 +17,7 @@
   - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
     backups now, once merged).
   - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: stage 36.
+  Next: stage 37.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -169,6 +169,33 @@
     Yahoo); the replies as WeChat shows them (nothing sent). 北交所 research has no daily bars at all: told so now, a
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
+
+- **Stage 36: a test bench for valuations (V9), 2026-11-30.** No valuation method changed; WeChat is unchanged (stages
+  36-41 merge with 42).
+  - backtest/bench.py (BACKTEST.md section 35): 60 scored companies a market (12 loss-makers, 12 fast growers, 36
+    others, at equal steps through sector and size, with sampling weights), 10 unscored and the 28 in data/research as
+    spot checks; held out by a hash of the code (a third), and every outcome after 2023-06-30. 231 of 234 fact sheets
+    built once (3 failed, kept in the count with reasons), with the A+H issuers' 32 other lines, and frozen with the
+    shared inputs in data/backtest/bench/frozen/ (~65 MB);
+    `values` reads them through `STOCKREPORT_DATA` (stockreport/config.py, the only app change) with the network
+    blocked, in about 2 minutes, so stages 37-41 measure on the same inputs.
+  - The past: dated forecasts don't exist before 2026, Damodaran's tables are only the latest and the past snapshots
+    have no dividends, so only the own-history and peer multiples (and E/P, B/P, S/P) are tested, at yearly June dates.
+    Development years: most show no link with later sector-relative returns; P/E and P/B against own history in the US
+    (rank correlation +0.14 and +0.15) and E/P in CN (+0.06) have intervals above zero, on 3 and 4 dates: suggestive,
+    not established.
+  - Before (development companies): a 1-point higher yield moves the rating's value by −1% to −2% (median: the
+    implied rate re-solves); crossing 20% growth flips 53-79% of types and moves the value by −34% to +179% (US,
+    10th-90th); the margin's quartiles move it ±19-42%, the analysts' EPS range 1-4%; methods disagree by 1.73-2.16
+    times at the median.
+  - Found: PHM's research report fails (no operating income; added to entry 37 as (e)). Entry 42 names the
+    `--heldout` commands. Held-out results were not computed.
+  - The split is by listed line, so an A+H issuer can have a line on each side; stage 42 leaves out of the held-out set
+    any company with a line in development (`bench.held_company`).
+  - Tests: tests/test_bench.py (the split, the company rule, the dates, the interval).
+  - The stage review (Sonnet, once) found: other A+H lines valued from the company's own sheet, the split by line,
+    spot checks in the tables, failed fact sheets out of the count, an overstated past result, and fragile hooks; all
+    fixed here, the values rerun.
 
 - **Stage 35: a shorter plan (D9), 2026-11-30.** Text moved, nothing judged; no code behaviour changed.
   - Moved word for word: the Status entries before stage 32 (2,278 lines) to docs/archive/STATUS-2026-11.md, and the
@@ -2449,6 +2476,9 @@ How they run:
     groups pulled towards the general rate. A fit that isn't a fade (a share kept that falls and then rises) isn't
     used, and nothing is extrapolated past the years measured with enough start years: after them the general rate
     applies. Stage 26's two rates are replaced by this. The moat's years after year 10 are stage 39's.
+    (e) **A missing operating income** (found by stage 36's bench): PulteGroup's (PHM) SEC figures have no operating
+    income for the trailing year, and `value.paths` divides it by revenue, so its research report fails (TypeError).
+    Fix the input (rule 5: another source's figure, or the stock gives no value with the reason), not the division.
     Done when: each change is in this plan with its reason and source; the bench (development companies) before and
     after, each group's move explained; tests for each rule; the spot checks rebuilt and explained; the closing steps;
     stage 38's card.
@@ -2542,7 +2572,8 @@ How they run:
 
 42. **The held-out check** (V9). A separate session that checks and doesn't change the method.
     (a) Run the bench once on the held-out companies and years, for the method before stage 36 and the new one, beside
-    the simple measures. Report the bias, the spread, the error, the ranges' coverage and the link with later returns,
+    the simple measures (`backtest.bench values --heldout` and `past --heldout`; the "before" values from stage 36's
+    commit on the same frozen inputs, BACKTEST.md section 35). Report the bias, the spread, the error, the ranges' coverage and the link with later returns,
     with intervals, per market. Where the past can't test something, say so. Nothing is re-run after a change made
     because of these results.
     (b) Read about 20 held-out reports chosen by code and the spot checks (688795, NVIDIA, Novo Nordisk, Palantir,

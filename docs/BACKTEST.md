@@ -2077,3 +2077,348 @@ this history neither confirms the source's result for these names nor rules it o
 figures. Hold moves only because it leaves out the Sell names.
 
   uv run python -m backtest.qvm frame cn && uv run python -m backtest.qvm run cn
+
+## 35. Stage 36: a test bench for valuations (2026-11-30; backtest/bench.py)
+
+The bench measures the research valuation (PLAN.md "Single-stock research") the same way before and after each of
+stages 37-41. It decides nothing by itself: it finds faults, shows bias, and later sets how much each method counts
+(stage 41) and what the report says about reliability (stage 42). Closeness to the price is reported, not aimed at.
+"Before" is today's code (main at stage 35) on the inputs frozen below. Commands:
+
+    uv run python -m backtest.bench sample            # the companies and their split (drawn once)
+    uv run python -m backtest.bench facts             # fact sheets built once and frozen (network, paced, resumable)
+    uv run python -m backtest.bench values --label before
+    uv run python -m backtest.bench past --label before
+
+Tables go to data/backtest/bench/ (values_<label>.csv/.md, past_<label>.csv.gz/.md). Stage 42 alone adds `--heldout`
+to `values` and `past`, once; no run before it computes a held-out company or year.
+
+### The sample and the split
+
+- **Drawn** by code with seed 36 from the scored companies of the 2026-11-30 screening snapshot, per market: 12
+  loss-makers (profit below 0), 12 fast growers (revenue growth 20% or more) and 36 others, oversampled where the
+  review found the problems (V3-V8). Within each group the companies are sorted by sector and size and taken at equal
+  steps from a random start, so every sector and size is reached in proportion; each company carries its sampling
+  weight (the group's count over its draws) for totals. Plus 10 per market from the official listings that the
+  screening doesn't score (US: SEC's ticker file without funds, units, warrants and notes), and every company already
+  in data/research as a third group, spot checks only, never in the tables.
+- **Split by code alone:** a company is held out when the SHA-256 of `36:<market>:<code>` falls in its lowest third
+  (`bench.held`), whatever the sample, the date or any value; 32.6-33.5% of each market's listings. The same rule splits
+  the companies of the past tests. The last years are held out too: a development result reads no price after
+  2023-06-30 (`OUTCOME_END`); every later outcome window is held out.
+- **A+H issuers:** the split is by listed line, drawn before any value was seen, so an issuer can have a line on each
+  side (688180 held, 01877 development; 688981 / 00981; 601328 / 03328; 01055 / 600029; 02318 / 601318; 600036 /
+  03968). Such a company counts as development: stage 42's held-out set (values and past) leaves out any company with a
+  line in development (`bench.held_company`).
+
+| | CN dev / held | US dev / held | HK dev / held |
+|---|---|---|---|
+| scored: losses | 10 / 2 | 10 / 2 | 9 / 3 |
+| scored: fast growers | 8 / 4 | 8 / 4 | 9 / 3 |
+| scored: others | 20 / 16 | 22 / 14 | 18 / 18 |
+| unscored | 5 / 5 | 10 / 0 | 6 / 4 |
+| spot checks (data/research) | 5 / 3 | 7 / 4 | 4 / 1 |
+
+The scored draws include financials (CN 6, US 10, HK 6), real estate (2, 1, 4) and cyclical sectors (10, 3, 6); size
+runs from about ¥20bn, $13bn and HK$3bn to the largest. The US draw has one real-estate company, so REITs rest on the
+spot check O. All 10 US unscored companies fell in development by chance (the rule held out 32.6% of US listings).
+
+- **Frozen inputs:** each company's fact sheet is built once with today's code (`facts.build`, paced; a 403 or 501
+  from any source stops the run) and copied with its caches into data/backtest/bench/frozen/research/; the inputs
+  every company shares (rates.csv, fx, the history tables, Damodaran's tables, the listings and the snapshot of each
+  build day) are copied beside them. `values` runs in a child process whose data root is that folder
+  (`STOCKREPORT_DATA`, read by stockreport/config.py), with the network blocked, so a later stage values the same
+  inputs. A company whose fact sheet couldn't be built stays in the count with its reason (data/backtest/bench/facts_log_*.csv).
+  An A+H issuer's other line, which the rating reads for its margins, peers and history (`rating.other_lines`), is
+  frozen too (`facts --others`, 32 lines), so the before is today's code for those companies as well.
+- **A later stage that reads a new input** (stage 39's dated Damodaran tables, say) adds it to `SHARED` or the frozen
+  folder once and reruns `values --label before` on the same frozen root before its own change, so before and after
+  differ only by the code. `check_hooks` stops a run when a function the bench patches is renamed.
+
+### What the past can test
+
+Inputs as they were known then, per market (section 2 has the sources):
+
+| Input | CN | US | HK |
+|---|---|---|---|
+| Prices, total returns | daily, 2018-12 on, delisted A-shares kept (stage 27) | monthly, 2015-10 on, today's candidates only: no delisted company can be priced | monthly, 2015-10 on, 192 names that stopped trading kept |
+| Statements by publication date | quarterly results since 2009 after their notice date | SEC annual and quarterly figures after their filing date | Eastmoney's indicators, public 90 days after the period (a rule, not a date) |
+| Restatements | not kept: one value per period, as the source holds it today | the same | the same |
+| Dated forecasts | none before 2026-01 (the consensus window, section 8; brokers' reports from 2026-02-03) | none before 2026-10 | none before 2026-10 |
+| Dividends | not in the past snapshots (0 on every row) | the same | the same |
+| Net debt, cash | not in the past snapshots (debt ratio only) | liabilities only | debt ratio only |
+| 10-year yield | ChinaBond, daily | FRED DGS10 | US 10-year less today's HK gap |
+| Damodaran's tables (premiums, industry margins, sales to capital) | the latest only | the same | the same |
+| Industry labels | 申万, dated | today's Nasdaq industry | today's Eastmoney industry |
+| Base rates, fades, comparable paths | measured on the history tables over all years, so at a past date they would read later years | the same | the same |
+
+Per method of today's code (rating.NAMES):
+
+| Method | Tested in the past? |
+|---|---|
+| DCF (every DCF type: ordinary, fast grower, loss-making, cyclical's normal year, holding) | **No.** Years 1-2 are the consensus, which has no dated history in any market; the margin targets, sales to capital and the rate read Damodaran's latest tables; the growth base rates, the fades and the comparable paths are measured over years that include the later ones. Its no-consensus branch (the 3-year trend) is a different forecast for the companies the consensus covers, so it would test another method. |
+| Excess-return model, P/B on average ROE | **No:** the consensus EPS (excess return), and the cost of equity's premium (Damodaran's dated history isn't kept) with fades measured on later years (both). |
+| Dividend discount, yield against own history | **No:** no dividends in the past snapshots. |
+| EV/Sales against peers | **No:** net debt and cash aren't in the US and HK past snapshots. |
+| PEG against peers | **No:** consensus growth. |
+| Own P/E on normalized EPS | **No:** 10 years of margins aren't in every market's snapshots. |
+| **P/E and P/B against own history** | **Yes**, on trailing EPS and today's book (today's code uses the next 12 months' consensus and the book a year on where it has them; without a consensus it uses the trailing EPS, as here). The own median and quartiles over the 60 month ends before the date, from the snapshots, with at least 36 of them, so the first tested date is 2020-06 in the US and HK and 2022-06 in CN. Its range is the quartiles (rating's multiple scenarios). |
+| **P/E against peers** (and P/B, P/S) | **Yes**, on trailing figures: the industry's median when it has 10 members that date, else the sector's (value.peer_medians' rule). `peers_combined` is their geometric mean. |
+| Simple measures | **E/P, B/P, S/P** on the same dates and names (S/P without financials). |
+
+Dates: one a year, at the end of June (after every market's annual reports): CN 2019-2025, US 2018-2025 (the US
+scores start in 2018), HK 2017-2025. Outcomes: the total return 12 and 36 months later less the equal-weight average
+of the same sector's names that date (the sector average uses every name, held-out companies included, as a market
+fact). Development: 12 months from CN 2019-2022, US 2018-2022, HK 2017-2022; 36 months from CN 2019-2020, US
+2018-2020, HK 2017-2020. Each statistic is the mean over dates; its 90% interval resamples whole blocks of dates
+(1 year for 12 months, 3 for 36) and needs two blocks' dates, so no 36-month result has one. With 3 or 4 dates an
+interval says little.
+
+### Before: the past (development companies and years)
+
+"Rank corr": Spearman's correlation of value over price (or the measure) with the excess return; "cheap − dear
+third": the mean excess return of the cheapest third less the dearest; "typical": the thirds' medians; "in range":
+the share of prices a year later inside the own multiple's quartiles.
+
+**CN**, 12 months unless marked
+
+| method | dates | names a date | rank corr (90%) | cheap − dear (90%) | typical cheap / dear | in range (90%) | 36m: dates, rank corr, cheap − dear |
+|---|---|---|---|---|---|---|---|
+| ep | 4 | 498 | +0.06 (+0.00..+0.11) | -0.7% (-8.2%..+5.7%) | -5.1% / -8.9% |  | 2, +0.09, -1.7% |
+| bp | 4 | 498 | +0.09 (-0.05..+0.23) | -0.8% (-14.0%..+12.4%) | -3.5% / -7.8% |  | 2, +0.05, -11.1% |
+| sp | 4 | 452 | +0.06 (-0.05..+0.18) | +2.0% (-9.3%..+10.8%) | -6.1% / -8.2% |  | 2, +0.01, -3.7% |
+| pe_peers | 4 | 475 | +0.05 (-0.06..+0.12) | +0.8% (-10.0%..+8.7%) | -5.0% / -8.6% |  | 2, +0.08, +7.9% |
+| pb_peers | 4 | 498 | +0.05 (-0.13..+0.24) | -1.6% (-16.8%..+12.0%) | -5.7% / -6.4% |  | 2, +0.03, -8.3% |
+| ps_peers | 4 | 452 | +0.06 (-0.08..+0.19) | +1.5% (-12.0%..+10.1%) | -7.9% / -7.6% |  | 2, +0.05, +0.3% |
+| peers_combined | 4 | 498 | +0.06 (-0.09..+0.21) | +1.2% (-14.0%..+13.3%) | -5.6% / -7.5% |  | 2, +0.06, -0.4% |
+| pe_own | 1 | 248 | +0.09 | +10.0% | +1.8% / -2.1% | 34% |  |
+| pb_own | 1 | 281 | +0.06 | +8.8% | +1.3% / -1.4% | 30% |  |
+
+**US**, 12 months unless marked
+
+| method | dates | names a date | rank corr (90%) | cheap − dear (90%) | typical cheap / dear | in range (90%) | 36m: dates, rank corr, cheap − dear |
+|---|---|---|---|---|---|---|---|
+| ep | 5 | 391 | -0.02 (-0.14..+0.08) | -4.9% (-12.7%..+3.6%) | -3.5% / -1.6% |  | 3, -0.00, -8.6% |
+| bp | 5 | 391 | -0.01 (-0.13..+0.11) | -1.7% (-12.3%..+8.4%) | -2.6% / -2.8% |  | 3, -0.01, -6.4% |
+| sp | 5 | 345 | +0.03 (-0.10..+0.14) | +2.5% (-8.3%..+12.4%) | -2.0% / -3.4% |  | 3, +0.05, +8.2% |
+| pe_peers | 5 | 354 | -0.02 (-0.13..+0.07) | +0.4% (-6.9%..+8.3%) | -4.1% / -4.6% |  | 3, -0.01, -1.9% |
+| pb_peers | 5 | 384 | -0.02 (-0.16..+0.11) | +2.2% (-7.7%..+12.5%) | -3.2% / -4.1% |  | 3, -0.03, -0.5% |
+| ps_peers | 5 | 345 | +0.02 (-0.12..+0.15) | +1.2% (-10.9%..+13.4%) | -3.1% / -4.3% |  | 3, +0.04, +7.7% |
+| peers_combined | 5 | 391 | +0.00 (-0.15..+0.13) | +1.5% (-11.9%..+14.9%) | -3.3% / -5.2% |  | 3, +0.03, +2.6% |
+| pe_own | 3 | 255 | +0.14 (+0.11..+0.17) | +9.1% (+5.5%..+12.8%) | +1.1% / -7.7% | 37% (+32.6%..+40.7%) | 1, +0.09, +10.2% |
+| pb_own | 3 | 288 | +0.15 (+0.08..+0.23) | +11.2% (+4.8%..+17.6%) | +1.4% / -12.1% | 29% (+23.7%..+34.3%) | 1, +0.18, +27.9% |
+
+**HK**, 12 months unless marked
+
+| method | dates | names a date | rank corr (90%) | cheap − dear (90%) | typical cheap / dear | in range (90%) | 36m: dates, rank corr, cheap − dear |
+|---|---|---|---|---|---|---|---|
+| ep | 6 | 248 | +0.04 (-0.03..+0.11) | -5.4% (-13.9%..+3.1%) | -4.3% / -5.5% |  | 4, +0.07, -9.4% |
+| bp | 6 | 248 | +0.05 (-0.06..+0.18) | -3.7% (-15.7%..+7.8%) | -4.3% / -7.0% |  | 4, +0.06, -8.7% |
+| sp | 6 | 213 | +0.04 (-0.06..+0.15) | -1.9% (-13.4%..+9.6%) | -7.4% / -7.8% |  | 4, +0.03, +2.6% |
+| pe_peers | 6 | 225 | +0.05 (-0.05..+0.16) | -1.8% (-11.3%..+7.4%) | -3.2% / -4.9% |  | 4, +0.01, -13.5% |
+| pb_peers | 6 | 247 | +0.03 (-0.10..+0.17) | -2.8% (-13.0%..+7.5%) | -4.6% / -6.7% |  | 4, +0.01, -13.4% |
+| ps_peers | 6 | 213 | +0.03 (-0.07..+0.15) | -3.5% (-16.1%..+8.3%) | -6.5% / -6.8% |  | 4, +0.06, -1.7% |
+| peers_combined | 6 | 248 | +0.04 (-0.08..+0.17) | -2.6% (-15.8%..+8.8%) | -4.6% / -6.1% |  | 4, +0.04, -8.8% |
+| pe_own | 3 | 168 | +0.00 (-0.08..+0.09) | -4.8% (-12.9%..+3.4%) | -2.6% / -2.4% | 29% (+28.2%..+30.4%) | 1, +0.07, +1.9% |
+| pb_own | 3 | 192 | +0.02 (-0.08..+0.12) | -3.4% (-11.1%..+4.3%) | -6.1% / -5.8% | 25% (+23.7%..+26.8%) | 1, +0.09, +9.4% |
+
+### Before: today's values (development companies)
+
+Value over price is the rating's fair value (the main method's value, a year on as the rating states it) over the frozen price; "under_1/3" and "over_3" are the shares below a third and above three times the price; the slopes are of log value over price; "vw_total" weighs each company by its market value and sampling weight. Sensitivities are each company's change in that value.
+
+#### What was valued (development companies)
+
+| market | group | error | no value: 不评级 | valued |
+|---|---|---|---|---|
+| cn | scored | 0 | 2 | 35 |
+| cn | unscored | 1 | 0 | 4 |
+| hk | scored | 0 | 0 | 35 |
+| hk | unscored | 0 | 1 | 5 |
+| us | scored | 2 | 1 | 36 |
+| us | unscored | 1 | 0 | 9 |
+
+#### Value over price by type
+
+| market | type | n | median | p25 | p75 | under_1/3 | over_3 |
+|---|---|---|---|---|---|---|---|
+| cn | bank | 2 | 1.55 | 1.53 | 1.56 | 0.00 | 0.00 |
+| cn | broker | 1 | 0.75 | 0.75 | 0.75 | 0.00 | 0.00 |
+| cn | cyclical | 6 | 1.75 | 0.95 | 1.83 | 0.00 | 0.17 |
+| cn | fast_grower | 8 | 0.70 | 0.52 | 1.95 | 0.12 | 0.12 |
+| cn | income | 1 | 1.30 | 1.30 | 1.30 | 0.00 | 0.00 |
+| cn | loss_making | 6 | 0.48 | 0.13 | 0.77 | 0.50 | 0.17 |
+| cn | ordinary | 15 | 1.08 | 0.60 | 2.30 | 0.13 | 0.13 |
+| cn | pre_revenue | 0 |  |  |  |  |  |
+| hk | bank | 1 | 1.10 | 1.10 | 1.10 | 0.00 | 0.00 |
+| hk | broker | 1 | 0.99 | 0.99 | 0.99 | 0.00 | 0.00 |
+| hk | cyclical | 1 | 9.33 | 9.33 | 9.33 | 0.00 | 1.00 |
+| hk | fast_grower | 7 | 1.59 | 1.19 | 2.57 | 0.00 | 0.29 |
+| hk | holding | 1 | 2.48 | 2.48 | 2.48 | 0.00 | 0.00 |
+| hk | insurer | 2 | 1.87 | 1.70 | 2.05 | 0.00 | 0.00 |
+| hk | loss_making | 11 | 0.61 | 0.31 | 0.78 | 0.27 | 0.00 |
+| hk | ordinary | 16 | 1.63 | 0.82 | 2.68 | 0.06 | 0.12 |
+| hk | pre_revenue | 0 |  |  |  |  |  |
+| us | bank | 3 | 1.11 | 1.11 | 1.24 | 0.00 | 0.00 |
+| us | cyclical | 2 | 1.50 | 1.46 | 1.53 | 0.00 | 0.00 |
+| us | fast_grower | 2 | 1.13 | 1.05 | 1.21 | 0.00 | 0.00 |
+| us | income | 5 | 1.29 | 0.71 | 1.31 | 0.00 | 0.00 |
+| us | insurer | 2 | 1.21 | 1.09 | 1.34 | 0.00 | 0.00 |
+| us | loss_making | 6 | 1.48 | 0.68 | 2.41 | 0.17 | 0.17 |
+| us | ordinary | 24 | 1.00 | 0.50 | 1.49 | 0.12 | 0.12 |
+| us | pre_revenue | 0 |  |  |  |  |  |
+| us | reit | 1 | 0.93 | 0.93 | 0.93 | 0.00 | 0.00 |
+
+#### Value over price by size (thirds of the market's development sample)
+
+| market | size | n | median | p25 | p75 | under_1/3 | over_3 |
+|---|---|---|---|---|---|---|---|
+| cn | low | 14 | 1.58 | 0.71 | 2.59 | 0.07 | 0.21 |
+| cn | mid | 11 | 1.04 | 0.71 | 1.49 | 0.09 | 0.00 |
+| cn | high | 14 | 0.65 | 0.32 | 1.72 | 0.29 | 0.14 |
+| hk | low | 13 | 1.04 | 0.66 | 1.80 | 0.08 | 0.08 |
+| hk | mid | 13 | 0.74 | 0.38 | 1.96 | 0.15 | 0.15 |
+| hk | high | 14 | 1.54 | 1.00 | 2.42 | 0.07 | 0.14 |
+| us | low | 16 | 1.10 | 0.66 | 1.58 | 0.12 | 0.12 |
+| us | mid | 14 | 0.94 | 0.66 | 1.19 | 0.07 | 0.07 |
+| us | high | 15 | 1.30 | 1.03 | 1.40 | 0.07 | 0.07 |
+
+#### Value over price by growth (thirds of the market's development sample)
+
+| market | growth | n | median | p25 | p75 | under_1/3 | over_3 |
+|---|---|---|---|---|---|---|---|
+| cn | low | 12 | 1.53 | 0.74 | 2.59 | 0.08 | 0.25 |
+| cn | mid | 13 | 1.04 | 0.66 | 1.58 | 0.15 | 0.08 |
+| cn | high | 14 | 0.76 | 0.51 | 1.79 | 0.21 | 0.07 |
+| hk | low | 13 | 1.10 | 0.85 | 2.48 | 0.15 | 0.08 |
+| hk | mid | 13 | 1.52 | 0.64 | 2.25 | 0.08 | 0.15 |
+| hk | high | 13 | 0.99 | 0.38 | 1.59 | 0.08 | 0.15 |
+| us | low | 14 | 1.02 | 0.69 | 1.58 | 0.14 | 0.14 |
+| us | mid | 14 | 1.20 | 0.90 | 1.76 | 0.00 | 0.14 |
+| us | high | 14 | 0.97 | 0.70 | 1.30 | 0.14 | 0.00 |
+
+#### Value over price by margin (thirds of the market's development sample)
+
+| market | margin | n | median | p25 | p75 | under_1/3 | over_3 |
+|---|---|---|---|---|---|---|---|
+| cn | low | 12 | 0.73 | 0.45 | 1.10 | 0.25 | 0.08 |
+| cn | mid | 13 | 1.30 | 0.70 | 2.08 | 0.15 | 0.23 |
+| cn | high | 14 | 1.47 | 0.58 | 1.86 | 0.07 | 0.07 |
+| hk | low | 13 | 0.61 | 0.34 | 0.66 | 0.23 | 0.00 |
+| hk | mid | 13 | 1.80 | 1.52 | 4.51 | 0.00 | 0.31 |
+| hk | high | 14 | 1.45 | 1.00 | 2.42 | 0.07 | 0.07 |
+| us | low | 15 | 0.97 | 0.67 | 2.33 | 0.07 | 0.20 |
+| us | mid | 15 | 0.93 | 0.44 | 1.34 | 0.20 | 0.00 |
+| us | high | 15 | 1.29 | 1.09 | 1.44 | 0.00 | 0.07 |
+
+#### Per market: spread, slopes of log value over price (per tenfold size, per 10 points of growth and of margin) and the value-weighted total against the price (with the sampling weights, and without)
+
+| market | n | median | p25 | p75 | under_1/3 | over_3 | slope_size | slope_growth | slope_margin | vw_total | vw_unweighted |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 39 | 1.04 | 0.54 | 1.88 | 0.15 | 0.13 | -0.35 | -0.11 | 0.19 | 2.36 | 2.30 |
+| hk | 40 | 1.14 | 0.63 | 2.24 | 0.10 | 0.12 | 0.16 | 0.05 | 0.21 | 1.60 | 1.58 |
+| us | 45 | 1.11 | 0.71 | 1.47 | 0.09 | 0.09 | -0.29 | -0.02 | 0.05 | 1.12 | 1.18 |
+
+#### Sensitivity of the value (share change): the 10-year yield +1 point (the value the rating uses, and the absolute view on the published premium), EPS forecasts at the analysts' own low and high, the long-run margin at its source's quartiles, and revenue growth 21% against 19% (the type line)
+
+| market | change | n | median | p10 | p90 | abs_median |
+|---|---|---|---|---|---|---|
+| cn | rate_up | 39 | -0.02 | -0.14 | 0.01 | 0.02 |
+| cn | rate_up_absolute | 39 | -0.18 | -0.30 | -0.09 | 0.18 |
+| cn | eps_lo | 28 | -0.02 | -0.14 | 0.00 | 0.02 |
+| cn | eps_hi | 28 | 0.04 | 0.00 | 0.19 | 0.04 |
+| cn | margin_lo | 39 | -0.32 | -0.79 | -0.06 | 0.32 |
+| cn | margin_hi | 39 | 0.32 | 0.06 | 0.93 | 0.32 |
+| cn | line_jump | 36 | 0.08 | 0.00 | 0.27 | 0.11 |
+| cn | share whose type flips (19% to 21%) | 36 | 0.67 |  |  |  |
+| hk | rate_up | 40 | -0.01 | -0.18 | 0.01 | 0.02 |
+| hk | rate_up_absolute | 39 | -0.15 | -0.27 | -0.06 | 0.15 |
+| hk | eps_lo | 27 | -0.02 | -0.11 | 0.00 | 0.02 |
+| hk | eps_hi | 27 | 0.03 | 0.00 | 0.17 | 0.03 |
+| hk | margin_lo | 40 | -0.42 | -0.81 | -0.08 | 0.42 |
+| hk | margin_hi | 40 | 0.42 | 0.08 | 0.94 | 0.42 |
+| hk | line_jump | 36 | 0.00 | -0.05 | 0.96 | 0.04 |
+| hk | share whose type flips (19% to 21%) | 36 | 0.53 |  |  |  |
+| us | rate_up | 45 | -0.02 | -0.16 | 0.01 | 0.02 |
+| us | rate_up_absolute | 41 | -0.12 | -0.24 | 0.00 | 0.12 |
+| us | eps_lo | 38 | -0.01 | -0.04 | -0.00 | 0.01 |
+| us | eps_hi | 38 | 0.01 | 0.00 | 0.05 | 0.01 |
+| us | margin_lo | 45 | -0.19 | -0.67 | 0.00 | 0.19 |
+| us | margin_hi | 45 | 0.19 | 0.00 | 0.94 | 0.19 |
+| us | line_jump | 39 | 0.07 | -0.34 | 1.79 | 0.15 |
+| us | share whose type flips (19% to 21%) | 39 | 0.79 |  |  |  |
+
+#### How far the methods disagree (each company's highest method value over its lowest; a cross-check whose view differs from the main method's)
+
+| market | with_2+_methods | max/min_median | max/min_p90 | over_2x | a_view_differs |
+|---|---|---|---|---|---|
+| cn | 38 | 1.95 | 6.62 | 0.50 | 0.69 |
+| hk | 38 | 2.16 | 10.54 | 0.55 | 0.58 |
+| us | 38 | 1.73 | 5.14 | 0.37 | 0.63 |
+
+#### Spot checks (already in data/research; not in the tables)
+
+| market | code | split | type | main | rating | price | fair_value | vp |
+|---|---|---|---|---|---|---|---|---|
+| cn | 000858 | dev | income | dcf | 买入 | 72.13 | 118.93 | 1.65 |
+| cn | 002594 | dev | fast_grower | dcf | 持有 | 75.30 | 143.34 | 1.90 |
+| cn | 600036 | held | bank | excess_return | 买入 | 42.09 | 62.42 | 1.48 |
+| cn | 600276 | held | ordinary | dcf | 卖出 | 48.78 | 35.13 | 0.72 |
+| cn | 600519 | dev | ordinary | dcf | 持有 | 1460.39 | 1813.41 | 1.24 |
+| cn | 601088 | dev | income | ddm | 持有 | 49.57 | 53.07 | 1.07 |
+| cn | 601318 | dev | insurer | excess_return | 持有 | 56.42 | 68.43 | 1.21 |
+| cn | 688180 | held | loss_making | dcf | 持有 | 26.66 | 11.78 | 0.44 |
+| cn | 688235 | held | fast_grower | dcf | 卖出 | 296.17 | 151.81 | 0.51 |
+| cn | 688795 | dev | loss_making | dcf | 卖出 | 318.71 | 68.34 | 0.21 |
+| hk | 00700 | dev | ordinary | dcf | 持有 | 357.60 | 469.74 | 1.31 |
+| hk | 00823 | dev | reit | ddm | 买入 | 39.72 | 53.79 | 1.35 |
+| hk | 01167 | dev | pre_revenue |  | 不评级 | 3.94 |  |  |
+| hk | 01211 | dev | fast_grower | dcf | 持有 | 59.40 | 105.35 | 1.77 |
+| hk | 02318 | held | insurer | excess_return | 持有 | 53.85 | 63.89 | 1.19 |
+| hk | 03968 | dev | bank | excess_return | 持有 | 51.70 | 58.47 | 1.13 |
+| us | AAPL | dev | ordinary | dcf | 卖出 | 358.54 | 278.82 | 0.78 |
+| us | AMZN | dev | ordinary | dcf | 卖出 | 254.12 | 155.72 | 0.61 |
+| us | BABA | held | ordinary | dcf | 买入 | 89.68 | 138.19 | 1.54 |
+| us | JPM | held | bank | excess_return | 持有 | 322.96 | 381.73 | 1.18 |
+| us | LLY | dev | fast_grower | dcf | 卖出 | 1392.38 | 792.32 | 0.57 |
+| us | MU | held | cyclical | dcf_normal | 持有 | 646.95 | 760.06 | 1.17 |
+| us | NVDA | dev | fast_grower | dcf | 买入 | 150.49 | 562.10 | 3.74 |
+| us | NVO | dev | fast_grower | dcf | 买入 | 41.07 | 148.59 | 3.62 |
+| us | O | dev | reit | ddm | 持有 | 60.51 | 61.77 | 1.02 |
+| us | PLTR | dev | fast_grower | dcf | 卖出 | 172.17 | 28.83 | 0.17 |
+| us | SNOW | dev | loss_making | dcf | 卖出 | 276.29 | 91.65 | 0.33 |
+| us | TSM | held | ordinary | dcf | 买入 | 353.34 | 511.65 | 1.45 |
+
+### What today's code can't answer
+
+What the tables say, read as faults and bias, not as a target (closeness to the price isn't aimed at):
+- **The rate barely moves the value.** With every 10-year yield one point higher, the value the rating uses moves by
+  −1% to −2% (median), because the market's implied return is re-solved from the same prices (V1); the absolute view
+  on the published premium moves −12% (US) to −18% (CN). Stage 39's change should show here.
+- **The type line is a step.** Moving 3-year growth from 19% to 21% changes the type of 53-79% of the companies it is
+  tried on (ordinary to fast grower) and their value by a median 0-8%, in the US from −34% to +179% (10th-90th
+  percentile) (V4). Stage 38 should take this to about zero.
+- **The long-run margin dominates the forecasts.** The margin at its source's quartiles moves the value ±19% (US) to
+  ±42% (HK) at the median; the analysts' own EPS range moves it 1-4%. Forecast ranges exist for 28 of 39 CN
+  companies, 27 of 40 HK and 38 of 45 US.
+- **Methods disagree a lot.** The highest method's value is 1.73-2.16 times the lowest at the median and over twice
+  it for 37-55% of companies; a cross-check's view differs from the main method's for 58-69% (V7).
+- **By group:** CN and HK loss-makers are valued at about half their price (median 0.48 and 0.61; half of CN's under a
+  third of it), the US's 6 at 1.48; the low-margin third at 0.61-0.97. The value-weighted total is 1.12 times the
+  price in the US, 1.60 in HK and 2.36 in CN (39-45 companies a market, so wide; companies without a value are left
+  out of it). The slopes on size, growth and margin come from 39-45 companies each: direction, not precision.
+
+What today's code can't answer:
+- **Any test of its main methods against later returns:** every DCF type, the excess-return and dividend models,
+  EV/Sales and PEG need inputs that weren't kept as known then (the table above). Only the own-history and peer
+  multiples are tested, and the own-history ones on 1 (CN) to 3 (US, HK) development dates. The live log's first
+  12-month results settle in November 2027.
+- **Range coverage for the DCF types:** no past runs, so how often later prices fall inside its bear-bull range is
+  unknown; the own multiples' quartiles held 25-37% of prices a year on (an interquartile range should hold about
+  half if the multiple were stable), which says a range from one input's quartiles is too narrow.
+- **Some companies:** PulteGroup (PHM) fails with a TypeError (no operating income in SEC's figures; stage 37(e)); 4
+  are 不评级 (pre-revenue, or 万科's emphasis-of-matter audit opinion); 3 fact sheets couldn't be built (葛洲坝, merged
+  in 2021, still in CNINFO's list; BIDU and WWB: no share count in their statements).
+- **36-month intervals:** the development years give 2-4 dates, fewer than two 3-year blocks.
+- **US survivorship:** the past US panel holds today's candidates only, so the dead are missing from both the
+  measures and the sector averages.
+

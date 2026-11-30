@@ -1,12 +1,13 @@
 """Paths, config.toml and logging."""
 
 import logging
+import os
 import tomllib
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
+DATA = Path(os.environ.get("STOCKREPORT_DATA") or ROOT / "data")  # another data root: backtest/bench.py's frozen inputs
 REPORTS = ROOT / "reports"
 LOGS = ROOT / "logs"
 
