@@ -1,9 +1,9 @@
 """How long a company's advantages last, measured in the screening's history tables (today's listings, so survivors:
 persistence above the median and recovery below it are overstated; CN's tables also hold the delisted A-shares since
-stage 27, cn_dead): margins against their own median,
-revenue growth above its size fifth's, returns above their cost. backtest/persistence.py prints the full
-measurement; value.py uses the rates PLAN.md's rules name (margin_fade, margin_keep, excess_keep), and the market's
-aggregate growth_shares too (market.py; a company's growth is growth.py's since stage 38)."""
+stage 27, cn_dead): margins against their own median, revenue growth above its size fifth's, returns above their cost.
+backtest/persistence.py prints the full measurement; value.py uses the rates PLAN.md's rules name (margin_fade,
+margin_keep, excess_keep). Only that script reads growth_shares now: growth is growth.py's, for a company (stage 38) and
+so for each member of its market (stage 39)."""
 
 import os
 from functools import lru_cache
@@ -154,10 +154,11 @@ def return_table(market: str) -> pd.DataFrame:
 
 
 def hurdle(market: str) -> float:
-    """Today's stable cost of equity in the market: its 10-year yield plus Damodaran's mature-market premium."""
+    """Today's cost of equity of the market's companies, at the rate that values them (value.inputs): the riskless rate,
+    Damodaran's current premium and the market's home's country risk."""
     from stockreport.research import value
-    c = damodaran.country(COUNTRY[market])
-    return value.rate(market)[0] + c["erp"] - c["crp"]
+    cur = {"us": "USD", "cn": "CNY", "hk": "HKD"}[market]
+    return value.riskless(cur)[0] + damodaran.mature()["erp"] + damodaran.country(COUNTRY[market])["crp"]
 
 
 def pav(x: list[float]) -> list[float]:
@@ -292,8 +293,8 @@ def kept(f: dict, gap: float, years_on_side: int, years: int) -> list[float]:
 
 
 def margin_keep(market: str) -> dict:
-    """The general rate: the share of any margin gap kept each year, above and below apart (margin_fade). Financials'
-    ROE and the market's aggregate fade at it, and a company's margin past the years its group is measured."""
+    """The general rate: the share of any margin gap kept each year, above and below apart (margin_fade). Financials' ROE fades at it, and a
+    company's margin past the years its group is measured."""
     return {side: f["rate"] for side, f in margin_fade(market).items()}
 
 
@@ -333,8 +334,7 @@ def excess_keep(market: str) -> float:
 
 def base_rates(market: str, revenue_now: float, rates: dict[str, float | None], years: int = 5) -> dict:
     """Mauboussin and Callahan's base rates: of the companies in the same fifth by revenue (its rank in each start
-    year), how many grew revenue at least as fast over `years`; the median company's growth (the market's norm); and
-    the same fifth's median in the latest complete window (today's conditions: the DCF's growth beyond the consensus)."""
+    year), how many grew revenue at least as fast over `years`; and the median company's growth (the market's norm)."""
     p = revenue_table(market)
     cols, rows = sorted(p.columns), []
     for a, b in zip(cols, cols[years:]):
@@ -346,10 +346,7 @@ def base_rates(market: str, revenue_now: float, rates: dict[str, float | None], 
         return {}
     d, latest = pd.concat(rows), p[cols[-2]].dropna()  # the last full year's cross-section (the newest may be partial)
     fifth = min(int((latest < revenue_now).mean() * 5), 4)
-    same, now = d[d["fifth"] == fifth]["g"], d[(d["fifth"] == fifth) & (d["end"] == cols[-2])]["g"]  # cols[-1] may be partial
+    same = d[d["fifth"] == fifth]["g"]
     return {"years": f"{cols[0]}-{cols[-1]}", "fifth": fifth + 1, "count": len(same), "median": float(same.median()),
-            "fifth_recent": float(now.median()) if len(now) else None, "recent_window": f"{int(cols[-2]) - years}-{cols[-2]}",
-            "fifth_recent_quartiles": [float(now.quantile(0.25)), float(now.quantile(0.75))] if len(now) else None,  # the
-            # scenarios' growth (stage 18: Morningstar's bear and bull are the 25th and 75th percentile outcomes)
             "market_median": float(d["g"].median()), "recent_median": float(rows[-1]["g"].median()),
             "share_at_least": {name: float((same >= x).mean()) if x is not None else None for name, x in rates.items()}}

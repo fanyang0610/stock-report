@@ -9,7 +9,7 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36, 37 and 38 on their branches (merged together after 42). Next: stage 39.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-39 on their branches (merged together after 42). Next: stage 40.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
@@ -17,7 +17,7 @@
   - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
     backups now, once merged).
   - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: stage 39.
+  Next: stage 40.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -170,6 +170,86 @@
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
 
+- **Stage 39: discount rates and one set of cash-flow rules (V1, V2), 2026-12-01.** Nothing changes on WeChat: not merged
+  (36-41 merge together after 42). The rules, their reasons and sources: "Rating" ("Since stage 39"); the measurements
+  and the bench before and after: BACKTEST.md section 38; backtest/rules.py.
+  - **The rate** is built from published figures and never solved from prices: the government yield less its default
+    spread, Damodaran's current premium (a new reader of his home page, damodaran.premium, your yes of 2026-12-01: 4.62%
+    on that day, his five measures 3.55-6.08%) and his country risk. An equity beta of 1 for every company; its debt
+    weighs at most the share his most indebted operating industry has and costs at most its equity. Faults fixed: the US
+    default spread was counted twice in the absolute view, an unreported interest gave a AAA rating, and a distressed company's
+    default risk counted in its debt and again in its failure paths.
+  - **One set of rules:** `rating.setup` and `rating.methods` value a researched company and every member of its market.
+    market.py builds each member's fact sheet from the daily tables and takes no request; a market takes a minute
+    or two, once a day. market.implied, the aggregate's own cash flows and the old absolute view (an industry beta) are
+    gone. Financials' book growth follows their economy at any size. Growth for ever is at most the economy's growth
+    ahead.
+  - **A stock against its market:** its value is divided by its group's value over price (members valued in its form, in
+    Hong Kong of its home). The rating reads that, and page 1, the text and the words give both views and say why.
+  - New daily inputs: the US filers' statements (the weekly SEC step, the same files), revenue forecasts for the US and
+    HK (the same Yahoo requests) and for CN (a new step: Eastmoney's F10 page, a seventh of 1,200 stocks a day, one
+    second apart).
+  - **Why the rules value the US at half its price (b):** no cash-flow rule takes the value out by itself (each moves
+    the US's 100 largest non-financials by at most 11%). An index model gives 0.46 with our growth and returns that fall
+    to their cost, as the DCFs do, and 1.12 with analysts' growth and returns that don't. Neither changed: the evidence
+    read (Mauboussin and Callahan 2023) fades returns faster than our rule. That gap was explained by steps but for
+    0.12. The total is 0.50; CN's non-financials are at 1.13 and HK's mainland ones at 1.97.
+  - The bench: `before39` equals `after38` on all 160 rows. Median value over price on development companies (the value
+    the rating reads, so "after" is against the market): CN 0.93 → 0.90, HK 1.18 → 0.97, US 0.91 → 1.22; absolute CN
+    1.21, HK 1.84, US 0.74. 25 of 125 ratings change and 1 main method. The control of the switch-off runs equals `after39` on
+    all 157 sheets. One point on every yield: absolute values -15% to -19%, each market's ratio -14% to -18%, the
+    value the rating reads 2% at the median.
+  - Spot checks, explained by rule in BACKTEST.md (none set a rule, weight or constant): NVIDIA 185.34 → 267.46 (持有;
+    absolute 134.29), Novo Nordisk 85.22 → 110.30 (买入; 55.38), 688795 74.41 → 66.66 (卖出; 75.56), Micron 674.74 → 1,184.95
+    (持有 → 买入; 594.94), Tencent 501.31 → 370.07 (买入 → 持有; 727.93).
+  - Choices that came after seeing a value, said so: the limit on debt's weight was looked for after China State
+    Construction's value (16 times its price; a cost of capital of 2.6%) and before any other use of it; the test that
+    chose between two ways of treating debt (Damodaran's industries) was run first, on other data. The thin-group
+    fallback changed after HSBC's kind of company was set against mainland banks, the members' sheets were improved
+    until their totals came close to the full sheets' (a target that isn't the price), and the debt cost cap was chosen
+    before its effect on loss-makers was known.
+  - Corrected during the stage: the US moat rate was first thought too high because of survivors. It isn't: the largest
+    filers, those since gone included, give the same 0.79-0.80. The first counts of companies with unreported interest (8 of 41)
+    and of the debt cost cap (38 of 116) included unscored companies: 5 of 33 and 29 of 98 scored ones. A check of the
+    bench read un-upgraded sheets through a relative path (NVIDIA 138.55 for 134.29), so the bench now stops
+    unless its data root is the frozen folder spelled in full.
+  - Known limits: CN's total is about 13% low (77-93% of the full sheets'), so its stocks look about 15% cheaper against it
+    than full sheets would show; the US's and HK's about 4%. The largest US companies' growth (stage 38's) is their
+    lowest, from few and partly oil companies: Amazon's revenue falls 2.1% a year for 5 years on its own sheet. With the
+    total, the 50 largest US companies are at 0.41-0.45 of their price and the rest at 0.58-0.63, and HK's mainland 10
+    largest at 1.55 against 2.64 for the 51st to 200th: one total can't take this out, so larger companies look dearer
+    against it. R&D after year 10 is charged twice (1-3% of the US's value): no source for its lives was read. Entry 42
+    has all three.
+  - Not read, and no choice rests on them: McKinsey's two articles on returns on capital (the first connection dropped
+    and the retry was denied by the session's permissions; the second was refused by the fetch tool's domain policy; no mirror was
+    tried) and Welch (2022, "Simply Better Market Betas": downloaded with your yes, not needed). Read in full: Levi and
+    Welch (2017; but for the end of its references) and Mauboussin and Callahan (2023; but for its last notes); Dessaint, Olivier, Otto and
+    Thesmar (2018 working paper): its text, but not its tables or appendix (searched only). Damodaran's pages were read as web pages.
+  - Live checks, 2026-12-01 (no refusal; one HKEX connection dropped and was retried): Damodaran's page (4.62%, 3.55-6.08%,
+    the yield he set it against 4.96%); Eastmoney's revenue forecasts for 600519 (175.7, 184.5 and 194.1 billion yuan for 2026-28); Yahoo's for
+    MSFT (396.0 and 478.5 billion dollars, from fiscal 2027); SEC's statements for KO (11 years). A fact sheet and a rating
+    per market: 600519 持有 (fair value 1,653.78, absolute 1,836.93, price 1,481.06; its market 1.11 on 704 members), 00700 持有
+    (373.33, 732.45, 349.60; 1.96 on 259), NVIDIA 持有, 暂定 (269.88, 132.91, 152.55; 0.49 on 681: it reported after the
+    figures used). Their PDFs were
+    built without the words. Read: NVIDIA's text, and its pages 1, 6 and 7 as images; the other two's first page, methods
+    and rates; Tencent's message.
+  - Not checked: DeepSeek's words (no key here); the daily build's new steps inside a whole run (each step has its own
+    test: the premium, CN's forecasts, the saved members).
+  - The fresh-context review (one, on Sonnet, stopped by a usage limit and continued) checked about 20 figures against the
+    saved files, and they matched but for one: it counted 129 rated development companies where the text has 125, and a
+    recount gives 125 (without the spot checks), 25 of them changed. Real and fixed: the street's needs on the absolute basis (above;
+    "Rating"), with the page's and the words' labels for what stays absolute; saved members reused by newer rules on
+    the same day; an F10 page without its forecast panel taken for a stock without forecasts; and no test of a whole
+    build or of a member reporting in another currency. Tests: 499 → 503; six faults put back in a copy of the code
+    each fail one. Not a fault: a new F10 row without forecasts replaces the old one (coverage has ended, as in Yahoo's
+    table); the January premium has a test. Micron's 买入 with an absolute value below its price is how (d) is meant to work,
+    and its page says so. CN's and HK's mainland financials at 2.32 and 3.03 times their price: each cash-flow rule moves
+    them by at most 2%, so none explains it, and this stage can't tell our rate and returns on book from the market's
+    doubts about them. The ratio takes it out of every financial alike; entry 42 now asks for it when a bank is read.
+  - After the fixes the three live companies were built again offline (values, ranges and targets the same to 6 decimals),
+    and their pages and the street's lines were read again. The bench was
+    run again on the final code: it equals `after39` on all 160 rows and every column but the run time, so no quoted
+    figure changed.
 - **Stage 38: one growth model for every company (V3, V4), 2026-12-01.** Nothing changes on WeChat: not merged (36-41
   merge together after 42). The model, its reasons, sources and limits: "Forecast" ("Since stage 38"); the measurements
   and the bench before and after: BACKTEST.md section 37; backtest/growth.py.
@@ -1554,7 +1634,7 @@ no daily bars yet) says what is missing and when; 数据源出错 only for a req
 | News | Eastmoney | Eastmoney | Yahoo RSS |
 | Flows and holders | 融资融券, 股东户数, 解禁, 质押, 增减持, 机构调研, 龙虎榜 (a-stock-data's endpoints) | Southbound holdings, HKEX short selling | Nasdaq short interest, Form 4 |
 | Nominal GDP (stage 38) | the World Bank's past years (api.worldbank.org, NY.GDP.MKTP.CN and .CD: free, no key, monthly); the IMF's forecasts by hand in config.toml, dated | same | the mainland's |
-| Valuation inputs | Damodaran's datasets, refreshed each January and July: equity risk premium by country, industry betas, margins, sales-to-capital and cost of capital (US, China and global files), the rating and default-spread table | same | same |
+| Valuation inputs | Damodaran's datasets, refreshed each January and July: country risk premiums and default spreads, industries' margins, sales-to-capital, betas and debt (US, China and global files), the rating and default-spread table; since stage 39 the month's implied premium on his home page | same | same |
 
 As built in stage 9 (2026-11-08; stockreport/research): CN statements from Eastmoney's F10 tables for every report
 since listing, in the general, bank, insurer or broker layout by ORG_TYPE (banks' bad loans, provisions, capital and
@@ -1736,8 +1816,7 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     暂定, until a build reads the new periodic report. Releases aren't parsed (rule 2: numbers from tables).
 - **Since stage 38** (V3 and V4; research/growth.py, comparables.py, fetch/gdp.py; measured by backtest/growth.py,
   BACKTEST.md section 37), one growth model for every type valued by a DCF. Where an earlier rule on growth after the
-  consensus, size fifths, growth bands or base rates differs, this one applies (the market's aggregate and financials'
-  book growth keep theirs until stage 39):
+  consensus, size fifths, growth bands or base rates differs, this one applies (each market's members and financials' book growth follow since stage 39: "Rating"):
   - **The history:** every company-year with the year before it and the next 10 of its own year-by-year growth (HK,
     whose tables start in 2015: 7, the fewest that leaves 3 start years). Starts: CN and the US 2010-2015, HK
     2016-2018. Its limits: the US keeps dead filers, but a filer whose number changed (Google in 2015, Disney in 2019)
@@ -1934,8 +2013,8 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     profitability reverts faster when it is further from its mean, was not read again here: the rule rests on our
     measurement, not on the paper. The US's large gaps show why both matter: just opened, they keep 0.20 after five
     years, and lasting 3 years or more, 0.61. A lasting gap of 25 points keeps 0.31 in year 10, where stage 26's rate
-    kept 0.76 (0.973 a year over 10 years). Financials' ROE and the market's aggregate fade at the general rate
-    (fade.margin_keep), so the market's implied return moves with it too: on 2026-11-30 US 7.13% → 7.24%
+    kept 0.76 (0.973 a year over 10 years). Financials' ROE fades at the general rate (fade.margin_keep), as the market's aggregate did until stage 39, so the implied return it was
+    solved for moved with it too: on 2026-11-30 US 7.13% → 7.24%
     (financials 8.46% → 8.59%), CN's financials 12.57% → 12.53%, the other groups unchanged. Every company of the history
     tables is in these rates, held-out ones included, as in stages 14 and 26: they are market facts, but stage 42's
     held-out check isn't independent of them. The moat's years after year 10 are stage 39's.
@@ -2003,13 +2082,12 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
   report says).
 
 #### Valuation and target price (code)
-- DCF (FCFF, 10 years, the structure of Damodaran's "simple Ginzu"): the reporting currency's risk-free rate (ChinaBond
-  10y, US Treasury 10y, HK government bond) plus the premium its market's price implies under this model's own cash
-  flows, at a beta of 1, plus Damodaran's country risk premium over that market's (since stage 15, "Rating"; before,
-  Damodaran's country equity risk premium times a bottom-up industry beta relevered for the company's debt, now the
-  absolute view); debt cost from the interest-cover rating table; after the ten years, the return on
-  new capital stays above its cost for the years a graded moat gives, then equals it (Morningstar's three stages; the
-  moat measured from data, "As built", stable period).
+- DCF (FCFF, 10 years, the structure of Damodaran's "simple Ginzu"), discounted at a published rate ("Rating", "Since
+  stage 39"): the reporting currency's riskless rate, Damodaran's current premium and the company's country risk for its
+  equity, and its debt by its weight and cost. After the ten years, the return on new capital stays above its cost for
+  the years a graded moat gives, then equals it (Morningstar's three stages; the moat measured from data, "As built",
+  stable period). Stages 15-38 solved the premium from the market's price; before stage 15 it was Damodaran's country
+  premium times a relevered industry beta.
 - Operating profit (sheet.ebit; since stage 13 on one basis with the equity bridge, Damodaran's treatment of
   non-operating assets: their income out of EBIT, the assets at book in the bridge, cash apart). US filers: the
   operating income they report (SEC's OperatingIncomeLoss), with long-term investments at book (SEC's
@@ -2098,94 +2176,136 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     that year. The 3 times is code's reading.
 
 #### Rating (code)
-Since stage 15 (docs/reviews/REVIEW-2026-11-13.md, R1 and R3, and the skills' section): the return today's price implies
-against the return the market's price implies (since stage 18 its group's: the members valued in its form, in Hong
-Kong of its home), both under this model's own cash-flow rules, with one main method per
-type, the skills' checks acting, and discrete risks as a scenario (research/market.py, judge.py, rating.py).
-- The market's implied return (market.py). Damodaran's implied-premium method (his annual "Equity Risk Premiums": the
-  rate at which the index's expected cash flows equal its level) on the market's members in the day's snapshot,
-  weighted by value, with this model's cash flows in place of his (five years of analysts' growth, then today's payout
-  for ever). In equity terms (dcf.fcfe), so banks and insurers count with the rest: book, trailing and next year's
-  earnings per unit of the market's value (each member's earnings grown by its consensus growth on the consensus's own
-  basis, the screening's fwd_growth); ROE from next year's toward the market's own 8-year median at the measured margin
-  keep (value.paths' margin rule); the book growing at the largest fifth's base rate to year 5, then to stable growth by
-  year 10 (the growth rule; since stage 20 plus the measured share of its members' excess revenue growth over the base
-  kept each year, fade.growth_shares on their book-weighted trailing growth, as each member's DCF carries its own), the
-  payout what growth leaves; then the DCF's stable period, the year-10 ROE on the book in
-  place and new capital earning the graded moat's return (on the market's own ROE history, weighted by today's book),
-  then its cost. The yield: the members' reporting currencies' yields weighted by value. By construction the market at
-  that return is worth its price (tests/test_research_valuation.py; each valuation.json carries the market's value at
-  it, 1.0000). The 2026-11-14 snapshot: CN 8.48% (yield 1.61%, premium 6.87%; Damodaran publishes 5.14%), US 6.69%
-  (5.08%, 1.62%; 4.46%), HK 10.63% (2.18%, 8.45%; 5.01%). R1's mismatch is inside these: Damodaran's premium comes from
-  cash flows that keep today's payout and growth for ever (new capital earning far above its cost), while this model
-  values every company with new capital earning its cost after the moat's stage II; so the US market at 23 times
-  earnings implies less than his rate, and CN and HK (15 and 10 times, banks at 0.5-1 times book) more. At his US rate
-  the US market would be worth about 60% of its price under our rules.
-- One rule for the forms and the aggregate (since stage 20, measured: docs/archive/STATUS-2026-11.md, "Stage 20"): the excess-return model that
-  values banks, insurers and brokers takes the aggregate's rules, so a financial priced like its group comes out at
-  its price. Its ROE after the consensus years moves toward its own 8-year median at the market's measured keep (the
-  aggregate's ROE rule; a margin's in value.paths); the book grows on the aggregate's path (the base rate of companies of
-  its size to year 5, then to stable growth), the rest of the profit paid out, as capital follows revenue in the DCF;
-  after year 10 the book in place keeps its year-10 ROE and new capital earns the graded moat's return, then the cost
-  (dcf.terminal: Koller's value driver, the DCF's and the aggregate's stable period). It equals dcf.fcfe on the same
-  inputs (a test). Until stage 20 the ROE moved linearly to the moat's start (the cost when ROE was below it: a bank
+**Since stage 39** (docs/reviews/REVIEW-2026-11-29.md, V1 and V2; research/value.py, damodaran.py, market.py; measured by
+backtest/rules.py, BACKTEST.md section 38): a value at a published rate, set against its market's own value over price,
+with one main method per type, the skills' checks acting and discrete risks as a scenario (judge.py, rating.py). It
+replaces stages 15-20's rate, the return at which the market's members were worth their price, solved on simpler cash
+flows than the members' own. A solved rate makes up for what the cash flows leave out, and it makes up most for companies
+whose cash flows are far away (V1).
+- **The rate** (value.inputs), in the reporting currency. Cost of equity = the government's 10-year yield less that
+  government's default spread (the riskless rate) + the premium of a market without default risk + Damodaran's country
+  risk premium for the company's country. The premium is the month's implied one on his home page (damodaran.premium,
+  read once a month, with its date; until one is read, his January table's 4.23%): the trailing cash flows with
+  adjusted payout, the measure behind his tables. It is over the whole Treasury yield, so the yield isn't netted against it
+  twice: in the US the spread comes off the yield and back in the country premium. His industry tables confirm it:
+  every US industry's cost of equity is 3.95% + beta x 4.46%, and 3.95% is the Treasury yield behind them (4.18%)
+  less the US spread. The old absolute view added 4.46% to the whole yield and so counted 0.23 points twice. For a company
+  in the same country as its market, the market that prices it drops out (its premium + the company's country risk over
+  that market's = the company's own): it decides only the group the stock is compared with.
+- **The published range:** his five measures of the day (3.55% to 6.08% on 2026-12-01), shown as a range of the cost of
+  equity. January's table gives one measure, so no range. The rate is never solved from a price (a test), and it isn't
+  moved in the scenarios: the analysts' range, the moat and the paths are.
+- **The company's own risk: an equity beta of 1 for every company.** *For beta:* shrunk estimates predict a stock's own
+  beta usefully over a year (an R2 of about 50%: Levi and Welch 2017, "Best Practice for Cost-of-Capital Estimates",
+  JFQA), and they suggest 0.75 x a Vasicek beta + 0.25 x a target for a year and about 40% in all for 10 years. *Against:*
+  an industry's beta predicts a stock's with an R2 of 4% ("should never be used"), which is what the old absolute view
+  used; China's betas need about two thirds over 5 years, at an R2 of 21%, and Hong Kong isn't measured; the paper
+  ends by finding it good practice "to assume that factor exposures are reasonably indistinguishable" for a cost of
+  equity, "given projects and leverage", since high-beta stocks haven't outperformed. Dessaint, Olivier, Otto and
+  Thesmar (2018 working paper) find that bidders using the CAPM overpay for low-beta targets compared with the market.
+  Their model fits with a risk line half as steep; that half is assumed, not estimated, so no rule uses it. *Debt:*
+  whether more of it should raise the equity's beta was tested on Damodaran's operating industries in three tables
+  (US, global, China). It doesn't: their levered betas fall as debt rises, and one equity beta for all is closer to each
+  industry's than one business beta relevered for its debt (mean errors 0.20 against 0.26, 0.23 against 0.31 and 0.27
+  against 0.45), most of all where debt is highest. Safer businesses borrow more. So the cost of equity doesn't rise with
+  debt, and the cost of capital falls with it.
+- **The sourced range of that:** the test reaches a debt share of 53% (US) and 55% (elsewhere), the largest of his
+  operating industries with 10 companies or more. Beyond it nothing shows that the equity stays as safe, so a company's
+  debt weighs at most that much (damodaran.debt_limit). It reaches 15 of the 98 scored development companies. China State
+  Construction's cost of capital goes from 2.6% to 4.0%. No development company's is below its riskless rate, with
+  the limit or without.
+- **No risk counted twice.** The cost of debt is the riskless rate + the company's country's default spread + its
+  synthetic rating's spread (his structure: his most common industry cost of debt is the riskless rate + the US spread +
+  BBB's), at most the cost of equity. A rating's spread is a promised yield with the expected losses in it, which the
+  failed paths count already, and lenders can't expect more than holders who come after them. It reaches 29 of the 98, mostly
+  loss-makers, whose debt had cost up to the riskless rate + 19 points. A company with debt and no interest figure (5
+  of the 33 US ones; SEC filers leave the tag out) takes BBB, not AAA. The failure paths, the tail scenarios and the country
+  premium each count one risk once.
+- **Growth for ever** (value.stable_growth): the riskless rate (Damodaran's cap), at most the economy's growth ahead
+  where the IMF's is on file (USD, CNY). A US company grew at 4.1% a year and then at the 4.9% yield, faster than its
+  economy for ever. This settles the note of stage 38. The members' growth over GDP keeps the IMF's forecast, the best
+  unbiased one of the next years' cash flows. A yield is a price, not a growth forecast: China's 1.6% beside 5.5%
+  nominal growth. The rate starts from the yield. After year 10, where growth adds little (new capital earns its cost after the moat), the
+  lower of the two is used, so nothing outgrows its economy.
+- **What the cash-flow rules add** (BACKTEST.md section 38, each switched alone on each market's 100 largest
+  non-financials that aren't held out, and its financials apart). US non-financials come out at 0.46 of their price.
+  Excess returns on new capital that never end would add 10%, margins that never fade 11%, growth after year 10 at the
+  yield 2%; the mean over the paths moves it by 1%, and stakes left out take 2% off. The R&D that growth needs after
+  year 10, charged as a cost and again as reinvestment, is 1-3%. The model reinvests less than the companies report (9%
+  of operating profit after tax in years 1-3 against 23%). In CN and HK the rules move the total by at most 4%, but for
+  margins that never fade (+14% in CN). An index model of the US's members as one firm reproduces the DCFs' 0.46 with our growth (2.0% a
+  year) and new capital earning its cost. Analysts' growth (15.5% for 5 years) and returns that don't fall to their cost
+  give 1.12. So the gap is expected growth and returns on new investment, not a fault in a rule. **Evidence:** the rules'
+  fades were kept, as the evidence read fades returns faster. Mauboussin and Callahan (2023) find the lead of the top
+  fifth of companies by adjusted ROIC over the bottom one falling from 35 to 15 points in 5 years (43% kept). Built on
+  our data with the same window, US returns on equity keep 0.55 among the largest filers. What is left (0.12) can't be
+  reproduced: their return is adjusted for intangibles. Our 0.79 is of a lead that has lasted 5 years (0.80 on 8 start
+  years and 440 of the largest filers, those since gone included, without financials). Analysts' growth is known to be optimistic
+  (La Porta 1996; Chan, Karceski and Lakonishok 2003). **Left as they are:** the R&D charge (no source for the
+  lives was read; it would add 1-3% to the US) and growth between the consensus and year 10 (stage 38's). **Reported:**
+  the rest of the US's gap. The market may be expensive, or our growth low for the largest companies (entry 42).
+- **One set of rules** (V2; research/market.py, rating.setup): every member of the market is valued by the functions that value
+  a researched company, and the market's value over price is the sum of their values over the sum of their market
+  values. Nothing is a simpler rule, and the aggregate's own cash flows (a return on book, the largest fifth's growth
+  and a share of the members' excess) are gone. A member's fact sheet comes from the daily tables: a US member's fiscal
+  years and balance sheet are its own statements as a report reads them (us.parse_statements, kept by the weekly SEC step),
+  and the others' stand-ins are listed in market.py. Valuing a market takes no request and one to two minutes, after
+  each day's snapshot. The result is saved with its snapshot's and the premium's dates and reused only when both match and
+  no file of the rules (research/*.py, config.toml) is newer (market.rules_changed), so a stock and its market are valued
+  at one rate and by one set of rules, on the day the code changes too. A sample can't stand in for the members: from the bench's, the 90%
+  range of the ratio is 0.69-0.97 (US), 0.96-2.75 (HK) and 0.88-5.33 (CN). **What is left between the aggregate and the members'
+  full sheets** (development companies, value-weighted): non-financials 0.96 (0.91-1.02) of them in the US, 0.96
+  (0.81-1.09) in HK and 0.87 (0.77-0.93) in CN; financials 1.00, 0.91 and 0.97 on 3-4 companies a market. CN's is mostly
+  the long-term stakes the daily tables don't have. So a CN stock looks about 15% cheaper against its market than
+  full sheets would show, and a US or HK one about 4%.
+  - Financials' book growth (growth.books) is their economy's growth ahead at any size, then falls to stable growth. The
+    size fifth's rate was revenue growth, and stage 38's history has no financials. Over nominal GDP, the US's largest
+    third of financials grew -1.3% a year and the smallest 7.4%, and CN's 7.1% and 3.8%, so size gives no one rule. Half
+    the gap between the quartiles of their growth over GDP is the scenarios' range. The moat's hurdle (fade.hurdle) is the
+    rate that values a company.
+- **A stock against its market** (market.worth, rating.against): the absolute value ÷ its group's value over price is
+  its value if the whole group sold at the value these rules give it, so a stock priced like its group comes out at its
+  price. Only discounted methods are divided: a multiple is a market price already. **The rating, the fair value, its
+  range and the target read this relative view.** The reports' job is to say whether a stock should beat its market's index
+  fund over the next year. The ratio holds both an expensive or cheap market and what our rules get wrong for
+  every member, and neither should turn every stock into a 买入 or a 卖出. A market's own value over price says
+  little about its next year. The cross-checks on multiples are relative too, so all methods speak of one thing. **The absolute view stays
+  beside it on page 1, in the text and for DeepSeek** (its value, the rate and its parts, the return the price implies),
+  with the ratio, what it rests on and which of the two the rating reads. Without a ratio the rating uses the absolute
+  value, said; where a multiple is the main method, neither applies, said.
+  - **What is compared with the rating's value is on its basis:** what the main method would need to reach a cross-check
+    or the street's target (brought back a year and multiplied by the ratio, rating.build). **What describes today's price
+    alone stays absolute, and its labels say so:** what the price needs, the return and the rates it implies, and the
+    sensitivity grid. The stage's review found the street's needs still absolute, so they contradicted the gap
+    they explained. On 2026-12-01 NVIDIA's value was 15% above the street's target, which "needed" revenue to grow 25.0% a year
+    against our 14.1% (10.5% on the same basis); Tencent's was 39% below it, with 3.4% against our 8.6% (now 17.2%). No
+    value, range, target or rating reads them.
+  - **Financials** are compared with financials and the rest with the rest, as each is valued in its own form: banks,
+    insurers and brokers on book and ROE, the rest on cash flows (on 2026-11-30: US 0.87 and 0.50, CN 2.32 and 1.13).
+    **Hong Kong** is split again by home, because the home moves the ratio most: China-based (Damodaran's country is
+    China, or a CNY reporter: red chips too) 1.97 and the others 0.89 for non-financials, and 3.03 for China-based
+    financials. A China-based issuer listed in the US is priced in Hong Kong, as its ADRs convert into its HK line.
+    The other 8 Hong Kong financials with a value are under Damodaran's floor of 10. A thin group now takes
+    its home's across forms (0.88, the same as the 8's own), then its market's; until stage 39 it took its form's across
+    homes, which would set HSBC against mainland banks (2.61). Page 1 gives both forms' ratios.
+  - **What one ratio can't take out** (BACKTEST.md section 38): the 50 largest US non-financials are at 0.41-0.45 of their
+    price and the rest at 0.58-0.63, and HK's mainland non-financials go from 1.55 for the 10 largest to 2.64 for the 51st
+    to 200th; CN has no such pattern. So large companies look dear against their total, and smaller ones cheap.
+  - The benchmark (market_return, the required return of the stock's group): the riskless rate + the premium + the
+    group's home's country risk, in the currency the target grows in.
+- One rule for the forms (since stage 20, measured: docs/archive/STATUS-2026-11.md, "Stage 20"): the excess-return model that
+  values banks, insurers and brokers. Its ROE after the consensus years moves toward its own 8-year median at the
+  market's measured keep (a margin's in value.paths); the book grows with its economy to year 5, then to stable growth, the rest of the
+  profit paid out, as capital follows revenue in the DCF; after year 10 the book in place keeps its year-10 ROE and new capital earns
+  the graded moat's return, then the cost (dcf.terminal: Koller's value driver, the DCF's stable period too). It equals
+  plain cash flows to equity on the same inputs (a test). Until stage 20 the ROE moved linearly to the moat's start (the cost when ROE was below it: a bank
   earning 9% against a 13% return was assumed to earn 13% by year 10) and every excess return ended on the whole book
   after the moat, the book growing by its dividends-only retention (JPMorgan 12.6% a year with a third of its profit in
-  buybacks): CN and HK banks came out 15-30% above their prices where the aggregate's rule gave about their price.
-- The stock's group (since stage 18; value.group_of, market.select): each stock is set against the implied return of
-  the members of the market that prices it valued in its form, the screening's financials (banks, insurers, brokers:
-  valued on book with an ROE path) against the rest (cash flows from margins and capital), and in Hong Kong those of
-  its home, China-based (Damodaran's country is China, or the member reports in CNY: red chips such as CNOOC, CITIC
-  and China Resources Land are incorporated in Hong Kong, where his company list puts them, but their business and
-  cash flows are the mainland's) or not. Each group is solved the same way on its own members and is worth its price
-  at its return; a group under Damodaran's 10-firm floor takes its form's across homes, then the market's. The
-  2026-11-14 snapshot: CN financials 12.83% (79 members, P/B 0.80) and the rest 6.31% (715, P/E 21.8); US 8.21%
-  (106) and 6.54% (686); HK China-based financials 15.00% (33), China-based others 9.05% (275), other financials
-  7.68% (12: HSBC, AIA, HKEX...) and other non-financials 7.59% (79: Link, CLP, Power Assets...), against 10.63% for
-  the whole of Hong Kong. Why: stage 15's premise is that a stock's rate is the market valued under the same rules
-  (R1), and a bank's book-and-ROE valuation and an industrial's cash-flow one are different rules; a firm's implied
-  cost of capital depends on its industry membership, with its book-to-market, forecast growth and the analysts'
-  dispersion (Gebhardt, Lee and Swaminathan 2001, "Toward an Implied Cost of Capital", its abstract: the four explain
-  about 60% of its cross-sectional variation); desks rate within a comparable universe (Morgan Stanley's rating
-  definitions, its disclosure page: the country's MSCI index or "the analyst's industry (or industry team's) coverage
-  universe"). One benchmark for all would be right only if
-  banks' high implied returns were unbiased, and Japanese and European banks at half of book in 2010-2020 had high
-  implied returns and poor realized ones as their ROE kept falling. In Hong Kong the mainland members' premium (CNY
-  cash flows at a 1.6% yield) set Link's HKD required return at 12.4%; its own group's is 7.6%. The gap between the
-  forms is the market's sector view: page 1 states it ("分组比较") and the rating only compares a stock within its
-  group, so it doesn't say which group is cheaper. Damodaran's country premium is taken over the group's home (China for
-  HK's China-based members, whose premium already carries it).
-- The stock's cost of equity: the reporting currency's yield + the premium of its group in the market that prices it +
-  Damodaran's country risk premium for the company's country over the group's home's, at a beta of 1 from year 1 (the stable cost too,
-  its country risk kept, as the aggregate is valued); debt at its cost as before, so the DCF's cost of capital is the
-  WACC at that equity return in every year (with a beta of 1 throughout there is nothing to step toward; stepping to an
-  all-equity stable cost would discount a levered company's terminal value above its WACC, which the all-equity
-  aggregate doesn't). The market that prices it: its listing market,
-  but Hong Kong for a China-based issuer listed in the US (offshore Chinese equity is priced there: ADRs convert into
-  their HK lines, and CNY reporters are 81% of the HK snapshot's value on 2026-11-14; Damodaran's China-over-US country premium, 0.7
-  point, is far from the 6.8 points between the two markets' premiums: Alibaba's US line at the US premium got a 3.9%
-  CNY cost of equity and +146%). Beta 1 because the rating sets the stock's implied return against its market's:
-  beta doesn't sort returns (Fama and French 1992; Frazzini and Pedersen 2014, the flat security market line), and
-  with a premium of 8.45% a beta of 1.37 (Tencent's industry) would add 3.1 points to a return its price already
-  matches. Implied returns are the weaker proxy across stocks: "implied-costs-of-capital metrics perform best in time
-  series" and "characteristic-based proxies perform best in the cross-section" (Lee, So and Wang 2021, "Evaluating
-  Firm-Level Expected-Return Proxies", their abstract, read at the source; stage 15 had cited them as showing that
-  firm-level implied returns predict returns, which the abstract doesn't say of the cross-section). The rating uses
-  them across stocks at one date, the cross-sectional use; their known error is sluggish forecasts: analysts'
-  forecasts lag the information in past returns, a predictable error in implied costs of capital (Guay, Kothari and
-  Shu 2011, as their abstract's record states it; the paper wasn't reachable). So since stage 19 page 1 says when the
-  price moved 20% or more in 3 months and next year's consensus (Yahoo's 90-day trend, every market) didn't follow,
-  the two 20% or more apart the price's way (judge.lag; 20%: a divergence that alone could move a rating at the low
-  level's 20% discount): the implied return may be too high after a fall (NVIDIA -28% while its consensus rose 23%,
-  Micron, Alibaba, BYD's H line on 2026-11-15) or too low after a rise, until the forecasts are revised.
-  Measured: CAPM betas at the implied premium instead change one rating of the 25 (Snowflake 持有 -> 卖出, at its band's
-  edge). The benchmark: the same market's premium over the reporting currency's yield (interest parity, as before).
+  buybacks): CN and HK banks came out 15-30% above their prices at the rate of the time.
 - The stock's implied return (rating.implied): the equity return at which the main method's value today equals the
-  price, every rule that reads the cost (the moat's hurdle, the tested growth, the WACC) at that return, as the
-  market's is solved; page 1 sets it against the required one. investment-research's central output, the return today's
+  price, every rule that reads the cost (the moat's hurdle, the tested growth, the WACC) at that return; page 1 sets it against the required one (the absolute view in return terms). investment-research's central output, the return today's
   price gives, which the reverse DCF had only printed.
-- The rating's gap = (fair value − price + next year's dividend) ÷ price − its group's expected return: a stock priced
-  like its group comes out at 0. Since stage 18 the rating is Morningstar's two-sided table on price over fair value
+- The rating's gap = (fair value − price + next year's dividend) ÷ price − the market's required return, with the fair value over its group's ratio since stage 39: a stock priced like its group comes out at about 0 (its country risk over the group's home's is left). Since stage 18 the rating is Morningstar's two-sided table on price over fair value
   (Morningstar, "Uncertainty Rating Methodology Update", FAQ, 2022, read at the source): 5 stars at a 20 / 30 / 40 / 50
   / 75% discount and 1 star at a 25 / 35 / 55 / 75 / 300% premium at low / medium / high / very high / extreme
   uncertainty. Price over fair value is today's: the 12-month fair value and its dividend brought back a year at the
@@ -2252,8 +2372,8 @@ type, the skills' checks acting, and discrete risks as a scenario (research/mark
   US (the HFCAA). Its value if it happens: 0 for a void VIE (the accounts don't separate what isn't run through it; a
   bound), and none lost for a delisted ADR with an HK line (it converts). Page 1 gives the yearly chance at which the
   rating would fall a step; no probability is assumed.
-- The absolute view, one line: the main method at Damodaran's published premium and the bottom-up beta (the rates
-  before stage 15), its fair value and gap (R6 of the review: "a real view, to be labelled as one").
+- The absolute view (since stage 39): the main method's value as it is, at the published rate, its gap and what that
+  gap would say by the same table. Page 1 shows it, and it sets no rating where the group's ratio is known.
 - 不评级 / 评级暂停, as sell-side desks do: a pending takeover suspends the rating (the price follows the deal; its terms
   shown); a non-standard audit opinion, a fraud investigation or a going-concern doubt gives no target (the accounts
   can't carry a valuation). The results review's hard red flags and quote checks are reused as they are.
@@ -2268,19 +2388,13 @@ the plan left open, each a published default:
   CLP, DKK, EUR (Germany's), GBP, JPY, KRW, MXN, SEK, ZAR), else the US yield, said on the sheet (page 2's risk-free
   line). Damodaran publishes no rate-by-currency file now (his January 2026 country workbook has none; the 2020 slides
   have one), so the rate is the bond's.
-- Beta (the absolute view since stage 15): Damodaran's industry unlevered beta corrected for cash, from his US table for US companies and his global
-  table for the rest (his own practice and the Ginzu's "Industry (Global)"; his China-region averages give the whole
-  market a beta of 1.75), relevered at market debt to equity with the statutory tax rate (CN 25%, HK 16.5%, US 25%);
-  banks, insurers and brokers use the industry's levered beta. ERP: since stage 15 the market's implied one ("Rating");
-  his premium for the company's country (his company list; without a match a 20-F or 40-F filer's home in Yahoo's
-  profile when his country table knows it, since stage 19: his list carries a foreign issuer's home listing, not its
-  ADR, so TSMC and Novo Nordisk were "United States"; else a CNY reporter is China-based; else the listing's) for the
-  absolute view, and its difference over the group's home for the stock's cost of equity ("Rating"). Debt cost: the yield + the default spread of the synthetic
-  rating from interest cover (his large-firm table above USD 5bn, else the smaller-firm one; the bands' gaps go to the
-  band below). A REIT's profit carries revaluations: no rating or WACC from it (its methods don't use them).
-- Stable period: the cost of capital at a beta of 1, its country risk kept, since stage 15 (the market's aggregate is
-  valued the same way, so the two match; before, a mature company's: yield + the mature-market premium, 4.23% in his
-  2026 data, the simple Ginzu's default). Since stage 14, Morningstar's last two stages (Equity Research Methodology: a stage II that
+- The company's country, for its risk premium: Damodaran's company list; without a match a 20-F or 40-F filer's home in
+  Yahoo's profile when his country table knows it (since stage 19: his list carries a foreign issuer's home listing, not
+  its ADR, so TSMC and Novo Nordisk were "United States"); else a CNY reporter is China-based; else the listing's. Debt
+  cost ("Rating", "Since stage 39") starts from the synthetic rating of its interest cover (his large-firm table above USD
+  5bn, else the smaller-firm one; the bands' gaps go to the band below). A REIT's profit carries revaluations: no rating or
+  WACC from it (its methods don't use them). The industry's beta (the absolute view until stage 39) sets nothing.
+- Stable period: the same cost of capital as in the first ten years (a beta of 1 in every year, since stage 15). Since stage 14, Morningstar's last two stages (Equity Research Methodology: a stage II that
   lasts from about a year with no moat to 10-15 years with a wide one, while the return on new capital fades to the
   cost of capital; stage III with the return on new capital equal to it):
   - The graded moat (value.moat) replaces the all-or-nothing clause (half the median edge for ever, only for a return
@@ -2297,8 +2411,7 @@ the plan left open, each a published default:
     year 11 a sustained excess keeps 36% in CN, 60% in the US, 24% in HK. Return on equity stands for the return on
     capital in the history tables (they carry no invested capital), against today's stable cost of equity in each
     year, and survivors only.
-  - Growth at the reporting currency's yield (Damodaran's cap), lower only where the terminal value fails a stated
-    sensitivity test (dcf.tested_growth): stable growth +0.5 point may raise the terminal value by at most 1/9. That is
+  - Growth at the riskless rate (Damodaran's cap), at most the economy's growth ahead (since stage 39, "Rating"; the currency's yield until then), lower still where the terminal value fails a stated sensitivity test (dcf.tested_growth): stable growth +0.5 point may raise the terminal value by at most 1/9. That is
     the investment-research skill's tools/terminal_value.py check (it prints what +0.5 point does to the exit P/E)
     behind its 5-point r - g floor, which it now calls a historical constraint: for a perpetuity of a fixed payout,
     0.005 / (r - g - 0.005) <= 1/9 is r - g >= 5 points, so the dividend model keeps it. The DCF pays for its growth by
@@ -2316,7 +2429,7 @@ the plan left open, each a published default:
   inputs their CNY cost of equity was 5-6%. Stage 15 replaced it with the one rule for every stock ("Rating"): a bank
   is set against its market's implied return like any stock, so a discount the market prices for every member is in
   the rate, and one priced for banks alone shows as the bank's gap (招商银行's price implies 15.4% against the CN
-  market's 8.48%: 买入 with and without the floor).
+  market's 8.48%: 买入 with and without the floor). Since stage 39 the rate is published, and what the market thinks of all its banks is in financials' own ratio.
 - Forecast: the consensus windows start where the trailing figures end (a true 12 months' growth; SNOW's first year was
   +41% from today against +28% from its last quarter); two windows (years 1-2: Nasdaq's third year has 2-3 analysts);
   revenue from Yahoo's revenue consensus when its year mapping is unambiguous (Yahoo repeats 0y's end date for +1y on
@@ -2389,10 +2502,8 @@ the plan left open, each a published default:
   and one standard deviation of the margin together, moved at once. A negative equity value from the DCF
   counts as 0 (limited liability: SNOW's DCF at its industry's 3.7% margin), the reverse then gives the margin the
   price assumes, and since stage 15 the next method gives the fair value (君实: EV/Sales).
-- Benchmark: the premium of the stock's group in the market that prices it over the yield of the reporting currency,
-  the currency the target grows in (by interest parity an HKD investor's return on a CNY reporter is its CNY return
-  plus the yield gap): Tencent is compared at 1.61% + Hong Kong's China-based non-financials' 7.35% (Hong Kong's 8.45%
-  until stage 18; Damodaran's published 5.01% until stage 15), Ping An H at 1.61% + 13.38%, not the HKD yield's.
+- Benchmark (since stage 39): the group's required return, the riskless rate in the currency the target grows in + the
+  premium + its home's country risk ("Rating"): one rate with the stock's, so a stock earns it when priced like its group.
 - Not in the equity bridge: cross-holdings (their profit is in pretax profit, so in EBIT), employee options, a debt
   concept stage 9 doesn't read (SNOW's convertible notes).
 - Reverse: the years 1-5 revenue growth that makes the DCF equal the price (fading as in the base case), and the cost
@@ -2448,7 +2559,8 @@ comparisons and the forecast table, charts.py the SVG charts, report.py the repo
   in parallel, then the thesis with the checked items (raw, with keys), code's drivers and the 90-day moves as keys;
   points and risks must not copy the bull and bear (a Sell's risks are mostly upside ones). Temperature 0.2, JSON out.
 - Against the street (compare.street): what the street's target needs in our DCF (rating.reverse at the street's
-  target discounted 12 months: the long-run margin, 5-year growth with its base rate, the cost of capital) and, for a
+  target discounted 12 months and, since stage 39, times the group's ratio, the basis of the value it is compared with,
+  which a line says: the long-run margin, 5-year growth with its base rate, the cost of capital) and, for a
   financial, the long-run ROE; the floor; the adjusted (non-GAAP) basis for US non-REITs; the targets' 4-in-10 hit
   rate. valuation.json keeps them under street.implied. Against the screening (compare.screening): the agreement and
   the drivers named in the plan, each only when it applies.
@@ -2517,8 +2629,7 @@ skill turns out different. The quality to expect is DeepSeek's on a fixed bundle
 
 #### Limits the report states
 - Years 1-2 lean on the street's consensus (no free source forecasts better); what the report adds is discipline:
-  growth faded to base rates, a main method per type with cross-checks, an uncertainty-scaled rating against the
-  market's implied return, the bear case, accounting checks,
+  growth faded to base rates, a main method per type with cross-checks, an uncertainty-scaled rating against its market's own value, the bear case, accounting checks,
   the reverse DCF.
 - Free data can't value insurers' embedded value, conglomerates' parts, drug pipelines or property NAV; the report
   says so rather than fake them, and pre-revenue biotech is 不评级.
@@ -2859,7 +2970,7 @@ How they run:
     Grinblatt 2018 in full; Geertsema and Lu 2023 on machine-learned relative valuation if reachable; simple first, and
     no new dependency without your yes). The review's prototype is a starting point, not the method: it valued Apple at
     0.26 times its price. Test for bias at the largest companies as well as by growth, and use the method only where
-    its measured error allows. The limit is a measured group, not a name.
+    its measured error allows. The limit is a measured group, not a name. From stage 39: every member of each market already has a fact sheet from the daily tables (market.member) and a group (its form, and in Hong Kong its home), which the regression can use; a multiple is a market price already, so it isn't divided by the group's ratio (rating.against).
     (b) **Forward multiples against the closest companies** in business, growth, margin and size, not the whole
     industry's median, with the number used. The same consensus used twice (PEG beside forward P/E) counts once.
     Stage 38 took PEG out, so no cross-check changes at 20% growth: an operating business's is now P/E with a trailing
@@ -2879,8 +2990,7 @@ How they run:
     method's range, not only the combined one.
     (b) **The rating:** 买入 or 卖出 only when the price lies outside the combined range and independent methods agree on
     the side, measured against the market as stage 39 sets. When they disagree it is 持有, with why they disagree and low
-    confidence. 不评级 when no method is usable or the range is too wide to say anything, with the reason. The checks
-    that act today (quality, cash flow, audit, red flags) stay. A DCF at 0 gives way to the
+    confidence. 不评级 when no method is usable or the range is too wide to say anything, with the reason. The checks that act today (quality, cash flow, audit, red flags) stay. Stage 39 set it: the rating reads the value over its group's value over price, and the absolute value stands beside it. The two can be far apart (NVIDIA 267.46 and 134.29 with the US at 0.50), so the range, the chart and the target have to say which one each figure is, and the group's ratio has an error of its own (CN's is about 13% low). A DCF at 0 gives way to the
     next method whole (rating.main_of): 万科 H (price 1.81), whose debt is 17 times its market value, is worth about 0
     when its DCF is just above 0 and about 12 (EV/Sales) when it reaches 0, and switching off one of stage 37's changes
     (the windows) moves it from one to the other, so the combination must not jump there. Stage 38 made this more common: now
@@ -2899,8 +3009,7 @@ How they run:
     price needs, the three reasons that matter and the main risk, in plain words. Old numbers that contradict the new
     ones go. The text summary, the words' prompts, the fact keys, the checks and the comparison with the screening
     follow. The DeepSeek rule (rule 2) doesn't change.
-    (e) Code, settings and tests that no longer do anything are removed (price convergence, the old bands, the solved
-    rate). The stage 32 warnings stay until stage 42.
+    (e) Code, settings and tests that no longer do anything are removed (price convergence, the old bands; the solved rate went in stage 39, and fade.growth_shares with what feeds it is left for backtest/persistence.py alone). The stage 32 warnings stay until stage 42.
     Done when: this plan has the rules and their reasons; tests for agreement, disagreement, shared inputs, a missing
     method, a range too wide and a target from forward figures; the bench before and after; the research PDFs of NVDA,
     688795 and one bank, one cyclical, one HK company and one company without a rating rendered and read page by page;
@@ -2918,8 +3027,21 @@ How they run:
     facts. Check its two known biases on the held-out companies: CN companies growing below GDP (too low), and US
     companies of $300m or more growing below it (17% too high). HK's history is survivors only, and nothing here can
     measure that bias: say that HK's 买入 ratings are the most exposed to it. bench.issuers reads the live listings, which a build refreshes
-    (stage 38's US figures moved with them): use the frozen ones for the held-out set. Update the IMF's growth in config.toml if a new
-    Outlook is out, and say if it moves any value.
+    (stage 38's US figures moved with them): use the frozen ones for the held-out set. Update the IMF's growth in config.toml if a new Outlook is out, and say if it moves any value. From stage 39 (BACKTEST.md
+    section 38): each market's ratio, which every rating is divided by, values all its members from the daily tables, held-out
+    ones too, so say that the check isn't independent of it. Check three things it found on the held-out companies. First, the
+    tilt by size: the 50 largest US non-financials are at 0.41-0.45 of their price and the rest at 0.58-0.63, and HK's
+    mainland ones at 1.55 for the 10 largest and 2.64 for the 51st to 200th, so against their total large companies look
+    dear and smaller ones cheap. Second, the largest companies' growth (stage 38's thin groups, where growth no longer
+    narrows the comparison): Amazon's revenue, up 15%, falls 2.1% a year for 5 years on its member sheet. If it is a method
+    fault, (c) says what follows. Third, how near the ratio is to the full sheets' (CN's was 0.87 of them, mostly for its
+    stakes). When a bank is read in (b), say what the ratio of its group hides: CN's financials are at 2.32 times their
+    price and HK's mainland ones at 3.03, which no cash-flow rule explains. R&D after year 10 is charged twice, 1-3% of the US's value, and stays until a source for its lives is read. **At
+    the merge,** before the first report, copy from the bench copy's frozen folder (stage 39's, or a later stage's)
+    fundamentals/us_statements.csv.gz, fundamentals/cn_revenue.csv.gz and research/damodaran/premium.csv into the main checkout's
+    data/, where each is missing (ask first: it is the live data). Without them the daily build fills the first two over
+    a week, and each market's ratio moves as they fill (with none of them, about 0.74 of the full sheets' in the US and
+    0.76 in CN). Yahoo's revenue forecasts fill over that week too, which the bench doesn't have for the US and HK.
     (b) Read about 20 held-out reports chosen by code and the spot checks (688795, NVIDIA, Novo Nordisk, Palantir,
     Snowflake, 君实生物, 牧原股份 and a bank) as a sceptical investor would: do the inputs, the forecasts, the range, the
     rating and the words make sense together? Check each report's price, dates and sources.
@@ -3008,6 +3130,16 @@ How they run:
 - The DeepSeek notes (folded into the results review); WeChat and PDF delivery; the scoreboard.
 
 ## Sources for the method
+Stage 39's rates and fades: Levi and Welch, "Best Practice for Cost-of-Capital Estimates" (JFQA 2017; read in full but
+for the end of its references); Dessaint, Olivier, Otto and Thesmar, "CAPM-Based Company (Mis)valuations" (the March 2018
+working paper, read but for its tables and appendix; published in RFS 2021, not read); Mauboussin and Callahan, "ROIC and
+the Investment Process" (Morgan Stanley 2023, read in full but for its last notes); Damodaran's home page (2026-12-01), his
+country risk page (January 2026), his March 2026 post on the premium and his January 2026 industry, country and rating
+tables (read as data). Not read, and no choice rests on them: McKinsey's "A long-term look at ROIC" and "Balancing ROIC and
+growth to build value" (not reachable), Welch, "Simply Better Market Betas" (CFR 2022; downloaded, not needed), the
+spreadsheet behind Damodaran's premium, and the papers the studies above cite for the flat return of beta (Frazzini and
+Pedersen 2014 among them).
+
 Stage 38's growth model: Theising, Wied and Ziggel, "Reference class selection in similarity-based forecasting of
 corporate sales growth" (2022, arXiv 2107.11133; its sections 1-6 were read in the HTML copy, not its tables); the
 World Bank's GDP series and the IMF's World Economic Outlook, October 2026 (read as data). Not read, and no choice
@@ -3125,7 +3257,7 @@ above).
 - Stage 9 (research): data/research/<market>/<code>/ keeps one stock's extracted tables and its fact sheet (~140-320
   KB; statements, consensus and filing titles reused 7 days, prices, quotes and flows 1 day); a folder not touched for
   400 days is deleted by `cleanup`. data/research/damodaran (~140 KB, refreshed after each January and July update) and
-  listings.csv.gz (~330 KB, weekly), and gdp.csv (2 KB, monthly; stage 38). SEC companyfacts and Damodaran's 22 MB company list are parsed in memory, never
+  listings.csv.gz (~330 KB, weekly), and gdp.csv (2 KB, monthly; stage 38). Stage 39: damodaran/premium.csv (a row a month) and the date it was last tried, members_<market>.csv.gz (each market's members and their values, ~12 KB for HK, replaced at each snapshot), fundamentals/us_statements.csv.gz (~0.8 MB: the US filers' fiscal years as a report reads them, weekly) and fundamentals/cn_revenue.csv.gz (~15 KB: CN's revenue forecasts, weekly). SEC companyfacts and Damodaran's 22 MB company list are parsed in memory, never
   stored.
 - Phase 11, since 2026-11-07: data/passages/<market>/ keeps the passages cut from each periodic report read (a few KB each, at most 45 a day, deleted after 400 days; data/deepdive/ before); filing documents are read in memory and never stored; data/verdicts.csv is tiny.
 - History tables (Phase 7, data/history/, kept; cleanup doesn't touch them), for valuations v2/v3 and the backtest:
@@ -3169,7 +3301,7 @@ above).
   | HK-listed shares (v7 quote) | the H-share float behind the sectors' places | rarely | the last saved |
   | FX, `<CUR>=X` (US and HK) | gap companies' figures, estimate and reporting currencies to the quote's | slightly | the ECB's reference rates (api.frankfurter.dev: within 0.3% of Yahoo's for CNY, HKD, EUR, GBP, JPY, AUD, CAD, CHF, SGD on 2026-11-27), else the last saved rate with its date (no TWD, CLP, COP, PEN, KZT, VND) |
   | daily `<CUR>CNY=X` history (HK) | each past report period's rate | no (past days) | its saved days |
-  | US estimate trend; HK consensus and reporting currency (quoteSummary, weekly) | revisions; HK forward E/P and the reporting currency | yes | no second free source: Nasdaq's forecasts are EPS only and have no history, Eastmoney's 研报一致预期 has no HK rows (data/history/hk_consensus.csv.gz is our own weekly snapshot of Yahoo's table, fetch.snapshot). The weekly rows stay; a row older than `fetch.trend_max_days` (14) gives no revision (the middle, as any missing component), and the run says how many |
+  | US estimate trend; HK consensus and reporting currency (quoteSummary, weekly) | revisions; HK forward E/P and the reporting currency; since stage 39 the revenue forecasts that value each market's members for research (the same requests; without them, no forecasts for those members) | yes | no second free source: Nasdaq's forecasts are EPS only and have no history, Eastmoney's 研报一致预期 has no HK rows (data/history/hk_consensus.csv.gz is our own weekly snapshot of Yahoo's table, fetch.snapshot). The weekly rows stay; a row older than `fetch.trend_max_days` (14) gives no revision (the middle, as any missing component), and the run says how many |
   | fundamentals timeseries (weekly) | US gap companies' figures, EBIT/EV, debt, cash, accruals in every market; US cross-checks | yes | the weekly rows, under the 200-day freshness rule as before |
   | annual results, monthly closes and splits (Sundays) | long-run components, own-history P/B, issuance | slowly | the saved tables (a skipped week) |
   | research: quoteSummary | the street's targets and ratings (shown); US revenue forecasts and an HK line's EPS consensus (the value); HK reporting currency; the profile | value inputs: yes | its cache up to `research.statements` days; older or missing: the profile stays, the rest is left out and said on page 1, and a value input Yahoo alone gives (US revenue forecasts, an HK line's consensus that isn't its A line's, CN revenue forecasts where Eastmoney has none) gives 不评级 with the reason (facts.unavailable). An HK reporting currency comes from the daily build's saved consensus table, else the report stops and says so. A second source of US revenue forecasts needs a free key (your account): Equibles' analyst-estimates API (100 calls a day; its AAPL page showed FY2027 revenue 528.24B from 34 analysts on 2026-11-29, TSMC's in TWD) or Alpha Vantage's EARNINGS_ESTIMATES (25 a day; its demo call gave IBM's 2026-27 revenue, 24 analysts). A research report needs one call. Equibles is wired (research/us.equibles, used only while Yahoo's summary is missing); your key is in the main checkout's .env since 2026-11-30, and a call that day read NVDA's FY2027 and FY2028 revenue (423.8bn, 726.2bn USD) |
@@ -3286,7 +3418,7 @@ above).
     and SECURITY_TYPE_CODE "058001001" without a SECUCODE (RESEARCH_EXPENSE, TOTAL_OPERATE_INCOME: 6,735 rows for 2025, 6,277 with R&D; none is 0); HK RPT_HKF10_FN_INCOME_PC's items 研发费用 / 研究及开发费用 beside 营业额 / 营运收入 / 经营收入总额
     (799 of 2,939 companies have an R&D line; the others are unknown); US SEC frames, the largest of
     ResearchAndDevelopmentExpense, …ExcludingAcquiredInProcessCost and …SoftwareExcludingAcquiredInProcessCost for
-    CY2025, over us_frames' revenue (2,018 of 4,700 tickers). Dated broker forecasts (stage 37): the F10 ProfitForecast page's
+    CY2025, over us_frames' revenue (2,018 of 4,700 tickers). Stage 39: the same page's `yctj_list` gives the panel's revenue forecasts (a stock no analyst covers still has the list, with its past years: 601698 on 2026-12-01, so a page without it keeps the saved row) for valuing CN's members (eastmoney.update_revenue: a seventh of the 1,200 largest stocks a day, one second apart; 674 of 714 had forecasts on 2026-12-01, no refusal at 1.2 seconds apart). Damodaran's home page (pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm) gives the month's implied premium in a sentence, with the Treasury yield it is over and his other measures; when it can't be read, the last saved one stands, with its date. The weekly SEC step also keeps each filer's statements from the companyfacts it reads already (sec.STATEMENTS; no statements for Exxon and Canadian National). Dated broker forecasts (stage 37): the F10 ProfitForecast page's
     `ycmx` rows (PUBLISH_DATE, ORG_CODE, EPS and PARENT_NETPROFIT by estimated year, no revenue; up to 30 rows seen); its
     `jgyc` row 近六月平均 repeats RPT_WEB_RESPREDICT's consensus, so that is a plain six-month average.
   - The score's EBIT (stage 28): RPT_HKF10_FN_INCOME_PC (one row per item) filtered by REPORT_DATE and STD_ITEM_NAME (除税前溢利, 融资成本, 利息收入, 应占联营公司溢利, 应占合营公司溢利), market-wide: one row per company and report in hk_ebit.csv.gz (~0.24 MB, 800 days kept). The periods of the last 400 days are refetched (~70 pages, ~90 s; 800 days the first time) when the main indicators are: weekly, daily in March, April and August. Amounts in CNY at each period end's rate, like the main indicators: back to the reporting currency, then HKD at today's rate (universe.hk_fundamentals).

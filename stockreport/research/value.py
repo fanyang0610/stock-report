@@ -4,25 +4,34 @@ them into the target, the scenarios and the rating. Every choice below is a publ
 - Rates are in the reporting currency (the cash flows' currency, so r and g are in one currency): its government's
   10-year yield (ChinaBond, US Treasury, HK government bond, the OECD's series for the currencies FRED carries; a
   currency with none: the US yield, said).
-- Cost of equity (stage 15): the reporting currency's yield plus the listing market's implied premium (research/
-  market.py: the return at which the market's members are worth their price under this model's own cash-flow rules,
-  less the yield) plus Damodaran's country risk premium for the company's country (his company list) over the listing
-  market's, at a beta of 1: the stock's implied return is set against its market's (beta doesn't sort returns, Fama
-  and French 1992, Frazzini and Pedersen 2014; implied costs of capital track expected returns best in the time
-  series and characteristic proxies best in the cross-section, Lee, So and Wang 2021, so the rating's cross-sectional
-  use is the weaker one, and page 1 says when the price has run ahead of the forecasts: judge.lag). The
-  benchmark's expected return is the listing market's premium over the reporting currency's yield (the currency the
-  target grows in). The absolute view keeps the pre-stage-15 rates: CAPM with Damodaran's published premium and his
-  industry's unlevered beta corrected for cash (the US table for US companies, the global table for the rest; his
-  China-region averages give the whole market a beta of 1.75), relevered at the company's market debt to equity with
-  the statutory tax rate; banks, insurers and brokers the industry's levered beta (debt is their raw material).
-- Debt cost: the yield plus the default spread of the synthetic rating from interest cover (his large-firm table above
-  USD 5bn of market value, else the smaller-firm one).
-- Stable period (the simple Ginzu's defaults, stage 14's three stages): the cost of capital at a beta of 1 (yield +
-  the premium, its country risk kept: the market's aggregate is valued the same way); growth at the yield (Damodaran's cap), lower only where the terminal value
-  fails the sensitivity test (dcf.tested_growth); the return on new capital above its cost for the years a graded
-  moat gives (moat: how long and how far the return beat its cost, the market's measured fade, at most Morningstar's
-  15-year stage II), then equal to it."""
+- Cost of equity (stage 39; PLAN.md "Valuation and target price"): the riskless rate in the reporting currency (the
+  government's 10-year yield less its default spread) + Damodaran's current premium of a market without default risk
+  (damodaran.mature) + his country risk premium for the company's country. He measures his US premium against the
+  Treasury yield net of the US default spread, so a full yield beside it counts that spread twice. The rate is never
+  solved from prices: a stock is compared with its market in the value (market.py).
+- The company's own risk: an equity beta of 1 for every company. Industry betas have almost no power to predict a
+  stock's own (an R2 of 4% against about 50% for its own past beta), the own ones have to be pulled in by about 40% over
+  10 years in the US and by about two thirds over 5 in China, and Levi and Welch (2017, read in full) end by treating
+  factor exposures as indistinguishable for a cost of equity "given projects and leverage". High-beta stocks haven't
+  earned more, and valuations that use the CAPM's full slope overvalue low-beta companies against the market
+  (Dessaint, Olivier, Otto and Thesmar, 2018 working paper, read but for its tables and appendix). Nor does more debt
+  go with a riskier equity: across Damodaran's operating industries (January 2026) the levered beta falls as debt rises
+  (rank correlation -0.40 in the US, -0.57 globally, -0.42 in China), and one equity beta for all fits them better than
+  one business beta relevered for each industry's debt (mean error 0.20 against 0.26, 0.23 against 0.31, 0.27 against
+  0.45), most of all where debt is highest: safer businesses borrow more. So what differs between companies is their
+  country and their debt, whose weight and cost set the cost of capital.
+- The range: those industries' debt reaches 53% (US) or 55% (global) of debt and equity, and nothing shows that the
+  equity of a company with more stays as safe, so its debt weighs at most that much (damodaran.debt_limit): at 84% China
+  State Construction's cost of capital was 2.6%. No development company's is below its riskless rate.
+- Debt cost: the riskless rate + the company's country's default spread + the spread of the synthetic rating from
+  interest cover (his large-firm table above USD 5bn of market value, else the smaller-firm one), at most the cost of
+  equity: lenders are paid first, and a rating's spread is the promised yield, whose expected losses the failed paths
+  count already. Failure, like a void VIE, is in the paths or the tail, never in the rate a second time.
+- Stable period (the simple Ginzu's defaults, stage 14's three stages): the same cost of capital; growth at the riskless
+  rate (Damodaran's cap), at most the economy's growth ahead where the IMF's is on file (a company can't outgrow its
+  economy for ever: stage 39), lower still where the terminal value fails the sensitivity test (dcf.tested_growth); the
+  return on new capital above its cost for the years a graded moat gives (moat: how long and how far the return beat
+  its cost, the market's measured fade, at most Morningstar's 15-year stage II), then equal to it."""
 
 import math
 import re
@@ -33,13 +42,18 @@ import pandas as pd
 
 from stockreport.config import DATA
 from stockreport.fetch import yahoo
-from stockreport.research import damodaran, dcf, fade, sheet
+from stockreport.research import damodaran, dcf, fade, growth as growth_model, sheet
 from stockreport.research.forecasts import convert
 from stockreport.research.checks import FINANCIAL
 
 RATE_OF = {"CNY": "cn", "USD": "us", "HKD": "hk"}
+ISSUER = {"CNY": "China", "USD": "United States", "HKD": "Hong Kong", "EUR": "Germany", "AUD": "Australia",  # the
+          "CAD": "Canada", "CHF": "Switzerland", "CLP": "Chile", "DKK": "Denmark", "GBP": "United Kingdom",  # government
+          "JPY": "Japan", "KRW": "Korea", "MXN": "Mexico", "SEK": "Sweden", "ZAR": "South Africa"}  # behind each yield
+ECONOMY = {"USD": "USA", "CNY": "CHN"}  # the currencies whose economy's growth ahead is on file (config.toml [gdp])
 COUNTRY = {"cn": "China", "hk": "Hong Kong", "us": "United States"}
 MARGINAL_TAX = {"China": 0.25, "Hong Kong": 0.165, "United States": 0.25}  # CN EIT, HK profits tax, US federal + state
+TYPICAL = "Baa2/BBB"  # behind Damodaran's most common industry cost of debt (47 of the US's 96 in January 2026)
 LARGE_USD = 5e9  # Damodaran's cut between his large-firm and smaller-firm rating tables
 FAST, FULL = 0.20, 0.25  # Lynch's fast growers grow 20-25% a year ("One Up on Wall Street", 1989)
 MOAT_YEARS = 5  # the plan's minimum for a company's own history (as for its margin)
@@ -104,6 +118,20 @@ def yield_of(cur: str) -> tuple[float, str, str | None]:
     return *rate("us"), f"{cur}：没有免费的本币 10 年国债收益率，用美国 10 年国债"
 
 
+def riskless(cur: str) -> tuple[float, float, str, str | None]:
+    """The riskless rate in a currency, the government yield it starts from, the yield's date and a note: the yield less
+    the default spread of the government behind it (Damodaran's definition, which his premiums are measured
+    against)."""
+    gov, day, note = yield_of(cur)
+    return gov - damodaran.country(ISSUER["USD" if note else cur])["default_spread"], gov, day, note
+
+
+def stable_growth(cur: str, rf: float) -> float:
+    """Growth for ever: the riskless rate (Damodaran's cap), at most the economy's growth ahead. Until stage 39 a US
+    company grew at the IMF's 4.1% a year and then faster, at the yield."""
+    return min(rf, growth_model.economy(ECONOMY[cur])["ahead"]) if cur in ECONOMY else rf
+
+
 def industry(dam: dict, kind: str) -> dict:
     region = "US" if dam.get("region") == "US" else "Global"
     t = damodaran.load(f"industries_{region}")
@@ -123,61 +151,56 @@ def country_of(f: dict) -> str:
 
 
 def priced_in(f: dict) -> str:
-    """The market whose implied premium prices the stock: its listing market, but Hong Kong for a China-based issuer
+    """The market that prices the stock, which it is compared with: its listing market, but Hong Kong for a China-based issuer
     listed in the US (offshore Chinese equity is priced there: ADRs convert into their HK lines; the HK market's members
     are 81% mainland companies by value)."""
     return "hk" if f["market"] == "us" and country_of(f) in ("China", "Hong Kong") else f["market"]
 
 
 def group_of(f: dict) -> tuple[bool, bool | None]:
-    """The members a stock is set against (stage 18; market.implied): those of the market that prices it valued in its
+    """The members a stock is set against (stage 18; market.py): those of the market that prices it valued in its
     form (banks, insurers and brokers on book; the rest), and in Hong Kong those of its home (China-based or not), so
-    Link isn't set against mainland issuers' premium nor 茅台 against banks priced at 0.8 times book. China-based:
+    Link isn't set against mainland issuers nor 茅台 against banks priced at 0.8 times book. China-based:
     Damodaran's country is China or the cash flows are CNY (a red chip incorporated in Hong Kong), as for the members."""
     china = country_of(f) == "China" or f["valuation"]["report_currency"] == "CNY"
     return f["kind"] in FINANCIAL, china if priced_in(f) == "hk" else None
 
 
-def inputs(f: dict, mkt: dict | None) -> dict:
-    """The discount rates and the balance-sheet bridge, in the reporting currency. `mkt`: the implied return of the
-    market that prices the stock (priced_in; market.implied); without it, Damodaran's published premium, said."""
+def inputs(f: dict) -> dict:
+    """The discount rates (the sources above) and the balance-sheet bridge, in the reporting currency."""
     v, market, kind = f["valuation"], f["market"], f["kind"]
     dam, home_market = f["damodaran"] or {}, priced_in(f)
     cur, fin, t, b = v["report_currency"], kind in FINANCIAL, v["ttm"], v["balance"]
-    rf, rf_date, rf_note = yield_of(cur)
-    country = country_of(f)
-    c, home = damodaran.country(country), damodaran.country(COUNTRY[home_market])
-    ref = damodaran.country(mkt.get("country") or COUNTRY[home_market]) if mkt else home  # the group's home: China for
-    erp_market = mkt["erp"] if mkt else home["erp"]  # HK's China-based members, whose premium already carries its risk
-    erp = erp_market + c["crp"] - ref["crp"]  # the company's country risk over its group's (Damodaran's)
+    rf, gov, rf_date, rf_note = riskless(cur)
+    premium, country = damodaran.mature(), country_of(f)
+    c = damodaran.country(country)
+    home = damodaran.country("China" if group_of(f)[1] else COUNTRY[home_market])  # the home of the stock's group
+    erp = premium["erp"] + c["crp"]
+    coe = rf + erp
     ind, tax_m = industry(dam, kind), 0.0 if kind == "reit" else MARGINAL_TAX.get(country, 0.25)
     mcap, debt = v["market_cap_report"], 0.0 if fin else (b["debt"] or 0.0)
-    beta = ind["beta"] if fin else dcf.relever(ind["unlevered_beta_cash"], debt / mcap, tax_m)
-    coe = rf + erp  # the market's own return, its country risk apart: the return the price implies is set against it
     ebit = sheet.ebit(market, t)
     cover = ebit / t["interest"] if ebit is not None and (t["interest"] or 0) > 0 else None
     fx = yahoo.load_fx()
     table = "financial" if fin else "large" if convert(fx, mcap, cur, "USD") >= LARGE_USD else "smaller"
     rows = damodaran.load("ratings").query("table == @table").to_dict("records")
     rating, spread = dcf.spread(cover, rows)
-    rf_list, _ = rate(home_market)
+    if cover is None and debt > 0:  # its interest isn't reported (5 of the US's 33 scored development companies): not none
+        rating, spread = TYPICAL, next(x["spread"] for x in rows if x["rating"] == TYPICAL)
     tax_eff = (min(max(1 - t["ni"] / t["pretax"], 0.0), 0.5) if t["pretax"] and t["pretax"] > 0 and t["ni"] is not None
                else 0.0)
     if kind == "reit":  # its profit carries property revaluations: no interest cover, rating or debt cost from it
         rating, spread = None, None
-    cost = lambda e: e if fin else None if spread is None else dcf.wacc(mcap, debt, e, rf + spread, tax_m)
-    coe_pub = dcf.capm(rf, beta, c["erp"])
-    return {"currency": cur, "rf": rf, "rf_date": rf_date, "rf_note": rf_note,
-            "country": country, "priced_in": home_market, "erp": erp, "erp_market": erp_market, "crp": c["crp"] - ref["crp"], "industry": ind["name"],
-            "market": dict(mkt) if mkt else {"r": None, "note": "the market's implied return couldn't be solved: Damodaran's published premium"},
-            "region": ind["region"], "beta_source": "levered industry beta" if fin else "unlevered beta (cash-corrected), relevered",
-            "beta": beta, "beta_note": "the absolute view's (published premium)", "debt_to_equity": debt / mcap, "cost_equity": coe, "rating": rating, "cost_debt": None if spread is None else rf + spread,
+    cost_debt = None if spread is None else min(rf + c["default_spread"] + spread, coe)
+    weight = min(debt / (mcap + debt), damodaran.debt_limit(ind["region"])) if debt else 0.0
+    wacc = coe if fin else None if cost_debt is None else dcf.wacc(1 - weight, weight, coe, cost_debt, tax_m)
+    return {"currency": cur, "yield": gov, "rf": rf, "rf_date": rf_date, "rf_note": rf_note,
+            "country": country, "priced_in": home_market, "premium": premium, "erp": erp, "crp": c["crp"], "industry": ind["name"],
+            "cost_range": [rf + c["crp"] + premium[x] for x in ("low", "high")] if premium["low"] is not None else None,
+            "region": ind["region"], "debt_to_equity": debt / mcap, "debt_weight": weight, "cost_equity": coe, "rating": rating, "cost_debt": cost_debt,
             "interest_cover": None if kind == "reit" else cover, "tax_effective": tax_eff, "tax_marginal": tax_m,
-            "wacc": cost(coe), "stable_cost": coe,  # a beta of 1 from year 1, its country risk kept, as the market's aggregate
-            "stable_wacc": cost(coe),  # so the DCF's cost of capital doesn't step: the WACC at it in every year
-            "g": rf, "market_return": rf + erp_market, "market_return_listing": rf_list + erp_market,
-            "published": {"erp": c["erp"], "cost_equity": coe_pub, "wacc": cost(coe_pub), "stable_cost": rf + c["erp"] - c["crp"], "stable_wacc": rf + c["erp"] - c["crp"],
-                          "market_return": rf + home["erp"]},  # Damodaran's published premium: the absolute view
+            "wacc": wacc, "stable_cost": coe, "stable_wacc": wacc,  # one cost in every year, as a beta of 1 gives
+            "g": stable_growth(cur, rf), "market_return": rf + premium["erp"] + home["crp"],
             "ind_margin": ind.get("op_margin"), "ind_sales_to_capital": ind.get("sales_to_capital"),
             "debt": debt, "cash": 0.0 if fin or b.get("float_in_business") else (b["cash"] or 0.0), "minority": b["minority"] or 0.0,
             "pref": 0.0 if fin else b.get("pref") or 0.0,  # ahead of common holders (facts: the statements' pref line)

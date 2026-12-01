@@ -5,6 +5,7 @@ same way before and after each later change (stages 37-41) and decides nothing b
   uv run python -m backtest.bench facts [--max N]     # their fact sheets, built once and frozen (network, paced, resumable)
   uv run python -m backtest.bench values [--label L]  # today's values on the development companies (frozen inputs)
   uv run python -m backtest.bench inputs37 [--market M] [--part i/n]  # stage 37's inputs added once beside the frozen fact sheets
+  uv run python -m backtest.bench inputs39 [--market cn]  # stage 39's, once: the US members' statements, CN's revenue forecasts
   uv run python -m backtest.bench past [--label L]    # the yearly past tests on development companies and years
 Stage 42 adds --heldout to `values` and `past`, once. No other run reads the held-out companies or years.
 """
@@ -121,12 +122,12 @@ def sample(force: bool = False) -> pd.DataFrame:
 # ---------------------------------------------------------------- the fact sheets, frozen
 
 def guard() -> None:
-    """Every request of this process stops the run at a 403 or 501."""
+    """Every request of this process stops the run at a refusal (401, 403 or 501)."""
     send = httpx.Client.send
 
     def checked(self, request, **kw):
         resp = send(self, request, **kw)
-        if resp.status_code in (403, 501):
+        if resp.status_code in (401, 403, 501):
             raise Stop(f"HTTP {resp.status_code} from {request.url.host}")
         return resp
     httpx.Client.send = checked
@@ -244,6 +245,52 @@ def inputs37(market: str | None = None, part: str = "0/1") -> None:
             print(m, code, x.get("since"), len(x.get("brokers") or []), (x.get("progress") or {}).get("months"), flush=True)
 
 
+def inputs39_cn() -> None:
+    """Stage 39's other input: the revenue forecasts the daily build now keeps for CN (eastmoney.CN_REVENUE), of the
+    frozen snapshot's non-financial members. One request a stock, one after another, stopping at a refusal; resumable."""
+    from stockreport.fetch import Http, eastmoney, merge
+    from stockreport.research import cn  # noqa: F401  (eastmoney.revenue_row imports it late)
+    guard()
+    out = FROZEN / "fundamentals" / "cn_revenue.csv.gz"
+    snap = pd.read_csv(FROZEN / "snapshots" / FREEZE / "cn.csv.gz", dtype={"code": str})
+    done = set(pd.read_csv(out, dtype={"code": str}, usecols=["code"])["code"]) if out.exists() else set()
+    todo = [c for c, fin in zip(snap["code"], snap["financial"].astype(bool)) if not fin and c not in done and c[0] in "036"]
+    http, rows, none = Http(min_interval=1.2, headers={"Referer": "https://emweb.securities.eastmoney.com/"}), [], 0
+    for i, code in enumerate(todo, 1):
+        row = eastmoney.revenue_row(code, http.get(eastmoney.F10, params={"code": ("SH" if code[0] in "69" else "SZ") + code}).json())
+        rows.append(row | {"fetched": FREEZE})
+        none += "rev_year" not in row
+        if i % 50 == 0 or i == len(todo):
+            merge(out, pd.DataFrame(rows), ["code"])
+            rows = []
+            print(f"{i} of {len(todo)}; without revenue forecasts: {none}", flush=True)
+
+
+def inputs39() -> None:
+    """Stage 39's input, added once beside the frozen ones: the statements the weekly SEC step now keeps for valuing the
+    market's members (sec.STATEMENTS), of the frozen snapshot's US non-financial members. One request a company (its
+    companyfacts, parsed and not kept), one after another, stopping at a refusal; resumable."""
+    from stockreport.fetch import merge, sec
+    from stockreport.research import sheet, us  # noqa: F401  (sec.statements imports it late: loaded before any request)
+    guard()
+    out, today = FROZEN / "fundamentals" / "us_statements.csv.gz", date.fromisoformat(FREEZE)
+    snap = pd.read_csv(FROZEN / "snapshots" / FREEZE / "us.csv.gz", dtype={"code": str})
+    cik = pd.read_csv(FROZEN / "fundamentals" / "us_cik.csv.gz", dtype={"code": str}).drop_duplicates("code").set_index("code")["cik"]
+    done = set(pd.read_csv(out, dtype={"code": str}, usecols=["code"])["code"]) if out.exists() else set()
+    todo = [c for c, fin in zip(snap["code"], snap["financial"].astype(bool)) if not fin and c in cik.index and c not in done]
+    http, rows, none = sec.make_http(), [], []
+    for i, code in enumerate(todo, 1):
+        got = sec.facts(http, (code, int(cik[code]), today))[2]
+        rows += [r | {"fetched": today.isoformat()} for r in got]
+        none += [] if got else [code]
+        if rows and (i % 25 == 0 or i == len(todo)):
+            merge(out, pd.DataFrame(rows), ["code", "period"], whole="code")
+            rows = []
+            print(f"{i} of {len(todo)}; without statements: {len(none)}", flush=True)
+        time.sleep(0.5)
+    print("no statements:", " ".join(none) or "none")
+
+
 def upgraded(path) -> dict:
     """A frozen fact sheet with stage 37's inputs (inputs37), as facts.build makes one now."""
     from stockreport.research import forecasts
@@ -294,7 +341,6 @@ def value_one(market: str, code: str) -> dict:
 
     def run(f: dict) -> dict:
         sheet["f"], kept["k"] = f, None
-        markets.implied.cache_clear()
         return rating.build(market, code, today)
     out = run(base)
     k = kept["k"]
@@ -304,7 +350,8 @@ def value_one(market: str, code: str) -> dict:
            "currency": out["currency"], "growth": base["summary"].get("rev_cagr_3y"),
            "margin": (k.get("ebit") or np.nan) / base["valuation"]["ttm"]["revenue"] if base["valuation"]["ttm"].get("revenue") else np.nan,
            "methods": json.dumps({m: x.get("target") for m, x in (out.get("methods") or {}).items()}),
-           "absolute": (out.get("absolute") or {}).get("fair_value"),
+           "absolute": (out.get("absolute") or {}).get("fair_value"), "wacc": k.get("wacc"),
+           "market_ratio": (k.get("market") or {}).get("ratio"), "price_in_market": k.get("priced_in"),
            "views": json.dumps([out.get("main_view")] + [x["view"] for x in out.get("cross") or []])}
     main, cons = out.get("main"), out.get("consensus")
     if row["fair_value"] is None or main is None:
@@ -321,14 +368,17 @@ def value_one(market: str, code: str) -> dict:
         x = at(**kw)
         row[name] = x / one - 1 if x is not None and one else None
     rate = value.rate
-    value.rate = lambda m: (rate(m)[0] + 0.01, rate(m)[1])  # every 10-year yield one point higher
+    value.rate = lambda m: (rate(m)[0] + 0.01, rate(m)[1])  # every 10-year yield one point higher, the market's members
+    MEMBERS["shift"] = 0.01  # valued again at it (market_members)
     try:
         moved = run(base)
         row["rate_up"] = moved["fair_value"] / fair - 1 if moved.get("fair_value") else None
         row["rate_up_absolute"] = (moved["absolute"]["fair_value"] / row["absolute"] - 1
                                    if row["absolute"] and (moved.get("absolute") or {}).get("fair_value") else None)
+        row["rate_up_market"] = ((kept["k"].get("market") or {}).get("ratio") or np.nan) / row["market_ratio"] - 1 \
+            if row["market_ratio"] and kept["k"] else None
     finally:
-        value.rate = rate
+        value.rate, MEMBERS["shift"] = rate, 0.0
     if out["type"] not in {"bank", "insurer", "broker", "reit", "pre_revenue"}:  # every type that reads revenue growth
         at_g = {}
         for g in (0.19, 0.21):  # either side of the fast grower's line
@@ -341,12 +391,35 @@ def value_one(market: str, code: str) -> dict:
     return row
 
 
-HOOKS = {"rating": ["build", "finish", "methods", "load", "save", "texts"], "value": ["rate"], "market": ["implied"],
+MEMBERS = {"shift": 0.0}  # what value.rate adds to every yield now; with each market's members' values at it, kept
+
+
+def market_members() -> None:
+    """Each market's members valued by today's code from the frozen tables, once for each shift of the yields (a minute
+    or two a market): never read from a saved file nor saved."""
+    from stockreport.research import market as markets
+    from stockreport.research import sheet
+    markets.SAVED, plain = None, markets.values.__wrapped__
+
+    def values(m: str, today):
+        snap = sheet.snapshot(m, today)
+        key = (m, snap["snap_date"].iloc[0] if len(snap) else None, MEMBERS["shift"])
+        if key not in MEMBERS:
+            MEMBERS[key] = plain(m, today)
+        return MEMBERS[key]
+    markets.values = values
+
+
+HOOKS = {"rating": ["build", "finish", "methods", "load", "save", "texts"], "value": ["rate"], "market": ["values", "worth", "SAVED"],
          "facts": ["build", "normal"]}  # what value_one patches or calls: a later stage that renames one fails here
 
 
 def check_hooks() -> None:
+    from stockreport.config import DATA
     from stockreport.research import facts, market, rating, value
+    if str(DATA) != str(FROZEN):  # value_one knows a company's sheet by its path: under another spelling of the folder
+        raise SystemExit(f"bench: STOCKREPORT_DATA must be {FROZEN}, not {DATA}")  # (a relative one, a link) the sheet
+        # as stage 36 built it would be read instead, without stage 37's inputs (NVIDIA 138.55 for 134.29)
     mods = {"rating": rating, "value": value, "market": market, "facts": facts}
     missing = [f"{m}.{h}" for m, hs in HOOKS.items() for h in hs if not hasattr(mods[m], h)]
     if missing:
@@ -357,6 +430,7 @@ def values_child(heldout: bool, label: str) -> None:
     import logging
     logging.disable(logging.WARNING)
     check_hooks()
+    market_members()
     guard()
     httpx.Client.send = lambda *a, **k: (_ for _ in ()).throw(Stop("network in a frozen run"))
     s = sample()
@@ -391,7 +465,7 @@ def values(heldout: bool = False, label: str = "before") -> None:
     subprocess.run(cmd, check=True, env=os.environ | {"STOCKREPORT_DATA": str(FROZEN)})
     if not heldout:
         v = pd.read_csv(BENCH / f"values_{label}.csv", dtype={"code": str})
-        text = today_tables(v) + "\n\n### Spot checks (already in data/research; not in the tables)\n\n" + spot_table(v)
+        text = today_tables(v) + absolute_tables(v) + "\n\n### Spot checks (already in data/research; not in the tables)\n\n" + spot_table(v)
         (BENCH / f"values_{label}.md").write_text(text)
         print(text)
 
@@ -424,15 +498,9 @@ def md(t: pd.DataFrame, digits: int = 2) -> str:
     return head + "".join("\n| " + " | ".join(cell(x) for x in r) + " |" for r in t.itertuples(index=False))
 
 
-def today_tables(v: pd.DataFrame) -> str:
-    """Entry 36(b) on the development companies: closeness to the price is reported, not aimed at."""
-    v = v[(v["split"] == "dev") & ~v["spot"].astype(bool)].copy()
-    v["vp"] = v["fair_value"] / v["price"]
-    v["log_vp"] = np.log(v["vp"].where(v["vp"] > 0))
-    out = ["### What was valued (development companies)\n"]
-    status = np.where(v.get("error", pd.Series(index=v.index)).notna(), "error",
-                      np.where(v["vp"].notna(), "valued", "no value: " + v["rating"].fillna("?")))
-    out.append(md(v.assign(status=status).groupby(["market", "group", "status"]).size().unstack(fill_value=0)))
+def over_price(v: pd.DataFrame) -> list[str]:
+    """Value over price by type, size, growth and margin, and each market's spread, slopes and total."""
+    out = []
     for by in ("type", "size", "growth", "margin"):
         rows = []
         for m, g in v.groupby("market"):
@@ -453,7 +521,33 @@ def today_tables(v: pd.DataFrame) -> str:
     out += ["\n### Per market: spread, slopes of log value over price (per tenfold size, per 10 points of growth and of "
             "margin) and the value-weighted total against the price (with the sampling weights, and without)\n",
             md(pd.DataFrame(rows))]
-    sens = ["rate_up", "rate_up_absolute", "eps_lo", "eps_hi", "margin_lo", "margin_hi", "line_jump"]
+    return out
+
+
+def absolute_tables(v: pd.DataFrame) -> str:
+    """The same tables for the absolute value (not set against the market's own), where a method reads a rate, and each
+    group's own value over price, which the rating divides by (stage 39)."""
+    if "market_ratio" not in v:
+        return ""
+    d = v[(v["split"] == "dev") & ~v["spot"].astype(bool)].assign(fair_value=lambda x: x["absolute"])
+    d["vp"] = d["fair_value"] / d["price"]
+    d["log_vp"] = np.log(d["vp"].where(d["vp"] > 0))
+    groups = d.dropna(subset=["market_ratio"]).groupby(["price_in_market", "market_ratio"]).size().rename("companies").reset_index()
+    return "\n\n## The absolute value (12 months ahead, not set against the market's own)\n" + "\n".join(over_price(d)) + \
+        "\n\n### Each group's own value over price (the rating's divisor) and the development companies set against it\n\n" + md(groups)
+
+
+def today_tables(v: pd.DataFrame) -> str:
+    """Entry 36(b) on the development companies: closeness to the price is reported, not aimed at."""
+    v = v[(v["split"] == "dev") & ~v["spot"].astype(bool)].copy()
+    v["vp"] = v["fair_value"] / v["price"]
+    v["log_vp"] = np.log(v["vp"].where(v["vp"] > 0))
+    out = ["### What was valued (development companies)\n"]
+    status = np.where(v.get("error", pd.Series(index=v.index)).notna(), "error",
+                      np.where(v["vp"].notna(), "valued", "no value: " + v["rating"].fillna("?")))
+    out.append(md(v.assign(status=status).groupby(["market", "group", "status"]).size().unstack(fill_value=0)))
+    out += over_price(v)
+    sens = ["rate_up", "rate_up_absolute", "rate_up_market", "eps_lo", "eps_hi", "margin_lo", "margin_hi", "line_jump"]
     rows = []
     for m, g in v.groupby("market"):
         for c in sens:
@@ -464,8 +558,8 @@ def today_tables(v: pd.DataFrame) -> str:
             t = g.dropna(subset=["type_19"])
             rows.append({"market": m, "change": "share whose type flips (19% to 21%)", "n": len(t),
                          "median": (t["type_19"] != t["type_21"]).mean()})
-    out += ["\n### Sensitivity of the value (share change): the 10-year yield +1 point (the value the rating uses, and "
-            "the absolute view on the published premium), EPS forecasts at the analysts' own low and high, the "
+    out += ["\n### Sensitivity of the value (share change): the 10-year yield +1 point (the value the rating uses, "
+            "the absolute value, and the market's own value over price), EPS forecasts at the analysts' own low and high, the "
             "long-run margin at its source's quartiles, and revenue growth 21% against 19% (the type line)\n",
             md(pd.DataFrame(rows))]
     rows = []
@@ -693,6 +787,8 @@ def main(argv: list[str]) -> None:
         facts(int(opt("--max")) if opt("--max") else None, flag("--retry"), opt("--market"), opt("--part", "0/1"), flag("--others"))
     elif cmd == "inputs37":
         inputs37(opt("--market"), opt("--part", "0/1"))
+    elif cmd == "inputs39":
+        (inputs39_cn if opt("--market") == "cn" else inputs39)()
     elif cmd == "values":
         values(flag("--heldout"), opt("--label", "before"))
     elif cmd == "values-child":

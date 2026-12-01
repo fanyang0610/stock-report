@@ -463,6 +463,10 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     except Exception as e:  # the saved table stands (none yet: the valuation can't put past revenues in today's money)
         log.warning("gdp: %s", e)
     try:
+        damodaran.update_premium(today)
+    except Exception as e:  # the last saved premium stands, else the January table's (damodaran.mature)
+        log.warning("damodaran's monthly premium: %s", e)
+    try:
         damodaran.update(today)
         dam = damodaran.industry_of(market, code)
         for _, o in listings.issuer(market, code).iterrows():  # an A+H issuer may be classified under its other line

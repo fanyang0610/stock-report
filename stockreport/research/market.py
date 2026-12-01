@@ -1,80 +1,49 @@
-"""Each market's implied return (stage 15; PLAN.md "Valuation and target price", "Rating"): the discount rate at which
-the market's members in the day's snapshot, weighted by market value, are worth their price under the model's own
-cash-flow rules. This is Damodaran's implied equity risk premium ("Equity Risk Premiums", his annual update: solve for
-the rate that equates the index's level to its expected cash flows) with our cash flows instead of his (five years of
-analysts' growth, then today's payout for ever), so a valuation's rate and its cash flows follow one set of rules (the
-review of 2026-11-13, R1). In equity terms, so banks and insurers count with the rest (dcf.fcfe):
-- the market per unit of its value: book (B/P), trailing earnings (E/P) and next year's (each member's trailing
-  earnings grown by its consensus growth on the consensus's own basis, the screening's fwd_growth; none: trailing);
-- ROE: next year's, then its gap to the market's own 8-year median shrinks by the market's measured margin keep each
-  year (value.paths' margin rule; fade.margin_keep); the book grows at the largest fifth's base rate plus the measured
-  share of its excess revenue growth over it kept each year (the book-weighted trailing revenue growth of the members
-  valued by a DCF, on their share of the book; fade.growth_shares) to year 5, then in equal steps to stable growth by
-  year 10; what the book's growth doesn't need is paid out. Since stage 38 the members' own growth is growth.group's,
-  another rule: stage 39 puts the two on one;
-- after year 10 the DCF's stable period: the year-10 ROE on the book in place, new capital earning the graded moat's
-  return (value.moat on the market's own ROE history, weighted by today's book, faded by fade.excess_keep), then its
-  cost; stable growth at the yield unless the sensitivity test lowers it (dcf.tested_growth).
-The yield is the members' reporting currencies' 10-year yields weighted by value (the cash flows' currency), so the
-premium is the return less it. By construction the market is at its price at this return. Since stage 18 a stock is
-set against its group's (select: financials or not, and in Hong Kong China-based or not), each at its own price."""
+"""What a market is worth under a company's own rules (stage 39; PLAN.md "Rating"): every member of the day's snapshot is
+valued by the code that values a researched company (rating.setup and rating.methods), and the market's value over
+price is the sum of their values over the sum of their market values. There is no second, simpler set of rules, and
+the discount rate is never solved from prices: a stock is compared with its market in the value (rating.against).
+- A member's fact sheet (member) comes from the daily build's tables, so valuing a market takes no request. A US member's
+  fiscal years and balance sheet are its own statements as a research report reads them (us.parse_statements, kept by
+  the weekly SEC step: sec.STATEMENTS), through the report's own function (sheet.history). The others, and a US filer
+  without those, have the trailing figures, Yahoo's debt, cash and minorities, and up to ten fiscal years. All have the
+  analysts' profit forecasts (and revenue ones, where the build has them). Where the tables lack a figure the sheet
+  stands in for it:
+  - invested capital in past years: today's share of total assets (equity + debt - cash) times each year's assets;
+  - operating margins before today where the history table has no operating income (CN, HK, and a US filer that doesn't
+    report one): a year's net profit is taken back to operating profit through the trailing year's own bridge, as a
+    consensus year's is (value.consensus_ebit): grossed up at its effective tax rate, plus its operating profit less
+    pretax profit as a share of revenue;
+  - a US company's pretax profit: its profit before the marginal rate's tax, and its interest isn't known;
+  - none for: long-term stakes valued apart (their income is out of EBIT), a source's own basis of its EPS, how the
+    year's revenue falls by month, and an A+H issuer's other line.
+  How far these move the total is measured on the bench's fact sheets (backtest/rules.py; BACKTEST.md section 38).
+- A sample of fact sheets can't stand in for the members: on the bench's, the 90% range of the value-weighted ratio is
+  0.69-0.97 for the US's non-financials, 0.96-2.75 for HK's and 0.88-5.33 for CN's.
+- A stock is set against its group (worth): the members valued in its form (banks, insurers and brokers on book; the
+  rest) and, in Hong Kong, of its home (China-based or not). A member without a value (a REIT without a dividend, no
+  profit figures, before revenue) is left out of both sums, and `covered` says what share of the group's market value
+  is left."""
 
+import logging
+import re
 from datetime import date
 from functools import lru_cache
+from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-from stockreport.research import damodaran, dcf, fade, sheet, value
+from stockreport import history
+from stockreport.config import DATA, ROOT
+from stockreport.fetch import eastmoney, sec, yahoo
+from stockreport.research import damodaran, fade, sheet, value
+from stockreport.research.checks import FINANCIAL
+from stockreport.research.forecasts import convert
 
-HISTORY_YEARS, MEDIAN_YEARS = 10, 8  # the moat's record and the ROE's own median, as for a company (value.moat, paths)
-
-
-def aggregate(snap: pd.DataFrame, market: str) -> dict | None:
-    """The market as one firm per unit of its value: book, trailing and next year's earnings, the yield of its
-    cash flows' currencies, and its book-weighted ROE history (each member's ROE in the history tables)."""
-    s = snap[(snap["mcap"] > 0) & snap["ey"].notna() & snap["by"].notna()]
-    if s.empty:
-        return None
-    w = s["mcap"] / s["mcap"].sum()
-    growth = s["fwd_growth"].where(s["ey"] > 0).fillna(0.0)
-    bw = (s["mcap"] * s["by"]).where(s["by"] > 0)  # book weights: the aggregate's revenue analog is its book
-    rg = s["rev_growth"].clip(-0.5, 2.0) if "rev_growth" in s else pd.Series(float("nan"), index=s.index)
-    dcf_form = ~s["financial"].astype(bool) if "financial" in s else pd.Series(True, index=s.index)  # banks, insurers
-    ok = rg.notna() & bw.notna() & dcf_form  # and brokers carry no excess growth (their book grows at the base rate)
-    ccy = s["currency"] if "currency" in s else s["report_currency"] if "report_currency" in s else pd.Series("CNY", index=s.index)
-    yields = {c: value.yield_of(c)[0] for c in ccy.dropna().unique()}
-    t = fade.return_table(market)
-    years = list(t.columns)[-HISTORY_YEARS:]
-    book = pd.Series((s["mcap"] * s["by"]).where(s["by"] > 0).values, index=s["code"].values)
-    roes = t.reindex(book.index)[years]
-    history = pd.Series({y: float((roes[y] * book).sum() / book[roes[y].notna()].sum()) for y in years})
-    return {"members": len(s), "book": float((w * s["by"]).sum()), "earnings": float((w * s["ey"]).sum()),
-            "earnings_next": float((w * s["ey"] * (1 + growth)).sum()), "rf": float((w * ccy.map(yields).fillna(yields.get("USD", 0.0))).sum()),
-            "roe_history": history, "covered": float(min(book[roes[y].notna()].sum() / book.sum() for y in years)),
-            "revenue_growth": float((rg[ok] * bw[ok]).sum() / bw[ok].sum()) if ok.any() else None,
-            "growth_share": float(bw[ok].sum() / bw.sum()) if ok.any() else 0.0}
-
-
-def paths(a: dict, base: float, keep: dict, shares: list[float] | None = None) -> dict:
-    """Next year's ROE moving toward its own median at the measured keep; the book's growth at the base rate plus the
-    measured share of the members' excess revenue growth over it kept in each of the next 5 years (`shares`:
-    fade.growth_shares, on one year's excess; the members' own growth is growth.group's since stage 38), for the part of
-    the book in members valued by a DCF (a bank's model carries none: rating.book_growth). The snapshot doesn't carry
-    the consensus's revenue growth: their trailing growth here, the basis the shares were measured on."""
-    roe1, target = a["earnings_next"] / a["book"], float(a["roe_history"].tail(MEDIAN_YEARS).median())
-    k = keep["above" if roe1 > target else "below"]
-    excess = (a["revenue_growth"] - base) * a["growth_share"] if a.get("revenue_growth") is not None and shares else 0.0
-    return {"roe": [target + (roe1 - target) * k ** t for t in range(dcf.YEARS)], "roe_target": target, "base": base,
-            "early": [base + x * excess for x in (shares or [0.0] * value.CONVERGENCE)], "excess": excess}
-
-
-def worth(a: dict, p: dict, r: float, excess_keep: float) -> dict:
-    """The market's value per unit of its price at return r."""
-    moat = value.moat(a["roe_history"], r, r, excess_keep)
-    g = dcf.tested_growth(lambda x: dcf.terminal(1.0, x, r, moat["ronic"]), a["rf"])
-    g5 = p["early"][-1]
-    growth = p["early"] + [g5 + (g - g5) * k / (dcf.YEARS - value.CONVERGENCE) for k in range(1, dcf.YEARS - value.CONVERGENCE + 1)]
-    return dcf.fcfe(a["book"], p["roe"], growth, r, g, moat["ronic"]) | {"g": g, "moat": moat}
+log = logging.getLogger(__name__)
+QUOTE = {"us": "USD", "cn": "CNY", "hk": "HKD"}
+SAVED: str | None = str(DATA / "research" / "members_{}.csv.gz")  # each market's values on its latest snapshot (None: no file)
+YEARS = 11
 
 
 def china(snap: pd.DataFrame, market: str) -> pd.Series:
@@ -87,45 +56,232 @@ def china(snap: pd.DataFrame, market: str) -> pd.Series:
     return snap["code"].map(co).eq("China") | cny
 
 
-def select(snap: pd.DataFrame, market: str, financial: bool | None, home: bool | None) -> pd.DataFrame:
-    """The members of a stock's group (stage 18): those valued in its form (the screening's financials, whose balance
-    sheet is the product, against the rest) and, in Hong Kong, of its home (China-based or not); None: all."""
-    keep = pd.Series(True, index=snap.index)
-    if financial is not None:
-        keep &= snap["financial"].astype(bool) == financial
-    if home is not None:
-        keep &= china(snap, market) == home
-    return snap[keep]
+def form(industry: str, row: dict) -> str:
+    """The member's kind, as facts.kind_of gives a fact sheet's: the screening's financials that are a bank, an insurer
+    or a broker by name are valued on book, and the other financials (exchanges, lenders) as any business."""
+    names = f"{industry} {row.get('industry')} {row.get('industry_type')}"
+    if re.search(r"R\.?E\.?I\.?T|Real Estate Investment Trust|房地产投资信托", names):
+        return "reit"
+    if not row.get("financial"):
+        return "general"
+    return ("insurer" if re.search("nsurance|保险", names) else "broker" if re.search("Brokerage|证券|Investment Bank", names)
+            else "bank" if re.search("Bank|银行", names) else "general")
 
 
-@lru_cache(maxsize=24)
-def implied(market: str, today: date, financial: bool | None = None, home: bool | None = None) -> dict | None:
-    """{r, rf, erp, ...}: the implied return and premium today of the market's members in a stock's group (select; all
-    by default), so a stock is set against the companies valued in its form and priced with its home's risk: on
-    2026-11-14 CN's financials implied 12.8% and the rest 6.3%, HK's China-based members 11.5% and the rest 7.7%
-    (the review of stage 15; Gebhardt, Lee and Swaminathan 2001: industry membership is one of the four things a
-    firm's implied cost of capital depends on). A group under Damodaran's floor for an average (10 members) takes its
-    form's across homes, then the market's. None without a snapshot or a solution (the caller falls back to Damodaran's
-    published premium, said)."""
+def income_lines(market: str, snap: pd.DataFrame) -> pd.DataFrame:
+    """CN and HK members' trailing pretax profit and interest in the quote currency, from the statements behind their
+    operating profit (op_ttm) and scaled as it is (Eastmoney's HK amounts are in CNY). None for a member whose operating
+    profit is another source's."""
+    from stockreport import universe
+    rows = universe.load_results("ebit") if market == "cn" else \
+        pd.read_csv(eastmoney.HK_EBIT, dtype={"code": str, "period": str, "start": str, "date_type": str})
+    if "start" in rows:
+        rows = rows.sort_values("start").drop_duplicates(["code", "period"], keep="last")
+    rows = rows.assign(ebit=sheet.ebit(market, rows), interest=rows["interest"].fillna(0.0))
+    t = universe.ttm(rows, ["ebit", "pretax", "interest"]).reindex(snap["code"])
+    scale = snap.set_index("code")["op_ttm"] / t["ebit_ttm"].where(t["ebit_ttm"] != 0)
+    return pd.DataFrame({"pretax": t["pretax_ttm"] * scale, "interest": t["interest_ttm"] * scale})
+
+
+def revenue_forecasts(market: str) -> dict:
+    """Each member's revenue forecasts, by code: their currency and {fiscal year: {"revenue"}}, from what the weekly
+    requests bring (the US and HK: Yahoo's estimate trend; CN: Eastmoney's panel). None from a table fetched before
+    they were kept (stage 39)."""
+    path = {"us": yahoo.US_TREND, "hk": yahoo.CONSENSUS, "cn": eastmoney.CN_REVENUE}[market]
+    t = pd.read_csv(path, dtype={"code": str}).drop_duplicates("code", keep="last") if path.exists() else pd.DataFrame()
+    if not {"rev_e1", "rev_year"} <= set(t.columns):
+        return {}
+    out = {}
+    for r in t[t["rev_year"].notna()].to_dict("records"):
+        years = {str(int(r["rev_year"]) + i): {"revenue": v} for i in range(3) if (v := number(r.get(f"rev_e{i + 1}"))) and v > 0}
+        out[r["code"]] = {"years": years, "currency": r["rev_currency"] if isinstance(r.get("rev_currency"), str) else None}
+    return out
+
+
+def tables(market: str, today: date, snap: pd.DataFrame) -> dict:
+    """What member() reads beside the snapshot's row, by code."""
+    y = pd.read_csv(yahoo.gaps_path(market), dtype={"code": str}).drop_duplicates("code", keep="last").set_index("code")
+    past = history.YEARS[market]().sort_values(["code", "year"])
+    if market == "us":
+        a = history.us_annual(today)
+        past = past.merge(a[["code", "year", "op_income", "capex", "div"]], on=["code", "year"], how="left")
+    past = past[past["code"].isin(snap["code"])]
+    crowd = snap["industry"].map(snap["industry"].value_counts()) >= 3  # sheet.peers: the industry, else the sector
+    st = pd.read_csv(sec.STATEMENTS, dtype={"code": str}) if market == "us" and sec.STATEMENTS.exists() else pd.DataFrame(columns=["code"])
+    st = st[st["code"].isin(snap["code"])]
+    return {"statements": {c: g.sort_values("period").tail(YEARS).reset_index(drop=True) for c, g in st.groupby("code")},
+            "peers": {c: {"by": "industry" if n else "sector", "group": i if n else x}
+                      for c, n, i, x in zip(snap["code"], crowd, snap["industry"], snap["sector"])},
+            "balance": y.to_dict("index"), "roe": fade.return_table(market).to_dict("index"), "fx": yahoo.load_fx(),
+            "past": {c: g.tail(YEARS).to_dict("records") for c, g in past.groupby("code")},
+            "lines": income_lines(market, snap).to_dict("index") if market != "us" else {},
+            "revenue": revenue_forecasts(market),
+            "dam": {c: damodaran.industry_of(market, c) for c in snap["code"]}}
+
+
+def number(x) -> float | None:
+    return float(x) if x is not None and x == x and np.isfinite(float(x)) else None
+
+
+def member(market: str, r: dict, t: dict, today: date) -> dict | None:
+    """A member's fact sheet from the daily tables, in its reporting currency, with the fields the valuation reads (the
+    module's docstring has the stand-ins). None without a price, a share count or revenue."""
+    quote, code = QUOTE[market], r["code"]
+    cur = next((c for c in (r.get("report_currency"), r.get("currency")) if isinstance(c, str)), quote)
+    fx, dam, b = t["fx"], t["dam"].get(code) or {}, t["balance"].get(code) or {}
+    rate = number(convert(fx, 1.0, quote, cur))
+    if not rate or not number(r.get("price")) or not number(r.get("mcap")) or number(r.get("revenue_ttm")) is None:
+        return None
+    of = lambda key: None if number(r.get(key)) is None else number(r[key]) * rate  # the snapshot's amounts: quote currency
+    held = lambda key: None if number(b.get(key)) is None else convert(fx, number(b[key]), b.get("currency"), cur)
+    kind, shares = form(dam.get("industry") or "", r), r["mcap"] / r["price"]
+    country = dam.get("country") or (r.get("country") if market == "us" else None)
+    tax = value.MARGINAL_TAX.get(country or value.COUNTRY[market], 0.25)
+    ebit, ni, line = of("ebit"), of("np_ttm"), t["lines"].get(code) or {}
+    pretax, interest = (None if number(line.get(x)) is None else number(line[x]) * rate for x in ("pretax", "interest"))
+    st = t["statements"].get(code)
+    st = st if st is not None and kind == "general" and (st["currency"] == cur).all() and pd.notna(st["revenue"].iloc[-1]) else None
+    if st is not None:
+        pretax, interest = (number(st[x].iloc[-1]) for x in ("ttm_pretax", "ttm_interest"))
+    if market == "us" and pretax is None and ni is not None:
+        pretax = ni / (1 - tax) if ni > 0 else ni
+    ttm = {"revenue": of("revenue_ttm"), "ni": ni, "pretax": pretax, "interest": interest}
+    if ebit is not None:  # the lines sheet.ebit adds up, so that it gives this EBIT back
+        ttm |= {"op_income": ebit} if market == "us" else {"op_income": ebit - (interest or 0.0)} if market == "cn" else \
+            {"pretax": pretax if pretax is not None else ebit - (interest or 0.0),
+             "invest_income": (pretax if pretax is not None else ebit - (interest or 0.0)) + (interest or 0.0) - ebit}
+    taken = min(max(1 - ni / pretax, 0.0), 0.5) if pretax and pretax > 0 and ni is not None else tax  # as value.inputs
+    bridge = (ebit - pretax) / ttm["revenue"] if None not in (ebit, pretax) and ttm["revenue"] > 0 else 0.0
+    operating = lambda net: (net / (1 - taken) if net > 0 else net) + bridge  # a net margin back to an operating one
+    debt, cash = held("debt") or 0.0, held("cash") or 0.0
+    share = None  # invested capital's share of total assets, on Yahoo's one balance sheet
+    if all(number(b.get(x)) is not None for x in ("equity", "assets")) and b["assets"] > 0:
+        share = (b["equity"] + (number(b.get("debt")) or 0.0) - (number(b.get("cash")) or 0.0)) / b["assets"]
+    end = str(r.get("fy_period") or "")[:10] if market == "hk" else None
+    rows = []
+    for x in t["past"].get(code) or []:
+        rev, profit, assets = number(x.get("rev")), number(x.get("core")), number(x.get("assets"))
+        margin = number(x["op_income"]) / rev if market == "us" and rev and number(x.get("op_income")) is not None else None
+        if margin is None and rev and profit is not None:
+            margin = operating(profit / rev)
+        capital = assets * share if assets and share and share > 0 else None
+        fcf, paid = (number(x.get(c)) for c in ("fcf", "div")) if market == "us" else (None, None)
+        rows.append({"period": f"{int(x['year'])}{end[4:] if end else '-12-31'}", "revenue": rev, "ni": number(x.get("ni")),
+                     "ebit_margin": margin, "net_margin": profit / rev if rev and profit is not None else None,
+                     "roe": number((t["roe"].get(code) or {}).get(str(int(x["year"])))),
+                     "roic": margin * rev * (1 - tax) / capital if margin is not None and capital else None,
+                     "equity": capital, "debt": 0.0, "cash": 0.0, "fcf": fcf,
+                     "div_paid": paid, "dps": abs(paid) if paid is not None else None,  # the year's dividends as one
+                     "shares": 1.0 if paid is not None else None})  # share's: value.payout_5y multiplies the two
+    if market == "us" and rows:  # the fiscal year end, from the snapshot's next one
+        rows = [x | {"period": x["period"][:4] + str(r.get("e1_year"))[4:7] + "-28"} if isinstance(r.get("e1_year"), str) else x
+                for x in rows]
+    balance = {"debt": debt, "cash": cash, "minority": held("minority"), "pref": held("pref"), "nonop": 0.0}
+    if st is not None:  # as facts.build: the latest fiscal year's balance sheet, and dividends as declared
+        rows = sheet.history(st, {}, kind, market)
+        rows = [x | {"dps": abs(x["div_paid"]) / x["shares"] if x.get("div_paid") is not None and x.get("shares") else None} for x in rows]
+        balance = {x: number(st[x].iloc[-1]) for x in balance}
+    rows = [{c: None if isinstance(v, float) and not np.isfinite(v) else v for c, v in x.items()} for x in rows]  # a year
+    if not rows:  # without revenue has no margin
+        return None
+    revs = [x.get("revenue") for x in rows]
+    pace = lambda n: (revs[-1] / revs[-1 - n]) ** (1 / n) - 1 if len(revs) > n and (revs[-1] or 0) > 0 and (revs[-1 - n] or 0) > 0 else None
+    growth, rev = number(r.get("rev_growth")), ttm["revenue"]
+    first = str(r.get("e1_year") or "")[:4].split(".")[0]
+    eps = {str(int(first) + i): number(r.get(f"eps_e{i + 1}")) for i in range(3)} if first.isdigit() else {}
+    ahead = t["revenue"].get(code) or {}
+    gross = number(r.get("gross_margin"))
+    dps = number(r.get("dps_ttm")) or 0.0
+    return {
+        "code": code, "market": market, "name": r.get("name"), "kind": kind, "damodaran": dam,
+        "home": country if market == "us" else None, "built": today.isoformat(), "other_listings": [], "listings": [],
+        "valuation": {"price": r["price"], "quote_currency": quote, "report_currency": cur, "fx_quote_to_report": rate,
+                      "shares": shares, "market_cap": r["mcap"], "market_cap_report": r["mcap"] * rate, "ttm": ttm,
+                      "book_common": of("mcap") * r["by"] if number(r.get("by")) else None, "pb": number(r.get("pb")),
+                      "dps_12m": dps, "own_history": {"pe": {}, "pb": {}}, "eps_growth_consensus": number(r.get("fwd_growth")),
+                      "balance": balance | {"period": rows[-1]["period"] if st is not None else str(r.get("period")),
+                                            "float_in_business": False}},
+        "summary": {"rev_cagr_3y": pace(3), "rev_cagr_5y": pace(5), "fy_latest": rows[-1]["period"], "roe_latest": rows[-1].get("roe")},
+        "latest": {"period": str(r.get("period")), "revenue": rev, "revenue_prior": rev / (1 + growth) if growth is not None and growth > -1 else None,
+                   "gp": gross * rev if gross is not None else None, "notice": None},
+        "history": rows, "peers": t["peers"].get(code) or {}, "progress": None, "checks": {"income": {}},
+        "consensus": {"source": "snapshot", "eps": {y: e for y, e in eps.items() if e is not None}, "currency": quote,
+                      "yahoo_years": ahead.get("years") or {}, "revenue_currency": ahead.get("currency")}}
+
+
+def value_member(f: dict, today: date) -> dict:
+    """One member by a company's rules: its type, its main method and that method's value over the price (None when no
+    discounted method gives one)."""
+    from stockreport.research import judge, rating
+    k, kind, _, cons = rating.setup(f, today)
+    found = rating.methods(f, k, kind, cons, today, only=rating.ABSOLUTE)
+    main = rating.main_of(found, [m for m in judge.main_order(f, kind)[0] if m in rating.ABSOLUTE])
+    return {"type": kind, "main": main, "ratio": found[main]["value"] / f["valuation"]["price"] if main else None}
+
+
+def rules_changed() -> float:
+    """When the rules on disk last changed: this package's modules and config.toml (the growth ahead)."""
+    return max(p.stat().st_mtime for p in [ROOT / "config.toml", *Path(__file__).parent.glob("*.py")])
+
+
+@lru_cache(maxsize=6)
+def values(market: str, today: date) -> pd.DataFrame:
+    """Every member of the latest snapshot: its market value, form, home, type, main method and value over price. Read
+    from the saved table when it is of that snapshot, that premium and these rules (a stock and its market are valued at
+    one rate and by one set of rules, on the day the code changes too), else valued (a minute or two a market) and saved."""
     snap = sheet.snapshot(market, today)
-    s = select(snap, market, financial, home) if len(snap) else snap
-    if (financial, home) != (None, None) and (len(s) < damodaran.MIN_FIRMS):
-        return implied(market, today, financial, None) if home is not None else implied(market, today)
-    a = aggregate(s, market)
-    if a is None:
+    if snap.empty:
+        return pd.DataFrame()
+    day, path, at = snap["snap_date"].iloc[0], SAVED.format(market) if SAVED else None, damodaran.mature()["date"]
+    if path:
+        try:
+            t = pd.read_csv(path, dtype={"code": str, "premium": str})
+            if len(t) and (t["snapshot"].iloc[0], t["premium"].iloc[0]) == (day, at) and Path(path).stat().st_mtime > rules_changed():
+                return t
+        except FileNotFoundError:
+            pass
+    source, home, rows, failed = tables(market, today, snap), china(snap, market), [], 0
+    for (_, r), cn in zip(snap.iterrows(), home):
+        r = r.to_dict()
+        row = {"code": r["code"], "name": r.get("name"), "mcap": number(r.get("mcap")), "financial": False, "china": bool(cn),
+               "type": None, "main": None, "ratio": None, "snapshot": day, "premium": at}
+        try:
+            if f := member(market, r, source, today):
+                row["financial"] = f["kind"] in FINANCIAL
+                row |= value_member(f, today)
+        except Exception as e:  # a member whose figures don't fit a method is left out, as a stock of the lists is
+            failed += 1
+            log.debug("%s %s: %s: %s", market, r["code"], type(e).__name__, e)
+        rows.append(row)
+    if failed:
+        log.warning("%s: %d of %d members couldn't be valued", market, failed, len(rows))
+    t = pd.DataFrame(rows)
+    if path and t["ratio"].notna().any():  # never save a day on which every member failed (a missing table)
+        t.to_csv(path, index=False)
+    return t
+
+
+def worth(market: str, today: date, financial: bool | None = None, home: bool | None = None) -> dict | None:
+    """The value over price of a stock's group: its members' values over their market values. A group with fewer than
+    ten members with a value (Damodaran's floor for an average) takes its home's across forms, then the market's: in
+    Hong Kong where a company is based moves the ratio more than how it is valued (2026-11-30: 1.97 for mainland
+    non-financials, 0.89 for the others; until stage 39 a thin group took its form's, which set HSBC against mainland
+    banks). None without a snapshot or a value."""
+    t = values(market, today)
+    if t.empty:
         return None
-    base = fade.base_rates(market, float("inf"), {}).get("fifth_recent")  # the largest fifth: the market is its largest
-    shares = fade.growth_shares(market, 1) if a["revenue_growth"] is not None else None
-    p = paths(a, base if base is not None else a["rf"], fade.margin_keep(market), shares)
-    keep = fade.excess_keep(market)
-    r = dcf.solve(lambda x: -worth(a, p, x, keep)["value"], -1.0, a["rf"] + 0.005, 0.40)
-    if r is None:
+    keep = pd.Series(True, index=t.index)
+    if financial is not None:
+        keep &= t["financial"].astype(bool) == financial
+    if home is not None:
+        keep &= t["china"].astype(bool) == home
+    g = t[keep]
+    ok = g[g["ratio"].notna() & g["mcap"].notna()]
+    if (financial, home) != (None, None) and len(ok) < damodaran.MIN_FIRMS:
+        return worth(market, today, None, home) if None not in (financial, home) else worth(market, today)
+    total = float((ok["ratio"] * ok["mcap"]).sum())
+    if not total > 0:
         return None
-    w = worth(a, p, r, keep)
-    return {"r": r, "rf": a["rf"], "erp": r - a["rf"], "members": a["members"], "covered": a["covered"],
-            "financial": financial, "china": home, "country": "China" if home else value.COUNTRY[market],
-            "snapshot": snap["snap_date"].iloc[0], "pb": 1 / a["book"], "pe": 1 / a["earnings"] if a["earnings"] > 0 else None,
-            "pe_next": 1 / a["earnings_next"] if a["earnings_next"] > 0 else None, "roe_next": p["roe"][0],
-            "roe_median": p["roe_target"], "roe_history": {str(k): v for k, v in a["roe_history"].items()},
-            "base_growth": p["base"], "excess_growth": p["excess"], "g": w["g"], "moat_track": w["moat"]["track"], "moat_edge": w["moat"]["edge"],
-            "pv_terminal_share": w["pv_terminal"] / w["value"], "value": w["value"]}
+    return {"ratio": total / float(ok["mcap"].sum()), "median": float(ok["ratio"].median()), "members": len(g), "valued": len(ok),
+            "covered": float(ok["mcap"].sum() / g["mcap"].sum()), "financial": financial, "china": home,
+            "snapshot": g["snapshot"].iloc[0]}

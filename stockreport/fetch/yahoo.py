@@ -326,7 +326,9 @@ def parse_trend(code: str, payload: dict) -> dict:
     """The reporting currency, and consensus EPS for the current fiscal year (0y) and the next (+1y)
     with last year's actual EPS (0y's yearAgoEps), in the estimate currency; analysts = estimates
     behind next year's EPS; eps_e2_90 = next year's consensus 90 days ago (epsTrend, the same fiscal year), for the
-    revisions. Key statistics for the cross-checks: book value and trailing EPS per share in
+    revisions. Revenue forecasts for the same two fiscal years (rev_e1, rev_e2, the first year rev_year and their
+    currency when Yahoo says it), for valuing the market's members (research/market.py); none when Yahoo repeats 0y's end
+    date for +1y, as the research fact sheet does. Key statistics for the cross-checks: book value and trailing EPS per share in
     HKD (the quote currency), the shares Yahoo's market value counts, and the latest reported period."""
     result = (payload.get("quoteSummary") or {}).get("result") or [{}]
     trend = {t["period"]: t for t in (result[0].get("earningsTrend") or {}).get("trend", [])}
@@ -342,6 +344,10 @@ def parse_trend(code: str, payload: dict) -> dict:
            "period_y": datetime.fromtimestamp(quarter, timezone.utc).date().isoformat() if quarter else None}
     if None in (est("0y", "avg"), est("+1y", "avg"), est("0y", "yearAgoEps")):
         return row
+    ahead = [trend[p].get("revenueEstimate") or {} for p in ("0y", "+1y")]
+    if trend["0y"].get("endDate") != trend["+1y"].get("endDate"):
+        row |= {"rev_e1": (ahead[0].get("avg") or {}).get("raw"), "rev_e2": (ahead[1].get("avg") or {}).get("raw"),
+                "rev_year": int(trend["0y"]["endDate"][:4]), "rev_currency": ahead[0].get("revenueCurrency")}
     return row | {"analysts": est("+1y", "numberOfAnalysts") or 0, "e1_year": trend["0y"]["endDate"][:7],
                   "eps_e0": est("0y", "yearAgoEps"), "eps_e1": est("0y", "avg"), "eps_e2": est("+1y", "avg"),
                   "eps_e2_90": ago, "currency": trend["0y"]["earningsEstimate"].get("earningsCurrency")}
@@ -368,7 +374,8 @@ def us_trend(client: Http, code: str) -> dict:
     payload = client.get(SUMMARY.format(symbol=MARKETS["us"][2](code)), ok=(200, 404),
                          params={"modules": "earningsTrend", "crumb": client.crumb}).json()
     row = parse_trend(code, payload)
-    return {k: row.get(k) for k in ("code", "analysts", "e1_year", "eps_e2", "eps_e2_90", "currency")}
+    return {k: row.get(k) for k in ("code", "analysts", "e1_year", "eps_e2", "eps_e2_90", "currency", "rev_e1", "rev_e2",
+                                    "rev_year", "rev_currency")}
 
 
 def update_us_trend(today: date, codes: list[str]) -> None:

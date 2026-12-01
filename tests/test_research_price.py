@@ -119,7 +119,7 @@ def test_the_threshold_phrase_is_written_once():
 def test_the_warnings_while_the_valuation_is_rebuilt():
     needs = {"reverse": {"needs": [{"multiple": 5.0, "margin": 0.3, "share": 0.02}]}}
     growth = compare.lead({"type": "fast_grower", "main": "dcf", "methods": {}} | needs)
-    assert growth[0] == compare.REBUILD["growth"] and growth[1].startswith("现价需要：10 年后营收")
+    assert growth[0] == compare.REBUILD["growth"] and growth[1].startswith("现价需要（按绝对估值）：10 年后营收")
     assert compare.lead({"type": "loss_making"})[0] == compare.REBUILD["growth"]  # also without a rating
     assert compare.lead({"type": "ordinary", "main": "dcf"}) == [compare.REBUILD["rate"]]
     assert compare.lead({"type": "bank", "main": "excess_return"}) == []

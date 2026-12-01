@@ -4,12 +4,13 @@ lines) for the issuer dedupe; CN tradable shares by day (the share turnover's ba
 main indicators since 2015, and the market-wide 业绩预告 table."""
 
 import logging
+import math
 from datetime import date, timedelta
 
 import pandas as pd
 
 from stockreport.config import CONFIG, DATA
-from stockreport.fetch import HISTORY, Http, merge, needs_refresh, save_raw, save_rates, write
+from stockreport.fetch import HISTORY, Http, merge, needs_refresh, save_raw, save_rates, stale, upsert_each, write
 
 log = logging.getLogger(__name__)
 URL = "https://datacenter-web.eastmoney.com/api/data/v1/get"
@@ -236,6 +237,34 @@ def update_consensus(today: date) -> None:
     df = consensus_table(rows)
     write(df, path)
     log.info("cn consensus: %d stocks with three estimate years", len(df))
+
+
+CN_REVENUE = DATA / "fundamentals" / "cn_revenue.csv.gz"  # the panel's revenue forecasts, one row per stock
+F10 = "https://emweb.securities.eastmoney.com/PC_HSF10/ProfitForecast/PageAjax"
+
+
+def revenue_row(code: str, payload: dict) -> dict:
+    """The 研报一致预期 panel's revenue (营业总收入) for its first three estimated years, from a stock's F10 profit forecast
+    page, which a research report reads too (research/cn.py); only the code when it has none. A stock no analyst covers
+    still has the panel, with its past years: a page without it (changed or blocked) is an error, and the row saved
+    before stays."""
+    from stockreport.research import cn  # reads this package: imported late
+    found = payload["yctj_list"] or []
+    years = cn.revenue_rows(found, {str(x.get("YEAR")): 0 for x in found})
+    if not years:
+        return {"code": code}
+    first = min(int(y) for y in years)
+    return {"code": code, "rev_year": first, "rev_currency": "CNY"} | {f"rev_e{i + 1}": years.get(str(first + i)) for i in range(3)}
+
+
+def update_revenue(today: date, codes: list[str]) -> None:
+    """Revenue forecasts for valuing the market's members (research/market.py), weekly per stock, one at a time and at
+    most a seventh of the stocks a day: the first days fill the table without 1,200 requests in one morning."""
+    place = lambda c: "SH" if c[0] in "69" else "SZ"
+    fn = lambda http, c: revenue_row(c, http.get(F10, params={"code": place(c) + c}).json())
+    make = lambda: Http(min_interval=1.0, headers={"Referer": "https://emweb.securities.eastmoney.com/"})
+    due = stale(CN_REVENUE, codes, today, spread=True)[:math.ceil(len(codes) / 7)]
+    upsert_each(CN_REVENUE, make, fn, due, today, 1, "cn revenue forecasts")
 
 
 CN_REPORTS = HISTORY / "cn_reports.csv.gz"  # broker EPS estimates, one row per report and fiscal year

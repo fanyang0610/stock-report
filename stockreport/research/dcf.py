@@ -1,21 +1,11 @@
 """The valuation math (PLAN.md "Valuation and target price"), plain functions on numbers so pytest checks them against
-published examples: the cost of capital (CAPM with a bottom-up beta relevered for the company's debt, debt cost from
-the interest-cover rating table), Damodaran's 10-year FCFF model in the structure of his "simple Ginzu" spreadsheet,
+published examples: the cost of capital (debt cost from the interest-cover rating table), Damodaran's 10-year FCFF model in the structure of his "simple Ginzu" spreadsheet,
 its reverse (the growth today's price assumes), the excess-return model and justified P/B for financial firms, the
 two-stage dividend discount model, and the sensitivity grid."""
 
 import math
 
 YEARS = 10
-
-
-def relever(beta_u: float, debt_to_equity: float, tax: float) -> float:
-    """Hamada: the levered beta of an unlevered (operating-asset) beta at a debt to equity ratio."""
-    return beta_u * (1 + (1 - tax) * max(debt_to_equity, 0))
-
-
-def capm(rf: float, beta: float, erp: float) -> float:
-    return rf + beta * erp
 
 
 def wacc(equity: float, debt: float, cost_equity: float, cost_debt: float, tax: float) -> float:
@@ -74,20 +64,6 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
     pv = sum(f * d for f, d in zip(flows, disc))
     return {"revenue": shown, "ebit": ebit, "nopat": nopat, "reinvestment": reinvest, "fcff": flows, "discount": disc,
             "terminal_value": tv, "pv_terminal": tv * disc[-1], "pv_flows": pv, "operating": pv + tv * disc[-1]}
-
-
-def fcfe(book0: float, roe: list[float], growth: list[float], cost: float, g_term: float, ronic: list[float]) -> dict:
-    """fcff's rules in equity terms (a market's aggregate, research/market.py): each year's profit is its ROE on the
-    opening book, the book grows at `growth` (the reinvestment growth needs, as revenue over sales to capital in fcff) and
-    the rest is paid out; then the stable period as in fcff: the year-10 ROE on the book in place, new capital earning
-    `ronic`, then its cost (terminal). With ROE equal to the cost every year the value is the book."""
-    book, factor, pv = book0, 1.0, 0.0
-    for r, g in zip(roe, growth):
-        factor /= 1 + cost
-        pv += (r - g) * book * factor
-        book *= 1 + g
-    tv = terminal(roe[-1] * book, g_term, cost, ronic)
-    return {"value": pv + tv * factor, "pv_flows": pv, "pv_terminal": tv * factor}
 
 
 def terminal(nopat: float, g: float, cost: float, ronic: list[float]) -> float:
@@ -163,8 +139,7 @@ def excess_return(book0: float, roe: list[float], growth: list[float], cost: lis
                   cost_term: float, g_term: float) -> dict:
     """Equity value = book + the present value of each year's excess return (ROE - COE) x opening book (Damodaran,
     "Investment Valuation", ch. 21), the book growing at `growth` with the rest of the profit paid out; then the stable
-    period. Stage 20, one rule for the forms and the market's aggregate that sets the return (fcfe, whose value this is
-    at one cost): the book grows on the growth path, as capital follows revenue in fcff, and the year-10 ROE stays on
+    period. Stage 20, one rule for both forms (a test values it as plain cash flows to equity too): the book grows on the growth path, as capital follows revenue in fcff, and the year-10 ROE stays on
     the book in place, new capital earning `fade` (the moat's returns on new capital), then the cost (terminal)."""
     book, factor, pv, rows = book0, 1.0, 0.0, []
     for r, g, c in zip(roe, growth, cost):

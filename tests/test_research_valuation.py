@@ -43,8 +43,8 @@ def test_cost_of_capital_matches_ginzu_worksheet():
     # the worksheet: unlevered beta 0.46942, ERP 5.5808%, market equity 4,315 x 72.28, debt 39,953.64 at market
     # value, pre-tax cost of debt 5.2803%, marginal tax 25% -> cost of equity 7.4515%, cost of capital 7.0550%
     equity, debt = 4315 * 72.28, 351841.84461186395 - 4315 * 72.28
-    beta = dcf.relever(0.46942377677075875, debt / equity, 0.25)
-    coe = dcf.capm(0.0458, beta, 0.055808146436763538)
+    beta = 0.46942377677075875 * (1 + (1 - 0.25) * debt / equity)  # relevered for its debt
+    coe = 0.0458 + beta * 0.055808146436763538
     assert coe == pytest.approx(0.074514660, abs=1e-8)
     assert dcf.wacc(equity, debt, coe, 0.052803, 0.25) == pytest.approx(0.070550157, abs=1e-8)
 
@@ -225,107 +225,6 @@ def test_tail_scenario_breakeven():
     assert judge.tail(f, {"vie": True}, 150.0, 100.0, 2.0, 0.08, u, "买入") == []  # listed at home
 
 
-def test_market_comes_out_at_its_price(monkeypatch):
-    import pandas as pd
-    # members at 1.25 times book earning 10%, no consensus growth, a flat 10% ROE history: at r = 8% (the yield 3%, base
-    # growth 3% then the yield) the market's value is its price by construction
-    snap = pd.DataFrame({"code": ["a", "b"], "mcap": [300.0, 100.0], "ey": [0.08, 0.08], "by": [0.8, 0.8],
-                         "fwd_growth": [None, None], "snap_date": "2026-11-14"})
-    history = pd.DataFrame({str(y): [0.10, 0.10] for y in range(2016, 2026)}, index=["a", "b"])
-    monkeypatch.setattr(market.sheet, "snapshot", lambda m, today: snap)
-    monkeypatch.setattr(market.fade, "return_table", lambda m: history)
-    monkeypatch.setattr(market.fade, "base_rates", lambda m, rev, rates: {"fifth_recent": 0.03})
-    monkeypatch.setattr(market.fade, "margin_keep", lambda m: {"above": 0.9, "below": 0.6})
-    monkeypatch.setattr(market.fade, "excess_keep", lambda m: 0.9)
-    monkeypatch.setattr(market.value, "rate", lambda m: (0.03, "2026-11-14"))
-    market.implied.cache_clear()
-    got = market.implied("cn", date(2026, 11, 14))
-    assert got["value"] == pytest.approx(1.0, abs=1e-6) and got["erp"] == pytest.approx(got["r"] - 0.03)
-    assert got["pb"] == pytest.approx(1.25) and got["roe_next"] == pytest.approx(0.10) and 0.08 < got["r"] < 0.13
-    a = market.aggregate(snap, "cn")
-    p = market.paths(a, 0.03, {"above": 0.9, "below": 0.6})
-    assert market.worth(a, p, got["r"], 0.9)["value"] == pytest.approx(1.0, abs=1e-6)
-    market.implied.cache_clear()
-
-
-def test_market_carries_its_members_excess_growth(monkeypatch):
-    import pandas as pd
-    # stage 20: the members' DCFs carry the measured share of their excess revenue growth (value.paths), so the
-    # aggregate that sets their return does too: book-weighted revenue growth 13% over a 3% base, kept 30% then 10%
-    snap = pd.DataFrame({"code": ["a", "b"], "mcap": [300.0, 100.0], "ey": [0.08, 0.08], "by": [0.8, 0.8],
-                         "fwd_growth": [None, None], "rev_growth": [0.13, 0.13], "snap_date": "2026-11-14"})
-    history = pd.DataFrame({str(y): [0.10, 0.10] for y in range(2016, 2026)}, index=["a", "b"])
-    monkeypatch.setattr(market.sheet, "snapshot", lambda m, today: snap)
-    monkeypatch.setattr(market.fade, "return_table", lambda m: history)
-    monkeypatch.setattr(market.fade, "base_rates", lambda m, rev, rates: {"fifth_recent": 0.03})
-    monkeypatch.setattr(market.fade, "margin_keep", lambda m: {"above": 0.9, "below": 0.6})
-    monkeypatch.setattr(market.fade, "excess_keep", lambda m: 0.9)
-    monkeypatch.setattr(market.fade, "growth_shares", lambda m, past=1: [0.3, 0.1, 0.1, 0.1, 0.1])
-    monkeypatch.setattr(market.value, "rate", lambda m: (0.03, "2026-11-14"))
-    market.implied.cache_clear()
-    got = market.implied("cn", date(2026, 11, 14))
-    a = market.aggregate(snap, "cn")
-    p = market.paths(a, 0.03, {"above": 0.9, "below": 0.6}, [0.3, 0.1, 0.1, 0.1, 0.1])
-    assert p["early"] == pytest.approx([0.06, 0.04, 0.04, 0.04, 0.04]) and got["excess_growth"] == pytest.approx(0.10)
-    assert market.worth(a, p, got["r"], 0.9)["value"] == pytest.approx(1.0, abs=1e-6)
-    # a bank's model carries no excess (its book grows at the base rate): b, a quarter of the book, counts none
-    banked = market.aggregate(snap.assign(financial=[False, True]), "cn")
-    assert banked["growth_share"] == pytest.approx(0.75)
-    assert market.paths(banked, 0.03, {"above": 0.9, "below": 0.6}, [0.3, 0.1, 0.1, 0.1, 0.1])["excess"] == pytest.approx(0.075)
-    market.implied.cache_clear()
-    snap["rev_growth"] = None  # no growth over the base: a lower return prices the same members (their ROE beats it)
-    market.implied.cache_clear()
-    assert market.implied("cn", date(2026, 11, 14))["r"] < got["r"]
-    market.implied.cache_clear()
-
-
-def test_market_at_book_earning_its_return_implies_that_return(monkeypatch):
-    # members at book earning 10% a year, every year (no moat above a 10% cost): the market is worth its book only at
-    # r = 10%, so the implied return is 10% whatever the growth (not the solver's own check: a closed form)
-    import pandas as pd
-    snap = pd.DataFrame({"code": ["a", "b"], "mcap": [300.0, 100.0], "ey": [0.10, 0.10], "by": [1.0, 1.0],
-                         "fwd_growth": [None, None], "snap_date": "2026-11-14"})
-    history = pd.DataFrame({str(y): [0.10, 0.10] for y in range(2016, 2026)}, index=["a", "b"])
-    monkeypatch.setattr(market.sheet, "snapshot", lambda m, today: snap)
-    monkeypatch.setattr(market.fade, "return_table", lambda m: history)
-    monkeypatch.setattr(market.fade, "base_rates", lambda m, rev, rates: {"fifth_recent": 0.05})
-    monkeypatch.setattr(market.fade, "margin_keep", lambda m: {"above": 0.9, "below": 0.6})
-    monkeypatch.setattr(market.fade, "excess_keep", lambda m: 0.9)
-    monkeypatch.setattr(market.value, "rate", lambda m: (0.03, "2026-11-14"))
-    market.implied.cache_clear()
-    got = market.implied("hk", date(2026, 11, 14))
-    assert got["r"] == pytest.approx(0.10, abs=1e-6) and got["erp"] == pytest.approx(0.07, abs=1e-6)
-    market.implied.cache_clear()
-
-
-def test_each_group_comes_out_at_its_price(monkeypatch):
-    import pandas as pd
-    # 10 financials at 0.8 times book earning 8% and 10 others at 2 times book earning 10%: each group is solved on its
-    # own members and is worth its price at its own return; the banks' is the higher, the whole market's in between
-    rows = [{"code": f"f{i}", "mcap": 100.0, "ey": 0.10, "by": 1.25, "financial": True} for i in range(10)] + \
-           [{"code": f"o{i}", "mcap": 100.0, "ey": 0.05, "by": 0.5, "financial": False} for i in range(10)]
-    snap = pd.DataFrame(rows).assign(fwd_growth=None, snap_date="2026-11-14")
-    history = pd.DataFrame({str(y): [0.08] * 10 + [0.10] * 10 for y in range(2016, 2026)}, index=snap["code"])
-    monkeypatch.setattr(market.sheet, "snapshot", lambda m, today: snap)
-    monkeypatch.setattr(market.fade, "return_table", lambda m: history)
-    monkeypatch.setattr(market.fade, "base_rates", lambda m, rev, rates: {"fifth_recent": 0.03})
-    monkeypatch.setattr(market.fade, "margin_keep", lambda m: {"above": 0.9, "below": 0.6})
-    monkeypatch.setattr(market.fade, "excess_keep", lambda m: 0.9)
-    monkeypatch.setattr(market.value, "rate", lambda m: (0.03, "2026-11-14"))
-    market.implied.cache_clear()
-    d = date(2026, 11, 14)
-    fin, other, every = market.implied("cn", d, True), market.implied("cn", d, False), market.implied("cn", d)
-    assert fin["members"] == other["members"] == 10 and fin["value"] == pytest.approx(1.0, abs=1e-6)
-    assert other["value"] == pytest.approx(1.0, abs=1e-6) and fin["r"] > every["r"] > other["r"]
-    a = market.aggregate(market.select(snap, "cn", True, None), "cn")
-    assert market.worth(a, market.paths(a, 0.03, {"above": 0.9, "below": 0.6}), fin["r"], 0.9)["value"] == pytest.approx(1.0, abs=1e-6)
-    market.implied.cache_clear()
-    small = snap.iloc[5:]  # 5 financials: under Damodaran's 10-firm floor, they take the market's return
-    monkeypatch.setattr(market.sheet, "snapshot", lambda m, today: small)
-    assert market.implied("cn", d, True)["r"] == pytest.approx(market.implied("cn", d)["r"])
-    market.implied.cache_clear()
-
-
 def test_china_based_members_and_the_stocks_group(monkeypatch):
     import pandas as pd
     # a CNY reporter, a USD reporter Damodaran lists in China (SMIC), Link (HKD, Hong Kong) and a red chip Damodaran
@@ -364,42 +263,25 @@ def test_vie_needs_a_section_of_its_own():
     assert not texts.vie("contractual arrangements with a connected person. " * 9)
 
 
+def fcfe(book0: float, roe: list[float], growth: list[float], cost: float, g_term: float, ronic: list[float]) -> dict:
+    """The reference the excess-return model is checked against, fcff's rules in equity terms: each year's profit is its ROE on the
+    opening book, the book grows at `growth` (the reinvestment growth needs, as revenue over sales to capital in fcff) and
+    the rest is paid out; then the stable period as in fcff: the year-10 ROE on the book in place, new capital earning
+    `ronic`, then its cost (terminal). With ROE equal to the cost every year the value is the book."""
+    book, factor, pv = book0, 1.0, 0.0
+    for r, g in zip(roe, growth):
+        factor /= 1 + cost
+        pv += (r - g) * book * factor
+        book *= 1 + g
+    tv = dcf.terminal(roe[-1] * book, g_term, cost, ronic)
+    return {"value": pv + tv * factor, "pv_flows": pv, "pv_terminal": tv * factor}
+
+
 def test_fcfe_is_the_book_at_the_cost_of_equity():
     # ROE equal to the cost every year and no excess after: the book, whatever the growth
-    assert dcf.fcfe(100.0, [0.08] * 10, [0.05] * 5 + [0.04] * 5, 0.08, 0.03, [])["value"] == pytest.approx(100.0)
+    assert fcfe(100.0, [0.08] * 10, [0.05] * 5 + [0.04] * 5, 0.08, 0.03, [])["value"] == pytest.approx(100.0)
     # a constant 12% ROE paid out in full (no growth): a perpetuity of 12 at 8%
-    assert dcf.fcfe(100.0, [0.12] * 10, [0.0] * 10, 0.08, 0.0, [])["value"] == pytest.approx(150.0)
-
-
-def test_cost_of_equity_is_the_markets_implied_return(monkeypatch):
-    import pandas as pd
-    countries = {"China": {"erp": 0.0514, "crp": 0.0091}, "Hong Kong": {"erp": 0.0501, "crp": 0.0078},
-                 "United States": {"erp": 0.0446, "crp": 0.0023}}
-    monkeypatch.setattr(value, "rate", lambda m: (0.016, "2026-11-14"))
-    monkeypatch.setattr(value.damodaran, "country", lambda name: countries.get(name))
-    monkeypatch.setattr(value.damodaran, "load", lambda name: pd.DataFrame(
-        [{"table": t, "low": -1e5, "high": 1e5, "rating": "A", "spread": 0.01} for t in ("large", "smaller", "financial")]))
-    monkeypatch.setattr(value, "industry", lambda dam, kind: {"name": "X", "region": "Global", "beta": 0.8,
-                                                              "unlevered_beta_cash": 1.2, "op_margin": 0.1, "sales_to_capital": 1.0})
-    monkeypatch.setattr(value.yahoo, "load_fx", lambda: {"USD": 1.0, "CNY": 7.1})
-    f = {"market": "us", "kind": "general", "damodaran": {}, "valuation": {
-        "report_currency": "CNY", "ttm": {"revenue": 1000.0, "op_income": 100.0, "interest": 0.0, "ni": 80.0, "pretax": 100.0},
-        "balance": {"debt": 0.0, "cash": 0.0, "minority": 0.0, "nonop": 0.0}, "market_cap_report": 1e12, "shares": 100.0,
-        "fx_quote_to_report": 7.1}}
-    assert value.priced_in(f) == "hk"  # a CNY reporter listed in the US is China-based: priced with Hong Kong's premium
-    k = value.inputs(f, {"r": 0.10, "erp": 0.08})
-    assert k["cost_equity"] == pytest.approx(0.016 + 0.08 + 0.0091 - 0.0078) == pytest.approx(k["stable_cost"])
-    assert k["market_return"] == pytest.approx(0.096) and k["published"]["cost_equity"] == pytest.approx(0.016 + 1.2 * 0.0514)
-    assert k["stable_wacc"] == pytest.approx(k["wacc"]) == pytest.approx(k["cost_equity"])  # no debt: the WACC is the equity's
-    china = value.inputs(f, {"r": 0.10, "erp": 0.08, "country": "China"})  # HK's China-based group: its premium already
-    assert china["cost_equity"] == pytest.approx(0.016 + 0.08) and china["crp"] == 0  # carries China's risk
-    assert value.inputs(f, None)["erp_market"] == pytest.approx(0.0501)  # no implied return: the published premium
-    # a 20-F filer missing from Damodaran's list (his list has TSMC's home listing, not the ADR): its home, not the US
-    countries["Taiwan"] = {"erp": 0.0501, "crp": 0.0078}
-    tw = f | {"home": "Taiwan", "valuation": f["valuation"] | {"report_currency": "TWD"}}
-    assert value.country_of(tw) == "Taiwan" and value.priced_in(tw) == "us"
-    assert value.inputs(tw, {"r": 0.07, "erp": 0.05})["crp"] == pytest.approx(0.0078 - 0.0023)
-    assert value.country_of(tw | {"home": "Atlantis"}) == "United States"  # a home Damodaran doesn't list: the listing's
+    assert fcfe(100.0, [0.12] * 10, [0.0] * 10, 0.08, 0.0, [])["value"] == pytest.approx(150.0)
 
 
 def test_excess_return_on_the_average_roe():
@@ -419,18 +301,18 @@ def test_excess_return_on_the_average_roe():
     assert y["value"] > 100.0 * 0.14 / 0.08 and y["roe"] == [0.14] * 10
 
 
-def test_the_excess_return_model_is_the_aggregates_fcfe():
+def test_the_excess_return_model_is_the_cash_flows_to_equity():
     # stage 20: the forms and the market's aggregate on one rule. The same ROE path, book growth (its retention) and
     # return on new capital give one value, so a bank priced like its group comes out at its price
     roes, payout, coe, ronic = [0.10, 0.095, 0.09] + [0.088] * 7, 0.3, 0.13, [0.12, 0.11]
     er = dcf.excess_return(100, roes, [r * (1 - payout) for r in roes], [coe] * 10, ronic, coe, 0.03)["value"]
-    eq = dcf.fcfe(100, roes, [r * (1 - payout) for r in roes], coe, 0.03, ronic)["value"]
+    eq = fcfe(100, roes, [r * (1 - payout) for r in roes], coe, 0.03, ronic)["value"]
     assert er == pytest.approx(eq)
     assert er < 100 * 0.10 / coe + 1  # below the cost for ever: under book, not lifted to it by year 10
 
 
 def test_rates_at_another_equity_return():
-    k = {"cost_equity": 0.08, "wacc": 0.07, "stable_cost": 0.08, "debt_to_equity": 0.5, "cost_debt": 0.05, "tax_marginal": 0.2}
+    k = {"cost_equity": 0.08, "wacc": 0.07, "stable_cost": 0.08, "debt_weight": 0.5 / 1.5, "cost_debt": 0.05, "tax_marginal": 0.2}
     got = rating.at_cost(k, 0.10)
     assert got["cost_equity"] == got["stable_cost"] == 0.10 and got["wacc"] == pytest.approx((0.10 + 0.5 * 0.04) / 1.5)
     assert got["stable_wacc"] == got["wacc"]  # the DCF's cost doesn't step: a beta of 1 from year 1
@@ -549,18 +431,6 @@ def test_twelve_month_target_closes_a_third_of_the_gap():
     assert rating.converge(carry * 1.1 ** 3, carry) == pytest.approx(carry * 1.1)
     assert rating.converge(carry / 1.1 ** 3, carry) == pytest.approx(carry / 1.1)  # the same way down
     assert rating.converge(carry, carry) == pytest.approx(carry) and rating.converge(0.0, carry) == 0.0
-
-
-def test_base_rate_of_the_latest_complete_window(monkeypatch):
-    # 10 companies growing 0-9% a year, the largest fastest; 2015-2021 with 2021 possibly partial (cols[-1]): today's
-    # base rate is the largest fifth's median over 2015-2020 (rank 80% and up: c7-c9, 7-9%)
-    import pandas as pd
-    years = range(2015, 2022)
-    rev = pd.DataFrame({str(y): [100.0 * (i + 1) * (1 + 0.01 * i) ** (y - 2015) for i in range(10)] for y in years},
-                       index=[f"c{i}" for i in range(10)])
-    monkeypatch.setattr(fade, "revenue_table", lambda market: rev)
-    b = fade.base_rates("cn", 5000.0, {})
-    assert b["recent_window"] == "2015-2020" and b["fifth"] == 5 and b["fifth_recent"] == pytest.approx(0.08)
 
 
 def test_a_cyclical_normalized_on_its_capital():
@@ -689,8 +559,9 @@ def test_page_one_says_when_the_price_ran_ahead_of_the_forecasts():
     assert judge.lag(f(-0.04, 5.23, 3.69)) is None  # forecasts cut 29%, the price held: not a price run ahead
     assert judge.lag(f(0.30, 10.0, 10.0))["gap"] == pytest.approx(0.30)  # a rise the forecasts didn't follow
     from stockreport.research import compare
-    v = {"target": 1.0, "inputs": {"erp": 0.05}, "reverse": {}, "currency": "USD", "uncertainty": {}, "main": "pe_own",
-         "state": "resolved", "fair_excess": 0.0, "forecast_lag": lag}
+    v = {"target": 1.0, "inputs": {}, "reverse": {}, "currency": "USD", "main": "pe_own", "state": "resolved",
+         "uncertainty": {"level": "medium", "discount": 0.3, "premium": 0.35}, "price_to_fair": 1.0, "fair_excess": 0.0,
+         "forecast_lag": lag}
     assert any("近 3 个月股价 -27.5%" in x and "偏高" in x for x in compare.basis({}, v, "S&P 500"))
 
 

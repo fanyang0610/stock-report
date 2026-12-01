@@ -1,8 +1,9 @@
 """Research stages 15 and 18: the rating from the main method's fair value (PLAN.md "Rating"), the way the investment-research
 skill asks: one main method per type with the others as cross-checks, the skills' checks acting on the rating, and
 discrete risks as a scenario, never in the discount rate.
-- The gap: (fair value - price + next year's dividend) / price - the market's expected return, the market's being the
-  implied return of the stock's group (market.py), so a stock priced like its group comes out at 0.
+- The gap: (fair value - price + next year's dividend) / price - the market's expected return, the market's being its group's required return (value.inputs)
+  and the fair value standing over the group's own value over price (market.py, stage 39), so a stock priced like its group
+  comes out at 0.
 - The rating (stage 18): Morningstar's two-sided table on price over fair value (Uncertainty Rating Methodology Update
   FAQ, 2022): 5 stars at a 20 / 30 / 40 / 50 / 75% discount, 1 star at a 25 / 35 / 55 / 75 / 300% premium at low /
   medium / high / very high / extreme uncertainty. Price over fair value is today's price against the 12-month fair

@@ -236,6 +236,41 @@ def group(market: str, revenue: float | None, growth: float | None, ahead: int =
             "central": list(mean / np.concatenate([[1.0], mean[:-1]]) - 1)}
 
 
+BOOK_YEARS = 5  # the growth window of financials' books
+
+
+@lru_cache(maxsize=3)
+def books(market: str) -> dict:
+    """How a financial's book grows (stage 39): with its economy's growth ahead (`base`), whatever its size, and `half`,
+    half the range between the quartiles of how far financials' books outgrew their economy over BOOK_YEARS (each
+    company's median window; the scenarios'). The history sets no rate by size: over nominal GDP the US's largest
+    third grew -1.3% a year and the smallest 7.4% (equity, SEC's frames, dead filers kept), and CN's largest third
+    7.1% and the smallest 3.8% (total assets; today's companies, over its credit boom). It isn't their revenue's
+    growth either, which the size fifth's rate used until stage 39 was. The years' growth over GDP isn't added to the
+    growth ahead: the largest would then outgrow their economy."""
+    h, level_ = DATA / "history", economy(AREA[market])
+    if market == "us":
+        t = pd.read_csv(h / "us_frames.csv.gz", dtype={"cik": str}, usecols=["cik", "year", "equity"])
+        t = t.assign(code=t["cik"].str.removesuffix(".0"), size=t["equity"])
+    elif market == "cn":
+        t = pd.read_csv(h / "cn_deduct.csv.gz", dtype={"code": str}, usecols=["code", "period", "assets"])
+        t = t[t["period"].str.endswith("12-31")].assign(year=lambda d: d["period"].str[:4], size=lambda d: d["assets"])
+    else:
+        t = pd.read_csv(h / "hk_results.csv.gz", dtype={"code": str}, usecols=["code", "period", "date_type", "assets"])
+        t = t[t["date_type"] == 1].assign(year=lambda d: d["period"].str[:4], size=lambda d: d["assets"])
+    p = t.drop_duplicates(["code", "year"], keep="last").pivot(index="code", columns="year", values="size")
+    p.columns = [int(c) for c in p.columns]
+    p, gdp_, rows = p[p.index.isin(financials(market))], level_["level"], []
+    for y in p.columns:
+        if {y + BOOK_YEARS} <= set(p.columns) and {y, y + BOOK_YEARS} <= set(gdp_):
+            a, b = p[y], p[y + BOOK_YEARS]
+            ok = (a > 0) & (b > 0)
+            rows.append((b[ok] / a[ok]) ** (1 / BOOK_YEARS) - (gdp_[y + BOOK_YEARS] / gdp_[y]) ** (1 / BOOK_YEARS))
+    over = pd.concat(rows) if rows else pd.Series(dtype=float)
+    over = over[over.abs() < 1].groupby(level=0).median()  # a company counts once; a doubling a year is a fault
+    return {"base": level_["ahead"], "half": float(over.quantile(0.75) - over.quantile(0.25)) / 2 if len(over) >= FLOOR else 0.0}
+
+
 def larger(market: str, size: float) -> int:
     """How many companies in the windows were this large or larger at a start."""
     w = windows(market)

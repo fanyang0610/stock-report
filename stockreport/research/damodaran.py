@@ -2,10 +2,12 @@
 after each January and July update: country equity risk premiums; per region (US, China, Global) each industry's beta,
 unlevered beta, debt to equity, tax rate, margins, sales to invested capital, cost of equity and of capital; the
 interest-cover -> rating -> default-spread tables; and his own classification of every listed company into those
-industries (indname.xls, 22 MB, kept only for CN, HK and US listings), so no industry map is typed by hand."""
+industries (indname.xls, 22 MB, kept only for CN, HK and US listings), so no industry map is typed by hand. And, each
+month, the market premium on his home page (premium, stage 39), which the tables carry only as of January."""
 
 import logging
-from datetime import date
+import re
+from datetime import date, datetime
 
 import pandas as pd
 import xlrd
@@ -15,7 +17,9 @@ from stockreport.research import ROOT
 
 log = logging.getLogger(__name__)
 URL = "https://pages.stern.nyu.edu/~adamodar/pc/datasets/{}"
+HOME = "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm"
 FOLDER = ROOT / "damodaran"
+PREMIUM = FOLDER / "premium.csv"  # one row a month: date, erp, low, high, treasury, fetched
 REGIONS = {"US": "", "China": "China", "Global": "Global"}  # region -> file suffix (US: betas.xls, margin.xls, ...)
 MIN_FIRMS = 10  # a regional industry average over fewer firms is too thin to use: the global one replaces it
 COLUMNS = {  # file stem -> (column name, header prefix), matched case-insensitively on the 'Industry Name' row
@@ -133,8 +137,65 @@ def update(today: date | None = None) -> bool:
     return True
 
 
+def premium(content: str) -> dict:
+    """The month's implied equity risk premium on his home page: the trailing twelve months' cash flows with adjusted
+    payout, the measure behind his January tables (4.23% at the start of 2026, his March 2026 post), over the US
+    Treasury yield it states. `low` and `high`: the lowest and highest of the five measures he gives beside it (trailing
+    cash yield, ten years' average cash flows, net cash yield, normalized earnings and payout), the range he publishes.
+    It is over the whole Treasury yield, so with a yield net of the US default spread it would count that spread twice."""
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>|&nbsp;", " ", content))
+    m = re.search(r"Implied ERP on (\w+ \d{1,2}, \d{4}) ?= ?(.{20,400}?)\(with the US treasury rate of ([\d.]+) ?%", text)
+    rates = [float(x) / 100 for x in re.findall(r"([\d.]+) ?% ?\(", m[2])] if m else []
+    head = re.match(r"([\d.]+) ?% ?\(Trailing 12 month, with adjusted payout\)", m[2]) if m else None
+    if not head or not all(0.01 < x < 0.15 for x in rates) or not 0 < float(m[3]) < 20:
+        raise ValueError("Damodaran's home page: no implied premium in the form expected")
+    return {"date": datetime.strptime(m[1], "%B %d, %Y").date().isoformat(), "erp": float(head[1]) / 100,
+            "low": min(rates), "high": max(rates), "treasury": float(m[3]) / 100}
+
+
+def update_premium(today: date | None = None) -> bool:
+    """Read the home page until it gives this month's premium, at most once a day. True when a new one was saved. A
+    failure raises: the caller logs it, and the last saved premium stands with its date (mature)."""
+    today = today or date.today()
+    saved = pd.read_csv(PREMIUM) if PREMIUM.exists() else pd.DataFrame(columns=["date", "fetched"])
+    tried = FOLDER / "premium_tried.txt"
+    if (saved["date"].astype(str).str[:7] == today.isoformat()[:7]).any() or (
+            tried.exists() and tried.read_text().strip() == today.isoformat()):
+        return False
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    tried.write_text(today.isoformat())
+    row = premium(Http(min_interval=1.0, timeout=60, headers={"User-Agent": "Mozilla/5.0"}).get(HOME).text)
+    if (saved["date"] == row["date"]).any():  # last month's still
+        return False
+    pd.concat([saved, pd.DataFrame([row | {"fetched": today.isoformat()}])]).to_csv(PREMIUM, index=False)
+    log.info("damodaran: implied premium %.2f%% of %s", row["erp"] * 100, row["date"])
+    return True
+
+
+def mature() -> dict:
+    """The premium of a market without default risk, over the whole government yield of one: the latest read from his
+    home page, else his January table's (a country's premium less its country risk premium; every country's is the
+    same), whose date he gives as January of the year it was fetched, with no range."""
+    if PREMIUM.exists() and len(t := pd.read_csv(PREMIUM)):
+        row = t.sort_values("date").iloc[-1]
+        return {"erp": float(row["erp"]), "low": float(row["low"]), "high": float(row["high"]), "date": row["date"], "monthly": True}
+    c, year = country("United States"), (FOLDER / "fetched.txt").read_text().strip()[:4]
+    return {"erp": c["erp"] - c["crp"], "low": None, "high": None, "date": f"{year}-01", "monthly": False}
+
+
 def load(name: str) -> pd.DataFrame:
     return pd.read_csv(FOLDER / f"{name}.csv.gz", dtype={"code": str})
+
+
+NOT_OPERATING = r"Bank|Insur|Broker|Financial Svcs|Investment|Total Market|R\.E\.I\.T|Real Estate"
+
+
+def debt_limit(region: str) -> float:
+    """The largest debt share (of debt and equity at market value) of any operating industry with MIN_FIRMS companies in
+    his table: 53% in the US (renewable energy) and 55% globally (cable TV) in January 2026. How a company's own risk
+    moves with its debt is only known up to there (value.py)."""
+    t = load(f"industries_{region}")
+    return float(t.loc[~t["industry"].str.contains(NOT_OPERATING) & (t["firms"] >= MIN_FIRMS), "debt_weight"].max())
 
 
 def industry_of(market: str, code: str) -> dict:

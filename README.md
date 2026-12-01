@@ -170,9 +170,11 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
 - **Measured assumptions.** Growth fades to base rates measured on thousands of companies (how often a company of that
   size has kept such growth); margins and excess returns fade at measured rates; a moat graded from data sets how long
   returns stay above the cost of capital (Morningstar's three-stage structure).
-- **Rating.** The return today's price implies against the return the market's own price implies under the same rules
-  (Damodaran's implied-premium method), with an uncertainty band widened by accounting and risk checks. The 12-month
-  target closes part of the gap to fair value.
+- **Rating.** A value discounted at a published rate (the currency's riskless rate, Damodaran's current equity risk
+  premium and his country risk), set against the market's own: every member of its market is valued by the same rules,
+  and the value is divided by their total value over their total price. The page shows the value before and after. An
+  uncertainty band is widened by accounting and risk checks, and the 12-month target closes part of the gap to fair
+  value.
 - **Words.** DeepSeek writes the business description, thesis, bull and bear cases, risks and the comparison, from the
   fact sheet and sources code gives it. Any figure it writes must be a fact-sheet key or appear in the cited source;
   quotes are checked verbatim.
@@ -202,7 +204,7 @@ small extracted tables are kept.
 | China A-shares | 通达信 TDX daily packages, Tencent quotes (cross-check) | Eastmoney datacenter (statements, valuation, consensus) | CNINFO announcements, Eastmoney news | 申万 industries, CSI 300 weights, ChinaBond 10-year yield |
 | US | Yahoo chart API, Nasdaq screener | SEC EDGAR companyfacts (XBRL), Nasdaq consensus, Yahoo (cross-check) | SEC filing index, Yahoo news | FRED 10-year Treasury yield |
 | Hong Kong | Yahoo chart API, Tencent | Eastmoney HK tables (statements, main indicators), Yahoo consensus | HKEXnews, Eastmoney news | HKEX board lots, HK Government Bond yields |
-| Research | | Damodaran's datasets (country risk premiums, industry betas, margins, ratings table) | | |
+| Research | | Damodaran's datasets and monthly equity risk premium (country risk premiums, industry margins and debt, ratings table) | | |
 
 `crosscheck.py` compares each market's key figures with a second source every day and raises drift alarms.
 

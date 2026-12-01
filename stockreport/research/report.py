@@ -217,7 +217,7 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
     else:
         lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}　12 个月目标价 {price(v['target'], q)}（现价 {price(v['price'], q)}，"
                      f"{day}，{pct(v['target'] / v['price'] - 1, True, 0)}），预期回报 {pct(v['expected_return'], True)}（含股息），"
-                     f"同组公司现价隐含 {pct(v['market_return'])}")
+                     f"大盘的要求回报 {pct(v['market_return'])}")
         if number(v.get("fair_value")):
             lines.append(f"合理价值 {price(v['fair_value'], q)}（{pct(v['fair_value'] / v['price'] - 1, True, 0)}）；12 个月目标价是现价"
                          f"向合理价值走三分之一（按对数），因为股价一般约 3 年才向合理价值靠拢")

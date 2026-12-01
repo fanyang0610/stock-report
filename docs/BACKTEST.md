@@ -3305,3 +3305,537 @@ What moved each group (closeness to the price wasn't the aim, and nothing was ch
 - Whether the next decade is like the last: the history's start years are 2010-2015 (HK 2016-2018).
 - The HK history's survivor bias: both sides of every test here are survivors.
 - The held-out companies: stage 42, whose check isn't independent of this history (entry 42).
+
+## 38. Stage 39: discount rates and one set of cash-flow rules (2026-12-01; backtest/rules.py, backtest/bench.py)
+
+PLAN.md "Valuation and target price" and "Rating" ("Since stage 39") have the rules, their reasons and sources. This
+section has what they rest on and what they change. Only development companies are valued on their own, predicted or
+tabled; each market's total values every member, held-out ones too, as the solved rate it replaces did (noted in entry
+42). Commands:
+
+    STOCKREPORT_DATA=data/backtest/bench/frozen uv run python -m backtest.rules rates|sheets|persist|effects|slopes
+    uv run python -m backtest.bench values --label after39
+
+`values --label before39`, run before any change, equals `after38` on all 160 rows apart from run times. Three inputs
+were added once to the frozen root, and the earlier code reads none of them: Damodaran's premium of 2026-12-01
+(research/damodaran/premium.csv), the US members' statements (`inputs39`: SEC, 676 of 678 non-financials, 99.0% of their
+value; not Exxon and Canadian National) and CN's revenue forecasts (`inputs39 --market cn`: Eastmoney, 674 of 714, 98%
+of their value). No source refused a request. The bench now stops if its data root isn't the frozen folder spelled in
+full: `value_one` knows a company's sheet by its path, so under a relative path or a link it read the sheet as stage 36
+built it, without stage 37's inputs (NVIDIA 138.55 instead of 134.29, in a check, not in a bench run).
+
+### What the rate rests on
+
+- US cost of equity = 3.9500% + beta x 4.4600% in all 96 industries (largest miss 6e-17); his US premium is 4.46% and the US default spread 0.23%, so the Treasury yield behind it is 4.18%
+- the most common US industry cost of debt, 5.2913% (47 of 96), is that riskless rate + 0.23% + 1.11%
+- So his US premium of 4.46% belongs with the Treasury yield less the US default spread. Beside the full yield, as the
+  absolute view had it, it counts 0.23 points twice. His monthly premium (4.62% on 2026-12-01) is over the full yield.
+
+How an equity's beta goes with debt across his operating industries of 10 companies or more (January 2026). In all three
+tables, one equity beta for every industry is closer to its own than one business beta relevered for its debt, most of
+all where debt is highest:
+
+| table | industries | beta and D/E (rank corr.) | unlevered beta and D/E | error, one equity beta | error, one business beta | most debt: one equity beta | most debt: one business beta | largest debt share |
+|---|---|---|---|---|---|---|---|---|
+| US | 73 | -0.404 | -0.730 | 0.198 | 0.262 | 0.260 | 0.382 | 0.531 |
+| Global | 82 | -0.566 | -0.789 | 0.225 | 0.308 | 0.217 | 0.379 | 0.554 |
+| China | 64 | -0.425 | -0.754 | 0.266 | 0.452 | 0.281 | 0.703 | 0.701 |
+
+The scored development companies with a cost of capital (98): the debt over the largest share in those tables (the
+region's: 53% in the US, 55% elsewhere), the cost of debt held at the cost of equity, and debt without an interest
+figure (given the BBB behind his most common cost of debt; it had been AAA):
+
+| market | companies | debt_over_the_limit | debt_cost_capped | debt_without_interest | of_those_D_E_over_10 | lowest_over_riskless_unlimited | lowest_over_riskless |
+|---|---|---|---|---|---|---|---|
+| cn | 34 | 6 | 13 | 0 | 0 | 0.016 | 0.029 |
+| hk | 31 | 5 | 10 | 0 | 0 | 0.020 | 0.024 |
+| us | 33 | 4 | 6 | 5 | 5 | 0.021 | 0.026 |
+
+Financials' books over nominal GDP, a year over 5 years, each company's median window, by size third (growth.books). The
+sign of size differs by market, so no size rule is used:
+
+| market | companies | start_years | q25 | median | q75 | median, small third | median, mid third | median, large third |
+|---|---|---|---|---|---|---|---|---|
+| us | 428 | 2009-2020 | -0.033 | 0.012 | 0.090 | 0.074 | 0.018 | -0.013 |
+| cn | 84 | 2009-2020 | 0.014 | 0.060 | 0.094 | 0.038 | 0.056 | 0.071 |
+| hk | 130 | 2015-2021 | -0.103 | -0.027 | 0.041 | -0.074 | -0.076 | 0.027 |
+
+### The market's total: every member, from the daily tables
+
+A total from the bench's companies alone isn't known well enough to set a stock against. Its 90% range over resamples of
+the companies, with their sampling weights (`before39`'s values):
+
+| market | form | companies | total | low | high |
+|---|---|---|---|---|---|
+| us | other | 33 | 0.821 | 0.692 | 0.966 |
+| us | financial | 4 | 1.163 | 1.098 | 1.264 |
+| cn | other | 32 | 2.614 | 0.881 | 5.325 |
+| cn | financial | 3 | 1.159 | 0.854 | 1.562 |
+| hk | other | 31 | 1.716 | 0.961 | 2.747 |
+| hk | financial | 4 | 1.232 | 1.079 | 1.707 |
+
+So every member is valued from the daily tables by the report's own functions (research/market.py). Against their full
+fact sheets, the development companies' value-weighted totals were 0.66 (US), 0.56 (CN) and 0.81 (HK) of the sheets' for
+non-financials in the first version. Swapping one part of the full sheet in at a time showed why (one-off runs, not
+saved): past operating margins read as net ones (they now go back through the company's own bridge, as a consensus
+year's profit does: 0.70, 0.84 and 1.01); a peer group and US dividends left out (0.74, 0.84 and 0.99); and the US's
+filings, kept by the weekly SEC step (0.96). The limit on debt's weight then took CN to 0.76, because China State
+Construction (601668, 45% of that total) had hidden the gap: 0.62 without it. CN's revenue forecasts brought it to the
+0.87 below. Now (`no_revenue`: the full sheet without its revenue forecasts, so without its profit forecasts too):
+
+| market | form | against_full | n | median_ratio | p10 | p90 | weighted | weighted_90% | same_type |
+|---|---|---|---|---|---|---|---|---|---|
+| cn | other | no_revenue | 28 | 0.85 | 0.51 | 1.01 | 0.88 | 0.75-0.93 |  |
+| cn | other | light | 26 | 0.95 | 0.52 | 1.20 | 0.87 | 0.77-0.93 | 0.96 |
+| cn | financial | no_revenue | 3 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00-1.00 |  |
+| cn | financial | light | 3 | 0.96 | 0.93 | 0.99 | 0.97 | 0.94-0.99 | 1.00 |
+| hk | other | no_revenue | 30 | 0.82 | 0.33 | 1.24 | 0.98 | 0.91-1.07 |  |
+| hk | other | light | 30 | 0.92 | 0.35 | 1.70 | 0.96 | 0.81-1.09 | 0.93 |
+| hk | financial | no_revenue | 4 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00-1.00 |  |
+| hk | financial | light | 4 | 0.93 | 0.86 | 1.02 | 0.91 | 0.87-1.02 | 0.75 |
+| us | other | no_revenue | 32 | 1.00 | 0.82 | 1.18 | 0.99 | 0.94-1.04 |  |
+| us | other | light | 32 | 0.99 | 0.82 | 1.17 | 0.96 | 0.91-1.02 | 0.91 |
+| us | financial | no_revenue | 3 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00-1.00 |  |
+| us | financial | light | 3 | 0.98 | 0.97 | 1.00 | 1.00 | 0.97-1.00 | 1.00 |
+
+What is left is mostly the long-term stakes the tables don't have (with the sheets' stakes CN's total goes from 0.87 to
+0.94). **A CN stock therefore looks about 15% cheaper against its market than full sheets would show (90% range 8% to
+30%), and a US or HK one about 4%.** Those ranges are wide: CN's three largest companies are 59% of its total (0.81-0.90
+without one of them).
+
+### How long high returns last
+
+Mauboussin and Callahan (2023, read in full but its reference list) sort companies into fifths by one year's return on
+capital adjusted for intangibles: the top fifth's lead over the bottom one falls from 35 to 15 points over 2017-2022
+(43% kept). Our rule (value.moat, fade.excess_keep) keeps 79% in the US over 5 years. Before choosing either, their
+measure was built on our data and changed one step at a time (return on equity, without financials but where said, 5
+years on):
+
+| market | companies | measure | kept_5y | a_year | n | start_years |
+|---|---|---|---|---|---|---|
+| us | SEC frames, every filer | one year's fifths, 2017 to 2022 (the study: 0.43, adjusted ROIC) | 0.67 | 0.92 | 3002.00 | 1.00 |
+| us | SEC frames, every filer | one year's fifths, every start year | 0.55 | 0.89 | 34715.00 | 12.00 |
+| us | SEC frames, every filer | 2 points over the hurdle in one year | 0.53 | 0.88 | 1651.00 | 8.00 |
+| us | SEC frames, every filer | over it in each of the last 5 years | 0.68 | 0.93 | 785.00 | 8.00 |
+| us | SEC frames, every filer | the same, net of the market's drift: the rule | 0.67 | 0.92 | 785.00 | 8.00 |
+| us | SEC frames, the largest each year | one year's fifths, 2017 to 2022 (the study: 0.43, adjusted ROIC) | 0.55 | 0.89 | 691.00 | 1.00 |
+| us | SEC frames, the largest each year | one year's fifths, every start year | 0.53 | 0.88 | 7918.00 | 12.00 |
+| us | SEC frames, the largest each year | 2 points over the hurdle in one year | 0.75 | 0.95 | 682.00 | 8.00 |
+| us | SEC frames, the largest each year | over it in each of the last 5 years | 0.83 | 0.96 | 440.00 | 8.00 |
+| us | SEC frames, the largest each year | the same, net of the market's drift: the rule | 0.80 | 0.96 | 440.00 | 8.00 |
+| us | today's listings (by ticker, so with financials) | one year's fifths, 2017 to 2022 (the study: 0.43, adjusted ROIC) | 0.84 | 0.97 | 878.00 | 1.00 |
+| us | today's listings (by ticker, so with financials) | one year's fifths, every start year | 0.55 | 0.89 | 5308.00 | 6.00 |
+| us | today's listings (by ticker, so with financials) | 2 points over the hurdle in one year | 0.91 | 0.98 | 486.00 | 2.00 |
+| us | today's listings (by ticker, so with financials) | over it in each of the last 5 years | 0.97 | 0.99 | 300.00 | 2.00 |
+| us | today's listings (by ticker, so with financials) | the same, net of the market's drift: the rule | 0.79 | 0.95 | 300.00 | 2.00 |
+| us | fade.excess_keep, with financials | the rule as it runs | 0.79 | 0.95 |  |  |
+| cn | the history table | one year's fifths, every start year | 0.27 | 0.77 | 48854.00 | 12.00 |
+| cn | the history table | 2 points over the hurdle in one year | 0.09 | 0.62 | 3848.00 | 8.00 |
+| cn | the history table | over it in each of the last 5 years | 0.09 | 0.62 | 3040.00 | 8.00 |
+| cn | the history table | the same, net of the market's drift: the rule | 0.59 | 0.90 | 3040.00 | 8.00 |
+| cn | fade.excess_keep, with financials | the rule as it runs | 0.59 | 0.90 |  |  |
+| hk | the history table | one year's fifths, every start year | 0.11 | 0.65 | 13104.00 | 6.00 |
+| hk | the history table | 2 points over the hurdle in one year | -0.15 | 0.00 | 731.00 | 2.00 |
+| hk | the history table | over it in each of the last 5 years | -0.06 | 0.00 | 432.00 | 2.00 |
+| hk | the history table | the same, net of the market's drift: the rule | 0.41 | 0.84 | 432.00 | 2.00 |
+| hk | fade.excess_keep, with financials | the rule as it runs | 0.48 | 0.86 |  |  |
+
+- **The same window and measure:** 0.55 among the largest US filers (the population our rules are used on), against
+  their 0.43. Over every start year it is 0.53. The 0.12 left can't be reproduced: their return is on capital adjusted
+  for intangibles, for which there is no data here.
+- **The step that matters is the selection:** a lead that has already lasted 5 years lasts longer (0.80) than a lead in
+  one year (0.53 for the fifths), as it should.
+- **The US rule stands.** Today's listings give 0.79 on 2 start years and 300 companies. The largest filers each year,
+  those since gone included, give 0.80 without financials on 8 start years and 440 companies (with financials 0.79, 481
+  companies: a one-off run). A first reading, that today's listings make returns look longer-lasting, was wrong: the
+  0.67 of every SEC filer comes from the small ones. Of the largest, those without a listed ticker today keep 0.66, but
+  they are 131 of 1,783 cases (a one-off run).
+- CN and HK fade faster by every measure. Without the market's drift their leads nearly vanish (0.09 and -0.06), because
+  returns fell across both markets in those years; the rule takes the drift off.
+- Nothing here supports excess returns that last longer than the rule's, and the study's fade is faster.
+
+### What each cash-flow rule adds
+
+Each market's 100 largest non-financial members that aren't held out, and its financials, at the published rate. Each
+rule was switched alone, and the totals compare the same members both times. One company fewer counts where it has no
+value with a rule switched:
+
+| market | form | rule | members | value_over_price | effect | share_of_value |
+|---|---|---|---|---|---|---|
+| us | financial | as it is | 58 | 0.834 | 0.000 | 0.000 |
+| us | financial | no excess return on new capital after year 10 | 58 | 0.818 | -0.016 | -0.019 |
+| us | financial | excess return lasts 15 years after year 10 (its odds come true) | 58 | 0.835 | 0.001 | 0.001 |
+| us | financial | excess return on new capital never ends (where there is one) | 58 | 0.855 | 0.021 | 0.026 |
+| us | financial | no growth after year 10 | 58 | 0.806 | -0.027 | -0.033 |
+| us | financial | growth after year 10 at the government yield (until stage 39) | 58 | 0.837 | 0.004 | 0.005 |
+| us | other | as it is | 99 | 0.456 | 0.000 | 0.000 |
+| us | other | no excess return on new capital after year 10 | 99 | 0.419 | -0.037 | -0.081 |
+| us | other | excess return lasts 15 years after year 10 (its odds come true) | 99 | 0.457 | 0.001 | 0.002 |
+| us | other | margins never fade to their own median | 99 | 0.506 | 0.050 | 0.109 |
+| us | other | excess return on new capital never ends (where there is one) | 99 | 0.501 | 0.044 | 0.097 |
+| us | other | no growth after year 10 | 99 | 0.412 | -0.044 | -0.096 |
+| us | other | growth after year 10 at the government yield (until stage 39) | 99 | 0.465 | 0.009 | 0.020 |
+| us | other | one path instead of the mean over comparable companies' | 99 | 0.461 | 0.005 | 0.011 |
+| us | other | stakes valued apart left out | 99 | 0.446 | -0.011 | -0.023 |
+| cn | financial | as it is | 45 | 2.244 | 0.000 | 0.000 |
+| cn | financial | no excess return on new capital after year 10 | 45 | 2.225 | -0.020 | -0.009 |
+| cn | financial | excess return lasts 15 years after year 10 (its odds come true) | 45 | 2.245 | 0.000 | 0.000 |
+| cn | financial | excess return on new capital never ends (where there is one) | 45 | 2.281 | 0.037 | 0.016 |
+| cn | financial | no growth after year 10 | 45 | 2.206 | -0.039 | -0.017 |
+| cn | financial | growth after year 10 at the government yield (until stage 39) | 45 | 2.269 | 0.025 | 0.011 |
+| cn | other | as it is | 97 | 1.196 | 0.000 | 0.000 |
+| cn | other | no excess return on new capital after year 10 | 97 | 1.178 | -0.018 | -0.015 |
+| cn | other | excess return lasts 15 years after year 10 (its odds come true) | 97 | 1.196 | 0.001 | 0.001 |
+| cn | other | margins never fade to their own median | 96 | 1.370 | 0.170 | 0.142 |
+| cn | other | excess return on new capital never ends (where there is one) | 97 | 1.235 | 0.039 | 0.033 |
+| cn | other | no growth after year 10 | 97 | 1.169 | -0.027 | -0.023 |
+| cn | other | growth after year 10 at the government yield (until stage 39) | 97 | 1.213 | 0.018 | 0.015 |
+| cn | other | one path instead of the mean over comparable companies' | 90 | 1.228 | -0.001 | -0.001 |
+| cn | other | stakes valued apart left out | 97 | 1.196 | 0.000 | 0.000 |
+| hk | financial | as it is | 22 | 2.866 | 0.000 | 0.000 |
+| hk | financial | no excess return on new capital after year 10 | 22 | 2.854 | -0.012 | -0.004 |
+| hk | financial | excess return lasts 15 years after year 10 (its odds come true) | 22 | 2.866 | 0.000 | 0.000 |
+| hk | financial | excess return on new capital never ends (where there is one) | 22 | 2.897 | 0.031 | 0.011 |
+| hk | financial | no growth after year 10 | 22 | 2.828 | -0.038 | -0.013 |
+| hk | financial | growth after year 10 at the government yield (until stage 39) | 22 | 2.890 | 0.023 | 0.008 |
+| hk | other | as it is | 100 | 1.817 | 0.000 | 0.000 |
+| hk | other | no excess return on new capital after year 10 | 100 | 1.798 | -0.019 | -0.010 |
+| hk | other | excess return lasts 15 years after year 10 (its odds come true) | 100 | 1.818 | 0.001 | 0.000 |
+| hk | other | margins never fade to their own median | 99 | 1.799 | -0.022 | -0.012 |
+| hk | other | excess return on new capital never ends (where there is one) | 100 | 1.878 | 0.061 | 0.034 |
+| hk | other | no growth after year 10 | 100 | 1.776 | -0.041 | -0.023 |
+| hk | other | growth after year 10 at the government yield (until stage 39) | 100 | 1.844 | 0.027 | 0.015 |
+| hk | other | one path instead of the mean over comparable companies' | 97 | 1.867 | 0.026 | 0.014 |
+| hk | other | stakes valued apart left out | 100 | 1.817 | 0.000 | 0.000 |
+
+What the US's statements say beside the model (CN's and HK's daily tables have no capital spending, dividends paid or
+buybacks), and what the R&D that keeps growing after year 10 would be worth: it is expensed, and again taken off as
+reinvestment. The lives are a span to size it. No source for them was read, so it isn't corrected:
+
+| measure | us | cn | hk |
+|---|---|---|---|
+| members | 100.000 | 100.000 | 100.000 |
+| model reinvestment / NOPAT, years 1-3 | 0.090 | 0.343 | 1.042 |
+| reported (capex - depreciation) / NOPAT | 0.229 |  |  |
+| reported dividends / profit | 0.295 |  |  |
+| reported buybacks / profit | 0.440 |  |  |
+| R&D growth charged twice, 3-year life / value | 0.013 | 0.007 | 0.005 |
+| R&D growth charged twice, 5-year life / value | 0.019 | 0.011 | 0.008 |
+| R&D growth charged twice, 10-year life / value | 0.033 | 0.020 | 0.014 |
+
+An index model of the US's members as one firm, in the way an implied premium is solved (his spreadsheet wasn't read; its
+structure is our reading of "trailing 12 month, with adjusted payout"). At our growth, with new capital earning its cost,
+it gives 0.46, as the DCFs do:
+
+| market | index model | growth, 5 years | value_over_price |
+|---|---|---|---|
+| us | analysts' growth, then today's return on new capital for ever | 0.155 | 1.121 |
+| us | our DCFs' growth, then today's return on new capital for ever | 0.020 | 0.632 |
+| us | analysts' growth, then new capital earns its cost | 0.155 | 0.809 |
+| us | our DCFs' growth, then new capital earns its cost | 0.020 | 0.464 |
+| us | inputs: earnings yield 4.2%, ROE 28%, payout 74%, rate 9.47%, riskless 4.62%, stable growth 4.14% |  |  |
+
+- **No rule takes the US's value down by itself.** Excess returns on new capital that never end add 10% and margins that
+  never fade 11%; both fade at measured rates, and the study above fades faster. Growth after year 10 at the government
+  yield adds 2%, the mean over the paths instead of one path moves the total by 1%, and the R&D charged twice is 1-3%.
+  The model reinvests less than the companies do (9% of operating profit after tax in years 1-3 against 23%) and so pays
+  out more. US financials are at 0.83.
+- **What is left is expected growth and returns on new investment.** Damodaran's premium is solved from analysts' growth
+  (15.5% a year for 5 years here) and goes with returns that don't fall to their cost: 1.12. Our growth alone takes that
+  to 0.63, and returns that fall to their cost take it to 0.46. Analysts' growth is known to be optimistic (La Porta 1996;
+  Chan, Karceski and Lakonishok 2003, cited in "Forecast"), so neither rule was changed. A premium solved from generous
+  cash flows is high for cautious ones: that is why the market's own ratio is shown and divided out.
+- **The weakest part is the largest companies' growth (stage 38's).** In the US history they grew little, in today's
+  money:
+
+| revenue, $bn | companies | windows | total revenue, a year | median company, a year |
+|---|---|---|---|---|
+| 1-5 | 676 | 2593 | 0.066 | 0.051 |
+| 5-20 | 392 | 1602 | 0.054 | 0.034 |
+| 20-50 | 141 | 566 | 0.021 | 0.011 |
+| 50-100 | 59 | 205 | 0.002 | 0.006 |
+| 100+ | 40 | 206 | 0.024 | 0.029 |
+
+  Few companies were as large (40 at $100bn or more, 2010-2015 starts, among them oil companies whose revenue fell in
+  2014-16), so growth no longer narrows the group. Amazon, with revenue up 15%, gets -2.1% a year for 5 years (its member
+  sheet, without revenue forecasts: a one-off run). It takes the US's total down most:
+
+| market | by market value | share of value | value_over_price | median |
+|---|---|---|---|---|
+| us | 1-10 | 0.355 | 0.410 | 0.402 |
+| us | 11-50 | 0.225 | 0.448 | 0.383 |
+| us | 51-200 | 0.234 | 0.629 | 0.490 |
+| us | 201-681 | 0.186 | 0.584 | 0.499 |
+| cn | 1-10 | 0.232 | 1.181 | 1.092 |
+| cn | 11-50 | 0.223 | 1.151 | 0.877 |
+| cn | 51-200 | 0.258 | 1.079 | 0.897 |
+| cn | 201-703 | 0.288 | 1.131 | 0.857 |
+| hk | 1-10 | 0.460 | 1.548 | 1.399 |
+| hk | 11-50 | 0.313 | 2.080 | 1.778 |
+| hk | 51-200 | 0.209 | 2.636 | 1.994 |
+| hk | 201-262 | 0.018 | 2.955 | 1.260 |
+
+  So against its total, a US company outside the 50 largest looks cheap and the largest look dear. In HK's mainland
+  group the 10 largest are at 1.55 and those from 51st to 200th at 2.64; CN has no such pattern. Dividing by one total
+  can't take this out. Entry 42 checks it.
+- **CN and HK are worth more than their prices** (non-financials 1.20 and 1.82 here, financials 2.24 and 2.87), at a
+  riskless rate of 1.0% for CNY and a cost of equity of 6.5%. The same rules, switched one by one, move them little:
+  margins that never fade would add 14% to CN's, and nothing else moves either by more than 4%. The market may ask for more than a premium over a low
+  CNY yield, or the rules may credit too much; this stage can't tell which. Their ratio is divided out by group.
+
+### Before and after (development companies)
+
+Value over price, before → after. "After" is the value the rating reads: at the published rate, over the ratio of its
+market's group; "absolute" is the same value before that. The later columns are what each change adds: the mean log
+change of the rating's value with it on against with it switched back (its market's members too), with the mean size in
+brackets, on companies with the same main method and a value over 2% of the price both ways. They come from one-off copies of the
+code, not committed. **The control, with nothing switched back, equals `after39` on all 157 fact sheets: the values, the
+absolute values, the market's ratios, the rates, the ratings, the types and the main methods.** They don't add up: the
+changes act together.
+- **rate + market** is the new code at each company's old solved cost of equity, not set against its market: the old
+  method with the other new rules on. **net yield** uses the whole yield, **Dec premium** January's 4.23%, and the rest
+  switch off one rule each: the **debt cost cap**, the limit on **debt weight**, BBB for **missing interest**, the
+  **growth limit** after year 10 and **book growth** (financials on the old size fifth). The moat's hurdle at the new
+  rate moved nothing (0.00 in every market) and has no column.
+
+#### By market
+
+| market | n | median | absolute | middle half | under 1/3 | over 3 | median move | rate + market | net yield | Dec premium | debt cost cap | debt weight | missing interest | growth limit | book growth |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 39 | 0.93 → 0.90 | 1.21 | 0.34-2.03 → 0.31-1.64 | 0.26 → 0.28 | 0.10 → 0.13 | -17% | -0.17 (0.17) | +0.03 (0.05) | -0.02 (0.02) | +0.05 (0.06) | +0.00 (0.07) | +0.00 (0.00) | +0.00 (0.01) | +0.00 (0.00) |
+| hk | 40 | 1.18 → 0.97 | 1.84 | 0.50-1.86 → 0.52-1.50 | 0.15 → 0.15 | 0.15 → 0.10 | -20% | -0.15 (0.29) | +0.01 (0.06) | -0.01 (0.03) | +0.16 (0.17) | +0.04 (0.11) | +0.01 (0.01) | +0.01 (0.01) | -0.00 (0.00) |
+| us | 46 | 0.91 → 1.22 | 0.74 | 0.37-1.20 → 0.51-1.70 | 0.24 → 0.17 | 0.07 → 0.09 | +37% | +0.26 (0.31) | +0.01 (0.03) | -0.01 (0.02) | +0.07 (0.08) | -0.02 (0.03) | -0.01 (0.02) | +0.01 (0.02) | -0.00 (0.00) |
+
+#### By type
+
+| market | type | n | median | absolute | middle half | under 1/3 | over 3 | median move | rate + market | net yield | Dec premium | debt cost cap | debt weight | missing interest | growth limit | book growth |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | bank | 2 | 1.55 → 1.44 | 3.34 | 1.53-1.56 → 1.44-1.44 | 0.00 → 0.00 | 0.00 → 0.00 | -7% | -0.07 (0.07) | -0.01 (0.01) | +0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.00) |
+| cn | broker | 1 | 0.75 → 0.69 | 1.60 | 0.75-0.75 → 0.69-0.69 | 0.00 → 0.00 | 0.00 → 0.00 | -8% | -0.07 (0.07) | -0.00 (0.00) | +0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.01 (0.01) | -0.00 (0.00) |
+| cn | cyclical | 6 | 1.98 → 1.67 | 1.89 | 1.18-2.07 → 1.21-4.04 | 0.00 → 0.00 | 0.17 → 0.33 | -17% | -0.17 (0.17) | +0.00 (0.03) | -0.00 (0.01) | +0.24 (0.25) | +0.04 (0.04) | +0.00 (0.00) | +0.00 (0.01) | +0.00 (0.00) |
+| cn | fast_grower | 8 | 0.57 → 0.47 | 0.54 | 0.25-1.82 → 0.21-1.50 | 0.38 → 0.38 | 0.00 → 0.00 | -17% | -0.18 (0.18) | +0.03 (0.06) | -0.02 (0.02) | +0.00 (0.01) | +0.04 (0.04) | +0.00 (0.00) | -0.00 (0.01) | +0.00 (0.00) |
+| cn | income | 1 | 1.35 → 1.10 | 1.25 | 1.35-1.35 → 1.10-1.10 | 0.00 → 0.00 | 0.00 → 0.00 | -18% | -0.18 (0.18) | +0.12 (0.12) | -0.02 (0.02) | -0.01 (0.01) | +0.04 (0.04) | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.00) |
+| cn | loss_making | 6 | 0.25 → 0.24 | 0.19 | 0.16-0.49 → 0.15-0.49 | 0.67 → 0.67 | 0.17 → 0.17 | -1% | -0.12 (0.12) | +0.01 (0.01) | -0.01 (0.01) | +0.06 (0.06) | +0.03 (0.03) | +0.00 (0.00) | +0.01 (0.01) | +0.00 (0.00) |
+| cn | ordinary | 15 | 1.09 → 0.90 | 1.02 | 0.47-2.50 → 0.39-1.78 | 0.20 → 0.27 | 0.13 → 0.13 | -17% | -0.19 (0.19) | +0.05 (0.08) | -0.03 (0.04) | +0.00 (0.02) | -0.05 (0.12) | +0.00 (0.00) | +0.00 (0.01) | +0.00 (0.00) |
+| hk | bank | 1 | 1.09 → 1.04 | 3.16 | 1.09-1.09 → 1.04-1.04 | 0.00 → 0.00 | 0.00 → 0.00 | -4% | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | -0.00 (0.00) | -0.01 (0.01) |
+| hk | broker | 1 | 0.99 → 0.89 | 2.69 | 0.99-0.99 → 0.89-0.89 | 0.00 → 0.00 | 0.00 → 0.00 | -10% | -0.06 (0.06) | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | -0.01 (0.01) |
+| hk | cyclical | 2 | 5.30 → 1.82 | 3.59 | 2.66-7.93 → 0.94-2.71 | 0.50 → 0.50 | 0.50 → 0.50 | -25% | +0.25 (0.26) | +0.17 (0.17) | -0.07 (0.07) | -0.02 (0.02) | -0.20 (0.32) | +0.01 (0.01) | +0.01 (0.01) | +0.00 (0.00) |
+| hk | fast_grower | 7 | 1.40 → 1.13 | 1.88 | 1.29-1.66 → 0.97-1.35 | 0.14 → 0.14 | 0.14 → 0.00 | -21% | -0.23 (0.23) | -0.03 (0.05) | +0.01 (0.01) | -0.01 (0.01) | +0.08 (0.08) | +0.01 (0.01) | -0.00 (0.01) | +0.00 (0.00) |
+| hk | holding | 1 | 2.84 → 2.47 | 2.19 | 2.84-2.84 → 2.47-2.47 | 0.00 → 0.00 | 0.00 → 0.00 | -13% | -0.12 (0.12) | +0.05 (0.05) | +0.01 (0.01) | -0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.00) |
+| hk | insurer | 2 | 1.83 → 1.50 | 4.55 | 1.64-2.01 → 1.37-1.63 | 0.00 → 0.00 | 0.00 → 0.00 | -17% | -0.18 (0.18) | -0.02 (0.02) | +0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.01) |
+| hk | loss_making | 11 | 0.44 → 0.51 | 0.97 | 0.21-0.53 → 0.33-0.74 | 0.36 → 0.36 | 0.00 → 0.00 | +13% | -0.12 (0.48) | +0.03 (0.10) | -0.03 (0.06) | +0.62 (0.62) | +0.02 (0.14) | +0.01 (0.01) | +0.01 (0.02) | +0.00 (0.00) |
+| hk | ordinary | 15 | 1.66 → 1.30 | 2.48 | 0.98-2.78 → 0.91-2.12 | 0.00 → 0.00 | 0.27 → 0.20 | -24% | -0.22 (0.23) | +0.00 (0.03) | +0.00 (0.01) | -0.01 (0.01) | +0.07 (0.09) | +0.01 (0.01) | +0.01 (0.01) | +0.00 (0.00) |
+| us | bank | 3 | 1.15 → 1.25 | 1.08 | 1.14-1.25 → 1.18-1.28 | 0.00 → 0.00 | 0.00 → 0.00 | -2% | +0.07 (0.07) | -0.00 (0.00) | +0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.01 (0.04) |
+| us | cyclical | 2 | 1.30 → 1.76 | 0.88 | 1.26-1.35 → 1.74-1.78 | 0.00 → 0.00 | 0.00 → 0.00 | +35% | +0.33 (0.33) | +0.00 (0.01) | -0.00 (0.01) | -0.00 (0.00) | +0.00 (0.00) | +0.01 (0.01) | -0.00 (0.01) | +0.00 (0.00) |
+| us | fast_grower | 2 | 1.07 → 1.60 | 0.80 | 1.02-1.11 → 1.54-1.65 | 0.00 → 0.00 | 0.00 → 0.00 | +50% | +0.42 (0.42) | -0.01 (0.01) | +0.01 (0.01) | -0.00 (0.00) | +0.00 (0.00) | +0.01 (0.01) | +0.01 (0.01) | +0.00 (0.00) |
+| us | income | 5 | 0.66 → 0.66 | 0.33 | 0.37-1.31 → 0.30-2.34 | 0.20 → 0.40 | 0.00 → 0.20 | +79% | +0.24 (0.46) | +0.06 (0.06) | -0.05 (0.05) | -0.00 (0.00) | +0.00 (0.00) | -0.08 (0.08) | -0.01 (0.03) | +0.00 (0.00) |
+| us | insurer | 2 | 1.33 → 1.23 | 1.29 | 1.14-1.51 → 1.09-1.36 | 0.00 → 0.00 | 0.00 → 0.00 | -6% | +0.04 (0.04) | -0.00 (0.00) | +0.01 (0.01) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | +0.00 (0.00) | -0.05 (0.05) |
+| us | loss_making | 6 | 0.58 → 0.92 | 0.87 | 0.28-1.03 → 0.51-2.00 | 0.50 → 0.00 | 0.17 → 0.17 | +49% | +0.10 (0.33) | -0.00 (0.06) | -0.01 (0.04) | +0.50 (0.51) | +0.01 (0.04) | +0.00 (0.01) | +0.02 (0.02) | +0.00 (0.00) |
+| us | ordinary | 25 | 0.74 → 1.03 | 0.52 | 0.31-1.10 → 0.34-1.64 | 0.28 → 0.24 | 0.08 → 0.08 | +36% | +0.31 (0.31) | +0.00 (0.02) | -0.01 (0.02) | +0.01 (0.02) | -0.04 (0.04) | -0.01 (0.02) | +0.01 (0.02) | +0.00 (0.00) |
+| us | reit | 1 | 0.93 → 1.66 | 0.83 | 0.93-0.93 → 1.66-1.66 | 0.00 → 0.00 | 0.00 → 0.00 | +79% | +0.58 (0.58) | +0.00 (0.00) | -0.01 (0.01) | -0.00 (0.00) | +0.00 (0.00) | +0.01 (0.01) | -0.04 (0.04) | +0.00 (0.00) |
+
+#### By size (thirds of each market)
+
+| market | size | n | median | absolute | middle half | under 1/3 | over 3 | median move | rate + market | net yield | Dec premium | debt cost cap | debt weight | missing interest | growth limit | book growth |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | low | 13 | 1.87 → 1.54 | 1.39 | 0.82-2.89 → 0.66-2.41 | 0.23 → 0.23 | 0.15 → 0.15 | -17% | -0.16 (0.16) | +0.01 (0.03) | -0.01 (0.02) | +0.03 (0.04) | +0.04 (0.04) | +0.00 (0.00) | +0.00 (0.01) | +0.00 (0.00) |
+| cn | mid | 13 | 0.78 → 1.07 | 1.21 | 0.40-1.94 → 0.32-1.63 | 0.23 → 0.31 | 0.00 → 0.08 | -16% | -0.18 (0.18) | +0.05 (0.07) | -0.03 (0.04) | +0.13 (0.14) | -0.01 (0.08) | +0.00 (0.00) | +0.01 (0.01) | +0.00 (0.00) |
+| cn | high | 13 | 0.61 → 0.56 | 0.91 | 0.27-1.57 → 0.21-1.44 | 0.31 → 0.31 | 0.15 → 0.15 | -17% | -0.15 (0.15) | +0.03 (0.05) | -0.01 (0.01) | -0.00 (0.01) | -0.03 (0.09) | +0.00 (0.00) | -0.00 (0.01) | +0.00 (0.00) |
+| hk | low | 14 | 0.98 → 0.94 | 1.76 | 0.47-2.01 → 0.67-1.61 | 0.07 → 0.14 | 0.21 → 0.21 | -20% | -0.27 (0.27) | -0.01 (0.05) | -0.00 (0.02) | +0.35 (0.36) | +0.03 (0.11) | +0.01 (0.01) | +0.01 (0.01) | +0.00 (0.00) |
+| hk | mid | 13 | 0.69 → 0.53 | 1.04 | 0.24-1.40 → 0.35-1.22 | 0.31 → 0.23 | 0.08 → 0.00 | -25% | -0.08 (0.41) | +0.02 (0.09) | -0.02 (0.05) | +0.10 (0.13) | +0.05 (0.15) | +0.01 (0.01) | +0.01 (0.01) | +0.00 (0.00) |
+| hk | high | 13 | 1.66 → 1.26 | 2.56 | 0.99-2.20 → 0.89-1.76 | 0.08 → 0.08 | 0.15 → 0.08 | -13% | -0.10 (0.19) | +0.03 (0.05) | -0.01 (0.02) | -0.01 (0.01) | +0.04 (0.06) | +0.00 (0.00) | +0.00 (0.01) | -0.00 (0.00) |
+| us | low | 16 | 0.90 → 1.03 | 0.73 | 0.45-1.47 → 0.37-1.85 | 0.19 → 0.19 | 0.19 → 0.19 | +33% | +0.14 (0.31) | +0.01 (0.04) | -0.02 (0.04) | +0.08 (0.08) | -0.04 (0.06) | -0.02 (0.03) | +0.01 (0.02) | -0.01 (0.01) |
+| us | mid | 15 | 0.89 → 1.03 | 0.64 | 0.28-1.09 → 0.38-1.61 | 0.33 → 0.27 | 0.00 → 0.00 | +44% | +0.34 (0.34) | -0.00 (0.01) | +0.00 (0.01) | +0.02 (0.02) | -0.01 (0.01) | +0.00 (0.01) | +0.01 (0.02) | -0.00 (0.00) |
+| us | high | 15 | 0.94 → 1.25 | 0.74 | 0.74-1.18 → 1.01-1.68 | 0.20 → 0.07 | 0.00 → 0.07 | +36% | +0.29 (0.30) | +0.02 (0.03) | -0.01 (0.02) | +0.13 (0.13) | -0.00 (0.01) | -0.01 (0.02) | +0.00 (0.02) | +0.00 (0.01) |
+
+#### By growth (thirds of each market)
+
+| market | growth | n | median | absolute | middle half | under 1/3 | over 3 | median move | rate + market | net yield | Dec premium | debt cost cap | debt weight | missing interest | growth limit | book growth |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | low | 13 | 1.35 → 1.10 | 1.60 | 0.56-2.36 → 0.56-4.07 | 0.23 → 0.23 | 0.23 → 0.31 | -16% | -0.15 (0.15) | +0.05 (0.06) | -0.03 (0.03) | +0.10 (0.10) | -0.05 (0.11) | +0.00 (0.00) | +0.00 (0.01) | -0.00 (0.00) |
+| cn | mid | 13 | 1.46 → 1.23 | 1.40 | 0.78-1.87 → 0.66-1.54 | 0.08 → 0.15 | 0.08 → 0.08 | -16% | -0.16 (0.16) | +0.01 (0.04) | -0.01 (0.02) | +0.04 (0.05) | +0.04 (0.04) | +0.00 (0.00) | +0.00 (0.01) | +0.00 (0.00) |
+| cn | high | 13 | 0.54 → 0.45 | 0.51 | 0.22-1.75 → 0.19-1.45 | 0.46 → 0.46 | 0.00 → 0.00 | -17% | -0.18 (0.18) | +0.04 (0.05) | -0.02 (0.02) | +0.01 (0.02) | +0.02 (0.06) | +0.00 (0.00) | +0.00 (0.01) | +0.00 (0.00) |
+| hk | low | 13 | 1.17 → 1.04 | 2.13 | 0.57-2.84 → 0.60-2.47 | 0.08 → 0.00 | 0.23 → 0.23 | -15% | -0.03 (0.31) | +0.05 (0.07) | -0.02 (0.03) | +0.11 (0.12) | -0.01 (0.10) | +0.01 (0.01) | +0.01 (0.01) | -0.00 (0.00) |
+| hk | mid | 13 | 1.46 → 1.25 | 1.80 | 0.55-2.15 → 0.50-1.76 | 0.15 → 0.15 | 0.15 → 0.08 | -20% | -0.22 (0.30) | +0.01 (0.07) | -0.01 (0.03) | +0.21 (0.23) | +0.03 (0.12) | +0.01 (0.01) | +0.01 (0.01) | +0.00 (0.00) |
+| hk | high | 13 | 0.99 → 0.89 | 1.31 | 0.43-1.40 → 0.33-1.13 | 0.23 → 0.31 | 0.08 → 0.00 | -21% | -0.20 (0.24) | -0.02 (0.05) | +0.00 (0.02) | +0.16 (0.17) | +0.09 (0.09) | +0.01 (0.01) | +0.01 (0.01) | -0.00 (0.00) |
+| us | low | 15 | 0.86 → 0.84 | 0.61 | 0.40-1.16 → 0.36-1.62 | 0.27 → 0.27 | 0.00 → 0.07 | +37% | +0.20 (0.36) | +0.01 (0.03) | -0.01 (0.02) | +0.02 (0.03) | +0.01 (0.01) | -0.02 (0.03) | +0.01 (0.02) | +0.00 (0.00) |
+| us | mid | 14 | 1.09 → 1.44 | 0.84 | 0.76-1.48 → 1.04-1.98 | 0.00 → 0.00 | 0.14 → 0.14 | +35% | +0.33 (0.33) | +0.00 (0.02) | -0.00 (0.01) | -0.00 (0.00) | -0.04 (0.04) | -0.01 (0.02) | +0.01 (0.02) | +0.00 (0.01) |
+| us | high | 14 | 0.52 → 0.95 | 0.47 | 0.23-0.97 → 0.31-1.49 | 0.50 → 0.29 | 0.00 → 0.00 | +32% | +0.22 (0.24) | +0.02 (0.03) | -0.02 (0.03) | +0.14 (0.15) | -0.03 (0.04) | -0.01 (0.02) | +0.01 (0.02) | -0.01 (0.01) |
+
+#### By margin (thirds of each market)
+
+| market | margin | n | median | absolute | middle half | under 1/3 | over 3 | median move | rate + market | net yield | Dec premium | debt cost cap | debt weight | missing interest | growth limit | book growth |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | low | 13 | 0.28 → 0.29 | 0.22 | 0.18-0.78 → 0.14-1.07 | 0.54 → 0.54 | 0.08 → 0.15 | -8% | -0.15 (0.15) | +0.01 (0.01) | -0.01 (0.01) | +0.16 (0.16) | +0.04 (0.04) | +0.00 (0.00) | +0.01 (0.01) | +0.00 (0.00) |
+| cn | mid | 13 | 1.35 → 1.10 | 1.25 | 0.54-2.02 → 0.45-1.66 | 0.15 → 0.23 | 0.15 → 0.15 | -17% | -0.19 (0.19) | +0.06 (0.08) | -0.04 (0.04) | +0.01 (0.02) | -0.04 (0.11) | +0.00 (0.00) | +0.00 (0.01) | +0.00 (0.00) |
+| cn | high | 13 | 1.57 → 1.44 | 1.75 | 0.93-2.08 → 0.76-1.63 | 0.08 → 0.08 | 0.08 → 0.08 | -17% | -0.15 (0.15) | +0.02 (0.05) | -0.00 (0.02) | -0.01 (0.01) | +0.01 (0.05) | +0.00 (0.00) | -0.00 (0.00) | +0.00 (0.00) |
+| hk | low | 14 | 0.45 → 0.50 | 0.87 | 0.20-0.54 → 0.32-0.81 | 0.36 → 0.36 | 0.07 → 0.07 | -8% | -0.14 (0.45) | +0.02 (0.09) | -0.03 (0.05) | +0.52 (0.52) | +0.03 (0.13) | +0.01 (0.01) | +0.01 (0.01) | +0.00 (0.00) |
+| hk | mid | 13 | 1.65 → 1.30 | 2.22 | 1.46-2.09 → 1.13-1.56 | 0.00 → 0.00 | 0.15 → 0.15 | -25% | -0.21 (0.21) | -0.00 (0.04) | +0.01 (0.01) | -0.01 (0.01) | +0.02 (0.12) | +0.01 (0.01) | +0.01 (0.01) | -0.00 (0.00) |
+| hk | high | 13 | 1.40 → 1.04 | 2.48 | 0.99-2.84 → 0.89-2.41 | 0.08 → 0.08 | 0.23 → 0.08 | -20% | -0.11 (0.20) | +0.02 (0.05) | -0.01 (0.02) | -0.01 (0.01) | +0.07 (0.07) | +0.00 (0.00) | +0.00 (0.01) | -0.00 (0.00) |
+| us | low | 16 | 0.79 → 1.03 | 0.68 | 0.26-1.16 → 0.37-1.85 | 0.38 → 0.19 | 0.12 → 0.12 | +41% | +0.21 (0.30) | +0.01 (0.03) | -0.01 (0.03) | +0.22 (0.22) | -0.02 (0.04) | -0.01 (0.02) | +0.02 (0.02) | +0.00 (0.00) |
+| us | mid | 15 | 0.74 → 0.96 | 0.48 | 0.42-1.02 → 0.54-1.65 | 0.20 → 0.20 | 0.00 → 0.07 | +42% | +0.32 (0.39) | +0.01 (0.03) | -0.01 (0.02) | -0.00 (0.00) | -0.01 (0.01) | -0.02 (0.03) | +0.01 (0.02) | +0.00 (0.00) |
+| us | high | 15 | 1.15 → 1.25 | 0.87 | 0.78-1.33 → 1.10-1.72 | 0.13 → 0.13 | 0.07 → 0.07 | +32% | +0.25 (0.26) | +0.00 (0.02) | -0.01 (0.02) | -0.00 (0.00) | -0.02 (0.03) | -0.01 (0.01) | +0.00 (0.01) | -0.01 (0.01) |
+
+- **The rate is the largest change.** The median cost of equity goes from 6.3% to 6.5% in CN, from 9.6% to 6.5% in HK
+  and from 7.3% to 9.5% in the US, so absolute values rise in HK and fall in the US (by 0.40 and 0.34 in logs, with the
+  other rules on). Dividing by the market's ratio (CN 1.13, HK's mainland non-financials 1.97, US non-financials 0.50)
+  takes most of it back: the rating's value moves by -0.17, -0.15 and +0.26 on average.
+- **The US rises (median 0.91 → 1.22):** its largest companies set the total at 0.50, and the sampled companies, most of
+  them smaller, are above it. Its ratings have fewer 卖出 (16 → 10) and more 买入 (2 → 6). **HK falls (1.18 → 0.97)** and
+  CN hardly moves (0.93 → 0.90): the solved rate had set both at their price.
+- **The debt cost cap moves loss-makers most** (+0.62 in HK and +0.50 in the US, on average; at most 0.01 for ordinary
+  companies): a company whose profit doesn't cover its interest had a cost of debt of up to the riskless rate + 19
+  points, above its cost of equity, beside the paths that already fail. Honda goes from 0.14 to 2.26 of its price,
+  +1.91 of the log change from the cap (its DCF is a thin slice of equity under its debt), HTOO (+1.11), 02221 (+2.26) and
+  09866 (+1.24). CN's cyclicals' +0.24 is mostly 603260 (+1.00).
+- **The debt-weight limit** averages near zero (CN +0.00, HK +0.04, US -0.02), because the market's own total moves
+  with it, but moves single companies a lot: China State Construction (601668) 16.21 → 6.42 of its price (-0.67 of it)
+  and 02689 10.57 → 3.60 (-0.51). It is there because the published industries stop at that share, not for them.
+- **The net yield and December's premium** move absolute values (+0.15 and -0.09 in CN, +0.13 and -0.08 in HK, +0.05 and
+  -0.07 in the US) and the rating's hardly (+0.03 at most), because they move the market's total too. **The growth limit,
+  book growth and missing interest** move it by 0.01 or less in every market (Unitil, UTL, has -0.26 from missing
+  interest; US insurers -0.05 from book growth).
+- **By size, growth and margin:** the bench's slopes, all companies and those worth over 0.1 of the price both times.
+  Near-zero values set some of them alone: GEL and CNH the US's slope on growth (-0.03 → +0.46; -0.15 → -0.05 without
+  values under 0.1) and China Southern (600029) CN's on size (-0.13 → -0.50; -0.11 → -0.22). Without them no slope moves
+  by more than 0.11. The fastest-growing third of the US goes from 0.52 to 0.95 of its price: the cap (+0.14 on
+  average) and the rate and market (+0.22):
+
+| market | slope on | companies | n | before | rank corr. before | after | rank corr. after |
+|---|---|---|---|---|---|---|---|
+| cn | size | all | 39 | -0.13 | -0.16 | -0.50 | -0.17 |
+| cn | size | over 0.1 both times | 35 | -0.11 | -0.20 | -0.22 | -0.18 |
+| cn | growth | all | 39 | -0.10 | -0.24 | -0.22 | -0.30 |
+| cn | growth | over 0.1 both times | 35 | -0.17 | -0.35 | -0.19 | -0.40 |
+| cn | margin | all | 39 | 0.18 | 0.31 | 0.19 | 0.29 |
+| cn | margin | over 0.1 both times | 35 | 0.11 | 0.22 | 0.08 | 0.18 |
+| hk | size | all | 40 | -0.02 | 0.12 | -0.21 | 0.09 |
+| hk | size | over 0.1 both times | 36 | -0.10 | 0.15 | -0.12 | 0.15 |
+| hk | growth | all | 39 | -0.22 | -0.21 | -0.39 | -0.31 |
+| hk | growth | over 0.1 both times | 35 | -0.23 | -0.27 | -0.25 | -0.32 |
+| hk | margin | all | 40 | 0.23 | 0.50 | 0.16 | 0.45 |
+| hk | margin | over 0.1 both times | 36 | 0.16 | 0.47 | 0.16 | 0.45 |
+| us | size | all | 46 | -0.27 | -0.00 | -0.24 | 0.09 |
+| us | size | over 0.1 both times | 43 | -0.53 | -0.12 | -0.45 | -0.03 |
+| us | growth | all | 43 | -0.03 | -0.04 | 0.46 | 0.04 |
+| us | growth | over 0.1 both times | 40 | -0.15 | -0.15 | -0.05 | -0.06 |
+| us | margin | all | 46 | -0.12 | 0.16 | -0.02 | 0.07 |
+| us | margin | over 0.1 both times | 43 | 0.14 | 0.24 | 0.12 | 0.13 |
+
+- **The main method changes for 1 of 125:** China Southern's DCF went from 0 to just above it, so it is the main method
+  again (0.18 → 0.00 of its price). Near-zero DCFs are entry 41's. **No company gains or loses its value.** The largest
+  moves are the thin slices of equity above: the size of the log move is 0.22 at the median, 0.58 at the 90th percentile
+  and 2.76 at most (Honda).
+- **Ratings: 25 of 125 change:** 11 from 卖出 to 持有, 7 from 买入 to 持有, 5 (all US) from 持有 to 买入 and 2 from 持有
+  to 卖出. Two move the value by less than 10% (601881 and FITB).
+
+### The 1-point rate test
+
+Every government yield one point higher: the value the rating reads (`rate_up`), the absolute value and, from this
+stage, the market's own ratio. In `before39` the absolute value was the view on Damodaran's published premium and an
+industry beta.
+
+| run | market | change | n | median | p10 | p90 | abs_median |
+|---|---|---|---|---|---|---|---|
+| before39 | cn | rate_up | 39 | -0.02 | -0.18 | 0.01 | 0.02 |
+| before39 | cn | rate_up_absolute | 39 | -0.19 | -0.34 | -0.10 | 0.19 |
+| before39 | hk | rate_up | 40 | -0.03 | -0.12 | 0.00 | 0.03 |
+| before39 | hk | rate_up_absolute | 40 | -0.16 | -0.33 | -0.11 | 0.16 |
+| before39 | us | rate_up | 46 | -0.03 | -0.19 | 0.01 | 0.04 |
+| before39 | us | rate_up_absolute | 45 | -0.13 | -0.33 | -0.03 | 0.13 |
+| after39 | cn | rate_up | 39 | -0.02 | -0.19 | 0.07 | 0.05 |
+| after39 | cn | rate_up_absolute | 37 | -0.19 | -0.35 | -0.12 | 0.19 |
+| after39 | cn | rate_up_market | 39 | -0.17 | -0.17 | -0.17 | 0.17 |
+| after39 | hk | rate_up | 40 | 0.02 | -0.18 | 0.09 | 0.07 |
+| after39 | hk | rate_up_absolute | 40 | -0.16 | -0.31 | -0.11 | 0.16 |
+| after39 | hk | rate_up_market | 40 | -0.18 | -0.18 | -0.15 | 0.18 |
+| after39 | us | rate_up | 46 | -0.02 | -0.22 | 0.07 | 0.04 |
+| after39 | us | rate_up_absolute | 44 | -0.15 | -0.34 | -0.08 | 0.15 |
+| after39 | us | rate_up_market | 46 | -0.14 | -0.14 | -0.13 | 0.14 |
+
+A higher yield lowers absolute values by 15-19% at the median and each market's ratio by 14-18%, so the value the rating
+reads moves by 2% at the median (4-7% in size). A stock whose cash flows come sooner than its market's gains: the
+solved rate did the same by construction, and it is now done in the value, not in the rate.
+
+### The absolute values by market, and each group's ratio
+
+| market | n | median | p25 | p75 | under_1/3 | over_3 | slope_size | slope_growth | slope_margin | vw_total | vw_unweighted |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 37 | 1.21 | 0.33 | 1.95 | 0.27 | 0.16 | -0.36 | -0.22 | 0.36 | 1.78 | 1.78 |
+| hk | 40 | 1.84 | 0.98 | 2.79 | 0.07 | 0.23 | -0.05 | -0.41 | 0.16 | 2.53 | 2.51 |
+| us | 45 | 0.74 | 0.24 | 1.04 | 0.31 | 0.07 | -0.33 | 0.42 | -0.02 | 0.67 | 0.68 |
+
+| price_in_market | market_ratio | companies |
+|---|---|---|
+| cn | 1.13 | 38 |
+| cn | 2.32 | 3 |
+| hk | 0.89 | 10 |
+| hk | 1.97 | 28 |
+| hk | 3.03 | 4 |
+| us | 0.50 | 41 |
+| us | 0.87 | 5 |
+
+### The spot checks (never in the tables; held-out ones were valued as in stage 36)
+
+The change columns are each change's log effect on the rating's value, as above.
+
+| market | code | split | type | price | before | after | absolute | its market | rating | rate + market | net yield | Dec premium | debt cost cap | debt weight | missing interest | growth limit | book growth |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 688180 | held | loss_making | 26.66 | 13.20 | 18.01 | 20.41 | 1.13 | 持有 | -0.18 | +0.01 | -0.01 | +0.47 | +0.04 | +0.00 | +0.01 | +0.00 |
+| cn | 002594 | dev | fast_grower | 75.30 | 117.90 | 99.06 | 112.29 | 1.13 | 持有 | -0.16 | -0.02 | +0.01 | -0.01 | +0.04 | +0.00 | +0.01 | +0.00 |
+| cn | 000858 | dev | income | 72.13 | 126.76 | 105.18 | 119.23 | 1.13 | 买入 → 持有 | -0.16 | -0.06 | +0.02 | -0.01 | +0.04 | +0.00 | -0.01 | +0.00 |
+| cn | 600036 | held | bank | 42.09 | 62.08 | 58.43 | 135.56 | 2.32 | 买入 | -0.06 | -0.01 | +0.01 | +0.00 | +0.00 | +0.00 | -0.01 | +0.01 |
+| cn | 600276 | held | ordinary | 48.78 | 38.47 | 32.19 | 36.49 | 1.13 | 持有 → 卖出 | -0.16 | -0.05 | +0.02 | -0.01 | +0.04 | +0.00 | -0.00 | +0.00 |
+| cn | 600519 | dev | ordinary | 1460.39 | 1979.64 | 1618.24 | 1834.38 | 1.13 | 持有 | -0.16 | -0.06 | +0.01 | -0.01 | +0.04 | +0.00 | -0.02 | +0.00 |
+| cn | 601088 | dev | income | 49.57 | 52.62 | 42.42 | 48.08 | 1.13 | 持有 | -0.17 | -0.10 | +0.01 | -0.01 | +0.04 | +0.00 | -0.07 | +0.00 |
+| cn | 601318 | dev | insurer | 56.42 | 69.98 | 64.57 | 149.81 | 2.32 | 持有 | -0.08 | -0.01 | +0.01 | +0.00 | +0.00 | +0.00 | -0.00 | +0.00 |
+| cn | 688235 | held | fast_grower | 296.17 | 209.43 | 177.11 | 200.76 | 1.13 | 卖出 | -0.16 | -0.03 | +0.01 | -0.01 | +0.04 | +0.00 | +0.01 | +0.00 |
+| cn | 688795 | dev | loss_making | 318.71 | 74.41 | 66.66 | 75.56 | 1.13 | 卖出 | -0.17 | -0.01 | +0.00 | +0.05 | +0.04 | +0.00 | +0.01 | +0.00 |
+| us | SNOW | dev | loss_making | 276.29 | 32.72 | 48.29 | 24.25 | 0.50 | 卖出 | +0.39 | -0.01 | +0.01 | -0.00 | +0.00 | +0.01 | +0.02 | +0.00 |
+| us | AAPL | dev | ordinary | 358.54 | 217.78 | 307.83 | 154.55 | 0.50 | 卖出 → 持有 | +0.39 | -0.01 | +0.01 | -0.00 | +0.00 | +0.01 | -0.02 | +0.00 |
+| us | AMZN | dev | ordinary | 254.12 | 115.49 | 178.45 | 89.60 | 0.50 | 卖出 | +0.46 | -0.02 | +0.02 | -0.00 | +0.00 | +0.01 | +0.01 | +0.00 |
+| us | BABA | held | ordinary | 89.68 | 124.89 | 86.26 | 169.68 | 1.97 | 买入 → 持有 | -0.36 | -0.07 | +0.02 | -0.02 | +0.12 | +0.01 | -0.01 | +0.00 |
+| us | JPM | held | bank | 322.96 | 380.36 | 365.69 | 317.33 | 0.87 | 持有 | +0.06 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | -0.01 | -0.03 |
+| us | LLY | dev | fast_grower | 1392.38 | 521.04 | 725.11 | 364.06 | 0.50 | 卖出 | +0.37 | -0.01 | +0.00 | -0.00 | +0.00 | +0.00 | -0.00 | +0.00 |
+| us | MU | held | cyclical | 646.95 | 674.74 | 1184.95 | 594.94 | 0.50 | 持有 → 买入 | +0.57 | -0.03 | +0.04 | -0.00 | +0.00 | +0.01 | +0.01 | +0.00 |
+| us | NVDA | dev | fast_grower | 150.49 | 185.34 | 267.46 | 134.29 | 0.50 | 持有 | +0.41 | -0.01 | +0.01 | -0.00 | +0.00 | +0.01 | -0.01 | +0.00 |
+| us | NVO | dev | fast_grower | 41.07 | 85.22 | 110.30 | 55.38 | 0.50 | 买入 | +0.26 | -0.04 | -0.01 | -0.00 | +0.00 | +0.01 | +0.02 | +0.00 |
+| us | O | dev | reit | 60.51 | 61.59 | 90.11 | 45.24 | 0.50 | 持有 → 买入 | +0.38 | -0.01 | +0.00 | -0.00 | +0.00 | +0.01 | +0.02 | +0.00 |
+| us | PLTR | dev | fast_grower | 172.17 | 38.04 | 58.76 | 29.50 | 0.50 | 卖出 | +0.44 | -0.01 | +0.02 | -0.00 | +0.00 | +0.01 | +0.02 | +0.00 |
+| us | TSM | held | ordinary | 353.34 | 319.58 | 479.52 | 240.76 | 0.50 | 持有 | +0.42 | -0.02 | +0.01 | -0.00 | +0.00 | +0.01 | +0.01 | +0.00 |
+| hk | 00700 | dev | ordinary | 357.60 | 501.31 | 370.07 | 727.93 | 1.97 | 买入 → 持有 | -0.29 | -0.04 | +0.01 | -0.02 | +0.12 | +0.01 | -0.01 | +0.00 |
+| hk | 00823 | dev | reit | 39.72 | 53.79 | 47.93 | 42.45 | 0.89 | 买入 → 持有 | -0.12 | -0.02 | +0.01 | -0.00 | +0.01 | +0.00 | +0.00 | +0.00 |
+| hk | 01167 | dev | pre_revenue | 3.94 | - | - | - | 1.97 | 不评级 | - | - | - | - | - | - | - | - |
+| hk | 01211 | dev | fast_grower | 59.40 | 91.25 | 70.01 | 137.71 | 1.97 | 持有 | -0.26 | -0.03 | +0.01 | -0.02 | +0.12 | +0.01 | +0.01 | +0.00 |
+| hk | 02318 | held | insurer | 53.85 | 64.92 | 56.95 | 172.56 | 3.03 | 持有 | -0.12 | -0.01 | +0.01 | +0.00 | +0.00 | +0.00 | -0.00 | +0.00 |
+| hk | 03968 | dev | bank | 51.70 | 58.38 | 52.97 | 160.52 | 3.03 | 持有 | -0.09 | -0.01 | +0.00 | +0.00 | +0.00 | +0.00 | -0.00 | +0.01 |
+
+- **NVIDIA 185.34 → 267.46 (持有):** its absolute value is 134.29 (0.89 of its price of 150.49) at 9.5%, against a US
+  market at 0.50. **Novo Nordisk 85.22 → 110.30 (买入):** 55.38, 1.35 of its price, on the same ratio. **Micron 674.74 →
+  1,184.95 (持有 → 买入)** and **Realty Income (O) 61.59 → 90.11 (持有 → 买入):** as these. **Apple 217.78 → 307.83
+  (卖出 → 持有):** 154.55, 0.43 of its price. **Lilly, Amazon, Snowflake and Palantir stay 卖出.**
+- **688795 74.41 → 66.66 (卖出):** its absolute value hardly changes (75.56) and its market's ratio is 1.13. The cap adds
+  5%. **君实生物 (688180) 13.20 → 18.01:** +0.47 from the cap.
+- **Tencent 501.31 → 370.07 and Alibaba 124.89 → 86.26 (both 买入 → 持有):** their absolute values are 727.93 and
+  169.68 (2.04 and 1.89 of their prices), and HK's mainland non-financials are at 1.97. **Ping An H 64.92 → 56.95 and
+  China Merchants Bank H 58.38 → 52.97 (持有)** are against mainland financials at 3.03. **Link 53.79 → 47.93 (买入 →
+  持有)** is against Hong Kong's own non-financials (0.89).
+- **五粮液 126.76 → 105.18 (买入 → 持有) and 恒瑞 38.47 → 32.19 (持有 → 卖出):** mostly the rate and CN's ratio (-0.16).
+
+### What this can't answer
+
+- **Whether a market is cheap.** The ratio is the rules' error and the market's price together (the US's 0.50, CN's
+  1.13, HK's mainland 1.97 and its banks' 3.03), and dividing by it assumes neither carries over to one stock. It removes
+  only what all members share: the tilts by size above and by kind of company stay.
+- **The members' tables miss the stakes** (above): CN's total is about 13% low and the others' 4%, measured on 26 to 32
+  companies, with wide ranges. The US's eight filers without revenue in their latest SEC statement (Novartis, Sanofi and
+  L3Harris among them) take the daily tables, as Exxon and Canadian National do. The US's and HK's members have no
+  revenue forecasts in the frozen inputs; the daily build keeps them once
+  merged (checked on two saved replies, NVIDIA's and CCB's, and live on MSFT).
+- **Beta.** Levi and Welch (2017) don't measure Hong Kong, and their evidence is about the risk a stock shares with its
+  market. How far beta is paid for isn't settled, and 1 for all is our choice: a lower one for some (safe, low-beta
+  companies) or a higher one for others can't be ruled out.
+- **The premium.** His five measures on the day run from 3.55% to 6.08%. A point on the rate moves an absolute value by
+  15-19%, so the range is worth about 20% on either side, and the rating's value much less.
+- **The cash-flow rules against prices** were measured on one day (2026-11-30). Nothing here says whether a stock worth
+  more than its market by these rules later earns more: the past can't be valued this way (section 35).

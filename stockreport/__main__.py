@@ -83,6 +83,16 @@ def build_market(market: str, today: date) -> None:
     out.mkdir(parents=True, exist_ok=True)
     out_lists.to_csv(out / f"{market}_lists.csv", index=False, encoding="utf-8-sig")
     df.to_csv(snap / f"{market}.csv.gz", compression="gzip")
+    try:  # its members' values, which research compares a stock with (research/market.py; a report values them if not)
+        from stockreport.research import damodaran
+        from stockreport.research import market as members
+        try:
+            damodaran.update_premium(today)
+        except Exception as e:  # the last saved premium stands
+            log.warning("Damodaran's monthly premium: %s", e)
+        members.values(market, today)
+    except Exception:
+        log.exception("%s members couldn't be valued; research values them when asked", market.upper())
 
     print(f"{market.upper()} data: quotes {info['quote_date']}, daily prices {info['price_date']}")
     if failed:

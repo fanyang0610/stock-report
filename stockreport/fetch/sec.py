@@ -4,6 +4,7 @@ currency), and the names of filing forms and 8-K items for the review's filing t
 with the User-Agent SEC_USER_AGENT from .env. companyfacts files are several MB each: they are parsed
 in memory and never written to disk; only the extracted rows per company are kept (refreshed weekly)."""
 
+import logging
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
 
@@ -13,6 +14,7 @@ from dotenv import dotenv_values
 from stockreport.config import DATA, ROOT
 from stockreport.fetch import HISTORY, Http, stale, upsert_each, write
 
+log = logging.getLogger(__name__)
 TICKERS = "https://www.sec.gov/files/company_tickers_exchange.json"
 FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
@@ -21,6 +23,8 @@ XBRLI = "{http://www.xbrl.org/2003/instance}"
 MARKS = {"us-gaap": "fasb.org/us-gaap/", "ifrs-full": "ifrs.org/taxonomy/", "dei": "xbrl.sec.gov/dei/"}  # namespace URIs
 CIKS, TABLE = DATA / "fundamentals" / "us_cik.csv.gz", DATA / "fundamentals" / "us_facts.csv.gz"
 ANNUAL = HISTORY / "us_annual.csv.gz"  # one row per company and fiscal year (SEC, else Yahoo)
+STATEMENTS = DATA / "fundamentals" / "us_statements.csv.gz"  # the research report's statements (us.parse_statements), for
+# valuing the market's members by its rules (research/market.py): one row per company and fiscal year
 # Concepts in order of preference. Companies switch concepts between filings, so the values of all
 # of them are merged per period, the first concept winning; a (total, part) pair stands for total - part.
 # Revenue is chosen per period instead (revenue()): companies also tag parts of it with its concepts (fee revenue
@@ -454,14 +458,27 @@ def gaps(codes: list[str]) -> list[str]:
     return [c for c in codes if c not in done]
 
 
-def facts(client: Http, job: tuple[str, int, date]) -> tuple[dict, list[dict]]:
+def statements(code: str, payload: dict, today: date) -> list[dict]:
+    """The company's fiscal years as a research report reads them, with its trailing pretax profit and interest on every
+    row. A filer whose figures can't be read has none (its daily row doesn't depend on them)."""
+    from stockreport.research import us  # reads this module: imported late
+    try:
+        last = us.latest(code, payload, today)
+        st = us.parse_statements(code, payload).assign(code=code, ttm_pretax=last.get("pretax"), ttm_interest=last.get("interest"))
+        return st.to_dict("records")
+    except Exception as e:
+        log.warning("%s: no statements for valuing the market (%s: %s)", code, type(e).__name__, e)
+        return []
+
+
+def facts(client: Http, job: tuple[str, int, date]) -> tuple[dict, list[dict], list[dict]]:
     code, cik, today = job
     resp = client.get(FACTS.format(cik=cik), ok=(200, 404))  # 404: no XBRL facts at all (some foreign filers)
     payload = resp.json() if resp.status_code == 200 else {"cik": cik}
     payload = complete(client, cik, payload, today)
     years = parse_annual(code, payload, backfill=True)
     roe_years = sum(r["ni"] is not None and r["equity"] is not None for r in years)
-    return parse_facts(code, payload, today) | {"annual_years": roe_years}, years
+    return parse_facts(code, payload, today) | {"annual_years": roe_years}, years, statements(code, payload, today)
 
 
 def update_facts(today: date, codes: list[str]) -> None:
@@ -475,7 +492,7 @@ def update_facts(today: date, codes: list[str]) -> None:
     if not {"shares_cover", "op_ttm"} <= set(table.columns):
         again = set(codes)
     todo = [(c, int(cik[c]), today) for c in codes if c in again and c in cik.index]
-    upsert_each(TABLE, make_http, facts, todo, today, 4, "sec facts", history=ANNUAL)
+    upsert_each(TABLE, make_http, facts, todo, today, 4, "sec facts", history=ANNUAL, statements=STATEMENTS)
 
 
 def annual_gaps(codes: list[str]) -> list[str]:
