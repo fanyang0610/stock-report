@@ -7,7 +7,7 @@ valued on its own.
   STOCKREPORT_DATA=data/backtest/bench/frozen uv run python -m backtest.rules effects  # each rule switched, by market
   STOCKREPORT_DATA=data/backtest/bench/frozen uv run python -m backtest.rules persist  # how long high returns last
   STOCKREPORT_DATA=data/backtest/bench/frozen uv run python -m backtest.rules rates    # what the rate's choices rest on
-  STOCKREPORT_DATA=data/backtest/bench/frozen uv run python -m backtest.rules slopes   # before39 and after39's slopes
+  STOCKREPORT_DATA=data/backtest/bench/frozen uv run python -m backtest.rules slopes [before40 after40]  # two runs' slopes (before39 and after39's)
 """
 
 import logging
@@ -519,8 +519,9 @@ def main(argv: list[str]) -> None:
         (bench.BENCH / "stage39_rates.md").write_text(text)
         print(text)
     elif argv[0] == "slopes":
-        t = slopes()
-        (bench.BENCH / "stage39_slopes.md").write_text(bench.md(t))
+        labels = tuple(argv[1:3]) if len(argv) > 2 else ("before39", "after39")
+        t = slopes(labels)
+        (bench.BENCH / f"stage{labels[1][-2:]}_slopes.md").write_text(bench.md(t))
         print(bench.md(t))
     elif argv[0] == "persist":
         t = persistence()

@@ -35,7 +35,6 @@ them into the target, the scenarios and the rating. Every choice below is a publ
 
 import math
 import re
-from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -586,20 +585,3 @@ def dcf_value(f: dict, k: dict, path: dict, s2c: float, ronic: list[float], cost
                    k["stable_wacc"] + cost_shift, [r + cost_shift for r in ronic], k["tax_marginal"], earned=path.get("earned"))
     equity = dcf.equity_value(res["operating"], k["debt"], k["minority"], k["cash"], k["nonop"], pref=k["pref"])
     return equity / k["shares"] / k["fx"], res
-
-
-def peer_medians(f: dict, today: date, q: float = 0.5) -> dict:
-    """The peers' medians in the day's snapshot, the company left out: P/E and EV/Sales; a young company's long-run margin has its own peers (research/peers.py). The group is the fact sheet's industry when it has at least 10 members (Damodaran's floor for
-    an industry average, damodaran.MIN_FIRMS; Apple's industry is IBM, Dell, HP and Super Micro), else its sector.
-    `q`: another quantile of the multiples (a stand-in multiple's scenarios take the peers' quartiles, stage 18)."""
-    snap, p = sheet.snapshot(f["market"], today), f.get("peers") or {}
-    if snap.empty or not p:
-        return {}
-    g, by, group = snap[snap[p["by"]] == p["group"]], p["by"], p["group"]
-    me = snap[snap["code"] == f["code"]]
-    if len(g) < damodaran.MIN_FIRMS and len(me):
-        by, group = "sector", me["sector"].iloc[0]
-        g = snap[snap["sector"] == group]
-    g = g[g["code"] != f["code"]]
-    evs = (g["ev"] / g["revenue_ttm"]).where((g["ev"] > 0) & (g["revenue_ttm"] > 0))
-    return {"by": by, "group": group, "count": len(g), "pe": g["pe"].where(g["pe"] > 0).quantile(q), "ev_sales": evs.quantile(q)}

@@ -90,6 +90,8 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
     need, br = st.get("implied") or {}, (v.get("base_rates") or {}).get("share_at_least") or {}
     middle = compare.path_quartiles(v)
     m = v.get("methods") or {}
+    near, reg = next((x for x in ("pe_peers", "evs_peers") if x in m), None), v.get("regression") or {}
+    peer = m[near] if near and "names" in m[near] else None  # a valuation saved before stage 40 has none of these
     d, er, own = m.get("dcf") or m.get("dcf_normal") or {}, m.get("excess_return") or {}, val.get("own_history") or {}
     lt, px, inc = f.get("latest") or {}, f["price"], ck.get("income") or {}
     upto = f"（日线{compare.bars_note(f)}）" if compare.bars_note(f) else ""  # the bars older than the price (D1)
@@ -129,6 +131,11 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "market_ratio": ("同组公司（同一市场、同一估值方式）用同一套规则算出的总价值是总市值的多少倍",
                          f"{k['market']['ratio']:.2f} 倍" if (k.get("market") or {}).get("ratio") else None),
         "absolute_value": ("绝对合理价值（一年后，不和大盘对照）", price((v.get("absolute") or {}).get("fair_value"), q)),
+        "closest_multiple": (f"{compare.METHOD[near]}（{peer['count']} 家的中位数，{'未来' if peer['forward'] else '过去'} 12 个月；市场价格，不除以大盘倍数）"
+                             if peer else "", times(peer["multiple"]) if peer else None),
+        "closest_value": ("按最接近公司的倍数，今天的价值（市场价格，不除以大盘倍数）", price(peer["value"], q) if peer else None),
+        "regression_value": ("账面数字相同的公司，市场今天给的价格（市场价格，不除以大盘倍数，不参与评级，不是预测）", price(reg.get("value"), q)),
+        "regression_range": ("同组公司的股价有一半落在这个范围（同一口径）", f"{price(reg['low'], q)} 至 {price(reg['high'], q)}" if reg.get("value") else None),
         "implied_return": ("本股现价隐含的年回报（绝对估值）", pct(rev.get("implied_return"))),
         "rating_state": ("评级状态", {"unresolved": "方法分歧未决", "blocked": "未通过质量检查，不给买入", "resolved": "已决"}.get(v.get("state"))),
         "g": ("永续增长率", pct(k.get("g"))),

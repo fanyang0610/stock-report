@@ -9,7 +9,7 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-39 on their branches (merged together after 42). Next: stage 40.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-40 on their branches (merged together after 42). Next: stage 41.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
@@ -17,7 +17,7 @@
   - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
     backups now, once merged).
   - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: stage 40.
+  Next: stage 41.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -170,6 +170,71 @@
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
 
+- **Stage 40: market-based methods beside the DCF (V7), 2026-12-02.** Nothing changes on WeChat: not merged (36-41
+  merge together after 42). The methods, their reasons, sources and groups: "Valuation and target price" ("Since stage 40");
+  the measurements, the returns tests and the bench before and after: BACKTEST.md section 39; backtest/relative.py.
+  - New: research/relative.py. **(a)** A regression on the accounts across the market, refitted each day without the company's own
+    lines, shown with its measured range and why it isn't given otherwise. It has no part in the rating, the range,
+    the target or the votes (a test). **(b)** The multiple of the 10 closest companies in business, growth, margin and
+    size replaces the industry's, on one basis for both sides (forward, else trailing on both), worth today and rolled a year. value.peer_medians is gone.
+    The page gives each figure's basis, the 10 names and their middle half; four new fact keys name theirs. The chart's label column is wider (EV/Sales was cut off).
+  - **(a), measured:** the error of a typical non-financial company is 0.40-0.43 in logs today and 0.41-0.50 on past Junes; a financial's 0.14-0.29 and 0.28-0.32.
+    It is used only for groups whose error was measured and passes three limits (10 development companies; a median value
+    over price from 0.80 to 1.25; a middle half no wider than Morningstar's widest level), today and in the past, by size or loss and by growth. The
+    ten largest pass nowhere (3-9 companies measured); the US's and Hong Kong's 11th to 50th, Hong Kong's beyond the 200th and US loss-makers fail; all
+    15 growth fifths of non-financials pass. The review's prototype failed at the largest because of its size term. In CN the paper's
+    own form is a little more accurate (its large errors are clearly smaller); it isn't used, because it makes the companies beyond the 200th look 0.38 too cheap in logs.
+  - **(b), measured:** for P/E the ten closest companies' median is better than the industry's in all three markets (an error of 0.26, 0.30 and 0.31 in the
+    US, CN and Hong Kong), and five can't be told apart from ten. EV/Sales of loss-makers is typically 1.6-2.2 times too high or low. Liu, Nissim and Thomas's harmonic mean and our median
+    agree once each is read on its own measure.
+  - **(c), returns (development companies and years):** the regression's gap to the price doesn't predict 12-month returns (rank correlation -0.01 in the US, +0.03 in CN and +0.05 in HK, every 90% range across 0), so neither method is called a forecast. The forward
+    multiples can't be tested (dated forecasts start in 2026). In CN its cheapest third did 6.53% worse over 12 months (0.56% to 14.60%). **The published
+    result is reproduced in part.** With Theil-Sen, the US's equal-weighted spread is +0.72% a month (+0.06% to +1.48%) for the paper's 0.68%. With least squares, the US spread by value is -0.87% a month (-1.38% to -0.26%; published +0.23% to +0.55%), and -0.14% (-0.70% to +0.80%) without the 50
+    largest companies. CN's -0.46% (up to +0.60%) is below the emerging markets' +1.23%. It was -2.27% to 2020 and +1.05% after, as book over price's was. So the largest companies and the years cheap stocks lost are consistent with the gap, but the ranges are too wide to prove either, and
+    what is left in CN isn't explained. Fewer accounts and no small companies can't be tested with our data.
+  - The bench: `before40` equals `after39` on all 160 rows. `after40` changes only what follows from (b): types, rates, ratios and absolute
+    values are equal. The value changes for 2 of 125 rated development companies: 688126 (its main method is EV/Sales) and 粤电力A, which becomes 不评级 (its DCF and
+    EV/Sales are both 0 now). CN's median goes from 0.90 to 0.83 of the price and is 0.83 both times without it. 7 of 125 ratings change (粤电力A, 688126 to 卖出, whose value fell and whose uncertainty narrowed, and 5 cross-check votes). The P/E check falls by 16-23% (median), nearly all of it from one basis: the old one counted
+    growth twice. Its control equals `before40` on all 83 checks. The slopes of the rating's value move by 0.02 at most, with and without near-zero values.
+  - Spot checks (28): no fair value or rating changes. The check (12 months): NVIDIA 586.67 → 271.24, Novo Nordisk 137.94 → 52.74, 688795 115.77 → 91.34 (EV/Sales), Tencent 753.41 →
+    371.77, Alibaba 180.34 → 50.86. Micron has none (a cyclical). The regression: 688795 213.15 (110.17 to 358.52), Novo Nordisk 98.07 (71.21 to 153.80); none for NVIDIA, Tencent, Micron or Alibaba (their groups).
+  - Faults found and fixed on the way: total assets from book and the debt ratio (万科 half of them, and a near-zero equity), found by the
+    largest gaps between the fact sheets and the daily tables; every measurement was run again, and no group passed or failed differently. The past US frames without a debt ratio.
+    Alibaba had no check, because Damodaran classes none of the 11 China-based companies in the US list; a company's own Hong Kong line
+    gives its industry now. Delisted A-shares were missing from past frames under the frozen root. Hong Kong's
+    total assets are in CNY, not HKD (checked before use). A table heading's bars broke its columns.
+  - Choices that came after seeing a result, said so: the three limits' form, after the first tables by group (their levels were already in the project). The comparison of whose
+    industries to use, after Novo Nordisk's ten included three tobacco companies, which the US source calls health care: Damodaran's weren't
+    clearly better, so nothing changed. Which growth fifths count was kept after it took out most financials.
+  - Corrected on the way, told to you then: the source described as Bartram and Grinblatt's 2021 paper was Hou and others' (you were asked
+    again), and that 2021 paper has no Hong Kong; "logs are more accurate in nearly every comparison" (not in CN); 30 spot checks (28); the share of prices inside
+    the range, first measured across two views (50%, 71% and 48%, for 48%, 54% and 56%).
+  - Sources: "Sources for the method". Geertsema and Lu (2023) couldn't be read (Wiley answered 403 and Vlerick's repository dropped the
+    connection) and core.ac.uk answered 403; none is tried again. Not read: those listed there.
+  - Live checks, 2026-12-02 (no refusal): whole reports without the words for 688795, 00268 and NVO. At one request
+    Eastmoney's statements for 688795 were busy (code 9701) and the copy saved on 2026-11-22 was used. Fair value / closest check today / regression today:
+    68.23 / 111.24 (EV/Sales 7.8, forward) / 231.84 (119.83 to 389.96), at 301.77; 2.81 / 3.42 (P/E 12.8; 3.52 and 13.2 before the review's fix, which changed three of its ten companies) / 2.34 (1.43 to 3.67), at 7.815; 111.78 / 49.72 (P/E
+    14.4) / 92.89 (67.45 to 145.69), at 41.25. Their methods and charts were read as text (688795, NVO) and as images (688795 and NVO), and the facts and street lines
+    with their keys filled in (all three).
+  - Not checked: DeepSeek's words (no key here); the daily build with the new code; the other pages of the three PDFs; 00268's pages. The live builds came before the Hong Kong line's industry was read and before the review's fixes. The three were rebuilt offline from their saved fact sheets
+    with the final code (no network, the same values but for 00268's check above), and their PDFs rendered again.
+  - The fresh-context review (one, on Sonnet; not run again) recomputed about 60 figures. All matched but one count, and ERRORS and
+    GROWTH are exactly what `groups` gives. It found no fault in the held-out rule, the basis of any figure or the regression's lack of
+    effect. Each finding was checked here. **Real and fixed:** forward growth was defined differently for the company and its peers. It rebuilt only
+    Novo Nordisk's ten, found no change, and expected little effect; checked on every development sheet, growth was 0.13 apart at the median in Hong Kong (up to 1.13), and the fix moved 31 of the bench's checks and
+    a rating (688126). On the way: 11 US sheets had no gross margin that their rows have. "35 of 132" views
+    was 32 (rows without views were counted as changed; with the fix it is 35). No test of rating.methods' new arithmetic, of the growth definition, of `fifth` or of `ahead`
+    (now tested; the A-shares' total assets had one). An unused constant and import. Nothing stopped a failed regression or missing total assets from
+    ending a report: the regression is display only, so it is left out and the page says so, and missing total assets leave only the regression out.
+    **Wording it doubted, changed:** "no gap to the price predicts" was too broad (the US's own-history P/E and P/B are above 0 on 3 dates); the CN
+    result over 12 months that goes the wrong way; "explain" for the published gap; the survivors in the US's past; the high reading by sales of CN's
+    51st to 200th; the page now says that the data source's industries can be wrong. **Left as they are:** Morningstar's bands as limits
+    (margins of safety, used here as the project's own measure of a gap large enough to act on); the third number in each ERRORS entry (the median
+    bias), which a test holds to the limits; no regression for a company without a rating (entry 41); the page's separate table of its industry's medians, another measure (entry 41's pages).
+    Tests: 503 → 534. 25 faults put back in a copy of the code each fail one, and the unchanged copy passes.
+  - After the fixes the measurements, the returns tests and the bench were run again on the final code. The regression's
+    tables (forms, groups, errors, published and the past test) are identical to the byte, so only (b)'s figures changed, and every quoted one was read
+    again from the saved files.
 - **Stage 39: discount rates and one set of cash-flow rules (V1, V2), 2026-12-01.** Nothing changes on WeChat: not merged
   (36-41 merge together after 42). The rules, their reasons and sources: "Rating" ("Since stage 39"); the measurements
   and the bench before and after: BACKTEST.md section 38; backtest/rules.py.
@@ -2107,8 +2172,125 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
   keeps its cash and investments in the business: they back its claims and, under Regulation S-X Article 7, their
   income is a revenue line, so its operating income carries it; they are in its invested capital (its return on
   capital and sales to capital) and the bridge adds none (UnitedHealth's 28bn of cash and 54bn of investments). EV/EBIT's EV leaves the same assets out.
-- Multiples: P/E, EV/EBIT, P/B or P/S as the type uses, against the stock's own 5-10-year range and its peers' median,
-  applied to next year's consensus.
+- Multiples: the stock's own 5-10-year multiple on next year's consensus, and the closest companies' (since stage 40).
+- **Since stage 40: two market-based values beside the DCF** (V7; research/relative.py; measured by backtest/relative.py,
+  BACKTEST.md section 39). Both say how the market prices companies like this one today. They are market prices already,
+  so neither is divided by stage 39's ratio, and each figure says its basis on the page, in the facts and in the words.
+  Neither has evidence that it predicts returns (below), so neither is called a forecast.
+  - **The regression** (relative.implied): what the members of its group would be worth with its accounts. It reads no
+    analyst, so it doesn't use the consensus a second time. It is refitted from each day's snapshot (the one the
+    screening reads), on the members of its form (banks, insurers and brokers; the rest) in the market that prices it
+    (stage 39's groups), with every line of the company itself left out. It is not a method of any type: it has no part
+    in the main method, the range, the cross-checks' votes, the rating or the target (a test), until stage 41 combines
+    the methods.
+    - *Non-financials:* the log of market value over total assets, on the log of sales over assets, book, the gain and the
+      loss over assets, whether there is a loss, the log of sales growth, a level for each sector with 10 members or more
+      and, in Hong Kong, one for China-based companies. *Financials:* the log of price over book on the return on book and,
+      in Hong Kong, the home. *REITs:* none (their profit carries revaluations; the papers leave SIC 60-69 out).
+    - *What the sources say.* Bartram and Grinblatt (JFE 2018, the accepted version's text read in full, its tables seen as
+      images for two of them) regress market value on 28 accounts each month, by least squares, each over total assets
+      held to its 5th and 95th percentile. Gaps were followed by 4-10% a year of risk-adjusted return, fading in about 34
+      months. They call the values crude and use only their ranks: the cheapest fifth was "underpriced" by 538%, and it was nine times
+      smaller than the dearest. So the papers support the idea, not the accuracy of a value, and this stage measured that itself. Their
+      2021 paper (36 countries, October 2019 version; its text read, not its tables) has China and **not Hong Kong**: equal-weighted spreads of
+      0.26% a month in the US (not significant) and 1.23% in emerging markets. Hou, Mo, Xue and Zhang (NBER 26060, 2019; its
+      introduction to section 3.2, section 3.6, its Table 9 and appendix A.4 read) repeat the US one to 2018: 0.92%, 0.50% and 0.46% a
+      month for micro, small and big companies, mostly explained by investment and profitability. Geertsema and Lu
+      (2023): not read. Wiley refused it (403) and Vlerick's repository dropped the connection, so no choice
+      rests on it. core.ac.uk refused Bartram and Grinblatt's (403): not tried again.
+    - *Four departures, each measured* (section 39): (1) **Logs.** In amounts, 8% of today's US non-financials (13% on past dates) come out at zero or
+      below. Logs give none, and have smaller errors than the published least squares in the US and Hong Kong (0.40 against 0.55 and 0.47
+      today; 0.44 against 0.53 and 0.50 against 0.68 on past dates). In CN they don't (0.43 against 0.42 today; their large errors are bigger: 1.14
+      against 0.79 at the 90th percentile). (2) **No constant and no size.** Two equal companies merged are worth twice
+      one (the papers' law of one price; their 2021 version without a constant also worked). Their constant is what makes
+      the smaller companies look cheap: companies beyond the 200th come out 0.34 (US), 0.38 (CN) and 0.58 (Hong Kong) too high
+      in logs in the published form today, and 0.06, 0.07 and 0.09 in this one. The review's prototype had a size term, which is why its largest companies were far too low:
+      without it the ten largest's bias goes from -0.99 to -0.15 in the US, -1.15 to +0.20 in CN and -1.11 to -0.44 in Hong
+      Kong (3-4 companies each). (3) **The market's own sectors** (Liu, Nissim and Thomas: the same industry beats the whole market):
+      an error of 0.40, 0.43 and 0.40 today in the US, CN and Hong Kong, against 0.44, 0.50 and 0.45 without them. (4) **The home in Hong
+      Kong**, as stage 39's groups. Theil-Sen (the paper's second estimator) and the 1st and 99th percentiles (Hou and others') move the median error by 0.02 or
+      less, so the paper's least squares and 5th and 95th stay. Gross profit helps the US on past dates and hurts CN today, and a fifth of past US
+      companies don't report it; dividends aren't in CN's and Hong Kong's past frames (in the paper they made the signal worse).
+    - *Outliers and missing figures.* Each account over assets is held to the members' 5th and 95th percentile, in the fit and for
+      the company (the paper's rule); the loss flag isn't, as it is 0 or 1. A row without a figure is left out of the
+      fit, and a company without one has no value. A fit needs 10 members for each coefficient (Damodaran's floor of 10, read per coefficient). Total
+      assets are the reported ones (SEC; Eastmoney for Hong Kong, in CNY; Yahoo's for the A-shares, whose snapshot has
+      none), and for the company, the last fiscal year's plus what its equity has gained since. Book over (1 less the debt
+      ratio), the first version, leaves out the minorities (万科 12 times its market value, for 24) and fails near a zero
+      equity: it was found in the sheets' check, and **every measurement was run again with the reported ones**. No group passed or failed differently.
+    - *Where it is used: groups whose error was measured and allows it* (relative.ERRORS and GROWTH). A company has a group (a
+      loss, or a profit and its place by market value among its form's members) and a fifth of sales growth. Each must pass on
+      today's members **and** on the past Junes (2018-2023; CN's frames start in 2019): (i) at least 10 development companies (Damodaran's floor); (ii) its
+      median value over price between 0.80 and 1.25, Morningstar's narrowest band, so that the bias can't set a rating by itself; (iii) half its middle
+      half of prices at most 75% of the value, Morningstar's widest level. **Used:** CN non-financials outside the ten
+      largest (loss-makers too); US non-financials from the 51st, not loss-makers (too wide); Hong Kong's non-financials from the 51st to the
+      200th and its loss-makers; US banks, insurers and brokers with a profit, from the 11th, in the third and fourth growth fifths; CN's, 11th to 50th, in the fourth and
+      fifth. **Not used:** the ten largest of every form (3 to 9 companies measured); the US's 11th to 50th (0.70 today, 0.86
+      on past dates) and Hong Kong's (0.83 and 0.77); Hong Kong's beyond the 200th (1.09 and 1.27); Hong Kong's financials
+      (its growth fifths have 4 to 7 companies); REITs. The three limits were set after the first tables by group
+      had been seen. Their levels come from rules already in the project. The growth test was said before its table was run (the slowest and
+      fastest fifths' bias had been seen for earlier forms), and was kept as said when it took out most financials, whose errors are the smallest. A wider test for
+      them (by thirds, say) would have to be set before its results are seen.
+    - *The size tilt (entry 42).* The groups by size are the test for it, the ones that fail aren't used, and each of the others
+      has its own measured range. By market value a test of size is partly a test of the error itself: a company priced far
+      above its accounts is likelier to be among the largest, so any imperfect method looks too low there. By sales, which the price
+      can't move, the largest come out too **high**: the 11th to 50th by sales (non-financials) at 1.40 of their price today and 1.49 on past dates in CN, 1.27 and
+      1.26 in Hong Kong and 1.45 and 1.47 in the US. CN's 51st to 200th do too (1.46 and 1.28), and by market value they
+      pass; the US's lean the same way (1.18 and 1.15). Both are shown (section 39).
+    - *Its range:* the middle half of the prices the group's companies have at that value (the measured error, today and the past
+      Junes together). It and the value are also given a year on, rolled like the discounted methods (the cost of equity less the dividend).
+  - **The closest companies' multiple** (relative.multiple) replaces the industry's (value.peer_medians is gone), as the
+    same cross-check, or a stand-in main method when a DCF is worth 0. An operating business's multiple is P/E with a
+    trailing operating profit and EV/Sales without, as before (entry 41 decides the step at a profit of 0).
+    - *Which companies:* the 10 nearest in the same sector of the market that prices it (and, in Hong Kong, of its home; the other home
+      joins only when its own has fewer than 10), by business (its industry; another counts as 20 percentile points), growth, margin and size, as percentile
+      gaps squared (stage 37's distance). Growth is the consensus EPS's a year, over the forecast years the daily table has (3; Hong
+      Kong's 2) on both sides (EV/Sales: the revenue's), else the last year's; a company in the daily table is measured by its own row there, as the
+      others are (the first version took the company's growth from its fact sheet, another definition: the stage review); the margin the operating one (EV/Sales: the gross one); the
+      size sales, because a market value would choose the peers by the price being tested. The company's own lines are left out, a
+      measure it lacks isn't counted and a peer without one that is counted is left out. Fewer than 10: no multiple
+      (two CN checks the old rule gave, on 6 and 2 usable companies, are gone). A US line of a China-based issuer takes its own
+      Hong Kong line's sector, else that of the members in Damodaran's industry: he classes none of the 11 such companies in the US
+      list, and without the first Alibaba had no check. Pinduoduo, listed only in the US, still has none.
+    - *Sources:* Liu, Nissim and Thomas (JAR 2002, its text and tables but for the end of appendix B read): forward earnings price companies best (half
+      within 16% of the price), sales worst, EV worse than price for sales, and the same industry beats the whole market. Cooper and Lambertides (2023, read in full but for two of their regression tables' figures): 10 companies in the industry with the
+      closest growth do as well as all of it, fewer have more very large errors, and five do as well when their growth is within a
+      point of the company's (80% of cases). Both measure closeness to prices on US companies with analysts, and neither tests returns. Both are measured again
+      here in three markets.
+    - *One basis for both sides.* Forward earnings (or sales) are used when the company and 10 comparable ones have them, else
+      trailing ones on both; a forecast loss gives no P/E. Until now the peers' **trailing** multiple was put on **next**
+      year's profit, so growth counted twice. The result is worth today, and is rolled a year on like the
+      discounted methods. The page says which, how many companies, their names and the middle half of their multiples.
+    - *Ten, and their median.* On the development companies, five and ten can't be told apart for P/E in any market (mean difference in log error -0.007 to
+      +0.010, every 90% range across 0), and twenty is worse in CN and Hong Kong. Growth, margin and size each are kept as the
+      entry asks: without margin and size the error is larger in CN (+0.054), and not measurably in the US (+0.009) or Hong Kong (+0.015). Against
+      the industry's median (forward) the ten are better in all three (US, CN, Hong Kong): -0.023, -0.100 and -0.052. *Harmonic mean or
+      median:* Liu, Nissim and Thomas find the harmonic mean better. **On their measure (the error as a share of the price) this data agrees:** its mean error is
+      -0.02 to 0.00 for P/E and the median's -0.09 to -0.11. In logs, where twice too high counts as half, the harmonic
+      mean is too low (P/E -0.05 to -0.11, EV/Sales -0.25 to -0.81) and the median isn't for P/E (-0.03 to +0.02; for EV/Sales it is too low too, -0.10 to -0.40). The rating
+      asks on which side of the companies' prices a price falls, so the median, with as many above as below, is used.
+    - *Whose industries:* the market's own. Damodaran's are no better overall (his less theirs, mean log error: -0.016, 90% range -0.032 to 0.000 in the US,
+      -0.005 in CN and +0.025 in Hong Kong, 0.000 to 0.054), and he doesn't class 129 of the US's 656, 48 of CN's 718 or 67 of Hong Kong's 351.
+      This was measured **after a spot check**: Novo Nordisk, which he doesn't class, was set beside Altria, BAT and Philip Morris, which the
+      US source calls health care. It isn't changed for one company.
+    - *Error:* P/E 0.26, 0.30 and 0.31 (median log error in the US, CN and Hong Kong). It is measured on the daily table's next-year profit. A
+      report's own, from fresh brokers and the reported part, is 0.54-1.10 of it in CN (the middle nine tenths of the companies), 0.85-1.01 in Hong Kong and 0.69-1.00 in the US, so a live value's error is larger. EV/Sales for companies with an operating loss is
+      0.77, 0.49 and 0.57, typically 1.6 to 2.2 times too high or low, with 30 to 43 companies a market (0.42 for CN's forward one):
+      it says little, and stage 41 decides whether it counts.
+  - **The same consensus once.** PEG went in stage 38. The closest companies' P/E and the stock's own-history P/E read one EPS
+    consensus. An operating business has both, and the vote is against the main method only when more than half of its checks are opposite: with
+    two P/Es both must be, as one vote for the two would ask, so nothing had to change (entry 41 sets the combination). The
+    regression reads no consensus.
+  - **Against later returns:** section 39. The regression's gap to the price doesn't predict 12-month returns on
+    development companies and years (rank correlations -0.01 in the US, +0.03 in CN and +0.05 in Hong Kong, every 90% range across 0), nor do E/P (but for CN's +0.06, with a range from 0.00 to
+    0.11) and B/P. The forward multiples can't be tested: the dated forecasts here start in 2026. The published study's result is reproduced in part on our data. With the paper's Theil-Sen the US's equal-weighted spread is
+    +0.72% a month (+0.06% to +1.48%), near its 0.68%. Built with its least squares, the US's value-weighted spread is -0.87% a month (90% range -1.38% to -0.26%), outside the published +0.23% to +0.55%. Without the 50
+    largest companies it is -0.14% (-0.70% to +0.80%), which holds them. CN's equal-weighted one (-0.46%, up to +0.60%)
+    is below the emerging markets' 1.23% (the paper gives none for China) and follows its years: -2.27% a month to 2020 and
+    +1.05% after. Book over price over the same companies does the same (-3.49%, then +2.09%). So the largest companies and the years 2018-2020, when cheap stocks lost, are consistent with the gap, but the ranges are too wide to prove either
+    cause, and what is left in CN isn't explained. The later years alone are no evidence, and our history can't go back further. The shipped regression
+    went the wrong way in CN over 12 months: its cheapest third did 6.53% worse than its dearest (0.56% to 14.60%). Two
+    differences aren't tested: our 6 accounts for their 28 (their footnote 40: three give about half the alpha), and our largest-company universe.
 - The fair value: the type's main method a year from now (an absolute method's value rolled forward 12 months at the
   cost of equity less the dividend); the other methods (a multiple on the next 12 months' consensus) are its
   cross-checks; bear / base / bull values from the main method's inputs at their 25th and 75th percentile, combined
@@ -2451,11 +2633,9 @@ the plan left open, each a published default:
 - Multiples: the own history's median (P/E distributions are skewed: trough-year P/Es put Micron's mean at 38x
   against an 11x median) over its latest 5 years, the brokers' convention and the low end of the plan's "5-10-year
   range" (10 years built a full return to an older regime into a 12-month target: Tencent 27x against 17x over 5
-  years and ~13x now), a cyclical's over 10 (a full cycle); the peers' median in the day's snapshot, the company left
-  out (P/E; EV/Sales; PEG as forward P/E over consensus growth), its industry when it has at least 10 members
-  (Damodaran's floor for an industry average, damodaran.MIN_FIRMS) else its sector (Apple's industry was IBM, Dell, HP
-  and Super Micro at 18x); each times the next 12 months' consensus from today: a normal trailing multiple a year
-  from now, so its 12-month target directly. Absolute methods' values roll forward 12 months at the cost of equity less the dividend.
+  years and ~13x now), a cyclical's over 10 (a full cycle); times the next 12 months' consensus from today: a normal trailing multiple a year from now, so its 12-month target
+  directly. The peers' was the industry's (or sector's) median trailing one on that same consensus until stage 40; it is
+  now the closest companies' ("Valuation and target price", "Since stage 40"). Absolute methods' values roll forward 12 months at the cost of equity less the dividend.
 - Dividends: next year's dividend is the next 12 months' consensus EPS x the 5-year payout (at most 100%), the
   expected dividends of Damodaran's DDM; a first build grew the trailing dividend instead, a departure from his model
   that 五粮液 exposed (its 2025 dividend was 166% of a collapsed profit). A REIT's is the trailing year's. Since stage
@@ -2993,14 +3173,21 @@ How they run:
     confidence. 不评级 when no method is usable or the range is too wide to say anything, with the reason. The checks that act today (quality, cash flow, audit, red flags) stay. Stage 39 set it: the rating reads the value over its group's value over price, and the absolute value stands beside it. The two can be far apart (NVIDIA 267.46 and 134.29 with the US at 0.50), so the range, the chart and the target have to say which one each figure is, and the group's ratio has an error of its own (CN's is about 13% low). A DCF at 0 gives way to the
     next method whole (rating.main_of): 万科 H (price 1.81), whose debt is 17 times its market value, is worth about 0
     when its DCF is just above 0 and about 12 (EV/Sales) when it reaches 0, and switching off one of stage 37's changes
-    (the windows) moves it from one to the other, so the combination must not jump there. Stage 38 made this more common: now
+    (the windows) moves it from one to the other, so the combination must not jump there (stage 40: 万科 H's EV/Sales is now 0 too, 12.24 before). Stage 38 made this more common: now
     that every type's DCF is a mean of outcomes floored at 0, a few good ones keep a near-zero DCF as the main method
     where a DCF of exactly 0 used to give way. On the bench: AGM (252 → 0.03; it is a lender typed an ordinary
     company), GPN, CNH, GEL, 中远海发 601866, 中芯国际 H 00981 and Dominion (D), whose capital earns less than it costs
     under heavy debt. A rule that gave way when the expected cash flows leave holders nothing was tried: it moved eight
-    growth and loss-making companies to a multiple instead (Honda 11.9 → 355 on EV/Sales) and gave two no rating, so
-    the choice of when a DCF stops counting is left to this stage. Cross-checks also still step: a cyclical's at 25%
-    growth across the cycle (pe_normal and pb_roe become P/E or EV/Sales), and an operating business's at a profit of 0. How wide is too wide is set on the bench, before the spot
+    growth and loss-making companies to a multiple instead (Honda 11.9 → 355 on EV/Sales, 147.11 since stage 40) and gave two no rating, so
+    the choice of when a DCF stops counting is left to this stage. **From stage 40** (BACKTEST.md section 39): the regression on accounts (`out["regression"]`: value, low and high today and a year on, or a
+    reason) has no part in the rating yet. Its measured quartiles are relative.ERRORS, for the groups that pass the limits only (PLAN.md
+    "Since stage 40"), so a company without a group has none: the ten largest of every form, most financials, US loss-makers, some sizes.
+    Its gap to the price predicts no returns on our data. The closest companies' check has a median log error of 0.26, 0.30 and 0.31 for P/E (US, CN, Hong Kong; on the daily table's profit, so larger live) and 0.77, 0.49 and 0.57 for EV/Sales of loss-makers (`backtest.relative multiples`), and the closest companies' quartiles are
+    beside each (`low`, `high`). Which checks read the same input: the closest P/E, the own-history P/E and the DCF's first two years read one EPS
+    consensus; a forward EV/Sales reads the revenue consensus; the regression reads none. By sales (which the price can't move) the regression reads high for companies with large sales in every market, CN's
+    51st to 200th too, though they pass by market value (section 39): its weights should know it. **The own-history P/E (pe_own) still puts a trailing
+    multiple on next year's profit,** the double count of growth that stage 40 took out of the peers' check. 粤电力A (000539) is one more whose DCF is 0 and whose stand-in is now 0 too: it became
+    不评级. Cross-checks also still step: a cyclical's at 25% growth across the cycle (pe_normal and pb_roe become P/E or EV/Sales), and an operating business's at a profit of 0. How wide is too wide is set on the bench, before the spot
     checks are looked at, and published rating scales are read for it.
     (c) **The 12-month target** comes from the next 12 months' figures and what they support a year from now, never
     from today's price moved part of the way. It has a range too, and says what it assumes. When no target can be
@@ -3036,8 +3223,14 @@ How they run:
     narrows the comparison): Amazon's revenue, up 15%, falls 2.1% a year for 5 years on its member sheet. If it is a method
     fault, (c) says what follows. Third, how near the ratio is to the full sheets' (CN's was 0.87 of them, mostly for its
     stakes). When a bank is read in (b), say what the ratio of its group hides: CN's financials are at 2.32 times their
-    price and HK's mainland ones at 3.03, which no cash-flow rule explains. R&D after year 10 is charged twice, 1-3% of the US's value, and stays until a source for its lives is read. **At
-    the merge,** before the first report, copy from the bench copy's frozen folder (stage 39's, or a later stage's)
+    price and HK's mainland ones at 3.03, which no cash-flow rule explains. R&D after year 10 is charged twice, 1-3% of the US's value, and stays until a source for its lives is read. From stage 40 (section 39):
+    `values --heldout` also writes the regression and the closest companies' check, and `past --heldout` the regression's gap to later
+    returns. relative.ERRORS was measured on development companies, but held-out ones are in every fit and among the peers as market facts, so
+    say that the check isn't independent of them. On held-out companies check the regression's bias by size (by market value and by sales), by growth
+    and with losses, against the limits that chose its groups, how often today's price falls in today's range (about half
+    would; on the development companies the ranges were measured on, 48% in CN, 54% in HK and 56% in the US), the closest companies' bias, and, when a report is read, whether the
+    ten named are in its business (Novo Nordisk's included three tobacco companies, which the US source calls health care). Don't change the groups on
+    held-out results. **At the merge,** before the first report, copy from the bench copy's frozen folder (stage 39's, or a later stage's)
     fundamentals/us_statements.csv.gz, fundamentals/cn_revenue.csv.gz and research/damodaran/premium.csv into the main checkout's
     data/, where each is missing (ask first: it is the live data). Without them the daily build fills the first two over
     a week, and each market's ratio moves as they fill (with none of them, about 0.74 of the full sheets' in the US and
@@ -3130,6 +3323,16 @@ How they run:
 - The DeepSeek notes (folded into the results review); WeChat and PDF delivery; the scoreboard.
 
 ## Sources for the method
+Stage 40's market-based methods: Bartram and Grinblatt, "Agnostic fundamental analysis works" (JFE 2018; the accepted
+version's text in full, its Table 1 and its list of accounts as images, not its other tables) and "Global market inefficiencies" (the October
+2019 version of JFE 2021; its text in full, not its tables; China is in it, Hong Kong isn't); Hou, Mo, Xue and Zhang, "Security Analysis: An
+Investment Perspective" (NBER 26060, 2019; its introduction to section 3.2, section 3.6, its Table 9 and appendix A.4); Liu, Nissim
+and Thomas, "Equity Valuation Using Multiples" (JAR 2002; in full but for the end of appendix B); Cooper and Lambertides, "Optimal equity valuation using multiples: The number of comparable
+firms" (European Financial Management 2023; in full but for two of its regression tables). Downloaded with your yes of 2026-12-01 and 12-02 into that session's temporary folder. w26060 was first described to you as the
+2021 paper, which was wrong and corrected before you were asked again. Not read, and no choice rests on it: Geertsema and Lu, "Relative Valuation with Machine
+Learning" (JAR 2023; Wiley answered 403 and Vlerick's repository dropped the connection). core.ac.uk answered 403 too.
+Bhojraj and Lee (2002), Knudsen, Kold and Plenborg (2017) and Rhodes-Kropf, Robinson and Viswanathan (2005) were seen only in others' words, and no choice rests on them.
+
 Stage 39's rates and fades: Levi and Welch, "Best Practice for Cost-of-Capital Estimates" (JFQA 2017; read in full but
 for the end of its references); Dessaint, Olivier, Otto and Thesmar, "CAPM-Based Company (Mis)valuations" (the March 2018
 working paper, read but for its tables and appendix; published in RFS 2021, not read); Mauboussin and Callahan, "ROIC and

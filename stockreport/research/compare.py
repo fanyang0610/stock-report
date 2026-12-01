@@ -19,9 +19,9 @@ from stockreport.research import CUR, growth, pct, price, times, value
 from stockreport.research.rating import ABSOLUTE
 
 VIEW = {"买入": 1, "偏多": 1, "持有": 0, "中性": 0, "卖出": -1, "偏空": -1}
-METHOD = {"dcf": "现金流折现", "dcf_normal": "正常化现金流折现", "pe_own": "自身历史市盈率", "pe_peers": "同行市盈率",
+METHOD = {"dcf": "现金流折现", "dcf_normal": "正常化现金流折现", "pe_own": "自身历史市盈率", "pe_peers": "最接近公司的市盈率",
           "pe_normal": "正常化盈利的市盈率", "pb_own": "自身历史市净率", "pb_roe": "平均 ROE 的超额收益模型",
-          "evs_peers": "同行企业价值/销售额", "ddm": "股息折现", "yield_own": "自身 5 年平均股息率",
+          "evs_peers": "最接近公司的企业价值/销售额", "ddm": "股息折现", "yield_own": "自身 5 年平均股息率",
           "excess_return": "超额收益模型"}
 CHECK = {"quality_screen": "去劣筛选", "checklist_veto": "买入前清单", "dividend_uncovered": "股息的现金覆盖",
          "beneish": "Beneish M 值", "earnings_signals": "财报异常信号"}
@@ -250,6 +250,43 @@ def views(v: dict, index: str) -> list[str]:
         out.append(f"分组比较：{place}{home}金融股的总价值是总市值的 {gp['financial']:.2f} 倍，{home}其他公司 {gp['other']:.2f} 倍。两组的差距"
                    f"来自市场定价，也来自估值方法（金融股按账面估值），所以本股只和{group}比，不判断哪一组更便宜")
     return out
+
+
+def method_basis(v: dict, m: str) -> str:
+    """Which view a method's figures are on (stages 39 and 40): a discounted value stands against the market a year on,
+    a multiple is a market price and is never divided."""
+    ratio = (v.get("absolute") or {}).get("ratio") or ((v.get("inputs") or {}).get("market") or {}).get("ratio")
+    if m in ABSOLUTE:
+        return f"今日为绝对估值，12 个月价值已除以大盘倍数 {ratio:.2f}" if ratio else "绝对估值，没有大盘倍数可对照"
+    return "市场价格，不除以大盘倍数"
+
+
+NONE = {"reit": "REIT 的利润含物业重估，不用这个方法", "snapshot": "当天没有可用的市场数据", "accounts": "缺少它要用的账面数字或行业",
+        "members": "同一估值方式的公司太少", "failed": "这次计算出错，其他部分不受影响", "error": "这一组公司（规模、盈亏和营收增速）的误差没有测过，或者太大、有系统性偏差"}
+
+
+def regression(v: dict) -> list[str]:
+    """What the market pays for accounts like its own (relative.implied): its basis, its measured range and what it isn't."""
+    x, q = v.get("regression"), v["currency"]
+    if not x:
+        return []
+    if x.get("value") is None:
+        return [f"按账面数字看市场怎么定价（回归）：没有给出，{NONE[x['reason']]}。"]
+    place = MARKET[x["market"]] + ("银行、保险和券商" if x["financial"] else "公司")
+    accounts = "净资产和净资产回报率" if x["financial"] else "总资产、净资产、利润、营收、营收增速和行业"
+    return [f"按账面数字看市场怎么定价（回归）：账面数字相同的{place}，市场今天会给 {price(x['value'], q)}，同组公司（规模、盈亏相近）的股价有一半"
+            f"落在 {price(x['low'], q)} 到 {price(x['high'], q)} 之间；一年后约 {price(x['value_12m'], q)}（{price(x['low_12m'], q)} 到 "
+            f"{price(x['high_12m'], q)}），按要求回报减股息滚动。口径：用{accounts}解释 {x['members']} 家公司的市值（{x['snapshot']}），本公司各地上市的"
+            f"股票都不参与计算，不用分析师预测；它本来就是市场价格，不除以大盘倍数。范围来自 {x['measured']} 家公司的实测误差。",
+            "它只说明市场怎么给类似的公司定价，不是预测：用过去的数据检验，它和股价的差距没有预测出之后的回报。它不参与评级、合理价值、悲观和乐观区间、"
+            "目标价和交叉检验。"]
+
+
+def closest(x: dict) -> str:
+    """The companies behind a closest companies' multiple, its basis and its middle half."""
+    home = {True: "内地", False: "非内地"}.get(x.get("home"), "")
+    return (f"{MARKET[x['market']]}同行业大类（按行情数据源的分类，个别公司可能归错）里业务、增速、利润率和规模最接近的 {x['count']} 家{home}公司：{'、'.join(x['names'])}；"
+            f"{'未来 12 个月预测' if x['forward'] else '过去 12 个月'}的倍数，中间一半在 {times(x['low'])} 到 {times(x['high'])}")
 
 
 def basis(f: dict, v: dict, index: str) -> list[str]:

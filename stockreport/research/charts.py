@@ -8,7 +8,7 @@ from html import escape
 import pandas as pd
 
 W, H, PAD = 640, 220, (46, 16, 22, 34)  # width, height, padding left / top / right / bottom
-LABEL = 200  # the football field's label column
+LABEL = 240  # the football field's label column
 BLUE, GREY, RED, GREEN, INK = "#2f54eb", "#9aa1ab", "#c41d1d", "#389e0d", "#1f2329"
 
 

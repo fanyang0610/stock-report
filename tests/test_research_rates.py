@@ -405,7 +405,15 @@ def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ra
     for name, got in {"implied": 0.07, "sensitivity": {}, "base_rates": {}}.items():
         monkeypatch.setattr(rating, name, lambda *a, got=got: got)
     monkeypatch.setattr(rating, "finish", lambda out: out)
+    monkeypatch.setattr(rating.relative, "implied", lambda f, today: {"reason": "error"})
+    without = rating.build("cn", "600519", DAY)
+    solved.clear(), needed.clear()
+    monkeypatch.setattr(rating.relative, "implied", lambda f, today: {"value": 1e6, "low": 9e5, "high": 2e6})
     v, by = rating.build("cn", "600519", DAY), ratio or 1.0
+    roll = 1 + coe - dividend / price  # the regression is a market price: rolled a year, never over the ratio,
+    assert v["regression"]["value_12m"] == pytest.approx(1e6 * roll)
+    assert {x: y for x, y in v.items() if x not in ("regression", "built")} == \
+        {x: y for x, y in without.items() if x not in ("regression", "built")}  # and it moves nothing else
     fair = 1600.0 / by
     assert v["fair_value"] == pytest.approx(fair) and v["absolute"]["fair_value"] == 1600.0
     assert v["absolute"]["ratio"] == ratio and v["methods"]["pe_own"]["target"] == 1500.0  # a multiple isn't divided

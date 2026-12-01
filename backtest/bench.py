@@ -353,6 +353,10 @@ def value_one(market: str, code: str) -> dict:
            "absolute": (out.get("absolute") or {}).get("fair_value"), "wacc": k.get("wacc"),
            "market_ratio": (k.get("market") or {}).get("ratio"), "price_in_market": k.get("priced_in"),
            "views": json.dumps([out.get("main_view")] + [x["view"] for x in out.get("cross") or []])}
+    r, near = out.get("regression") or {}, (out.get("methods") or {}).get("pe_peers") or (out.get("methods") or {}).get("evs_peers") or {}
+    row |= {"regression": r.get("value_12m"), "regression_low": r.get("low_12m"), "regression_high": r.get("high_12m"),  # a market
+            "regression_group": r.get("group"), "regression_none": r.get("reason"),  # price: never over the market's ratio
+            "closest": near.get("target"), "closest_forward": near.get("forward")}
     main, cons = out.get("main"), out.get("consensus")
     if row["fair_value"] is None or main is None:
         return row
@@ -660,13 +664,25 @@ def group_of(market: str, snap: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     return sector, industry.where(big, sector)
 
 
-def measures(market: str, snap: pd.DataFrame, own: pd.DataFrame) -> pd.DataFrame:
-    """Each method testable at a past date, as value over price (E/P, B/P and S/P are the measures themselves)."""
+def regression(market: str, snap: pd.DataFrame, codes, d: str) -> pd.Series:
+    """Stage 40's regression at a past date as it ships (relative.gaps): value over price for `codes`, each from a fit
+    without it, in every group (the app's limits are a separate test: `groups` in backtest/relative.py)."""
+    from backtest import relative as measured
+    from stockreport.research import relative
+    s = measured.past_frame(market, snap, d)
+    return pd.concat([np.exp(relative.gaps(g, fin, codes)) for fin in (False, True)
+                      for g in [measured.of_form(s, fin)]]).reindex(snap.index)
+
+
+def measures(market: str, snap: pd.DataFrame, own: pd.DataFrame, codes=None, d: str | None = None) -> pd.DataFrame:
+    """Each method testable at a past date, as value over price (E/P, B/P and S/P are the measures themselves); the
+    regression for `codes` only (none of them: left out)."""
     sector, peers = group_of(market, snap)
     s = snap.assign(sector=sector, peers=peers, sp=1 / snap["ps"].where(snap["ps"] > 0))
     fin = s["financial"].fillna(False).astype(bool)
     med = lambda col, keep: s[col].where(keep & (s[col] > 0)).groupby(s["peers"]).transform("median")
     out = pd.DataFrame({"sector": s["sector"], "financial": fin, "ep": s["ey"], "bp": s["by"], "sp": s["sp"].where(~fin)}, index=s.index)
+    out["regression"] = regression(market, snap, codes, d) if codes is not None and len(codes) else np.nan
     out["pe_peers"] = s["ey"].where(s["ey"] > 0) * med("pe", s["pe"].notna())
     out["pb_peers"] = s["by"].where(s["by"] > 0) * med("pb", s["pb"].notna())
     out["ps_peers"] = s["sp"].where(~fin) * med("ps", ~fin)
@@ -680,7 +696,7 @@ def measures(market: str, snap: pd.DataFrame, own: pd.DataFrame) -> pd.DataFrame
     return out
 
 
-METHODS = ["ep", "bp", "sp", "pe_peers", "pb_peers", "ps_peers", "peers_combined", "pe_own", "pb_own"]
+METHODS = ["ep", "bp", "sp", "regression", "pe_peers", "pb_peers", "ps_peers", "peers_combined", "pe_own", "pb_own"]
 
 
 def panel_rows(market: str, heldout: bool = False) -> pd.DataFrame:
@@ -695,7 +711,8 @@ def panel_rows(market: str, heldout: bool = False) -> pd.DataFrame:
     for d in year_dates(market, snaps):
         snap = snaps[d]["snap"]
         day = months_after(d, 0) if market != "cn" else d
-        x = measures(market, snap, own_multiples(hist, day))
+        codes = list(snap.index) if heldout else [c for c in snap.index if in_dev(market, c, day, 12)]
+        x = measures(market, snap, own_multiples(hist, day), codes, d)
         for h in (12, 36):
             r = oc.total(day, x.index, h)
             if r.isna().all():

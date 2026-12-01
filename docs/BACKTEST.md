@@ -3839,3 +3839,732 @@ The change columns are each change's log effect on the rating's value, as above.
   15-19%, so the range is worth about 20% on either side, and the rating's value much less.
 - **The cash-flow rules against prices** were measured on one day (2026-11-30). Nothing here says whether a stock worth
   more than its market by these rules later earns more: the past can't be valued this way (section 35).
+
+## 39. Stage 40: market-based methods beside the DCF (2026-12-02; backtest/relative.py, backtest/bench.py)
+
+PLAN.md "Valuation and target price" ("Since stage 40") has the two methods, their reasons and their sources. This section
+has what they rest on. Every error is a company's price against a value from companies other than itself. Only development
+companies are predicted or valued on their own, and no spot check is; held-out companies count in the fits and among the
+peers as market facts (as in sections 37 and 38). Commands, the first five with the frozen inputs:
+
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.relative forms|groups|multiples|classes|sheets
+    uv run python -m backtest.relative published
+    uv run python -m backtest.bench past --label stage40
+    uv run python -m backtest.bench values --label after40
+
+`values --label before40`, run before any change, equals `after39` on all 160 rows apart from run times. No input was
+added to the frozen root. The past's tables (data/backtest's frames, balance sheets and prices) are read from the main
+data folder whatever the data root. Past frames take Damodaran's industry and country, and Hong Kong's reporting
+currencies and results, from the frozen files; the frames are the same from either root. "Today" is the frozen snapshot of
+2026-11-30. The past is the Junes from 2018 (CN: 2019) to 2023, with total assets only once public (CN by the day the
+period's results were, Hong Kong's 90 days after the period; the US frames have theirs). Errors are the log of value over
+price. Delisted A-shares have no total assets and are left out: 1.6% of the past CN rows have none.
+
+**A fault found on the way.** The first version took total assets as book over (1 less the debt ratio). That leaves
+out the minorities and fails near a zero equity: 万科's came out at 12 times its market value for 24, and Live Nation's value
+from its fact sheet was 2.85 times the one from the daily tables. The sheets' check found it by its largest gaps (the US's median was
+0.99). Every measurement below was run again on reported total assets. No group passed or failed differently.
+
+**A second one, found by the stage review:** forward growth, one of the four measures the ten companies are picked on, was one
+definition for the company (every forecast year on its sheet) and another for the others (the table's: Hong Kong's from the last reported
+year). They were 0.13 apart at the median in Hong Kong and up to 1.13, where the errors below took the table's on both sides. Both sides now use the same
+forecast years (2 in Hong Kong, 3 elsewhere), and a company in the daily table is measured by its own row there, as in these measurements (11 of
+the US sheets lacked a gross margin that their rows have). Only Hong Kong's measured forward P/E moved (0.29 → 0.31), but 31 of the bench's checks did, 26 of them development companies'. The multiples, the industries' comparison and the bench were run again.
+
+### Which regression
+
+Ten folds by a hash of the code: each company is predicted by a fit without its fold. `at_or_below_0` is the share of
+predictions at zero or below; the bias columns are the median log error by the company's place by market value among
+its form (1-10, 11-50, 51-200, the rest). Non-financials with a gross margin, so that every form has the same companies:
+
+| market | when | regression | predictions | at_or_below_0 | median_error | p90_error | bias | bias_1+ | bias_11+ | bias_51+ | bias_201+ |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | today | levels, constant (as published) | 465 | 0.00 | 0.42 | 0.79 | 0.26 | -0.16 | -0.37 | -0.19 | 0.38 |
+| cn | today | levels, constant, Theil-Sen | 465 | 0.00 | 0.36 | 0.75 | 0.17 | -0.05 | -0.33 | -0.22 | 0.28 |
+| cn | today | levels, no constant, Theil-Sen | 465 | 0.00 | 0.47 | 1.63 | -0.34 | 0.13 | -0.34 | -0.32 | -0.34 |
+| cn | today | price-scaled, no constant | 465 | 0.00 | 0.52 | 1.40 | -0.08 | 0.28 | -0.14 | -0.08 | -0.08 |
+| cn | today | logs, no size (shipped) | 465 | 0.00 | 0.43 | 1.14 | 0.07 | 0.28 | 0.03 | 0.01 | 0.07 |
+| cn | today | the same, no sector | 465 | 0.00 | 0.50 | 1.30 | 0.09 | 0.32 | -0.13 | -0.01 | 0.13 |
+| cn | today | the same, Theil-Sen | 465 | 0.00 | 0.44 | 1.14 | 0.04 | 0.30 | 0.03 | 0.03 | 0.05 |
+| cn | today | the same, with gross profit | 465 | 0.00 | 0.46 | 1.03 | 0.06 | 0.14 | 0.06 | 0.01 | 0.06 |
+| cn | today | the same, held to the 1st and 99th percentile | 465 | 0.00 | 0.44 | 1.13 | 0.04 | 0.20 | 0.07 | -0.06 | 0.06 |
+| cn | today | review's prototype | 465 | 0.00 | 0.34 | 0.73 | 0.07 | -1.15 | -0.57 | -0.26 | 0.21 |
+| cn | today | review's prototype, no size | 465 | 0.00 | 0.42 | 1.02 | 0.08 | 0.20 | 0.18 | 0.01 | 0.09 |
+| cn | today | industry P/E, harmonic mean | 399 | 0.00 | 0.44 | 1.69 | -0.11 | 0.48 | 0.19 | 0.04 | -0.23 |
+| cn | past | levels, constant (as published) | 2212 | 0.01 | 0.43 | 0.93 | 0.28 | -0.29 | -0.52 | -0.31 | 0.40 |
+| cn | past | levels, constant, Theil-Sen | 2212 | 0.01 | 0.40 | 0.88 | 0.23 | -0.24 | -0.56 | -0.34 | 0.36 |
+| cn | past | levels, no constant, Theil-Sen | 2212 | 0.01 | 0.60 | 1.44 | -0.43 | -0.01 | -0.58 | -0.62 | -0.38 |
+| cn | past | price-scaled, no constant | 2212 | 0.00 | 0.57 | 1.31 | -0.19 | -0.01 | -0.34 | -0.36 | -0.14 |
+| cn | past | logs, no size (shipped) | 2212 | 0.00 | 0.41 | 1.05 | 0.04 | -0.11 | -0.12 | -0.06 | 0.07 |
+| cn | past | the same, no sector | 2212 | 0.00 | 0.49 | 1.18 | 0.02 | -0.05 | -0.26 | -0.09 | 0.06 |
+| cn | past | the same, Theil-Sen | 2212 | 0.00 | 0.41 | 1.05 | 0.04 | -0.11 | -0.14 | -0.07 | 0.07 |
+| cn | past | the same, with gross profit | 2212 | 0.00 | 0.40 | 1.01 | 0.03 | -0.06 | -0.08 | -0.07 | 0.06 |
+| cn | past | the same, held to the 1st and 99th percentile | 2212 | 0.00 | 0.41 | 1.07 | 0.04 | -0.25 | -0.10 | -0.04 | 0.07 |
+| cn | past | review's prototype | 2212 | 0.00 | 0.33 | 0.83 | 0.07 | -1.03 | -0.69 | -0.30 | 0.18 |
+| cn | past | review's prototype, no size | 2212 | 0.00 | 0.40 | 1.03 | 0.04 | -0.15 | -0.10 | -0.05 | 0.09 |
+| cn | past | industry P/E, harmonic mean | 2018 | 0.00 | 0.45 | 1.31 | -0.13 | -0.04 | 0.03 | -0.07 | -0.15 |
+| hk | today | levels, constant (as published) | 227 | 0.00 | 0.47 | 1.29 | 0.33 | 0.29 | -0.16 | 0.10 | 0.58 |
+| hk | today | levels, constant, Theil-Sen | 227 | 0.00 | 0.45 | 1.28 | 0.31 | 0.31 | -0.14 | 0.06 | 0.54 |
+| hk | today | levels, no constant, Theil-Sen | 227 | 0.01 | 0.51 | 1.71 | -0.25 | 0.31 | -0.15 | -0.06 | -0.40 |
+| hk | today | price-scaled, no constant | 227 | 0.01 | 0.52 | 1.46 | -0.16 | 0.11 | -0.05 | -0.03 | -0.32 |
+| hk | today | logs, no size (shipped) | 227 | 0.00 | 0.40 | 1.29 | 0.03 | 0.27 | -0.14 | -0.01 | 0.09 |
+| hk | today | the same, no sector | 227 | 0.00 | 0.45 | 1.23 | 0.06 | -0.14 | -0.04 | 0.04 | 0.16 |
+| hk | today | the same, no home | 227 | 0.00 | 0.41 | 1.23 | 0.05 | 0.32 | -0.07 | 0.04 | 0.13 |
+| hk | today | the same, Theil-Sen | 227 | 0.00 | 0.40 | 1.28 | 0.01 | 0.24 | -0.14 | -0.02 | 0.07 |
+| hk | today | the same, with gross profit | 227 | 0.00 | 0.39 | 1.32 | 0.03 | 0.08 | -0.12 | 0.00 | 0.13 |
+| hk | today | the same, held to the 1st and 99th percentile | 227 | 0.00 | 0.42 | 1.31 | 0.00 | -0.01 | -0.15 | 0.01 | 0.13 |
+| hk | today | review's prototype | 227 | 0.00 | 0.46 | 1.14 | 0.02 | -1.11 | -0.66 | -0.05 | 0.38 |
+| hk | today | review's prototype, no size | 227 | 0.00 | 0.45 | 1.26 | 0.05 | -0.44 | -0.05 | 0.08 | 0.00 |
+| hk | today | industry P/E, harmonic mean | 184 | 0.00 | 0.44 | 1.54 | -0.19 | 0.05 | -0.24 | -0.11 | -0.26 |
+| hk | past | levels, constant (as published) | 1190 | 0.06 | 0.68 | 1.40 | 0.45 | -1.18 | -0.15 | 0.26 | 0.85 |
+| hk | past | levels, constant, Theil-Sen | 1190 | 0.02 | 0.66 | 1.31 | 0.46 | -1.35 | -0.33 | 0.26 | 0.93 |
+| hk | past | levels, no constant, Theil-Sen | 1190 | 0.05 | 0.66 | 1.67 | -0.23 | -1.16 | -0.50 | -0.29 | -0.07 |
+| hk | past | price-scaled, no constant | 1190 | 0.00 | 0.60 | 1.58 | -0.15 | -1.18 | -0.48 | -0.17 | 0.04 |
+| hk | past | logs, no size (shipped) | 1190 | 0.00 | 0.50 | 1.31 | 0.04 | -0.55 | -0.32 | -0.02 | 0.25 |
+| hk | past | the same, no sector | 1190 | 0.00 | 0.56 | 1.34 | 0.03 | -0.65 | -0.23 | 0.00 | 0.23 |
+| hk | past | the same, no home | 1190 | 0.00 | 0.53 | 1.31 | 0.03 | -0.59 | -0.34 | -0.02 | 0.27 |
+| hk | past | the same, Theil-Sen | 1190 | 0.00 | 0.50 | 1.31 | 0.04 | -0.54 | -0.30 | -0.01 | 0.28 |
+| hk | past | the same, with gross profit | 1190 | 0.00 | 0.50 | 1.27 | 0.05 | -0.59 | -0.27 | -0.00 | 0.27 |
+| hk | past | the same, held to the 1st and 99th percentile | 1190 | 0.00 | 0.51 | 1.33 | 0.01 | -0.67 | -0.30 | -0.03 | 0.26 |
+| hk | past | review's prototype | 1190 | 0.00 | 0.51 | 1.30 | 0.10 | -1.52 | -0.73 | -0.00 | 0.57 |
+| hk | past | review's prototype, no size | 1190 | 0.00 | 0.57 | 1.50 | 0.08 | -0.76 | -0.36 | 0.08 | 0.28 |
+| hk | past | industry P/E, harmonic mean | 1044 | 0.00 | 0.49 | 1.55 | -0.17 | -1.18 | -0.24 | -0.22 | 0.01 |
+| us | today | levels, constant (as published) | 418 | 0.08 | 0.55 | 1.35 | 0.26 | -0.01 | -0.14 | 0.22 | 0.34 |
+| us | today | levels, constant, Theil-Sen | 418 | 0.01 | 0.41 | 1.03 | 0.17 | -0.19 | -0.29 | 0.09 | 0.26 |
+| us | today | levels, no constant, Theil-Sen | 418 | 0.03 | 0.41 | 1.54 | -0.16 | -0.19 | -0.28 | -0.02 | -0.18 |
+| us | today | price-scaled, no constant | 418 | 0.00 | 0.41 | 1.08 | -0.10 | -0.52 | -0.53 | -0.11 | -0.07 |
+| us | today | logs, no size (shipped) | 418 | 0.00 | 0.40 | 1.08 | 0.01 | 0.22 | -0.34 | -0.08 | 0.06 |
+| us | today | the same, no sector | 418 | 0.00 | 0.44 | 1.19 | 0.00 | -0.08 | -0.38 | -0.04 | 0.05 |
+| us | today | the same, Theil-Sen | 418 | 0.00 | 0.39 | 1.08 | 0.01 | 0.22 | -0.34 | -0.11 | 0.06 |
+| us | today | the same, with gross profit | 418 | 0.00 | 0.39 | 1.02 | 0.05 | 0.16 | -0.31 | -0.13 | 0.11 |
+| us | today | the same, held to the 1st and 99th percentile | 418 | 0.00 | 0.39 | 1.01 | 0.03 | -0.07 | -0.38 | -0.06 | 0.07 |
+| us | today | review's prototype | 418 | 0.00 | 0.44 | 1.08 | 0.04 | -0.99 | -0.83 | -0.35 | 0.21 |
+| us | today | review's prototype, no size | 418 | 0.00 | 0.45 | 1.16 | -0.01 | -0.15 | -0.40 | -0.09 | 0.10 |
+| us | today | industry P/E, harmonic mean | 377 | 0.00 | 0.35 | 0.97 | -0.12 | -0.02 | -0.26 | -0.08 | -0.12 |
+| us | past | levels, constant (as published) | 1674 | 0.13 | 0.53 | 1.44 | 0.17 | 0.08 | 0.10 | 0.01 | 0.38 |
+| us | past | levels, constant, Theil-Sen | 1674 | 0.02 | 0.49 | 1.25 | 0.20 | -0.14 | -0.06 | -0.00 | 0.43 |
+| us | past | levels, no constant, Theil-Sen | 1674 | 0.03 | 0.48 | 1.28 | -0.04 | -0.14 | -0.07 | -0.09 | 0.03 |
+| us | past | price-scaled, no constant | 1674 | 0.00 | 0.46 | 1.14 | -0.14 | -0.34 | -0.27 | -0.18 | -0.07 |
+| us | past | logs, no size (shipped) | 1674 | 0.00 | 0.44 | 1.12 | 0.01 | -0.11 | -0.07 | -0.04 | 0.08 |
+| us | past | the same, no sector | 1674 | 0.00 | 0.44 | 1.15 | 0.03 | -0.14 | -0.08 | -0.02 | 0.11 |
+| us | past | the same, Theil-Sen | 1674 | 0.00 | 0.43 | 1.12 | 0.01 | -0.10 | -0.06 | -0.03 | 0.07 |
+| us | past | the same, with gross profit | 1674 | 0.00 | 0.41 | 1.03 | 0.02 | 0.17 | -0.01 | -0.05 | 0.07 |
+| us | past | the same, held to the 1st and 99th percentile | 1674 | 0.00 | 0.44 | 1.12 | 0.02 | -0.04 | -0.08 | -0.03 | 0.09 |
+| us | past | review's prototype | 1674 | 0.00 | 0.44 | 1.10 | -0.02 | -0.52 | -0.37 | -0.20 | 0.24 |
+| us | past | review's prototype, no size | 1674 | 0.00 | 0.47 | 1.24 | 0.02 | 0.13 | -0.06 | -0.10 | 0.13 |
+| us | past | industry P/E, harmonic mean | 1495 | 0.00 | 0.43 | 1.19 | -0.12 | -0.30 | -0.10 | -0.14 | -0.09 |
+
+Financials (banks, insurers and brokers):
+
+| market | when | regression | predictions | at_or_below_0 | median_error | p90_error | bias | bias_1+ | bias_11+ | bias_51+ | bias_201+ |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | today | levels, constant (as published) | 45 | 0.07 | 0.35 | 1.77 | -0.16 | -0.05 | -0.08 | -0.41 |  |
+| cn | today | levels, no constant | 45 | 0.00 | 0.32 | 1.15 | -0.24 | -0.06 | -0.09 | -0.42 |  |
+| cn | today | price-scaled, book and profit | 45 | 0.00 | 0.16 | 0.78 | -0.09 | -0.03 | -0.07 | -0.24 |  |
+| cn | today | log P/B on the return on book (shipped) | 45 | 0.00 | 0.14 | 0.73 | 0.00 | 0.05 | 0.02 | -0.11 |  |
+| cn | today | industry P/B, harmonic mean | 45 | 0.00 | 0.23 | 0.58 | 0.05 | -0.42 | 0.08 | 0.05 |  |
+| cn | past | levels, constant (as published) | 180 | 0.00 | 0.23 | 0.62 | 0.10 | 0.15 | 0.05 | 0.30 |  |
+| cn | past | levels, no constant | 180 | 0.00 | 0.25 | 0.73 | -0.06 | 0.15 | -0.09 | 0.08 |  |
+| cn | past | price-scaled, book and profit | 180 | 0.00 | 0.27 | 0.72 | -0.02 | 0.47 | -0.06 | 0.13 |  |
+| cn | past | log P/B on the return on book (shipped) | 180 | 0.00 | 0.28 | 0.74 | 0.05 | 0.51 | 0.02 | 0.21 |  |
+| cn | past | industry P/B, harmonic mean | 180 | 0.00 | 0.22 | 0.63 | 0.05 | 0.22 | -0.01 | 0.19 |  |
+| hk | today | levels, constant (as published) | 25 | 0.04 | 0.27 | 0.86 | 0.10 | -0.09 | 0.22 |  |  |
+| hk | today | levels, no constant | 25 | 0.08 | 0.20 | 1.01 | -0.02 | -0.09 | -0.02 |  |  |
+| hk | today | price-scaled, book and profit | 25 | 0.00 | 0.16 | 0.92 | 0.05 | 0.00 | 0.09 |  |  |
+| hk | today | log P/B on the return on book (shipped) | 25 | 0.00 | 0.14 | 1.19 | -0.01 | -0.07 | 0.04 |  |  |
+| hk | today | the same, no home | 25 | 0.00 | 0.28 | 1.02 | 0.18 | 0.13 | 0.24 |  |  |
+| hk | today | industry P/B, harmonic mean | 25 | 0.00 | 0.24 | 1.47 | -0.09 | -0.18 | 0.03 |  |  |
+| hk | past | levels, constant (as published) | 189 | 0.01 | 0.55 | 1.49 | 0.44 | 0.02 | 0.50 | 1.63 |  |
+| hk | past | levels, no constant | 189 | 0.03 | 0.34 | 1.31 | -0.27 | 0.04 | -0.31 | -0.14 |  |
+| hk | past | price-scaled, book and profit | 189 | 0.01 | 0.34 | 0.99 | -0.13 | 0.14 | -0.20 | -0.03 |  |
+| hk | past | log P/B on the return on book (shipped) | 189 | 0.00 | 0.32 | 0.95 | -0.04 | 0.19 | -0.08 | 0.15 |  |
+| hk | past | the same, no home | 189 | 0.00 | 0.31 | 0.96 | -0.01 | 0.21 | -0.06 | 0.30 |  |
+| hk | past | industry P/B, harmonic mean | 189 | 0.00 | 0.32 | 0.89 | -0.13 | -0.14 | -0.16 | 0.13 |  |
+| us | today | levels, constant (as published) | 59 | 0.00 | 0.27 | 0.61 | 0.13 | -0.15 | -0.07 | 0.17 |  |
+| us | today | levels, no constant | 59 | 0.00 | 0.25 | 0.87 | -0.09 | -0.13 | -0.15 | -0.08 |  |
+| us | today | price-scaled, book and profit | 59 | 0.00 | 0.24 | 0.71 | -0.05 | 0.00 | -0.07 | -0.03 |  |
+| us | today | log P/B on the return on book (shipped) | 59 | 0.00 | 0.29 | 0.68 | 0.02 | 0.05 | -0.03 | 0.04 |  |
+| us | today | industry P/B, harmonic mean | 59 | 0.00 | 0.33 | 0.79 | -0.16 | -0.01 | -0.26 | -0.08 |  |
+| us | past | levels, constant (as published) | 280 | 0.00 | 0.31 | 0.80 | 0.09 | -0.03 | 0.00 | 0.33 |  |
+| us | past | levels, no constant | 280 | 0.01 | 0.30 | 1.12 | -0.13 | 0.05 | -0.13 | -0.18 |  |
+| us | past | price-scaled, book and profit | 280 | 0.00 | 0.32 | 0.93 | -0.06 | 0.16 | -0.04 | -0.15 |  |
+| us | past | log P/B on the return on book (shipped) | 280 | 0.00 | 0.30 | 0.86 | 0.06 | 0.26 | 0.05 | -0.03 |  |
+| us | past | industry P/B, harmonic mean | 280 | 0.00 | 0.36 | 0.98 | -0.04 | 0.36 | -0.03 | -0.13 |  |
+
+- **Amounts or logs.** The published least squares gives 8% of US non-financials a value of zero or less today, and 13%
+  on past dates. In logs none are, and the errors are smaller in the US and Hong Kong on both sides. **In CN they aren't**:
+  0.43 against 0.42 today, 0.36 with the paper's Theil-Sen, and its large errors are smaller (a 90th percentile of 0.79
+  against 1.14). The published form wins there with its constant, which makes smaller companies look cheap: beyond
+  the 200th it is 0.38 too high in CN today, 0.58 in Hong Kong and 0.34 in the US, against 0.07, 0.09 and 0.06 for this one.
+- **No size.** The review's prototype is the best in CN (0.34 today) and fails at the largest: the 10 largest's
+  bias is -0.99 (US), -1.15 (CN) and -1.11 (Hong Kong) today, and -0.15, +0.20 and -0.44 without its size term (3 or 4 companies each).
+- **What else was tried on the shipped form:** Theil-Sen and the 1st and 99th percentile move the median error by 0.02 or
+  less. Gross profit helps the US on past dates (0.41 against 0.44) and hurts CN today (0.46 against 0.43), and 19-22% of past US
+  companies don't report it. Without the sector it is worse in every market but the past US. Hong Kong's home helps its non-financials a little (0.40
+  against 0.41 today, 0.50 against 0.53 past) and its financials today (0.14 against 0.28, 25 companies), not in the past (0.32 against 0.31).
+- **Financials:** no form is the best everywhere. Price over book on the return on book is what the entry asked for, and
+  among the best in CN and Hong Kong today.
+
+### Its error by group, and where it is used
+
+The shipped functions (relative.gaps), each development company valued by a fit without it. `value over price` is the
+median; `half range` is half the middle half of prices, over the value. A group is `allowed` when it has 10
+companies or more on both sides, a median from 0.80 to 1.25 on both, and a half range of 0.75 or less on both. A company needs
+both its group and its fifth of growth. By group (a loss, else the place by market value among its form):
+
+| market | form | group | today: companies | today: median error | today: value over price | today: half range | past: companies | past: median error | past: value over price | past: half range | allowed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | financial | 1-10 | 3 | 0.04 | 1.04 | 0.05 | 6 | 0.60 | 1.67 | 0.38 | fewer than 10 |
+| cn | financial | 11-50 | 23 | 0.09 | 1.02 | 0.09 | 35 | 0.26 | 1.02 | 0.28 | yes |
+| cn | financial | 51-200 | 19 | 0.19 | 0.90 | 0.28 | 9 | 0.32 | 1.24 | 0.08 | fewer than 10 |
+| cn | financial | loss | 0 |  |  |  | 2 | 0.42 | 0.77 | 0.27 | fewer than 10 |
+| cn | other | 1-10 | 3 | 0.88 | 1.34 | 0.39 | 5 | 1.14 | 2.64 | 0.30 | fewer than 10 |
+| cn | other | 11-50 | 21 | 0.40 | 1.07 | 0.38 | 40 | 0.48 | 0.82 | 0.57 | yes |
+| cn | other | 51-200 | 90 | 0.39 | 1.01 | 0.39 | 183 | 0.44 | 0.91 | 0.48 | yes |
+| cn | other | 201+ | 309 | 0.45 | 1.05 | 0.45 | 653 | 0.40 | 1.06 | 0.38 | yes |
+| cn | other | loss | 43 | 0.64 | 1.15 | 0.58 | 96 | 0.60 | 1.07 | 0.55 | yes |
+| hk | financial | 1-10 | 5 | 0.10 | 0.91 | 0.01 | 6 | 0.31 | 1.25 | 0.25 | fewer than 10 |
+| hk | financial | 11-50 | 18 | 0.19 | 1.00 | 0.18 | 35 | 0.29 | 0.94 | 0.32 | yes |
+| hk | financial | 51-200 | 0 |  |  |  | 12 | 0.59 | 1.06 | 0.47 | fewer than 10 |
+| hk | financial | loss | 2 | 1.40 | 0.89 | 0.85 | 5 | 1.30 | 0.27 | 1.65 | fewer than 10 |
+| hk | other | 1-10 | 3 | 0.30 | 1.25 | 0.22 | 9 | 1.02 | 0.36 | 1.41 | fewer than 10 |
+| hk | other | 11-50 | 27 | 0.32 | 0.83 | 0.47 | 56 | 0.52 | 0.77 | 0.57 | biased |
+| hk | other | 51-200 | 92 | 0.36 | 0.98 | 0.33 | 165 | 0.50 | 0.97 | 0.53 | yes |
+| hk | other | 201+ | 70 | 0.41 | 1.09 | 0.38 | 179 | 0.51 | 1.27 | 0.38 | biased |
+| hk | other | loss | 42 | 0.65 | 1.07 | 0.52 | 85 | 0.67 | 1.12 | 0.70 | yes |
+| us | financial | 1-10 | 5 | 0.28 | 1.05 | 0.24 | 7 | 0.25 | 1.28 | 0.16 | fewer than 10 |
+| us | financial | 11-50 | 24 | 0.26 | 0.99 | 0.26 | 40 | 0.28 | 1.05 | 0.29 | yes |
+| us | financial | 51-200 | 31 | 0.28 | 1.05 | 0.28 | 27 | 0.36 | 0.99 | 0.38 | yes |
+| us | financial | loss | 0 |  |  |  | 10 | 0.32 | 0.91 | 0.27 | fewer than 10 |
+| us | other | 1-10 | 4 | 0.66 | 1.19 | 0.58 | 8 | 0.34 | 0.91 | 0.33 | fewer than 10 |
+| us | other | 11-50 | 27 | 0.40 | 0.70 | 0.45 | 50 | 0.36 | 0.86 | 0.42 | biased |
+| us | other | 51-200 | 94 | 0.41 | 0.97 | 0.42 | 186 | 0.39 | 0.96 | 0.42 | yes |
+| us | other | 201+ | 269 | 0.37 | 1.05 | 0.32 | 280 | 0.43 | 1.09 | 0.39 | yes |
+| us | other | loss | 40 | 0.98 | 0.82 | 1.31 | 125 | 0.71 | 1.09 | 0.66 | too wide |
+
+By growth (each date's fifths of its form's members, the slowest first). **All 15 of the non-financials' pass.** Financials' fifths are 4 to 16 companies today:
+
+| market | form | fifth | today: companies | today: median error | today: value over price | today: half range | past: companies | past: median error | past: value over price | past: half range | allowed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | financial | 1 | 9 | 0.12 | 0.91 | 0.26 | 23 | 0.31 | 1.09 | 0.31 | fewer than 10 |
+| cn | financial | 2 | 9 | 0.25 | 1.02 | 0.26 | 24 | 0.28 | 1.13 | 0.29 | fewer than 10 |
+| cn | financial | 3 | 7 | 0.16 | 0.90 | 0.18 | 23 | 0.23 | 1.04 | 0.23 | fewer than 10 |
+| cn | financial | 4 | 10 | 0.10 | 1.03 | 0.07 | 28 | 0.41 | 1.12 | 0.41 | yes |
+| cn | financial | 5 | 10 | 0.14 | 0.96 | 0.13 | 26 | 0.23 | 0.93 | 0.35 | yes |
+| cn | other | 1 | 96 | 0.55 | 0.98 | 0.57 | 316 | 0.44 | 1.01 | 0.45 | yes |
+| cn | other | 2 | 86 | 0.41 | 1.12 | 0.39 | 322 | 0.39 | 1.09 | 0.37 | yes |
+| cn | other | 3 | 91 | 0.37 | 1.08 | 0.34 | 334 | 0.44 | 1.12 | 0.40 | yes |
+| cn | other | 4 | 99 | 0.39 | 1.05 | 0.29 | 323 | 0.43 | 1.03 | 0.44 | yes |
+| cn | other | 5 | 94 | 0.59 | 1.08 | 0.62 | 352 | 0.43 | 0.95 | 0.45 | yes |
+| hk | financial | 1 | 5 | 0.33 | 1.10 | 0.19 | 23 | 0.32 | 1.09 | 0.27 | fewer than 10 |
+| hk | financial | 2 | 4 | 0.19 | 1.15 | 0.08 | 24 | 0.34 | 1.05 | 0.33 | fewer than 10 |
+| hk | financial | 3 | 4 | 0.37 | 0.89 | 0.20 | 23 | 0.35 | 1.03 | 0.38 | fewer than 10 |
+| hk | financial | 4 | 5 | 0.05 | 0.95 | 0.05 | 25 | 0.27 | 1.00 | 0.28 | fewer than 10 |
+| hk | financial | 5 | 7 | 0.10 | 0.97 | 0.62 | 26 | 0.30 | 0.90 | 0.45 | fewer than 10 |
+| hk | other | 1 | 47 | 0.43 | 0.93 | 0.47 | 154 | 0.41 | 0.96 | 0.49 | yes |
+| hk | other | 2 | 48 | 0.34 | 1.12 | 0.32 | 167 | 0.57 | 1.15 | 0.59 | yes |
+| hk | other | 3 | 41 | 0.33 | 0.94 | 0.36 | 156 | 0.56 | 1.14 | 0.49 | yes |
+| hk | other | 4 | 44 | 0.38 | 1.02 | 0.39 | 159 | 0.50 | 1.10 | 0.49 | yes |
+| hk | other | 5 | 54 | 0.50 | 1.09 | 0.51 | 162 | 0.62 | 0.99 | 0.66 | yes |
+| us | financial | 1 | 12 | 0.30 | 1.26 | 0.24 | 36 | 0.35 | 1.25 | 0.25 | biased |
+| us | financial | 2 | 7 | 0.28 | 1.11 | 0.19 | 31 | 0.25 | 0.97 | 0.26 | fewer than 10 |
+| us | financial | 3 | 16 | 0.24 | 0.95 | 0.22 | 34 | 0.30 | 1.05 | 0.29 | yes |
+| us | financial | 4 | 12 | 0.28 | 0.93 | 0.36 | 34 | 0.25 | 1.09 | 0.19 | yes |
+| us | financial | 5 | 13 | 0.20 | 1.01 | 0.50 | 35 | 0.45 | 0.80 | 0.66 | biased |
+| us | other | 1 | 89 | 0.32 | 1.06 | 0.30 | 253 | 0.39 | 1.07 | 0.38 | yes |
+| us | other | 2 | 84 | 0.42 | 0.84 | 0.43 | 258 | 0.42 | 0.95 | 0.42 | yes |
+| us | other | 3 | 90 | 0.36 | 0.94 | 0.37 | 250 | 0.40 | 0.96 | 0.41 | yes |
+| us | other | 4 | 88 | 0.39 | 0.87 | 0.39 | 240 | 0.40 | 0.97 | 0.43 | yes |
+| us | other | 5 | 83 | 0.50 | 1.22 | 0.50 | 234 | 0.52 | 1.15 | 0.49 | yes |
+
+By sales, which the price can't move, and then by market value, loss-makers included. By market value, part of the tilt is the test's own: a
+company priced far above its accounts is likelier to be among the largest. By sales, the 11th to 50th non-financials come out at 1.27 to 1.45 times their price today, and 1.26 to 1.49 on past dates: too high. CN's 51st to 200th do too
+(1.46 and 1.28), though by market value they pass (1.01 and 0.91), and the US's lean the same way (1.18 and 1.15). So a company with large
+sales for its market value reads high in every market, and stage 41's weights should know it.
+
+| market | form | sales | today: companies | today: median error | today: value over price | today: half range | past: companies | past: median error | past: value over price | past: half range | allowed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | financial | 1-10 | 4 | 0.03 | 1.01 | 0.02 | 4 | 0.67 | 1.96 | 0.16 | fewer than 10 |
+| cn | financial | 11-50 | 24 | 0.12 | 1.11 | 0.13 | 34 | 0.23 | 1.06 | 0.23 | yes |
+| cn | financial | 51-200 | 17 | 0.18 | 0.83 | 0.29 | 12 | 0.48 | 0.62 | 0.57 | biased |
+| cn | other | 1-10 | 7 | 0.80 | 2.22 | 0.06 | 9 | 0.70 | 2.02 | 0.16 | fewer than 10 |
+| cn | other | 11-50 | 25 | 0.40 | 1.40 | 0.23 | 35 | 0.50 | 1.49 | 0.26 | biased |
+| cn | other | 51-200 | 92 | 0.51 | 1.46 | 0.31 | 141 | 0.44 | 1.28 | 0.31 | biased |
+| cn | other | 201+ | 342 | 0.43 | 0.96 | 0.50 | 624 | 0.41 | 0.94 | 0.46 | yes |
+| hk | financial | 1-10 | 6 | 0.12 | 0.89 | 0.09 | 9 | 0.27 | 1.24 | 0.12 | fewer than 10 |
+| hk | financial | 11-50 | 19 | 0.18 | 1.03 | 0.14 | 33 | 0.31 | 0.94 | 0.34 | yes |
+| hk | financial | 51-200 | 0 |  |  |  | 12 | 0.60 | 0.71 | 0.62 | fewer than 10 |
+| hk | other | 1-10 | 5 | 0.96 | 2.62 | 0.27 | 9 | 0.75 | 2.12 | 0.17 | fewer than 10 |
+| hk | other | 11-50 | 29 | 0.37 | 1.27 | 0.27 | 41 | 0.52 | 1.26 | 0.40 | biased |
+| hk | other | 51-200 | 94 | 0.32 | 1.00 | 0.31 | 160 | 0.48 | 1.11 | 0.45 | yes |
+| hk | other | 201+ | 106 | 0.50 | 0.89 | 0.54 | 169 | 0.58 | 0.82 | 0.72 | yes |
+| us | financial | 1-10 | 6 | 0.29 | 1.09 | 0.16 | 7 | 0.50 | 1.54 | 0.18 | fewer than 10 |
+| us | financial | 11-50 | 22 | 0.29 | 1.10 | 0.19 | 41 | 0.27 | 1.11 | 0.25 | yes |
+| us | financial | 51-200 | 32 | 0.28 | 0.93 | 0.24 | 26 | 0.34 | 0.83 | 0.46 | yes |
+| us | other | 1-10 | 5 | 0.78 | 1.72 | 0.24 | 10 | 0.39 | 1.14 | 0.38 | fewer than 10 |
+| us | other | 11-50 | 26 | 0.44 | 1.45 | 0.18 | 55 | 0.47 | 1.47 | 0.33 | biased |
+| us | other | 51-200 | 102 | 0.42 | 1.18 | 0.38 | 180 | 0.42 | 1.15 | 0.36 | yes |
+| us | other | 201+ | 301 | 0.39 | 0.93 | 0.40 | 291 | 0.42 | 0.89 | 0.48 | yes |
+
+| market | form | size | today: companies | today: median error | today: value over price | today: half range | past: companies | past: median error | past: value over price | past: half range | allowed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | financial | 1-10 | 3 | 0.04 | 1.04 | 0.05 | 6 | 0.60 | 1.67 | 0.38 | fewer than 10 |
+| cn | financial | 11-50 | 23 | 0.09 | 1.02 | 0.09 | 35 | 0.26 | 1.02 | 0.28 | yes |
+| cn | financial | 51-200 | 19 | 0.19 | 0.90 | 0.28 | 10 | 0.33 | 1.23 | 0.08 | yes |
+| cn | other | 1-10 | 3 | 0.88 | 1.34 | 0.39 | 5 | 1.14 | 2.64 | 0.30 | fewer than 10 |
+| cn | other | 11-50 | 21 | 0.40 | 1.07 | 0.38 | 40 | 0.48 | 0.82 | 0.57 | yes |
+| cn | other | 51-200 | 96 | 0.42 | 1.01 | 0.40 | 185 | 0.44 | 0.92 | 0.48 | yes |
+| cn | other | 201+ | 346 | 0.47 | 1.08 | 0.45 | 678 | 0.41 | 1.07 | 0.39 | yes |
+| hk | financial | 1-10 | 5 | 0.10 | 0.91 | 0.01 | 6 | 0.31 | 1.25 | 0.25 | fewer than 10 |
+| hk | financial | 11-50 | 20 | 0.21 | 1.00 | 0.24 | 36 | 0.31 | 0.92 | 0.35 | yes |
+| hk | financial | 51-200 | 0 |  |  |  | 12 | 0.59 | 1.06 | 0.53 | fewer than 10 |
+| hk | other | 1-10 | 3 | 0.30 | 1.25 | 0.22 | 9 | 0.93 | 0.39 | 1.33 | fewer than 10 |
+| hk | other | 11-50 | 29 | 0.32 | 0.90 | 0.46 | 60 | 0.52 | 0.75 | 0.58 | biased |
+| hk | other | 51-200 | 102 | 0.36 | 0.99 | 0.35 | 180 | 0.53 | 0.97 | 0.57 | yes |
+| hk | other | 201+ | 100 | 0.44 | 1.10 | 0.46 | 205 | 0.55 | 1.30 | 0.38 | biased |
+| us | financial | 1-10 | 5 | 0.28 | 1.05 | 0.24 | 7 | 0.24 | 1.27 | 0.16 | fewer than 10 |
+| us | financial | 11-50 | 24 | 0.26 | 0.99 | 0.26 | 40 | 0.29 | 1.05 | 0.29 | yes |
+| us | financial | 51-200 | 31 | 0.28 | 1.05 | 0.28 | 27 | 0.35 | 0.98 | 0.37 | yes |
+| us | other | 1-10 | 4 | 0.66 | 1.19 | 0.58 | 8 | 0.34 | 0.91 | 0.33 | fewer than 10 |
+| us | other | 11-50 | 28 | 0.41 | 0.71 | 0.44 | 51 | 0.35 | 0.86 | 0.40 | biased |
+| us | other | 51-200 | 99 | 0.42 | 0.91 | 0.47 | 192 | 0.40 | 0.95 | 0.43 | yes |
+| us | other | 201+ | 303 | 0.39 | 1.05 | 0.34 | 308 | 0.45 | 1.09 | 0.42 | yes |
+
+On fact sheets (development companies, every group, for this check only) against the daily tables: eight in ten non-financials are within
+13% of each other in every market, and the largest gap is 1.41 times. Two have no regression value: RVMD, without sales, and IRM, a REIT.
+
+| market | form | companies | median sheet over table | p10 | p90 | largest | no value |
+|---|---|---|---|---|---|---|---|
+| cn | financial | 3 | 1.00 | 1.00 | 1.01 | 1.01 | 0 |
+| cn | other | 34 | 0.98 | 0.92 | 1.02 | 1.21 | 0 |
+| hk | financial | 4 | 0.98 | 0.95 | 1.00 | 1.05 | 0 |
+| hk | other | 31 | 0.99 | 0.91 | 1.05 | 1.41 | 0 |
+| us | financial | 4 | 0.98 | 0.95 | 1.00 | 1.06 | 0 |
+| us | other | 32 | 0.99 | 0.87 | 1.02 | 1.27 | 2 |
+
+Today's price is inside today's range for 48% of CN's, 54% of Hong Kong's and 56% of the US's development companies in the groups used (473, 134 and 388
+of them). The range was measured on them, so about half is expected: this isn't an independent check (entry 42 has one).
+
+### The closest companies' multiple
+
+Non-financials with the multiple and ten comparable companies; EV/Sales only for those with an operating loss. `median_error`, `mean_error`,
+`p90_error` and `bias` are in logs. `papers_mean`, `papers_iqr` and `papers_mad` are Liu, Nissim and Thomas's and Cooper and Lambertides's measure, the
+price less the value, over the price. "Industry" is the market's own industry with 10 members or more, else its sector, forward for
+P/E. The US's and Hong Kong's frozen members have no revenue forecasts, so only CN has a forward EV/Sales.
+
+| peers | market | multiple | companies | median_error | mean_error | p90_error | bias | papers_mean | papers_iqr | papers_mad |
+|---|---|---|---|---|---|---|---|---|---|---|
+| industry, median (P/E: forward) | us | P/E, forward | 410 | 0.26 | 0.40 | 0.84 | 0.01 | -0.11 | 0.52 | 0.39 |
+| industry, harmonic mean | us | P/E, forward | 410 | 0.27 | 0.40 | 0.82 | -0.07 | -0.02 | 0.50 | 0.37 |
+| closest 5, median | us | P/E, forward | 410 | 0.26 | 0.38 | 0.81 | -0.01 | -0.13 | 0.53 | 0.40 |
+| closest 10, median | us | P/E, forward | 410 | 0.26 | 0.37 | 0.76 | 0.01 | -0.11 | 0.52 | 0.38 |
+| closest 10, harmonic mean | us | P/E, forward | 410 | 0.26 | 0.38 | 0.77 | -0.08 | -0.02 | 0.48 | 0.35 |
+| closest 20, median | us | P/E, forward | 410 | 0.24 | 0.37 | 0.77 | 0.02 | -0.10 | 0.49 | 0.36 |
+| closest 10 by business and growth, median | us | P/E, forward | 410 | 0.26 | 0.38 | 0.80 | 0.00 | -0.11 | 0.53 | 0.38 |
+| closest 10 by business, growth and margin, median | us | P/E, forward | 410 | 0.24 | 0.39 | 0.79 | 0.02 | -0.15 | 0.48 | 0.42 |
+| industry, median (P/E: forward) | us | EV/Sales, operating loss, trailing | 30 | 1.19 | 1.47 | 3.56 | -0.19 | -1.84 | 1.67 | 2.59 |
+| industry, harmonic mean | us | EV/Sales, operating loss, trailing | 30 | 1.40 | 1.61 | 3.34 | -0.54 | -0.94 | 1.26 | 1.87 |
+| closest 5, median | us | EV/Sales, operating loss, trailing | 30 | 0.46 | 0.89 | 1.99 | -0.08 | -0.92 | 0.83 | 1.45 |
+| closest 10, median | us | EV/Sales, operating loss, trailing | 30 | 0.77 | 1.02 | 2.27 | -0.10 | -0.60 | 1.36 | 1.22 |
+| closest 10, harmonic mean | us | EV/Sales, operating loss, trailing | 30 | 0.92 | 1.12 | 2.65 | -0.25 | -0.45 | 1.29 | 1.17 |
+| closest 20, median | us | EV/Sales, operating loss, trailing | 30 | 0.68 | 1.06 | 2.82 | -0.10 | -0.85 | 1.40 | 1.46 |
+| closest 10 by business and growth, median | us | EV/Sales, operating loss, trailing | 30 | 0.69 | 1.11 | 2.45 | -0.09 | -1.21 | 1.37 | 1.82 |
+| closest 10 by business, growth and margin, median | us | EV/Sales, operating loss, trailing | 30 | 0.84 | 1.17 | 2.89 | -0.23 | -0.79 | 1.12 | 1.47 |
+| industry, median (P/E: forward) | cn | P/E, forward | 381 | 0.33 | 0.52 | 1.25 | -0.01 | -0.15 | 0.65 | 0.52 |
+| industry, harmonic mean | cn | P/E, forward | 381 | 0.37 | 0.53 | 1.20 | -0.09 | -0.04 | 0.67 | 0.48 |
+| closest 5, median | cn | P/E, forward | 381 | 0.29 | 0.41 | 0.91 | 0.02 | -0.11 | 0.58 | 0.42 |
+| closest 10, median | cn | P/E, forward | 381 | 0.30 | 0.42 | 0.93 | 0.02 | -0.09 | 0.58 | 0.41 |
+| closest 10, harmonic mean | cn | P/E, forward | 381 | 0.29 | 0.43 | 0.90 | -0.05 | -0.02 | 0.62 | 0.39 |
+| closest 20, median | cn | P/E, forward | 381 | 0.33 | 0.46 | 1.05 | -0.00 | -0.07 | 0.62 | 0.43 |
+| closest 10 by business and growth, median | cn | P/E, forward | 381 | 0.32 | 0.47 | 1.11 | -0.00 | -0.12 | 0.64 | 0.47 |
+| closest 10 by business, growth and margin, median | cn | P/E, forward | 381 | 0.33 | 0.46 | 1.04 | 0.03 | -0.14 | 0.66 | 0.47 |
+| industry, median (P/E: forward) | cn | EV/Sales, operating loss, trailing | 43 | 0.71 | 0.85 | 1.66 | -0.32 | -0.11 | 1.14 | 0.77 |
+| industry, harmonic mean | cn | EV/Sales, operating loss, trailing | 43 | 0.87 | 1.02 | 2.00 | -0.68 | 0.21 | 0.80 | 0.66 |
+| closest 5, median | cn | EV/Sales, operating loss, trailing | 43 | 0.45 | 0.67 | 1.49 | -0.33 | 0.12 | 0.64 | 0.52 |
+| closest 10, median | cn | EV/Sales, operating loss, trailing | 43 | 0.49 | 0.67 | 1.50 | -0.40 | 0.17 | 0.65 | 0.50 |
+| closest 10, harmonic mean | cn | EV/Sales, operating loss, trailing | 43 | 0.63 | 0.73 | 1.45 | -0.63 | 0.34 | 0.55 | 0.47 |
+| closest 20, median | cn | EV/Sales, operating loss, trailing | 43 | 0.56 | 0.74 | 1.56 | -0.48 | 0.16 | 0.56 | 0.57 |
+| closest 10 by business and growth, median | cn | EV/Sales, operating loss, trailing | 43 | 0.72 | 0.91 | 1.92 | -0.33 | -0.06 | 1.01 | 0.73 |
+| closest 10 by business, growth and margin, median | cn | EV/Sales, operating loss, trailing | 43 | 0.77 | 0.98 | 2.01 | -0.69 | 0.22 | 0.76 | 0.66 |
+| industry, median (P/E: forward) | cn | EV/Sales, operating loss, forward | 34 | 0.56 | 0.72 | 1.42 | -0.29 | -0.02 | 0.87 | 0.63 |
+| industry, harmonic mean | cn | EV/Sales, operating loss, forward | 34 | 0.80 | 0.89 | 1.61 | -0.76 | 0.22 | 0.66 | 0.62 |
+| closest 5, median | cn | EV/Sales, operating loss, forward | 34 | 0.38 | 0.50 | 1.06 | -0.06 | 0.04 | 0.60 | 0.42 |
+| closest 10, median | cn | EV/Sales, operating loss, forward | 34 | 0.42 | 0.53 | 1.00 | -0.33 | 0.13 | 0.57 | 0.43 |
+| closest 10, harmonic mean | cn | EV/Sales, operating loss, forward | 34 | 0.61 | 0.61 | 1.01 | -0.55 | 0.28 | 0.49 | 0.43 |
+| closest 20, median | cn | EV/Sales, operating loss, forward | 34 | 0.53 | 0.63 | 1.20 | -0.37 | 0.12 | 0.64 | 0.52 |
+| closest 10 by business and growth, median | cn | EV/Sales, operating loss, forward | 34 | 0.54 | 0.66 | 1.05 | -0.35 | -0.01 | 0.92 | 0.57 |
+| closest 10 by business, growth and margin, median | cn | EV/Sales, operating loss, forward | 34 | 0.62 | 0.77 | 1.76 | -0.41 | 0.16 | 0.65 | 0.58 |
+| industry, median (P/E: forward) | hk | P/E, forward | 154 | 0.33 | 0.46 | 0.93 | -0.02 | -0.13 | 0.66 | 0.47 |
+| industry, harmonic mean | hk | P/E, forward | 154 | 0.37 | 0.49 | 1.00 | -0.18 | 0.01 | 0.62 | 0.44 |
+| closest 5, median | hk | P/E, forward | 154 | 0.28 | 0.41 | 0.78 | 0.01 | -0.11 | 0.55 | 0.41 |
+| closest 10, median | hk | P/E, forward | 154 | 0.31 | 0.41 | 0.78 | -0.03 | -0.10 | 0.58 | 0.42 |
+| closest 10, harmonic mean | hk | P/E, forward | 154 | 0.34 | 0.44 | 0.88 | -0.11 | -0.00 | 0.53 | 0.40 |
+| closest 20, median | hk | P/E, forward | 154 | 0.29 | 0.44 | 0.93 | -0.03 | -0.12 | 0.57 | 0.45 |
+| closest 10 by business and growth, median | hk | P/E, forward | 154 | 0.31 | 0.42 | 0.88 | -0.02 | -0.11 | 0.56 | 0.44 |
+| closest 10 by business, growth and margin, median | hk | P/E, forward | 154 | 0.30 | 0.41 | 0.86 | -0.07 | -0.10 | 0.58 | 0.42 |
+| closest 10 of both homes, median | hk | P/E, forward | 154 | 0.32 | 0.41 | 0.77 | -0.07 | -0.07 | 0.55 | 0.41 |
+| industry, median (P/E: forward) | hk | EV/Sales, operating loss, trailing | 39 | 0.51 | 0.87 | 1.92 | -0.42 | 0.22 | 0.94 | 0.49 |
+| industry, harmonic mean | hk | EV/Sales, operating loss, trailing | 39 | 1.53 | 1.67 | 3.44 | -1.53 | 0.60 | 0.49 | 0.65 |
+| closest 5, median | hk | EV/Sales, operating loss, trailing | 39 | 0.55 | 0.78 | 1.38 | -0.49 | 0.10 | 0.79 | 0.61 |
+| closest 10, median | hk | EV/Sales, operating loss, trailing | 39 | 0.57 | 0.75 | 1.33 | -0.37 | 0.10 | 0.86 | 0.54 |
+| closest 10, harmonic mean | hk | EV/Sales, operating loss, trailing | 39 | 0.81 | 1.13 | 2.49 | -0.81 | 0.35 | 0.77 | 0.56 |
+| closest 20, median | hk | EV/Sales, operating loss, trailing | 39 | 0.55 | 0.81 | 1.46 | -0.37 | 0.09 | 0.91 | 0.58 |
+| closest 10 by business and growth, median | hk | EV/Sales, operating loss, trailing | 39 | 0.68 | 0.86 | 1.81 | -0.42 | 0.04 | 0.82 | 0.66 |
+| closest 10 by business, growth and margin, median | hk | EV/Sales, operating loss, trailing | 39 | 0.53 | 0.83 | 1.93 | -0.36 | 0.13 | 0.87 | 0.56 |
+| closest 10 of both homes, median | hk | EV/Sales, operating loss, trailing | 39 | 0.54 | 0.80 | 1.45 | -0.21 | 0.01 | 1.01 | 0.60 |
+
+Pairs, on the same companies (90% ranges over 4,000 resamples of the companies):
+
+| market | multiple | mean size of the log error: of | less that of | difference (90% range) |
+|---|---|---|---|---|
+| us | P/E, forward | closest 5, median | closest 10, median | +0.010 (-0.002 to +0.021) |
+| us | P/E, forward | closest 20, median | closest 10, median | -0.006 (-0.017 to +0.003) |
+| us | P/E, forward | closest 10, median | closest 10, harmonic mean | -0.003 (-0.013 to +0.007) |
+| us | P/E, forward | closest 10, median | industry, median (P/E: forward) | -0.023 (-0.042 to -0.003) |
+| us | P/E, forward | closest 10 by business and growth, median | closest 10, median | +0.009 (-0.008 to +0.025) |
+| us | EV/Sales, operating loss, trailing | closest 5, median | closest 10, median | -0.128 (-0.221 to -0.036) |
+| us | EV/Sales, operating loss, trailing | closest 20, median | closest 10, median | +0.037 (-0.021 to +0.099) |
+| us | EV/Sales, operating loss, trailing | closest 10, median | closest 10, harmonic mean | -0.098 (-0.182 to -0.023) |
+| us | EV/Sales, operating loss, trailing | closest 10, median | industry, median (P/E: forward) | -0.447 (-0.566 to -0.331) |
+| us | EV/Sales, operating loss, trailing | closest 10 by business and growth, median | closest 10, median | +0.094 (-0.009 to +0.198) |
+| cn | P/E, forward | closest 5, median | closest 10, median | -0.007 (-0.025 to +0.011) |
+| cn | P/E, forward | closest 20, median | closest 10, median | +0.042 (+0.027 to +0.057) |
+| cn | P/E, forward | closest 10, median | closest 10, harmonic mean | -0.018 (-0.029 to -0.007) |
+| cn | P/E, forward | closest 10, median | industry, median (P/E: forward) | -0.100 (-0.128 to -0.073) |
+| cn | P/E, forward | closest 10 by business and growth, median | closest 10, median | +0.054 (+0.033 to +0.074) |
+| cn | EV/Sales, operating loss, trailing | closest 5, median | closest 10, median | -0.007 (-0.065 to +0.043) |
+| cn | EV/Sales, operating loss, trailing | closest 20, median | closest 10, median | +0.066 (+0.028 to +0.104) |
+| cn | EV/Sales, operating loss, trailing | closest 10, median | closest 10, harmonic mean | -0.055 (-0.120 to +0.016) |
+| cn | EV/Sales, operating loss, trailing | closest 10, median | industry, median (P/E: forward) | -0.180 (-0.273 to -0.085) |
+| cn | EV/Sales, operating loss, trailing | closest 10 by business and growth, median | closest 10, median | +0.237 (+0.133 to +0.341) |
+| cn | EV/Sales, operating loss, forward | closest 5, median | closest 10, median | -0.026 (-0.094 to +0.045) |
+| cn | EV/Sales, operating loss, forward | closest 20, median | closest 10, median | +0.104 (+0.050 to +0.159) |
+| cn | EV/Sales, operating loss, forward | closest 10, median | closest 10, harmonic mean | -0.083 (-0.144 to -0.019) |
+| cn | EV/Sales, operating loss, forward | closest 10, median | industry, median (P/E: forward) | -0.188 (-0.287 to -0.091) |
+| cn | EV/Sales, operating loss, forward | closest 10 by business and growth, median | closest 10, median | +0.125 (+0.053 to +0.198) |
+| hk | P/E, forward | closest 5, median | closest 10, median | +0.005 (-0.022 to +0.033) |
+| hk | P/E, forward | closest 20, median | closest 10, median | +0.028 (+0.004 to +0.054) |
+| hk | P/E, forward | closest 10, median | closest 10, harmonic mean | -0.034 (-0.061 to -0.009) |
+| hk | P/E, forward | closest 10, median | industry, median (P/E: forward) | -0.052 (-0.087 to -0.021) |
+| hk | P/E, forward | closest 10 by business and growth, median | closest 10, median | +0.015 (-0.012 to +0.045) |
+| hk | EV/Sales, operating loss, trailing | closest 5, median | closest 10, median | +0.032 (-0.053 to +0.118) |
+| hk | EV/Sales, operating loss, trailing | closest 20, median | closest 10, median | +0.066 (+0.007 to +0.131) |
+| hk | EV/Sales, operating loss, trailing | closest 10, median | closest 10, harmonic mean | -0.389 (-0.674 to -0.155) |
+| hk | EV/Sales, operating loss, trailing | closest 10, median | industry, median (P/E: forward) | -0.125 (-0.278 to +0.020) |
+| hk | EV/Sales, operating loss, trailing | closest 10 by business and growth, median | closest 10, median | +0.111 (-0.004 to +0.234) |
+
+- **Five, ten or twenty.** For P/E five and ten can't be told apart in any market; twenty is worse in CN and Hong Kong (+0.042 and +0.028).
+  Margin and size help measurably only in CN (+0.054 without them; +0.009 in the US and +0.015 in Hong Kong, whose ranges hold 0). For the US's 30 loss-makers five is
+  better, in no other market. Ten is kept: Cooper and Lambertides's number (and five as good when their growth is within a
+  point of the company's, in 80% of cases), and Damodaran's floor.
+- **The harmonic mean or the median.** Liu, Nissim and Thomas find the harmonic mean better. On their measure these data agree: its mean error is -0.02 in
+  the US and CN and 0.00 in Hong Kong (P/E, ten companies), and the median's -0.09 to -0.11. In logs the harmonic mean
+  is too low (-0.05 to -0.11, EV/Sales -0.25 to -0.81) and the median isn't for P/E (-0.03 to +0.02). For EV/Sales the median is
+  too low too (-0.10 to -0.40). No conflict: two measures.
+- **EV/Sales for loss-makers says little:** a median error of 0.77 (US), 0.49 (CN; 0.42 forward) and 0.57 (Hong Kong) is
+  a price typically 1.5 to 2.2 times too high or low, on 30 to 43 companies.
+
+Whose industries decide "the same business" (forward P/E, ten companies, only those Damodaran classes), run after Novo Nordisk, which he
+doesn't class, was set beside tobacco companies, which the US source calls health care. No market's is clearly better (each 90% range holds 0 or ends at it), and Damodaran leaves out many
+companies, so each market's own stays:
+
+| market | companies | own: median error | his: median error | own: mean error | his: mean error | his less own, mean (90% range) | members he doesn't class |
+|---|---|---|---|---|---|---|---|
+| us | 319 | 0.252 | 0.267 | 0.372 | 0.356 | -0.016 (-0.032 to +0.000) | 129 of 656 |
+| cn | 357 | 0.303 | 0.274 | 0.415 | 0.410 | -0.005 (-0.030 to +0.020) | 48 of 718 |
+| hk | 129 | 0.312 | 0.306 | 0.403 | 0.428 | +0.025 (-0.000 to +0.054) | 67 of 351 |
+
+### Against later returns
+
+The bench's past test (development companies, returns to 2023-06-30; thirds against their sector's average; intervals from blocks of
+whole dates). The regression is the shipped one in every group, each company valued by a fit without it. The rows for E/P, B/P and the other measures equal
+stage 36's. At 36 months there are too few dates for an interval. **The regression's gap doesn't predict 12-month returns in any market** (rank correlations -0.006, 0.025 and 0.046 in
+the US, CN and Hong Kong, every range across 0). Nor do E/P and B/P, but for CN's E/P, barely (0.058, from 0.002 to 0.113). (The full table in past_stage40.md has the US's
+own-history P/E and P/B at 0.141 and 0.154 with ranges above 0, on 3 dates, too few to mean much.) The forward multiples can't be tested: the first dated forecasts here are from 2026.
+
+| market | horizon | method | dates | names/date | rank_corr | rank_corr_90% | cheap_minus_dear | cheap_minus_dear_90% |
+|---|---|---|---|---|---|---|---|---|
+| cn | 12m | ep | 4 | 498.500 | 0.058 | +0.002..+0.113 | -0.007 | -0.082..+0.057 |
+| cn | 12m | bp | 4 | 498.500 | 0.092 | -0.049..+0.234 | -0.008 | -0.140..+0.124 |
+| cn | 12m | regression | 4 | 488.250 | 0.025 | -0.099..+0.149 | -0.031 | -0.150..+0.088 |
+| cn | 36m | ep | 2 | 496.000 | 0.085 |  | -0.017 |  |
+| cn | 36m | bp | 2 | 496.000 | 0.046 |  | -0.111 |  |
+| cn | 36m | regression | 2 | 481.500 | 0.029 |  | -0.107 |  |
+| us | 12m | ep | 5 | 390.600 | -0.021 | -0.138..+0.084 | -0.049 | -0.127..+0.036 |
+| us | 12m | bp | 5 | 390.600 | -0.008 | -0.126..+0.106 | -0.017 | -0.123..+0.084 |
+| us | 12m | regression | 5 | 374.600 | -0.006 | -0.178..+0.165 | 0.010 | -0.130..+0.146 |
+| us | 36m | ep | 3 | 348.333 | -0.003 |  | -0.086 |  |
+| us | 36m | bp | 3 | 348.333 | -0.011 |  | -0.064 |  |
+| us | 36m | regression | 3 | 334.000 | 0.016 |  | -0.002 |  |
+| hk | 12m | ep | 6 | 248.333 | 0.040 | -0.034..+0.114 | -0.054 | -0.139..+0.031 |
+| hk | 12m | bp | 6 | 248.333 | 0.051 | -0.059..+0.177 | -0.037 | -0.157..+0.078 |
+| hk | 12m | regression | 6 | 244.500 | 0.046 | -0.074..+0.170 | -0.009 | -0.137..+0.105 |
+| hk | 36m | ep | 4 | 248.750 | 0.065 |  | -0.094 |  |
+| hk | 36m | bp | 4 | 248.750 | 0.058 |  | -0.087 |  |
+| hk | 36m | regression | 4 | 244.000 | -0.011 |  | -0.120 |  |
+
+**Part of the published result isn't found here, so the study was built as it was, then changed one thing at a time** (rule 12). Every
+month end from 2018 (CN: 2019) to 2023-05, non-financials, every company in the fit, development companies' returns. The
+signal is value over price; the spread is the cheapest fifth (or third) less the dearest, in % a month (`thirds, 12 months` in % over the 12
+months), with 90% ranges from blocks of 12 months. The paper's are fifths, from its least squares with a constant: in the US
++0.42% equal-weighted and +0.55% by value (1987-2012), then +0.26% and +0.23% (1993-2016, not significant); +1.23% and +1.24% in emerging markets, China among them. With its Theil-Sen in the US, 8.2% a year equal-weighted and 5.8% by value (0.68% and 0.48% a month).
+
+| market | signal | months | companies | fifths, next month, % | the same by value, % | against the sector, % | thirds, % | thirds, 12 months, against the sector, % | by value, without the 50 largest, % |
+|---|---|---|---|---|---|---|---|---|---|
+| us | as built: levels, a constant, least squares | 65 | 324.65 | -0.09 (-0.58 to +0.67) | -0.87 (-1.38 to -0.26) | -0.11 (-0.60 to +0.68) | -0.00 (-0.37 to +0.58) | +0.46 (-2.58 to +7.11) | -0.14 (-0.70 to +0.80) |
+| us | Theil-Sen instead of least squares | 65 | 324.65 | +0.72 (+0.06 to +1.48) | -0.34 (-1.02 to +0.53) | +0.60 (-0.06 to +1.36) | +0.49 (-0.04 to +1.10) | +5.74 (-0.15 to +13.98) | +0.22 (-0.49 to +1.12) |
+| us | only book, profit and sales (their footnote 40) | 65 | 324.65 | -0.13 (-0.72 to +0.46) | -0.44 (-1.05 to +0.08) | -0.01 (-0.49 to +0.54) | -0.16 (-0.63 to +0.39) | -0.75 (-4.49 to +5.97) | -0.13 (-0.72 to +0.44) |
+| us | no constant | 65 | 324.65 | -0.21 (-0.72 to +0.52) | +0.03 (-0.75 to +0.82) | -0.17 (-0.67 to +0.59) | -0.11 (-0.58 to +0.50) | -2.72 (-9.09 to +5.44) | -0.20 (-0.74 to +0.58) |
+| us | this stage's regression | 65 | 324.65 | +0.15 (-0.60 to +1.02) | -0.08 (-0.63 to +0.58) | +0.17 (-0.60 to +1.14) | +0.11 (-0.46 to +0.80) | +0.69 (-8.92 to +12.54) | -0.29 (-0.81 to +0.31) |
+| us | book over price, the same companies | 65 | 324.65 | +0.36 (-0.42 to +1.44) | -0.12 (-1.15 to +1.27) | +0.16 (-0.44 to +0.99) | +0.10 (-0.57 to +1.02) | -0.73 (-8.85 to +8.13) | -0.22 (-1.09 to +0.83) |
+| us | profit over price, the same companies | 65 | 324.65 | -0.56 (-1.02 to +0.03) | -0.10 (-0.91 to +0.70) | -0.32 (-0.68 to +0.28) | -0.34 (-0.83 to +0.24) | -3.87 (-8.92 to +2.18) | -0.47 (-0.81 to +0.13) |
+| cn | as built: levels, a constant, least squares | 53 | 441.79 | -0.46 (-1.60 to +0.60) | -0.42 (-1.84 to +0.86) | +0.02 (-0.68 to +0.51) | -0.35 (-1.17 to +0.38) | -2.23 (-8.37 to +2.95) | -0.56 (-1.62 to +0.39) |
+| cn | Theil-Sen instead of least squares | 53 | 441.79 | -0.26 (-1.46 to +0.76) | -0.25 (-1.62 to +0.85) | +0.16 (-0.61 to +0.61) | -0.28 (-1.14 to +0.41) | -2.23 (-8.29 to +2.76) | -0.38 (-1.56 to +0.54) |
+| cn | only book, profit and sales (their footnote 40) | 53 | 441.79 | -0.40 (-1.20 to +0.62) | -0.55 (-1.59 to +0.68) | -0.01 (-0.48 to +0.46) | -0.11 (-0.65 to +0.55) | -0.27 (-4.05 to +3.26) | -0.53 (-1.33 to +0.30) |
+| cn | no constant | 53 | 441.79 | -0.28 (-1.62 to +0.60) | -0.48 (-2.74 to +1.09) | +0.15 (-0.67 to +0.49) | -0.09 (-1.37 to +0.74) | -2.24 (-8.42 to +2.02) | -0.28 (-1.64 to +0.72) |
+| cn | this stage's regression | 53 | 441.79 | +0.00 (-1.24 to +0.53) | -0.29 (-2.53 to +1.07) | -0.05 (-1.23 to +0.48) | -0.02 (-0.99 to +0.40) | -6.53 (-14.60 to -0.56) | -0.07 (-1.52 to +0.55) |
+| cn | book over price, the same companies | 53 | 441.79 | -0.44 (-2.69 to +1.19) | -0.74 (-3.63 to +1.48) | +0.09 (-1.14 to +0.73) | -0.32 (-2.25 to +0.95) | -3.42 (-14.46 to +5.13) | -0.36 (-2.87 to +1.55) |
+| cn | profit over price, the same companies | 53 | 441.79 | -0.49 (-1.33 to +0.37) | -0.88 (-2.55 to +0.53) | -0.15 (-0.68 to +0.25) | -0.29 (-1.28 to +0.42) | -2.15 (-6.59 to +1.82) | -0.50 (-1.64 to +0.53) |
+| hk | as built: levels, a constant, least squares | 65 | 213.35 | +0.46 (-1.04 to +1.86) | +0.10 (-1.82 to +1.82) | +0.22 (-0.95 to +1.27) | +0.27 (-0.90 to +1.43) | -2.36 (-10.92 to +2.43) | +0.19 (-1.52 to +1.98) |
+| hk | Theil-Sen instead of least squares | 65 | 213.35 | +0.40 (-1.05 to +1.81) | +0.39 (-0.98 to +1.83) | +0.12 (-1.13 to +1.24) | +0.43 (-0.61 to +1.36) | +0.25 (-6.78 to +4.44) | +0.34 (-0.93 to +1.48) |
+| hk | only book, profit and sales (their footnote 40) | 65 | 213.35 | +0.24 (-1.19 to +1.66) | -0.27 (-2.00 to +1.31) | +0.08 (-1.05 to +1.10) | +0.20 (-1.11 to +1.40) | -3.41 (-14.48 to +2.81) | -0.30 (-1.77 to +1.19) |
+| hk | no constant | 65 | 213.35 | +0.12 (-1.46 to +1.54) | -0.43 (-2.82 to +1.64) | -0.01 (-1.16 to +0.86) | +0.26 (-1.06 to +1.60) | -2.43 (-10.66 to +2.76) | -0.47 (-2.18 to +1.22) |
+| hk | this stage's regression | 65 | 213.35 | +0.42 (-0.86 to +1.72) | +0.19 (-1.58 to +1.86) | +0.47 (-0.79 to +1.79) | +0.29 (-0.88 to +1.49) | +4.32 (-9.76 to +17.20) | +0.69 (-0.69 to +1.92) |
+| hk | book over price, the same companies | 65 | 213.35 | -0.00 (-2.20 to +2.34) | +0.06 (-2.43 to +2.34) | -0.28 (-1.95 to +1.31) | +0.11 (-1.86 to +2.04) | -0.01 (-15.65 to +11.85) | +0.19 (-2.07 to +2.40) |
+| hk | profit over price, the same companies | 65 | 213.35 | -0.14 (-1.96 to +1.59) | +0.10 (-2.92 to +2.43) | -0.23 (-1.55 to +0.88) | -0.05 (-1.53 to +1.50) | -5.67 (-17.56 to +3.90) | -0.28 (-2.45 to +1.73) |
+
+| market | signal | fifths, next month, to 2020, % | fifths, next month, from 2021, % | the same by value, to 2020, % | the same by value, from 2021, % |
+|---|---|---|---|---|---|
+| us | as built: levels, a constant, least squares | -0.22 (-1.23 to +0.44) | +0.08 (-0.44 to +0.75) | -1.01 (-1.76 to -0.60) | -0.68 (-1.61 to +0.22) |
+| us | Theil-Sen instead of least squares | +0.38 (-0.84 to +1.21) | +1.13 (+0.68 to +1.80) | -0.88 (-1.73 to -0.65) | +0.34 (-0.28 to +1.50) |
+| us | only book, profit and sales (their footnote 40) | -0.40 (-1.27 to +0.00) | +0.20 (-0.53 to +0.73) | -0.75 (-1.46 to -0.32) | -0.06 (-0.70 to +0.92) |
+| us | no constant | -0.70 (-1.24 to -0.35) | +0.39 (-0.05 to +1.40) | -0.44 (-1.08 to +0.31) | +0.61 (+0.01 to +1.93) |
+| us | this stage's regression | -0.44 (-1.50 to +0.14) | +0.88 (+0.06 to +1.80) | -0.41 (-1.10 to -0.33) | +0.32 (-0.34 to +1.47) |
+| us | book over price, the same companies | -0.28 (-1.18 to -0.10) | +1.15 (+0.38 to +2.65) | -1.03 (-2.18 to -0.87) | +1.01 (+0.31 to +3.11) |
+| us | profit over price, the same companies | -1.04 (-1.46 to -0.53) | +0.03 (-0.33 to +0.73) | -0.55 (-1.21 to +0.04) | +0.47 (-0.24 to +1.95) |
+| cn | as built: levels, a constant, least squares | -2.27 (-2.55 to -1.45) | +1.05 (+0.03 to +1.63) | -2.59 (-3.02 to -1.75) | +1.38 (+0.23 to +2.08) |
+| cn | Theil-Sen instead of least squares | -2.12 (-2.38 to -1.13) | +1.28 (+0.36 to +1.81) | -2.30 (-2.69 to -1.44) | +1.45 (+0.36 to +1.97) |
+| cn | only book, profit and sales (their footnote 40) | -1.90 (-1.94 to -0.75) | +0.84 (-0.07 to +1.54) | -2.27 (-2.53 to -1.47) | +0.87 (-0.20 to +1.76) |
+| cn | no constant | -2.05 (-2.65 to -1.44) | +1.18 (-0.13 to +1.78) | -3.18 (-4.39 to -2.25) | +1.76 (+0.20 to +2.88) |
+| cn | this stage's regression | -1.41 (-1.70 to -0.89) | +1.17 (-0.27 to +1.63) | -3.17 (-4.15 to -1.92) | +2.10 (+0.63 to +2.65) |
+| cn | book over price, the same companies | -3.49 (-4.54 to -3.02) | +2.09 (+0.43 to +2.80) | -4.65 (-5.73 to -3.14) | +2.49 (+0.99 to +3.46) |
+| cn | profit over price, the same companies | -1.32 (-2.15 to -0.76) | +0.20 (-0.94 to +1.35) | -2.85 (-3.77 to -1.88) | +0.75 (-0.68 to +2.20) |
+| hk | as built: levels, a constant, least squares | -1.18 (-2.42 to +0.56) | +2.51 (+2.20 to +3.16) | -2.05 (-3.20 to +0.12) | +2.77 (+2.11 to +3.45) |
+| hk | Theil-Sen instead of least squares | -1.30 (-2.20 to +0.12) | +2.50 (+2.12 to +3.27) | -1.28 (-1.91 to -0.16) | +2.47 (+1.81 to +3.44) |
+| hk | only book, profit and sales (their footnote 40) | -1.39 (-2.66 to +0.48) | +2.26 (+1.63 to +2.99) | -2.25 (-3.31 to -0.11) | +2.18 (+1.20 to +2.90) |
+| hk | no constant | -1.56 (-3.00 to +0.37) | +2.20 (+0.95 to +3.22) | -2.88 (-4.59 to -0.21) | +2.61 (+1.10 to +3.90) |
+| hk | this stage's regression | -1.18 (-2.30 to +0.27) | +2.41 (+1.37 to +3.15) | -1.86 (-2.81 to -0.15) | +2.73 (+1.67 to +3.86) |
+| hk | book over price, the same companies | -2.60 (-4.46 to -0.09) | +3.23 (+1.09 to +5.30) | -2.62 (-4.43 to -0.39) | +3.40 (+1.88 to +5.15) |
+| hk | profit over price, the same companies | -1.86 (-3.37 to +0.56) | +1.99 (-0.71 to +4.04) | -3.10 (-4.96 to -0.19) | +4.06 (+1.05 to +5.60) |
+
+- **The US by value:** -0.87% a month (-1.38% to -0.26%), below the published range. Equal-weighted (-0.09%, -0.58% to +0.67%) holds
+  both published figures. Without the 50 largest the one by value is -0.14% (-0.70% to +0.80%), which holds them too. The paper says the same of its own: a few of the largest companies decide a value-weighted average. That range is wide enough to hold almost any
+  result, so it is consistent with this cause and doesn't prove it. **With Theil-Sen the US agrees with the paper:** +0.72% equal-weighted (+0.06% to
+  +1.48%) for its 0.68%, and by value -0.34% (-1.02% to +0.53%), which holds its 0.48%. On the shipped form Theil-Sen changes no error (above), and no choice rests on returns.
+- **CN:** -0.46% equal-weighted (-1.60% to +0.60%), below the emerging markets' +1.23%. To 2020 it is -2.27% and
+  from 2021 +1.05%. Book over price over the same companies does the same (-3.49%, then +2.09%). So the years in which cheap stocks lost are consistent with it. Those later years alone are no evidence for it, the paper gives no figure for China, and the gap
+  from the emerging markets' isn't explained any further. **The shipped regression went the wrong way over 12 months:** the cheapest third less the dearest is -6.53% against the sector (-14.60% to
+  -0.56%), and its next-month fifths were -1.41% to 2020 (-1.70% to -0.89%) and +1.17% after (-0.27% to +1.63%).
+- **Hong Kong** isn't in the paper. Its spreads are near zero with wide ranges (as built +0.46%, -1.04% to +1.86%), and its history has only companies that are still listed.
+- **Not tested:** their 28 accounts against 5 and the year before's sales here (their footnote 40: three accounts give about half
+  the alpha, and here three accounts differ little from six). Their universe has the small companies, where Hou and
+  others find the largest spreads (0.92% a month, against 0.46% for the big ones). Our history can't go back further.
+
+### Before and after (development companies)
+
+The only figures that change are the closest companies' check, where a company has one, and what follows from it. Types, rates,
+market ratios, absolute values and prices are equal on all 160 rows. Of the 132 development rows 125 had a value before and 124 have
+one after. The value the rating reads changes for two: 沪硅产业 (688126), whose main method is EV/Sales (0.56 → 0.38 of its price), and 粤电力A
+(000539), which has none any more (不评级): its DCF was 0 and its stand-in, EV/Sales, is now 0 as well. The ten closest power companies
+sell at 1.73 times next year's sales, less than its debt and minorities; the industry's median gave 4 times its price. The median value over price goes from 0.90 to 0.83 in CN and is
+0.83 both times without it; Hong Kong's 0.97 and the US's 1.22 don't change. No regression moves any of these (a test).
+
+**Ratings: 7 of 125 change.** 粤电力A goes from 持有 to 不评级, and 沪硅产业 to 卖出: its value is lower and its ten companies' multiples are
+closer together, so its uncertainty level is no longer the widest, whose 卖出 needs four times the value. The other five follow the cross-check votes: 600105, TRMB and 09678
+go from 持有 to 卖出 (the check no longer votes 买入 against the DCF), 600579 from 卖出 to 持有 and SONY from 买入 to 持有 (the check now
+votes the other way). Some method's view changes for 35 of the 132. At least one cross-check differs from the main method in 63% (CN; before, 62%), 61% (Hong Kong; 58%) and 57% (US; 57%) of those with one.
+
+The check's move, with each change switched on in turn. "Forward or trailing on both sides" keeps the
+industry's companies and puts both sides on the same basis (P/E: forward, or trailing without a forecast; EV/Sales: trailing), then rolls the value a year on; "the 10 closest" then swaps the
+companies (and EV/Sales to forward in CN where both sides have forecasts). **The control, the old rule recomputed, equals `before40` on all 83 checks.** The two steps are
+means, in logs, over the checks above zero both times:
+
+| market | check | before | after | at 0 after | value over price | median move | mean: forward or trailing on both sides, then a year on | mean: the 10 closest | 90th percentile size of move | largest |
+|---|---|---|---|---|---|---|---|---|---|---|
+| cn | EV/Sales | 6 | 6 | 1 | 0.70 → 0.51 | -0.09 | -0.16 | +0.22 | 0.59 | 688361 +0.59 |
+| cn | P/E | 23 | 21 | 0 | 1.35 → 1.01 | -0.18 | -0.29 | +0.05 | 0.93 | 000039 -1.53 |
+| hk | EV/Sales | 9 | 9 | 1 | 1.16 → 0.79 | -0.30 | -0.27 | +0.13 | 0.56 | 09866 +0.57 |
+| hk | P/E | 19 | 19 | 0 | 1.11 → 0.93 | -0.19 | -0.21 | -0.03 | 0.50 | 00688 -0.73 |
+| us | EV/Sales | 4 | 4 | 0 | 3.18 → 1.80 | -0.31 | -0.11 | -0.21 | 0.87 | HMC -0.88 |
+| us | P/E | 22 | 22 | 0 | 1.39 → 1.02 | -0.26 | -0.23 | -0.03 | 0.49 | ZTS -0.96 |
+
+| market | check | type | before | after | at 0 after | value over price | median move | mean: forward or trailing on both sides, then a year on | mean: the 10 closest | 90th percentile size of move | largest |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | EV/Sales | loss_making | 6 | 6 | 1 | 0.70 → 0.51 | -0.09 | -0.16 | +0.22 | 0.59 | 688361 +0.59 |
+| cn | P/E | fast_grower | 8 | 8 | 0 | 1.32 → 0.98 | -0.14 | -0.19 | +0.02 | 0.75 | 002371 -1.20 |
+| cn | P/E | ordinary | 15 | 13 | 0 | 1.46 → 1.01 | -0.28 | -0.36 | +0.07 | 0.87 | 000039 -1.53 |
+| hk | EV/Sales | loss_making | 9 | 9 | 1 | 1.16 → 0.79 | -0.30 | -0.27 | +0.13 | 0.56 | 09866 +0.57 |
+| hk | P/E | fast_grower | 7 | 7 | 0 | 1.02 → 0.79 | -0.19 | -0.16 | -0.03 | 0.42 | 01304 -0.49 |
+| hk | P/E | ordinary | 12 | 12 | 0 | 1.27 → 1.11 | -0.24 | -0.24 | -0.03 | 0.52 | 00688 -0.73 |
+| us | EV/Sales | loss_making | 4 | 4 | 0 | 3.18 → 1.80 | -0.31 | -0.11 | -0.21 | 0.87 | HMC -0.88 |
+| us | P/E | fast_grower | 2 | 2 | 0 | 1.19 → 1.36 | +0.14 | -0.32 | +0.46 | 0.16 | DASH +0.16 |
+| us | P/E | ordinary | 20 | 20 | 0 | 1.39 → 1.02 | -0.26 | -0.22 | -0.08 | 0.50 | ZTS -0.96 |
+
+| market | check | size_third | before | after | at 0 after | value over price | median move | mean: forward or trailing on both sides, then a year on | mean: the 10 closest | 90th percentile size of move | largest |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | EV/Sales | high | 2 | 2 | 0 | 0.46 → 0.51 | +0.10 | -0.32 | +0.42 | 0.57 | 688361 +0.59 |
+| cn | EV/Sales | low | 2 | 2 | 0 | 0.56 → 0.88 | +0.25 | +0.06 | +0.18 | 0.53 | 600579 +0.58 |
+| cn | EV/Sales | mid | 2 | 2 | 1 | 3.28 → 0.83 | -0.40 | -0.28 | -0.12 | 0.40 | 688052 -0.40 |
+| cn | P/E | high | 8 | 8 | 0 | 1.32 → 0.76 | -0.34 | -0.30 | -0.22 | 1.30 | 000039 -1.53 |
+| cn | P/E | low | 8 | 7 | 0 | 1.39 → 1.12 | +0.28 | -0.15 | +0.10 | 0.73 | 300613 -0.93 |
+| cn | P/E | mid | 7 | 6 | 0 | 1.58 → 1.08 | -0.13 | -0.46 | +0.36 | 0.49 | 600105 -0.60 |
+| hk | EV/Sales | high | 3 | 3 | 0 | 0.68 → 0.55 | -0.21 | -0.25 | +0.24 | 0.53 | 09866 +0.57 |
+| hk | EV/Sales | low | 3 | 3 | 0 | 1.70 → 1.08 | +0.07 | -0.35 | +0.28 | 0.40 | 09678 -0.45 |
+| hk | EV/Sales | mid | 3 | 3 | 1 | 1.69 → 0.79 | -0.47 | -0.20 | -0.27 | 0.53 | 02419 -0.55 |
+| hk | P/E | high | 6 | 6 | 0 | 1.33 → 1.14 | -0.23 | -0.32 | +0.02 | 0.53 | 00688 -0.73 |
+| hk | P/E | low | 7 | 7 | 0 | 0.92 → 0.56 | -0.36 | -0.24 | -0.07 | 0.51 | 06666 -0.54 |
+| hk | P/E | mid | 6 | 6 | 0 | 1.09 → 0.93 | -0.13 | -0.07 | -0.04 | 0.24 | 02245 -0.30 |
+| us | EV/Sales | high | 1 | 1 | 0 | 5.33 → 2.29 | -0.84 | -0.05 | -0.79 | 0.84 | MT -0.84 |
+| us | EV/Sales | low | 2 | 2 | 0 | 0.68 → 0.85 | +0.22 | -0.21 | +0.43 | 0.22 | U +0.22 |
+| us | EV/Sales | mid | 1 | 1 | 0 | 10.53 → 4.36 | -0.88 | +0.03 | -0.91 | 0.88 | HMC -0.88 |
+| us | P/E | high | 7 | 7 | 0 | 1.12 → 0.90 | -0.15 | -0.16 | +0.02 | 0.33 | SONY -0.43 |
+| us | P/E | low | 8 | 8 | 0 | 1.75 → 1.34 | -0.37 | -0.28 | -0.05 | 0.52 | ZBH -0.57 |
+| us | P/E | mid | 7 | 7 | 0 | 1.46 → 1.02 | -0.26 | -0.25 | -0.06 | 0.60 | ZTS -0.96 |
+
+| market | check | growth_third | before | after | at 0 after | value over price | median move | mean: forward or trailing on both sides, then a year on | mean: the 10 closest | 90th percentile size of move | largest |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | EV/Sales | high | 2 | 2 | 0 | 1.43 → 1.16 | +0.09 | -0.36 | +0.45 | 0.57 | 688361 +0.59 |
+| cn | EV/Sales | low | 2 | 2 | 0 | 0.56 → 0.88 | +0.25 | +0.06 | +0.18 | 0.53 | 600579 +0.58 |
+| cn | EV/Sales | mid | 2 | 2 | 1 | 2.31 → 0.19 | -0.39 | -0.21 | -0.18 | 0.39 | 688126 -0.39 |
+| cn | P/E | high | 8 | 8 | 0 | 1.32 → 0.98 | -0.14 | -0.19 | +0.02 | 0.75 | 002371 -1.20 |
+| cn | P/E | low | 8 | 7 | 0 | 1.22 → 1.01 | -0.13 | -0.33 | +0.11 | 1.17 | 000039 -1.53 |
+| cn | P/E | mid | 7 | 6 | 0 | 1.70 → 1.04 | -0.42 | -0.40 | +0.03 | 0.60 | 688122 -0.60 |
+| hk | EV/Sales | high | 3 | 3 | 0 | 0.68 → 0.55 | -0.21 | -0.29 | +0.09 | 0.40 | 09678 -0.45 |
+| hk | EV/Sales | low | 3 | 3 | 1 | 3.86 → 0.97 | -0.19 | -0.30 | +0.11 | 0.51 | 02419 -0.55 |
+| hk | EV/Sales | mid | 3 | 3 | 0 | 0.94 → 0.79 | -0.38 | -0.24 | +0.18 | 0.53 | 09866 +0.57 |
+| hk | P/E | high | 6 | 6 | 0 | 0.99 → 0.67 | -0.24 | -0.17 | -0.03 | 0.43 | 01304 -0.49 |
+| hk | P/E | low | 6 | 6 | 0 | 1.22 → 1.04 | -0.25 | -0.28 | -0.07 | 0.63 | 00688 -0.73 |
+| hk | P/E | mid | 6 | 6 | 0 | 1.12 → 1.00 | -0.13 | -0.18 | +0.02 | 0.32 | 00268 -0.35 |
+| us | EV/Sales | high | 1 | 1 | 0 | 0.31 → 0.39 | +0.22 | -0.22 | +0.44 | 0.22 | GKOS +0.22 |
+| us | EV/Sales | low | 2 | 2 | 0 | 7.93 → 3.33 | -0.86 | -0.01 | -0.85 | 0.88 | HMC -0.88 |
+| us | EV/Sales | mid | 1 | 1 | 0 | 1.04 → 1.30 | +0.22 | -0.20 | +0.43 | 0.22 | U +0.22 |
+| us | P/E | high | 7 | 7 | 0 | 1.05 → 0.90 | -0.16 | -0.27 | +0.01 | 0.73 | ZTS -0.96 |
+| us | P/E | low | 8 | 8 | 0 | 1.69 → 1.20 | -0.26 | -0.22 | -0.00 | 0.43 | RS -0.49 |
+| us | P/E | mid | 7 | 7 | 0 | 1.29 → 0.98 | -0.26 | -0.20 | -0.10 | 0.42 | SONY -0.43 |
+
+| market | check | margin_third | before | after | at 0 after | value over price | median move | mean: forward or trailing on both sides, then a year on | mean: the 10 closest | 90th percentile size of move | largest |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | EV/Sales | high | 2 | 2 | 1 | 3.28 → 0.83 | -0.40 | -0.28 | -0.12 | 0.40 | 688052 -0.40 |
+| cn | EV/Sales | low | 2 | 2 | 0 | 0.42 → 0.31 | -0.24 | -0.07 | -0.17 | 0.36 | 688126 -0.39 |
+| cn | EV/Sales | mid | 2 | 2 | 0 | 0.60 → 1.08 | +0.59 | -0.18 | +0.77 | 0.59 | 688361 +0.59 |
+| cn | P/E | high | 8 | 6 | 0 | 1.36 → 0.76 | -0.39 | -0.22 | -0.35 | 1.07 | 002371 -1.20 |
+| cn | P/E | low | 8 | 8 | 0 | 0.92 → 0.94 | -0.08 | -0.36 | +0.18 | 0.75 | 000039 -1.53 |
+| cn | P/E | mid | 7 | 7 | 0 | 1.58 → 1.12 | -0.11 | -0.28 | +0.25 | 0.60 | 688122 -0.60 |
+| hk | EV/Sales | high | 3 | 3 | 0 | 1.16 → 0.97 | -0.38 | -0.24 | +0.12 | 0.57 | 09866 +0.57 |
+| hk | EV/Sales | low | 3 | 3 | 1 | 0.68 → 0.32 | -0.30 | -0.21 | -0.09 | 0.36 | 01548 -0.38 |
+| hk | EV/Sales | mid | 3 | 3 | 0 | 1.70 → 1.08 | +0.07 | -0.35 | +0.28 | 0.40 | 09678 -0.45 |
+| hk | P/E | high | 6 | 6 | 0 | 1.20 → 0.98 | -0.24 | -0.28 | +0.01 | 0.40 | 01304 -0.49 |
+| hk | P/E | low | 7 | 7 | 0 | 1.11 → 0.93 | -0.35 | -0.20 | -0.07 | 0.44 | 06666 -0.54 |
+| hk | P/E | mid | 6 | 6 | 0 | 1.12 → 1.00 | -0.11 | -0.16 | -0.03 | 0.53 | 00688 -0.73 |
+| us | EV/Sales | high | 1 | 1 | 0 | 5.33 → 2.29 | -0.84 | -0.05 | -0.79 | 0.84 | MT -0.84 |
+| us | EV/Sales | low | 2 | 2 | 0 | 0.68 → 0.85 | +0.22 | -0.21 | +0.43 | 0.22 | U +0.22 |
+| us | EV/Sales | mid | 1 | 1 | 0 | 10.53 → 4.36 | -0.88 | +0.03 | -0.91 | 0.88 | HMC -0.88 |
+| us | P/E | high | 7 | 7 | 0 | 1.32 → 1.02 | -0.16 | -0.26 | +0.01 | 0.60 | ZTS -0.96 |
+| us | P/E | low | 8 | 8 | 0 | 1.71 → 1.09 | -0.33 | -0.23 | -0.02 | 0.43 | RS -0.49 |
+| us | P/E | mid | 7 | 7 | 0 | 1.29 → 0.99 | -0.25 | -0.21 | -0.09 | 0.49 | ZBH -0.57 |
+
+- **P/E falls by 16% to 23% in every market** (a median move of -0.18 in CN, -0.19 in Hong Kong and -0.26 in the US, in logs), nearly all of it from using one basis (means of -0.29, -0.21 and -0.23): the old one put a trailing multiple, with the
+  peers' growth in it, on next year's profit, and counted that growth twice. The ten companies move its mean by -0.03 to +0.05, with large moves
+  for single companies. The largest is 中集集团 (000039, 43.67 → 9.44): its industry's median trailing P/E gives way to ten machinery companies at 13.45 times next year's earnings. 002371 is next (791.54 → 237.91).
+- **EV/Sales** moves most at the US's industrial loss-makers, whose broad sector had sold at higher multiples: Honda (355.17 → 147.11, a thin equity under its debt) and ArcelorMittal (MT). CN's is
+  forward where both sides have forecasts.
+- **Two CN companies lose their P/E check** (陆家嘴 and 国网英大: 6 and 2 comparable companies; the old rule had no floor), none gains one. Two EV/Sales checks come to 0, where the debt and minorities are worth more than the sales at the closest companies' multiple: 粤电力A's and 万科 H's (02202, 12.24 → 0).
+- **By size, growth and margin:** every third's P/E falls but CN's smallest (+0.28); by type, every group but the US's two fast growers (+0.14), whose closest companies sell at higher multiples than their industries. The slopes of the value the rating reads move by 0.02 at most:
+
+| market | slope on | companies | n | before | rank corr. before | after | rank corr. after |
+|---|---|---|---|---|---|---|---|
+| cn | size | all | 38 | -0.46 | -0.14 | -0.48 | -0.15 |
+| cn | size | over 0.1 both times | 34 | -0.19 | -0.15 | -0.21 | -0.15 |
+| cn | growth | all | 38 | -0.20 | -0.27 | -0.20 | -0.25 |
+| cn | growth | over 0.1 both times | 34 | -0.18 | -0.36 | -0.17 | -0.35 |
+| cn | margin | all | 38 | 0.21 | 0.35 | 0.22 | 0.36 |
+| cn | margin | over 0.1 both times | 34 | 0.10 | 0.24 | 0.12 | 0.26 |
+| hk | size | all | 40 | -0.21 | 0.09 | -0.21 | 0.09 |
+| hk | size | over 0.1 both times | 38 | -0.08 | 0.18 | -0.08 | 0.18 |
+| hk | growth | all | 39 | -0.39 | -0.31 | -0.39 | -0.31 |
+| hk | growth | over 0.1 both times | 37 | -0.18 | -0.26 | -0.18 | -0.26 |
+| hk | margin | all | 40 | 0.16 | 0.45 | 0.16 | 0.45 |
+| hk | margin | over 0.1 both times | 38 | 0.16 | 0.49 | 0.16 | 0.49 |
+| us | size | all | 46 | -0.24 | 0.09 | -0.24 | 0.09 |
+| us | size | over 0.1 both times | 43 | -0.45 | -0.03 | -0.45 | -0.03 |
+| us | growth | all | 43 | 0.46 | 0.04 | 0.46 | 0.04 |
+| us | growth | over 0.1 both times | 40 | -0.05 | -0.06 | -0.05 | -0.06 |
+| us | margin | all | 46 | -0.02 | 0.07 | -0.02 | 0.07 |
+| us | margin | over 0.1 both times | 43 | 0.12 | 0.13 | 0.12 | 0.13 |
+
+### The spot checks (never in the tables; held-out ones were valued as in stage 36)
+
+Their fair values and ratings are the same before and after. Only their cross-check changes, and the regression is new:
+
+| market | code | rating | price | fair value (same before and after) | closest companies' check, 12 months | regression, 12 months (middle half) | its group |
+|---|---|---|---|---|---|---|---|
+| cn | 000858 | 持有 | 72.13 | 105.18 |  | 88.47 (64.24 to 159.59) | 11-50 |
+| cn | 002594 | 持有 | 75.30 | 99.06 | 120.45 → 55.38 (P/E) | 63.69 (46.25 to 114.89) | 11-50 |
+| cn | 600036 | 买入 | 42.09 | 58.43 |  | none: its group or growth fifth isn't allowed | 1-10 |
+| cn | 600276 | 卖出 | 48.78 | 32.19 | 44.60 → 31.51 (P/E) | 37.05 (26.90 to 66.83) | 11-50 |
+| cn | 600519 | 持有 | 1,460.39 | 1,618.24 | 1,340.64 → 1,223.41 (P/E) | none: its group or growth fifth isn't allowed | 1-10 |
+| cn | 601088 | 持有 | 49.57 | 42.42 |  | none: its group or growth fifth isn't allowed | 1-10 |
+| cn | 601318 | 持有 | 56.42 | 64.57 |  | none: its group or growth fifth isn't allowed | 1-10 |
+| cn | 688180 | 持有 | 26.66 | 18.01 | 19.24 → 26.19 (EV/Sales) | 21.53 (11.13 to 36.21) | loss |
+| cn | 688235 | 卖出 | 296.17 | 177.11 | 183.60 → 166.35 (P/E) | 95.76 (69.53 to 172.75) | 11-50 |
+| cn | 688795 | 卖出 | 318.71 | 66.66 | 115.77 → 91.34 (EV/Sales) | 213.15 (110.17 to 358.52) | loss |
+| hk | 00700 | 持有 | 357.60 | 370.07 | 753.41 → 371.77 (P/E) | none: its group or growth fifth isn't allowed | 1-10 |
+| hk | 00823 | 持有 | 39.72 | 47.93 |  | none: a REIT |  |
+| hk | 01167 | 不评级 | 3.94 |  |  | none: no rating |  |
+| hk | 01211 | 持有 | 59.40 | 70.01 | 58.81 → 42.61 (P/E) | none: its group or growth fifth isn't allowed | 11-50 |
+| hk | 02318 | 持有 | 53.85 | 56.95 |  | none: its group or growth fifth isn't allowed | 1-10 |
+| hk | 03968 | 持有 | 51.70 | 52.97 |  | none: its group or growth fifth isn't allowed | 1-10 |
+| us | AAPL | 持有 | 358.54 | 307.83 | 284.39 → 191.62 (P/E) | none: its group or growth fifth isn't allowed | 1-10 |
+| us | AMZN | 卖出 | 254.12 | 178.45 | 224.87 → 187.46 (P/E) | none: its group or growth fifth isn't allowed | 1-10 |
+| us | BABA | 持有 | 89.68 | 86.26 | 180.34 → 50.86 (P/E) | none: its group or growth fifth isn't allowed | 1-10 |
+| us | JPM | 持有 | 322.96 | 365.69 |  | none: its group or growth fifth isn't allowed | 1-10 |
+| us | LLY | 卖出 | 1,392.38 | 725.11 | 1,774.99 → 1,013.05 (P/E) | none: its group or growth fifth isn't allowed | 1-10 |
+| us | MU | 买入 | 646.95 | 1,184.95 |  | none: its group or growth fifth isn't allowed | 11-50 |
+| us | NVDA | 持有 | 150.49 | 267.46 | 586.67 → 271.24 (P/E) | none: its group or growth fifth isn't allowed | 1-10 |
+| us | NVO | 买入 | 41.07 | 110.30 | 137.94 → 52.74 (P/E) | 98.07 (71.21 to 153.80) | 51-200 |
+| us | O | 买入 | 60.51 | 90.11 |  | none: a REIT |  |
+| us | PLTR | 卖出 | 172.17 | 58.76 | 77.04 → 34.09 (P/E) | none: its group or growth fifth isn't allowed | 11-50 |
+| us | SNOW | 卖出 | 276.29 | 48.29 | 164.00 → 162.01 (EV/Sales) | none: its group or growth fifth isn't allowed | loss |
+| us | TSM | 持有 | 353.34 | 479.52 | 890.94 → 437.62 (P/E) | none: its group or growth fifth isn't allowed | 1-10 |
+
+- **NVIDIA:** its P/E check goes from 586.67 to 271.24: ten companies (Broadcom, TSMC, ASML, Microsoft and others) at 17.28 times
+  next year's earnings, not the industry's trailing P/E on next year's profit. It is among the ten largest, so it has no
+  regression value. Apple, Amazon, Moutai and Tencent have none for the same reason; Micron and Palantir are 11th to 50th.
+- **Novo Nordisk:** 137.94 → 52.74, with three tobacco companies among the ten (above). The regression gives 98.07 (71.21 to 153.80) a year on, at 41.07 now.
+- **688795:** EV/Sales goes from 115.77 to 91.34, on ten chip companies. The regression gives 213.15 (110.17 to 358.52) at a price of 318.71,
+  inside its range. **Tencent:** 753.41 → 371.77, at 10.54 times next year's earnings. **Alibaba:** 180.34 → 50.86 (6.98 times): it is
+  compared in Hong Kong now, by its Hong Kong line's sector (without that line it had no check at first).
+
+### What this can't answer
+
+- **Whether either method predicts returns.** The regression's test has 4 to 6 yearly dates a market, and the published
+  result can't be confirmed or denied here. The forward multiples can't be tested at all until dated forecasts cover years.
+- **The ten largest.** Three to nine development companies a market and form aren't enough, so they have no regression value.
+- **Financials.** Their growth fifths are small, so the passing ones (the US's third and fourth, CN's fourth and fifth, none in
+  Hong Kong) are patchy and say little about growth itself.
+- **Survivors.** The US's and Hong Kong's past frames start from companies listed today, with today's sectors; CN's have the delisted ones, except in
+  the regression, which needs total assets they don't have.
+- **Next year's profit** in a report is its fact sheet's (fresh brokers, the reported part), and the multiples' error is measured on the daily table's. Its ratio to the table's
+  is 0.97, 0.99 and 0.99 at the median in CN, Hong Kong and the US, and 0.54-1.10, 0.85-1.01 and 0.69-1.00 for the middle nine tenths, so a live value's error is larger than shown, most of all in CN:
+
+| market | companies | next year's profit, sheet over table: p5 | median | p95 |
+|---|---|---|---|---|
+| cn | 28 | 0.54 | 0.97 | 1.10 |
+| hk | 22 | 0.85 | 0.99 | 1.01 |
+| us | 32 | 0.69 | 0.99 | 1.00 |
+
+- **The measured range** is the past and today together. The groups' limits read each side apart, but the range is one, and
+  the past in Hong Kong has only survivors.
+- **The business.** The US source's industries are broad and sometimes wrong (tobacco as health care), and Damodaran's, tested on the
+  same companies, aren't clearly better.
+- **EV/Sales for loss-makers** is measured on 30-43 companies a market and is wide. Entry 41 decides its weight.

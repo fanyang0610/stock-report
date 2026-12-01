@@ -495,21 +495,6 @@ def test_excess_earnings_of_a_cyclical_at_a_peak():
     assert rating.excess([5.0], 10.0, 0.10, 0) == pytest.approx(-5)  # a trough subtracts
 
 
-def test_peer_medians_need_ten_members(monkeypatch):
-    import pandas as pd
-    rows = [{"code": f"C{i}", "industry": "Hardware" if i < 5 else "Software", "sector": "Tech", "pe": 10.0 + i,
-             "ev": 100.0, "revenue_ttm": 50.0, "ebit": 10.0 if i % 2 else -5.0, "fwd_pe": 20.0, "fwd_growth": 0.1}
-            for i in range(30)]
-    monkeypatch.setattr("stockreport.research.sheet.snapshot", lambda market, today: pd.DataFrame(rows))
-    f = {"market": "us", "code": "C0", "peers": {"by": "industry", "group": "Hardware"}}
-    p = value.peer_medians(f, date(2026, 11, 9))
-    assert (p["by"], p["group"], p["count"]) == ("sector", "Tech", 29)  # 5 in its industry: the sector, itself left out
-    assert p["pe"] == pytest.approx(25.0) and p["ev_sales"] == pytest.approx(2.0) and "peg" not in p
-    assert value.peer_medians(f, date(2026, 11, 9), 0.25)["pe"] == pytest.approx(18.0)  # a scenario's quartile (11-39)
-    f["peers"]["group"], f["code"] = "Software", "C10"
-    assert value.peer_medians(f, date(2026, 11, 9))["by"] == "industry"  # 25 in its industry
-
-
 def test_excess_return_kept_net_of_the_market_drift():
     # 5 companies at 20% against a 5% hurdle for 5 years (an excess of 15 points), at 12.5% 5 years on; 15 at 6% (too
     # close to the hurdle to count) that, as the market's median, drift down 1 point: (12.5% - 5% + 1%) / 15% kept
