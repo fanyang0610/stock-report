@@ -63,7 +63,8 @@ def held_company(market: str, code: str) -> bool:
 
 def issuers() -> dict:
     if not hasattr(issuers, "map"):
-        l = pd.read_csv(ROOT / "data" / "research" / "listings.csv.gz", dtype={"code": str}).dropna(subset=["org_code"])
+        l = pd.read_csv(FROZEN / "research" / "listings.csv.gz", dtype={"code": str}).dropna(subset=["org_code"])  # the
+        # frozen ones (entry 42): a live build refreshes the checkout's (34 new issuers on 2026-11-30; none of the 62)
         issuers.map = dict(zip(zip(l["market"], l["code"]), l["org_code"]))
     return issuers.map
 
@@ -441,7 +442,7 @@ def values_child(heldout: bool, label: str) -> None:
     httpx.Client.send = lambda *a, **k: (_ for _ in ()).throw(Stop("network in a frozen run"))
     s = sample()
     if heldout:  # held out: a held-out company none of whose listings is in development (A+H lines split apart)
-        s = s[(s["split"] == "held") & ~s["spot"] & [held_company(m, c) for m, c in zip(s["market"], s["code"])]]
+        s = s[(s["split"] == "held") & ~s["spot"] & np.array([held_company(m, c) for m, c in zip(s["market"], s["code"])])]
     else:
         s = s[(s["split"] == "dev") | s["spot"]]  # spot checks: both runs, never in the tables
     logged = facts_log().set_index(["market", "code"])

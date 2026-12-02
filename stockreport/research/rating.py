@@ -29,7 +29,7 @@ import numpy as np
 from stockreport import review
 from stockreport.signals import MIN_ANALYSTS
 from stockreport.fetch import yahoo
-from stockreport.research import combine, comparables, dcf, fade, folder, forecasts, growth, judge, load, peers, relative, save, sheet, stamp, texts, value
+from stockreport.research import combine, comparables, dcf, fade, folder, forecasts, growth, judge, load, peers, pct, relative, save, sheet, stamp, texts, value
 from stockreport.research import market as markets
 from stockreport.research.checks import FINANCIAL, cagr
 
@@ -514,6 +514,10 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     if c["rating"] == "不评级":
         why = {"no_method": "这一组公司（市场、金融或非金融、规模、盈亏）没有一种估值方法的误差测过或可用",
                "too_wide": "各估值方法合起来的区间太宽：一半宽度超过价值的 75%，比最高一档不确定性还宽"}[c["state"]]
+        if c["state"] == "no_method" and 0 < groups.get("loss", 0.0) < 1 and any(r["weight"] > 0 for r in rows):  # COVER:
+            # near a profit of 0, its methods measured for the size group only, under half of it
+            why = (f"净利润接近零（净利率 {pct(over(profit))}），它有 {pct(groups.get('loss', 0.0), digits=0)} 算在亏损公司一组，"
+                   "那里没有一种方法的误差测过；图中的方法只按它的规模组测过，覆盖不到一半，不足以评级")
         return finish(out | {"rating": "不评级", "reason": why, "state": c["state"], "combined": c, "street": seen})
     rating, state = c["rating"], c["state"]
     if rating == "买入" and acts["block"]:

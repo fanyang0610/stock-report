@@ -9,7 +9,7 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-41 on their branches (merged together after 42). Next: stage 42.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-42 on their branches (merged together after 42b). Next: stage 42b.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
@@ -17,7 +17,7 @@
   - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
     backups now, once merged).
   - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: stage 42.
+  Next: stage 42b.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -169,6 +169,40 @@
     Yahoo); the replies as WeChat shows them (nothing sent). 北交所 research has no daily bars at all: told so now, a
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
+
+- **Stage 42: the held-out check (V9), 2026-12-02.** Nothing changes on WeChat: not merged (a method fault went to
+  stage 42b; 36-42b merge together). The result: BACKTEST.md section 41; backtest/heldout.py.
+  - **Run once** on 62 held-out companies (CN 21, HK 21, US 20) and the held-out years, for stage 36's method (its
+    commit on the same frozen inputs; its development run equals values_before.csv on all 160 rows) and stage 41's.
+  - **Values:** on the same 49 rated companies the typical gap to the price is 0.46-0.54 in logs before, 0.24-0.25
+    after; no 买入, 3 卖出, 10 不评级, 49 持有. The price carried a year falls in the combined range for 79% (CN, 63-95%),
+    80% (HK, 60-93%) and 47% (US, 27-67%) of them, against 53/73/71% in-sample: the US's ranges hold fewer than their
+    development coverage said, CN's more. The US size tilt is neither confirmed nor ruled out (rank -0.16, -0.56 to +0.28).
+  - **Each method against its constants** (the held-out third of each market's members): 42-62% inside the constants'
+    middle halves (half expected), but for CN's discounted method (25%, 12 companies). Misses: the discounted method's
+    50 largest in CN and HK, the market family's 51st-200th in CN and the US, CN financials' regression, CN's small
+    companies' own P/B at later Junes, and five smaller groups (section 41); the groups aren't changed on held-out results.
+  - **Past:** no method's 12-month link with returns holds out (the US own P/E and P/B, +0.14 and +0.15 on development,
+    are +0.05 and +0.07 with intervals across 0); the combined value can't be tested in the past. Stage 38's two growth
+    biases don't hold out (CN below GDP 1.33, US $300m+ below GDP 0.72); its largest tenth is right (0.96-1.03).
+  - **Method fault:** the own P/E's error grows with the profit's past growth (development rank +0.49 to +0.55, held
+    out +0.40 to +0.62), and the fastest fifth's returns don't make up its gap (median excess -2% to -9%): a calibration
+    miss of the stated ranges, stage 42b (a), with the evidence there. Novo Nordisk is a 买入 at
+    2.7 times its price on it.
+  - **Reading** (21 held-out reports by code and 9 spot checks, offline, no DeepSeek): the own P/E above; banks typed as
+    operating companies in their reports (State Street, Itaú) and the members' "Non-bank & Insurance" typed insurers
+    (coding faults whose fix needs the measurements again: 42b (b)); the street's "needs" on a DCF of no weight (42b
+    (c)). Prices, dates and sources were right in all. 牧原股份 isn't frozen and wasn't built.
+  - **Fixed, no method change:** bench.issuers reads the frozen listings, as entry 42 asks (the same 62 companies); the
+    bench's held-out filter stopped before valuing anything (pandas); an unrated
+    company just above a profit of 0 said no method was measured while its methods showed weights: the reason now
+    gives its net margin and its share in the loss group (GFS 2.8%, 69%; NRG, and MT, GEL, 02689 on development).
+  - The stage review (Sonnet, once) found the coverage and bias prose too kind (the US's 47% is below its in-sample
+    71%; CN's bias interval takes in 0), the before/after gap on different companies, an incomplete list of missing
+    groups, the live listings, and the unrated reason's wording for a company that isn't near 0: all fixed here and
+    checked against the saved tables. It confirmed both typing faults by running the two functions.
+  - Not done: 牧原股份's report; DeepSeek's words (no key here); a test of the unrated reason (it is a sentence, checked
+    on GFS's page). The stage 32 warnings stay until 42b.
 
 - **Stage 41: one range, rating and target; the report pages (V7, V8), 2026-12-02.** Nothing changes on WeChat: not
   merged (36-42 merge together after 42). The rules, reasons and sources: "Rating (code)" ("Since stage 41"); the
@@ -3054,7 +3088,7 @@ How they run:
   main. Merging, pushing, sending to WeChat, a new dependency and a paid service each need your yes (rule 9).
   - Stages 32, 33 and 34 each fix what reports say or whether they go out, and stage 35 shortens the plan that every
     other session reads, so each of the four is a merge point.
-  - Stages 36-42 rebuild the valuation and are merged together after 42, so a half-rebuilt valuation never reaches
+  - Stages 36-42b rebuild the valuation and are merged together after 42b (stage 42 found a method fault), so a half-rebuilt valuation never reaches
     you. Until then the warnings from stage 32 stay.
   - Stages 43-45 change the screening's names, text and 预期 lines, and are merged together after 45. Before that merge
     the session says what changes at once and what changes at the month's first report, and asks whether to re-rate
@@ -3075,7 +3109,8 @@ How they run:
 | 39 Discount rates and one set of cash-flow rules | V1, V2 | Opus 5.5, xhigh | the central flaw; every value moves with it | no |
 | 40 Market-based methods beside the DCF | V7 | Opus 5.5, high | new methods, tested on the bench | no |
 | 41 One range, rating and target; the report pages | V7, V8 | Opus 5.5, high | turns the methods into what the report says | no |
-| 42 The held-out check | V9 | Opus 5.5, high | an independent last check before the new valuations go live | yes, with 36-41 |
+| 42 The held-out check | V9 | Opus 5.5, high | an independent last check before the new valuations go live | no: a method fault went to 42b |
+| 42b The own history and the profit's growth; financials' types | V7, V9 | Opus 5.5, high | fixes what the held-out check found, then checks once more on fresh companies | yes, with 36-42 |
 | 43 Sell: explain the gap, then rebuild the rule | S1, S2, S3 | Opus 5.5, high | reproduces a study, then changes one thing at a time | no |
 | 44 The US score | S4 | Opus 5.5, high | looks for a fault before any method change | no |
 | 45 What to expect, on fair comparisons; the closing check | S3, S5 | Sonnet 5.5, high | specified figures, text and documents | yes, with 43-44 |
@@ -3367,7 +3402,7 @@ How they run:
     held-out results. From stage 41 (section 40): every method's range is its group's measured error (combine.SPREADS and
     relative.ERRORS), measured on the development companies on the same day (the own history at 2020-22's Junes), so the
     development coverage is in-sample by construction. Report on the held-out companies, per market and family: how often
-    today's price carried a year at the cost of equity falls in the combined range (development, in-sample: 49% in CN, 66% in Hong Kong, 65% in the US), each family's
+    today's price carried a year at the cost of equity falls in the combined range (development, in-sample: 53% in CN, 73% in Hong Kong, 71% in the US, stage 41's final run; 49/66/65% before its last fixes), each family's
     bias and spread against its constants, how often the families disagree (持有 "unresolved") and how many come out
     不评级 (no measured method) or with one family only, and the link of the combined value over price with later returns.
     Say that the own history was measured only at the Junes of 2020-22 (2022 in CN: the snapshots start late),
@@ -3388,6 +3423,35 @@ How they run:
     this stage then doesn't ask to merge. When nothing serious remains, the stage 32 warnings on research reports go.
     Done when: BACKTEST.md has the full held-out result, good or bad; every reading's findings have an outcome; the
     closing steps; the question to merge stages 36-42 (or the new stage's card); stage 43's card.
+
+42b. **The own history and the profit's growth; financials' types** (V7, V9; found by stage 42, BACKTEST.md section 41).
+    (a) **The own multiples and growth.** The own P/E's error (ln of its value over the price) grows with the profit's
+    growth over the years before, on development (rank +0.49 to +0.55) and held-out rows (+0.40 to +0.62): the fastest
+    fifth comes out 1.14-1.66 times its price and the slowest 0.70-0.88, and the fastest fifth's later returns don't make
+    up the gap (median excess -2% to -9%; within it no conditional link either way); the own P/B
+    less (+0.09 to +0.21 on development, +0.25 to +0.34 held out). The past multiple priced growth that is now in the
+    profit (Novo Nordisk 买入 at 2.7 times its price on it; NVIDIA, Amazon, Eli Lilly, Microsoft, Salesforce). Read how
+    the published own-history multiples handle this (a growth-adjusted multiple, a forward profit at a forward multiple's
+    history, or measuring the error by growth) and choose from that and the development rows only, as stage 40 did for
+    the regression's growth fifths (relative.GROWTH: a fifth that fails the limits doesn't count). backtest/heldout.py
+    `own_growth` has the measurement.
+    (b) **Financials' types: one rule.** A research fact sheet reads only Damodaran's industry (facts.kind_of), the
+    members the market's own rule (market.form): State Street and the foreign banks' ADRs he doesn't classify (Itaú,
+    Santander, HDFC, UBS, ICICI, ING, Barclays, Bradesco) are banks in their market's ratio and operating companies in
+    their reports (STT: target 335 against 165). market.form reads his "Financial Svcs. (Non-bank & Insurance)" as an
+    insurer (13 US members: AXP, CME, ICE, Nasdaq, Capital One, Coinbase, SoFi, Synchrony, Affirm, Tradeweb, Rocket, Chime,
+    Corebridge; 4 in HK, 2 in CN). Make both read one rule, then measure again what the forms feed: the regression's
+    groups (relative.ERRORS), combine.SPREADS, each market's ratio, on development companies.
+    (c) **The pages:** "what the street's target needs" reads the DCF on the market-relative basis also where the DCF
+    has no weight (000960: a target 18% under the street's "needs" 30% growth a year); say it or leave it out there.
+    (d) **A fresh held-out check, once:** stage 42's 62 companies and the held-out third of each market's members have
+    been seen. Draw new companies by code from the held-out listings outside the bench, build and freeze their fact
+    sheets on the stage's day, and run them once with stage 42's commands, before and after; the members' check is
+    repeated on that day's snapshot, which says only how the constants travel in time. Then the report's line on
+    reliability is set from it, and the stage 32 warnings go if nothing serious remains.
+    Done when: this plan has the rules and their reasons; development measurements before the change; tests for the
+    growth rule and the types; the bench before and after; the fresh check; the reports of NVO, STT, NVDA and a bank
+    read; the closing steps; the question to merge stages 36-42b, and stage 43's card.
 
 43. **Sell: explain the gap, then rebuild the rule** (S1, S2, S3).
     (a) **Reproduce the study first** (CN): Liu, Stambaugh and Yuan's VMG and PMO as built (without the smallest 30%, the

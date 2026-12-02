@@ -4984,3 +4984,454 @@ The spot checks' moves:
   50 largest non-financials have neither the DCF nor the closest P/E counting, so most can get no 买入 or 卖出; SPREADS
   is pasted from stage41_spreads.md (the review found them identical); Bates and Granger (1969) wasn't read.
 
+
+## 41. Stage 42: the held-out check (2026-12-02; backtest/heldout.py, backtest/bench.py)
+
+The one run on the held-out companies and years (entry 42, V9). Nothing was rerun after a change made because of these
+results; the analysis was written down before the run (the session's notes). The held-out set: the sample's held-out
+companies none of whose lines is in development (bench.held_company), 62 (CN 21, HK 21, US 20); the past panel's
+held-out rows: held-out companies at every June, and development companies at the Junes whose window ends after
+2023-06-30. "Before" is stage 36's commit (dc0c61e, the method before stage 36) on the same frozen inputs, in its own
+worktree; "after41" is stage 41's code (51381bb). Commands:
+
+    uv run python -m backtest.bench values --heldout --label after41     # and in a dc0c61e worktree: --label before
+    uv run python -m backtest.bench past --heldout --label after41       # likewise
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.heldout members|families|values|growth|own_growth
+
+Tables: data/backtest/bench/heldout/ (values_*.csv, past_*.csv.gz/.md, members.csv.gz, families.md, values.md,
+growth.md, own_growth.md).
+
+**Controls.** Stage 36's code on today's frozen root equals its saved values_before.csv on all 160 development rows and
+every column, so the frozen inputs haven't moved under it. The held-out past panels of both codes are identical but for
+the regression column (stage 40's). **A coding fault on the way:** `values --heldout` stopped at its company filter
+(pandas no longer takes `&` between a Series and a list) before valuing any company, in both codes; fixed (bench.py
+values_child), no method change, and the first run that valued anything is the one below.
+
+**Not independent:** the margin-gap rates (stage 37), the comparable paths (stage 38), each market's ratio (stage 39),
+the regression's fits and the closest companies' pools (stage 40) all read held-out companies as market facts. HK's
+history is survivors only (nothing here measures that: HK's 买入 would be the most exposed). The held-out years share
+the development years' Damodaran tables and today's industry labels. The IMF Outlook is October 2026's, the latest.
+
+### (a) The held-out companies' values: before and after
+
+ln(value / price): "before" is the rating's fair value (stage 36), "after41" the combined 12-month target; the
+interval is a 90% bootstrap over companies. "inside": the price carried a year at the cost of equity (price x (1 + ke),
+which reproduces stage 41's development 53%, 73% and 71% exactly) inside the combined range; "target_carried": median
+ln(target / that price); "size_rank_corr": ln(value / price) against ln(market value).
+
+| label | market | companies | error | valued | median | median_90% | q25 | q75 | median_abs | under_1/3 | over_3 | with_range | inside | inside_90% | target_carried | half_range | size_rank_corr |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| before | cn | 21 | 0 | 21 | 0.22 | -0.00..+0.57 | -0.16 | 0.63 | 0.57 | 0.10 | 0.05 | 0 |  |  |  |  | 0.30 |
+| before | hk | 21 | 0 | 21 | 0.34 | +0.07..+0.52 | -0.34 | 1.12 | 0.53 | 0.05 | 0.29 | 0 |  |  |  |  | -0.14 |
+| before | us | 20 | 0 | 20 | 0.12 | -0.46..+0.40 | -0.56 | 0.47 | 0.56 | 0.05 | 0.05 | 0 |  |  |  |  | -0.14 |
+| after41 | cn | 21 | 0 | 19 | 0.15 | -0.02..+0.24 | -0.11 | 0.30 | 0.24 | 0.05 | 0.00 | 19 | 0.79 | +0.63..+0.95 | 0.08 | 0.38 | -0.07 |
+| after41 | hk | 21 | 0 | 15 | 0.05 | -0.20..+0.20 | -0.22 | 0.23 | 0.24 | 0.00 | 0.00 | 15 | 0.80 | +0.60..+0.93 | -0.04 | 0.44 | -0.34 |
+| after41 | us | 20 | 0 | 15 | 0.15 | -0.13..+0.52 | -0.14 | 0.56 | 0.25 | 0.00 | 0.07 | 15 | 0.47 | +0.27..+0.67 | 0.07 | 0.30 | -0.16 |
+
+Ratings (after41), why each stands, confidence, and before (rows) against after41 (columns):
+
+| market | 不评级 | 卖出 | 持有 |
+|---|---|---|---|
+| cn | 2 | 2 | 17 |
+| hk | 5 | 0 | 16 |
+| us | 3 | 1 | 16 |
+
+| market | blocked | no_method | one_family | resolved | unresolved |
+|---|---|---|---|---|---|
+| cn | 0 | 2 | 0 | 18 | 1 |
+| hk | 0 | 5 | 1 | 15 | 0 |
+| us | 1 | 3 | 2 | 11 | 3 |
+
+| market | none | 中 | 低 | 高 |
+|---|---|---|---|---|
+| cn | 2 | 2 | 9 | 8 |
+| hk | 5 | 3 | 12 | 1 |
+| us | 3 | 6 | 7 | 4 |
+
+| market | before | 不评级 | 卖出 | 持有 |
+|---|---|---|---|---|
+| cn | 买入 | 1 | 0 | 3 |
+| cn | 卖出 | 0 | 1 | 3 |
+| cn | 持有 | 1 | 1 | 11 |
+| hk | 买入 | 2 | 0 | 4 |
+| hk | 卖出 | 1 | 0 | 4 |
+| hk | 持有 | 2 | 0 | 8 |
+| us | 买入 | 0 | 0 | 2 |
+| us | 卖出 | 1 | 1 | 1 |
+| us | 持有 | 2 | 0 | 13 |
+
+- **Bias and error:** on the same 49 companies (the 13 不评级 after41 left out of both), the typical gap to the price
+  fell from 0.46-0.54 in logs (before) to 0.24-0.25 (after41), and the share under a third or over three times the price
+  from 7-40% to 0-7% (the table's before row has all 62: 0.53-0.57 and 5-29%). The gap measured here is to the price,
+  which stage 41's ranges are built from, so this says the targets are closer to what the market pays, not that they
+  are right. The median is +0.15 (CN, -0.02 to +0.24), +0.05 (HK) and +0.15 (US, -0.13 to +0.52): every interval takes
+  in 0.
+- **Coverage:** 79% (63-95%) in CN, 80% (60-93%) in HK and 47% (27-67%) in the US of the held-out companies with a range,
+  against 53%, 73% and 71% in-sample. A middle-half range should hold about half; averaged in levels they are wider
+  where families disagree. Only HK's interval takes in its in-sample figure: CN's ranges hold more on held-out
+  companies than in-sample (wide, if anything), and the US's hold fewer (47% against 71%, its interval below the
+  in-sample figure): the US ranges are narrower than their development coverage said, though about the half a
+  middle-half range should hold.
+- **Ratings:** no 买入 among the 62; 3 卖出 (688256 寒武纪, 300751 迈为股份, DDOG), each with two or more families valuing it
+  below the price; 10 不评级 (no measured method: a CN broker and bank, four small HK companies and a loss-maker, a US
+  loss-maker and two companies just above a profit of 0, below); one family alone that would buy or sell, so no target,
+  3; families on opposite sides 4.
+- **The US size tilt** (stage 39, 41): rank -0.16 (-0.56 to +0.28) on held-out companies, CN -0.07, HK -0.34: not
+  confirmed and not ruled out with 15-19 companies.
+
+### Each method against its constants (held-out members of each market)
+
+The same measurement as backtest/combine.py and backtest/relative.py, the selection flipped to the held-out members
+(about a third of each market): the discounted method and the closest companies' P/E and EV/Sales today; the own P/E
+and P/B at the past panel's Junes (held-out companies at the Junes the constants were measured at, "same Junes", and
+every company at 2023-25, "later Junes"); the regression today and at the Junes to 2023. For each group the live code
+counts: held-out quartiles beside the constant's, the share of held-out errors inside the constant's middle half (half,
+if the constant is right) and whether the group would pass stage 40's limits on the held-out side alone.
+
+| method | market | form | group | when | held | rows | q25 | median | q75 | median_90% | c_q25 | c_median | c_q75 | c_n | inside | limits |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| discounted | cn | other | 1-50 | today | 12 | 12 | -1.33 | -0.31 | 0.47 | -1.28..+0.42 | -0.47 | -0.12 | 0.53 | 24 | 0.25 | biased |
+| discounted | hk | other | 1-50 | today | 11 | 11 | -0.86 | -0.72 | -0.26 | -0.88..+0.13 | -0.61 | -0.12 | 0.25 | 30 | 0.09 | biased |
+| discounted | hk | other | 51-200 | today | 29 | 29 | -0.33 | 0.18 | 0.45 | -0.24..+0.26 | -0.52 | 0.06 | 0.61 | 92 | 0.69 | yes |
+| discounted | hk | financial | 1-50 | today | 10 | 10 | -0.21 | 0.03 | 0.23 | -0.25..+0.23 | -0.15 | -0.09 | 0.08 | 21 | 0.30 | yes |
+| discounted | us | other | 201+ | today | 135 | 135 | -0.72 | -0.04 | 0.36 | -0.27..+0.10 | -0.64 | -0.03 | 0.43 | 271 | 0.52 | yes |
+| discounted | us | other | 51-200 | today | 47 | 47 | -0.70 | -0.18 | 0.09 | -0.53..-0.03 | -0.39 | 0.01 | 0.51 | 95 | 0.47 | yes |
+| discounted | us | financial | 1-50 | today | 19 | 19 | -0.12 | 0.09 | 0.17 | -0.04..+0.10 | -0.51 | 0.02 | 0.17 | 29 | 0.68 | yes |
+| discounted | us | financial | 51-200 | today | 16 | 16 | 0.05 | 0.19 | 0.49 | +0.11..+0.39 | -0.12 | 0.09 | 0.34 | 29 | 0.56 | yes |
+| evs_peers | cn | other | 1-50 | today | 11 | 11 | -0.86 | -0.28 | -0.07 | -0.88..-0.02 | -0.58 | -0.11 | 0.22 | 24 | 0.45 | biased |
+| evs_peers | cn | other | 201+ | today | 122 | 122 | -0.27 | 0.01 | 0.36 | -0.04..+0.15 | -0.26 | 0.11 | 0.50 | 281 | 0.52 | yes |
+| evs_peers | cn | other | 51-200 | today | 33 | 33 | -0.79 | -0.32 | 0.19 | -0.58..-0.18 | -0.43 | -0.18 | 0.25 | 85 | 0.39 | biased |
+| evs_peers | hk | other | 51-200 | today | 28 | 28 | -0.43 | -0.17 | 0.39 | -0.33..+0.27 | -0.53 | 0.04 | 0.53 | 91 | 0.57 | yes |
+| evs_peers | us | other | 201+ | today | 134 | 134 | -0.12 | 0.07 | 0.34 | -0.01..+0.18 | -0.25 | 0.08 | 0.43 | 269 | 0.64 | yes |
+| evs_peers | us | other | 51-200 | today | 47 | 47 | -0.84 | -0.34 | 0.07 | -0.57..-0.17 | -0.55 | -0.16 | 0.25 | 93 | 0.47 | biased |
+| pb_own | cn | other | 1-50 | later Junes | 37 | 82 | -0.03 | 0.20 | 0.43 | +0.10..+0.27 | -0.09 | 0.10 | 0.37 | 20 | 0.46 | yes |
+| pb_own | cn | other | 1-50 | same Junes | 5 | 5 | -0.15 | -0.04 | 0.04 | -0.35..+0.10 | -0.09 | 0.10 | 0.37 | 20 | 0.60 | fewer than 10 |
+| pb_own | cn | other | 201+ | later Junes | 417 | 869 | 0.06 | 0.24 | 0.49 | +0.22..+0.27 | 0.01 | 0.16 | 0.36 | 145 | 0.46 | biased |
+| pb_own | cn | other | 201+ | same Junes | 76 | 76 | -0.00 | 0.20 | 0.40 | +0.17..+0.29 | 0.01 | 0.16 | 0.36 | 145 | 0.43 | yes |
+| pb_own | cn | other | 51-200 | later Junes | 162 | 325 | -0.04 | 0.15 | 0.41 | +0.12..+0.18 | -0.33 | 0.00 | 0.25 | 58 | 0.53 | yes |
+| pb_own | cn | other | 51-200 | same Junes | 28 | 28 | -0.12 | 0.05 | 0.23 | -0.03..+0.12 | -0.33 | 0.00 | 0.25 | 58 | 0.61 | yes |
+| pb_own | cn | other | loss | later Junes | 87 | 123 | -0.09 | 0.13 | 0.42 | +0.06..+0.18 | -0.37 | -0.17 | 0.03 | 15 | 0.24 | yes |
+| pb_own | cn | other | loss | same Junes | 12 | 12 | -0.36 | -0.00 | 0.35 | -0.32..+0.35 | -0.37 | -0.17 | 0.03 | 15 | 0.33 | yes |
+| pb_own | hk | other | 1-50 | later Junes | 52 | 102 | -0.16 | 0.07 | 0.32 | +0.00..+0.16 | -0.17 | 0.22 | 0.39 | 32 | 0.59 | yes |
+| pb_own | hk | other | 1-50 | same Junes | 10 | 18 | 0.09 | 0.15 | 0.32 | +0.11..+0.26 | -0.17 | 0.22 | 0.39 | 32 | 0.72 | yes |
+| pb_own | hk | other | 51-200 | later Junes | 143 | 317 | -0.08 | 0.11 | 0.44 | +0.07..+0.16 | -0.08 | 0.22 | 0.46 | 105 | 0.50 | yes |
+| pb_own | hk | other | 51-200 | same Junes | 45 | 105 | -0.10 | 0.12 | 0.36 | +0.05..+0.21 | -0.08 | 0.22 | 0.46 | 105 | 0.60 | yes |
+| pb_own | hk | other | loss | later Junes | 50 | 72 | -0.15 | 0.19 | 0.64 | -0.01..+0.38 | -0.23 | 0.10 | 0.47 | 36 | 0.44 | yes |
+| pb_own | hk | other | loss | same Junes | 10 | 15 | -0.25 | 0.07 | 0.41 | -0.17..+0.37 | -0.23 | 0.10 | 0.47 | 36 | 0.60 | yes |
+| pb_own | us | other | 1-50 | later Junes | 51 | 120 | -0.29 | -0.05 | 0.13 | -0.09..-0.00 | -0.38 | -0.17 | -0.00 | 30 | 0.42 | yes |
+| pb_own | us | other | 1-50 | same Junes | 13 | 32 | -0.28 | -0.07 | 0.09 | -0.20..+0.01 | -0.38 | -0.17 | -0.00 | 30 | 0.53 | yes |
+| pb_own | us | other | 201+ | later Junes | 383 | 933 | -0.19 | 0.01 | 0.21 | -0.00..+0.03 | -0.19 | -0.00 | 0.19 | 181 | 0.48 | yes |
+| pb_own | us | other | 201+ | same Junes | 95 | 211 | -0.17 | 0.04 | 0.21 | +0.01..+0.08 | -0.19 | -0.00 | 0.19 | 181 | 0.49 | yes |
+| pb_own | us | other | 51-200 | later Junes | 156 | 338 | -0.23 | -0.06 | 0.09 | -0.08..-0.02 | -0.24 | -0.07 | 0.08 | 95 | 0.50 | yes |
+| pb_own | us | other | 51-200 | same Junes | 39 | 81 | -0.24 | -0.08 | 0.11 | -0.14..-0.00 | -0.24 | -0.07 | 0.08 | 95 | 0.44 | yes |
+| pb_own | us | other | loss | later Junes | 73 | 95 | -0.30 | -0.03 | 0.21 | -0.10..+0.02 | -0.24 | -0.01 | 0.14 | 31 | 0.37 | yes |
+| pb_own | us | other | loss | same Junes | 24 | 36 | -0.41 | -0.03 | 0.31 | -0.22..+0.10 | -0.24 | -0.01 | 0.14 | 31 | 0.31 | yes |
+| pb_own | us | financial | 1-50 | later Junes | 48 | 126 | -0.19 | -0.10 | 0.02 | -0.12..-0.06 | -0.05 | 0.04 | 0.24 | 24 | 0.35 | yes |
+| pb_own | us | financial | 1-50 | same Junes | 18 | 45 | -0.02 | 0.10 | 0.22 | +0.07..+0.15 | -0.05 | 0.04 | 0.24 | 24 | 0.56 | yes |
+| pb_own | us | financial | 51-200 | later Junes | 33 | 80 | -0.12 | -0.02 | 0.10 | -0.05..+0.01 | -0.07 | 0.12 | 0.22 | 20 | 0.51 | yes |
+| pb_own | us | financial | 51-200 | same Junes | 2 | 6 | -0.15 | -0.07 | 0.07 | -0.25..+0.19 | -0.07 | 0.12 | 0.22 | 20 | 0.33 | fewer than 10 |
+| pe_own | cn | other | 1-50 | later Junes | 35 | 80 | -0.07 | 0.22 | 0.53 | +0.08..+0.34 | -0.10 | 0.04 | 0.28 | 20 | 0.31 | yes |
+| pe_own | cn | other | 1-50 | same Junes | 5 | 5 | -0.11 | -0.11 | -0.05 | -0.39..+0.03 | -0.10 | 0.04 | 0.28 | 20 | 0.40 | fewer than 10 |
+| pe_own | cn | other | 201+ | later Junes | 400 | 836 | -0.14 | 0.12 | 0.42 | +0.09..+0.15 | -0.06 | 0.17 | 0.37 | 135 | 0.40 | yes |
+| pe_own | cn | other | 201+ | same Junes | 69 | 69 | -0.01 | 0.16 | 0.36 | +0.09..+0.24 | -0.06 | 0.17 | 0.37 | 135 | 0.55 | yes |
+| pe_own | cn | other | 51-200 | later Junes | 153 | 310 | -0.18 | 0.05 | 0.28 | +0.00..+0.08 | -0.22 | -0.01 | 0.27 | 52 | 0.52 | yes |
+| pe_own | cn | other | 51-200 | same Junes | 27 | 27 | -0.03 | 0.26 | 0.44 | +0.05..+0.38 | -0.22 | -0.01 | 0.27 | 52 | 0.48 | biased |
+| pe_own | hk | other | 1-50 | later Junes | 48 | 95 | -0.19 | 0.03 | 0.35 | -0.04..+0.12 | -0.19 | 0.10 | 0.38 | 31 | 0.52 | yes |
+| pe_own | hk | other | 1-50 | same Junes | 9 | 17 | -0.26 | -0.07 | 0.34 | -0.20..+0.07 | -0.19 | 0.10 | 0.38 | 31 | 0.41 | fewer than 10 |
+| pe_own | hk | other | 51-200 | later Junes | 132 | 297 | -0.17 | 0.03 | 0.33 | +0.00..+0.07 | -0.22 | 0.12 | 0.50 | 101 | 0.64 | yes |
+| pe_own | hk | other | 51-200 | same Junes | 43 | 101 | -0.11 | 0.13 | 0.37 | +0.05..+0.25 | -0.22 | 0.12 | 0.50 | 101 | 0.65 | yes |
+| pe_own | us | other | 1-50 | later Junes | 49 | 117 | -0.21 | -0.00 | 0.26 | -0.06..+0.03 | -0.24 | 0.04 | 0.25 | 29 | 0.50 | yes |
+| pe_own | us | other | 1-50 | same Junes | 13 | 32 | -0.25 | -0.08 | 0.13 | -0.16..+0.04 | -0.24 | 0.04 | 0.25 | 29 | 0.59 | yes |
+| pe_own | us | other | 201+ | later Junes | 371 | 897 | -0.21 | -0.01 | 0.19 | -0.03..-0.00 | -0.28 | 0.04 | 0.27 | 166 | 0.59 | yes |
+| pe_own | us | other | 201+ | same Junes | 85 | 193 | -0.11 | 0.07 | 0.33 | +0.02..+0.13 | -0.28 | 0.04 | 0.27 | 166 | 0.55 | yes |
+| pe_own | us | other | 51-200 | later Junes | 157 | 344 | -0.18 | -0.03 | 0.12 | -0.05..-0.01 | -0.20 | -0.02 | 0.19 | 86 | 0.57 | yes |
+| pe_own | us | other | 51-200 | same Junes | 37 | 77 | -0.23 | -0.06 | 0.16 | -0.11..+0.00 | -0.20 | -0.02 | 0.19 | 86 | 0.48 | yes |
+| pe_own | us | financial | 1-50 | later Junes | 48 | 126 | -0.22 | -0.08 | 0.08 | -0.12..-0.04 | -0.03 | 0.17 | 0.34 | 23 | 0.33 | yes |
+| pe_own | us | financial | 1-50 | same Junes | 18 | 45 | 0.04 | 0.24 | 0.41 | +0.15..+0.32 | -0.03 | 0.17 | 0.34 | 23 | 0.49 | biased |
+| pe_peers | cn | other | 1-50 | today | 12 | 12 | -0.50 | -0.18 | 0.13 | -0.40..+0.11 | -0.29 | 0.02 | 0.36 | 24 | 0.33 | yes |
+| pe_peers | cn | other | 201+ | today | 117 | 117 | -0.31 | 0.04 | 0.30 | -0.05..+0.10 | -0.34 | 0.03 | 0.27 | 271 | 0.50 | yes |
+| pe_peers | cn | other | 51-200 | today | 33 | 33 | -0.39 | -0.07 | 0.11 | -0.30..+0.04 | -0.29 | 0.02 | 0.19 | 83 | 0.39 | yes |
+| pe_peers | hk | other | 1-50 | today | 10 | 10 | -0.70 | -0.57 | -0.45 | -0.70..-0.45 | -0.50 | -0.11 | 0.12 | 26 | 0.40 | biased |
+| pe_peers | hk | other | 201+ | today | 34 | 34 | 0.03 | 0.21 | 0.53 | +0.12..+0.35 | -0.34 | 0.02 | 0.32 | 66 | 0.50 | yes |
+| pe_peers | hk | other | 51-200 | today | 28 | 28 | -0.22 | -0.03 | 0.29 | -0.12..+0.14 | -0.34 | -0.06 | 0.24 | 87 | 0.46 | yes |
+| pe_peers | us | other | 201+ | today | 132 | 132 | -0.21 | 0.04 | 0.24 | -0.03..+0.12 | -0.16 | 0.05 | 0.36 | 270 | 0.58 | yes |
+| pe_peers | us | other | 51-200 | today | 47 | 47 | -0.46 | -0.23 | 0.02 | -0.27..-0.09 | -0.28 | -0.08 | 0.18 | 93 | 0.45 | biased |
+| pe_peers | us | other | loss | today | 2 | 2 | -0.38 | -0.09 | 0.20 |  | -0.44 | -0.09 | 0.23 | 11 | 0.00 | fewer than 10 |
+| regression | cn | other | 11-50 | same Junes | 18 | 36 | -0.46 | 0.02 | 0.41 | -0.17..+0.26 | -0.59 | -0.15 | 0.32 | 48 | 0.44 | yes |
+| regression | cn | other | 11-50 | today | 9 | 9 | -0.64 | 0.03 | 0.11 | -0.64..+0.11 | -0.59 | -0.15 | 0.32 | 48 | 0.44 | fewer than 10 |
+| regression | cn | other | 201+ | same Junes | 327 | 817 | -0.35 | 0.08 | 0.44 | +0.03..+0.11 | -0.36 | 0.06 | 0.43 | 745 | 0.50 | yes |
+| regression | cn | other | 201+ | today | 137 | 137 | -0.32 | 0.12 | 0.42 | -0.03..+0.21 | -0.36 | 0.06 | 0.43 | 745 | 0.51 | yes |
+| regression | cn | other | 51-200 | same Junes | 88 | 207 | -0.50 | -0.15 | 0.29 | -0.21..-0.06 | -0.48 | -0.07 | 0.37 | 213 | 0.53 | yes |
+| regression | cn | other | 51-200 | today | 36 | 36 | -0.54 | -0.08 | 0.21 | -0.39..+0.10 | -0.48 | -0.07 | 0.37 | 213 | 0.50 | yes |
+| regression | cn | other | loss | same Junes | 54 | 76 | -0.49 | 0.10 | 0.48 | -0.10..+0.25 | -0.52 | 0.10 | 0.66 | 125 | 0.61 | yes |
+| regression | cn | other | loss | today | 25 | 25 | -0.67 | -0.04 | 0.39 | -0.49..+0.24 | -0.52 | 0.10 | 0.66 | 125 | 0.64 | yes |
+| regression | cn | financial | 11-50 | same Junes | 15 | 43 | -0.10 | 0.14 | 0.64 | +0.06..+0.34 | -0.29 | 0.02 | 0.18 | 42 | 0.40 | yes |
+| regression | cn | financial | 11-50 | today | 11 | 11 | 0.15 | 0.47 | 0.62 | +0.18..+0.65 | -0.29 | 0.02 | 0.18 | 42 | 0.18 | biased |
+| regression | hk | other | 51-200 | same Junes | 57 | 221 | -0.40 | -0.02 | 0.37 | -0.08..+0.04 | -0.45 | -0.03 | 0.49 | 194 | 0.58 | yes |
+| regression | hk | other | 51-200 | today | 29 | 29 | -0.20 | 0.19 | 0.44 | -0.03..+0.34 | -0.45 | -0.03 | 0.49 | 194 | 0.62 | yes |
+| regression | hk | other | loss | same Junes | 20 | 34 | -1.13 | -0.01 | 0.63 | -0.49..+0.39 | -0.63 | 0.12 | 0.75 | 113 | 0.44 | too wide |
+| regression | hk | other | loss | today | 14 | 14 | -0.45 | -0.26 | 0.84 | -0.44..+0.78 | -0.63 | 0.12 | 0.75 | 113 | 0.50 | biased |
+| regression | us | other | 201+ | same Junes | 131 | 514 | -0.37 | 0.02 | 0.39 | -0.02..+0.06 | -0.30 | 0.07 | 0.52 | 386 | 0.53 | yes |
+| regression | us | other | 201+ | today | 134 | 134 | -0.36 | -0.02 | 0.25 | -0.07..+0.05 | -0.30 | 0.07 | 0.52 | 386 | 0.63 | yes |
+| regression | us | other | 51-200 | same Junes | 76 | 241 | -0.39 | -0.08 | 0.20 | -0.16..-0.02 | -0.45 | -0.04 | 0.32 | 219 | 0.59 | yes |
+| regression | us | other | 51-200 | today | 47 | 47 | -0.55 | -0.18 | 0.12 | -0.36..-0.02 | -0.45 | -0.04 | 0.32 | 219 | 0.53 | yes |
+| regression | us | financial | 11-50 | same Junes | 19 | 86 | -0.07 | 0.14 | 0.34 | +0.08..+0.20 | -0.27 | 0.04 | 0.31 | 51 | 0.57 | yes |
+| regression | us | financial | 11-50 | today | 15 | 15 | -0.20 | 0.09 | 0.23 | -0.19..+0.22 | -0.27 | 0.04 | 0.31 | 51 | 0.73 | yes |
+| regression | us | financial | 51-200 | same Junes | 8 | 18 | -0.44 | -0.25 | 0.27 | -0.39..+0.01 | -0.34 | 0.01 | 0.30 | 47 | 0.28 | fewer than 10 |
+| regression | us | financial | 51-200 | today | 17 | 17 | -0.05 | 0.22 | 0.35 | +0.10..+0.33 | -0.34 | 0.01 | 0.30 | 47 | 0.53 | yes |
+
+Every counting group together (rows inside the constant's middle half):
+
+| method | market | when | rows | inside |
+|---|---|---|---|---|
+| discounted | cn | today | 12 | 0.25 |
+| discounted | hk | today | 50 | 0.48 |
+| discounted | us | today | 217 | 0.53 |
+| evs_peers | cn | today | 166 | 0.49 |
+| evs_peers | hk | today | 28 | 0.57 |
+| evs_peers | us | today | 181 | 0.60 |
+| pb_own | cn | later Junes | 1399 | 0.45 |
+| pb_own | cn | same Junes | 121 | 0.47 |
+| pb_own | hk | later Junes | 491 | 0.51 |
+| pb_own | hk | same Junes | 138 | 0.62 |
+| pb_own | us | later Junes | 1692 | 0.47 |
+| pb_own | us | same Junes | 411 | 0.47 |
+| pe_own | cn | later Junes | 1226 | 0.42 |
+| pe_own | cn | same Junes | 101 | 0.52 |
+| pe_own | hk | later Junes | 392 | 0.61 |
+| pe_own | hk | same Junes | 118 | 0.62 |
+| pe_own | us | later Junes | 1484 | 0.56 |
+| pe_own | us | same Junes | 347 | 0.53 |
+| pe_peers | cn | today | 162 | 0.46 |
+| pe_peers | hk | today | 72 | 0.47 |
+| pe_peers | us | today | 181 | 0.54 |
+| regression | cn | same Junes | 1179 | 0.50 |
+| regression | cn | today | 218 | 0.50 |
+| regression | hk | same Junes | 255 | 0.56 |
+| regression | hk | today | 43 | 0.58 |
+| regression | us | same Junes | 859 | 0.55 |
+| regression | us | today | 213 | 0.61 |
+
+- **The constants hold out in the large groups.** Every counting group of a method and market together, 42-62% of
+  held-out errors fall inside the constants' middle halves (half expected), but for CN's discounted method (12 companies,
+  25%): the closest P/E 46-54%, the regression 50-61%, the own P/E 42-62%, the
+  own P/B 45-62%.
+- **Misses** (the held-out median's interval excludes the constant's median, or the group fails a limit; every such
+  row is marked in the table's last column): the
+  discounted method's 50 largest in CN (12 companies, 25% inside) and HK (11, 9% inside; a median of -0.72 against
+  -0.12: CLP, 00002, rests on it alone); the market family's 51st-200th, CN's EV/Sales (-0.32 against -0.18) and the
+  US's EV/Sales and P/E (-0.34 and -0.23 against -0.16 and -0.08: held-out mid-sized US companies priced below what
+  their ten closest imply); CN financials' regression today (+0.47, 11 companies); CN's own P/B for the 201st and
+  smaller at the later Junes (+0.24: over the 1.25 limit, drifting with time); also HK's closest P/E for the 50 largest
+  (-0.57 against -0.11, 10 companies), CN's EV/Sales for the 50 largest (-0.28, 11), CN's own P/E for the 51st-200th at
+  the same Junes (+0.26, 27), the US financials' own P/E at the same Junes (+0.24, 18) and HK loss-makers' regression
+  (too wide at the past Junes, biased today, 14-20 companies). Entry 42: the groups aren't changed on
+  held-out results; these stand as the known limits of the current constants.
+- **The discounted method by size (every group):** the US's 50 largest non-financials are at 1.01-1.12 of their price
+  among the 10 held out (0.73 on development: stage 39's size tilt isn't confirmed); HK's 50 largest at 0.46-0.51
+  (confirmed, larger) and its 201st and smaller at 1.69 (0.78 on development). Small groups move a lot between halves of
+  a market.
+- **The regression by sales** (stage 40's note): companies large by sales read high in every market on held-out
+  companies too (by sales, CN's 11th-200th 1.28-1.46 of the price, HK's 11th-50th 1.39, the US's 10 largest 1.97 at the
+  past Junes); by growth fifth no pattern; US loss-makers today 1.81 (10 companies).
+
+### The past: the link with later returns (held-out companies and years)
+
+`past --heldout` (after41; before is the same but without the regression). 12-month rows have 7-9 dates, 36-month rows
+5-7; the 90% intervals resample whole years.
+
+#### CN: 7 dates (2019, 2020, 2021, 2022, 2023, 2024, 2025), 1213 companies
+
+| horizon | method | dates | names/date | rank_corr | rank_corr_90% | cheap_minus_dear | cheap_minus_dear_90% | cheap_median | dear_median | cheap_mean | dear_mean | in_range | in_range_90% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 12m | ep | 7 | 462.571 | 0.069 | +0.001..+0.135 | 0.004 | -0.062..+0.066 | -0.027 | -0.098 | -0.002 | -0.006 |  |  |
+| 12m | bp | 7 | 462.571 | 0.114 | +0.050..+0.176 | 0.025 | -0.033..+0.079 | -0.025 | -0.094 | 0.008 | -0.017 |  |  |
+| 12m | sp | 7 | 422.143 | 0.061 | +0.003..+0.126 | 0.007 | -0.045..+0.061 | -0.040 | -0.089 | 0.000 | -0.007 |  |  |
+| 12m | regression | 7 | 458.286 | 0.061 | -0.022..+0.145 | 0.006 | -0.062..+0.072 | -0.032 | -0.085 | -0.004 | -0.010 |  |  |
+| 12m | pe_peers | 7 | 425.000 | 0.040 | -0.029..+0.108 | -0.011 | -0.082..+0.058 | -0.046 | -0.074 | -0.014 | -0.003 |  |  |
+| 12m | pb_peers | 7 | 462.000 | 0.075 | +0.006..+0.143 | 0.013 | -0.053..+0.072 | -0.044 | -0.089 | -0.000 | -0.013 |  |  |
+| 12m | ps_peers | 7 | 422.143 | 0.034 | -0.020..+0.089 | 0.010 | -0.046..+0.060 | -0.052 | -0.095 | 0.008 | -0.002 |  |  |
+| 12m | peers_combined | 7 | 462.571 | 0.057 | -0.017..+0.129 | 0.009 | -0.063..+0.071 | -0.038 | -0.083 | 0.002 | -0.007 |  |  |
+| 12m | pe_own | 4 | 377.500 | -0.017 | -0.062..+0.026 | -0.025 | -0.059..+0.019 | -0.034 | -0.028 | 0.019 | 0.044 | 0.340 | +0.314..+0.363 |
+| 12m | pb_own | 4 | 428.500 | -0.021 | -0.133..+0.076 | -0.046 | -0.144..+0.049 | -0.046 | -0.017 | 0.010 | 0.057 | 0.289 | +0.263..+0.312 |
+| 36m | ep | 5 | 549.400 | 0.156 |  | 0.147 |  | -0.032 | -0.191 | 0.055 | -0.091 |  |  |
+| 36m | bp | 5 | 549.400 | 0.224 |  | 0.156 |  | -0.023 | -0.238 | 0.043 | -0.113 |  |  |
+| 36m | sp | 5 | 502.600 | 0.158 |  | 0.130 |  | -0.043 | -0.200 | 0.045 | -0.085 |  |  |
+| 36m | regression | 5 | 542.400 | 0.178 |  | 0.151 |  | -0.036 | -0.169 | 0.056 | -0.095 |  |  |
+| 36m | pe_peers | 5 | 514.600 | 0.152 |  | 0.121 |  | -0.065 | -0.183 | 0.034 | -0.087 |  |  |
+| 36m | pb_peers | 5 | 548.800 | 0.186 |  | 0.143 |  | -0.035 | -0.209 | 0.048 | -0.096 |  |  |
+| 36m | ps_peers | 5 | 502.600 | 0.112 |  | 0.087 |  | -0.059 | -0.160 | 0.048 | -0.039 |  |  |
+| 36m | peers_combined | 5 | 549.400 | 0.160 |  | 0.131 |  | -0.018 | -0.160 | 0.071 | -0.060 |  |  |
+| 36m | pe_own | 2 | 396.000 | 0.041 |  | 0.139 |  | -0.042 | -0.088 | 0.127 | -0.012 |  |  |
+| 36m | pb_own | 2 | 452.500 | -0.069 |  | -0.082 |  | -0.099 | -0.029 | 0.046 | 0.128 |  |  |
+
+#### US: 8 dates (2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025), 820 companies
+
+| horizon | method | dates | names/date | rank_corr | rank_corr_90% | cheap_minus_dear | cheap_minus_dear_90% | cheap_median | dear_median | cheap_mean | dear_mean | in_range | in_range_90% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 12m | ep | 8 | 399.750 | 0.033 | -0.047..+0.107 | -0.010 | -0.054..+0.034 | -0.015 | -0.061 | 0.006 | 0.016 |  |  |
+| 12m | bp | 8 | 399.750 | 0.046 | -0.055..+0.148 | 0.043 | -0.048..+0.147 | -0.013 | -0.059 | 0.026 | -0.017 |  |  |
+| 12m | sp | 8 | 353.875 | 0.059 | -0.075..+0.175 | 0.078 | -0.034..+0.190 | -0.007 | -0.073 | 0.042 | -0.036 |  |  |
+| 12m | regression | 8 | 378.750 | 0.073 | -0.051..+0.189 | 0.071 | -0.031..+0.175 | -0.000 | -0.075 | 0.047 | -0.024 |  |  |
+| 12m | pe_peers | 8 | 365.250 | 0.043 | -0.048..+0.124 | 0.044 | -0.012..+0.095 | -0.024 | -0.058 | 0.009 | -0.035 |  |  |
+| 12m | pb_peers | 8 | 388.375 | 0.024 | -0.071..+0.121 | 0.032 | -0.055..+0.134 | -0.012 | -0.061 | 0.020 | -0.012 |  |  |
+| 12m | ps_peers | 8 | 353.875 | 0.044 | -0.079..+0.147 | 0.038 | -0.046..+0.111 | -0.027 | -0.071 | 0.024 | -0.014 |  |  |
+| 12m | peers_combined | 8 | 399.750 | 0.055 | -0.058..+0.155 | 0.055 | -0.045..+0.156 | -0.009 | -0.063 | 0.040 | -0.015 |  |  |
+| 12m | pe_own | 6 | 336.667 | 0.045 | -0.053..+0.165 | -0.011 | -0.094..+0.069 | -0.042 | -0.044 | -0.023 | -0.012 | 0.360 | +0.296..+0.419 |
+| 12m | pb_own | 6 | 369.500 | 0.069 | -0.059..+0.204 | 0.057 | -0.074..+0.199 | -0.011 | -0.042 | 0.060 | 0.003 | 0.285 | +0.241..+0.331 |
+| 36m | ep | 6 | 427.833 | 0.022 | -0.024..+0.102 | -0.081 | -0.084..+0.015 | -0.114 | -0.144 | 0.014 | 0.095 |  |  |
+| 36m | bp | 6 | 427.833 | 0.121 | +0.089..+0.177 | 0.199 | +0.190..+0.319 | -0.085 | -0.255 | 0.109 | -0.090 |  |  |
+| 36m | sp | 6 | 379.500 | 0.087 | +0.014..+0.193 | 0.338 | +0.155..+0.521 | -0.049 | -0.226 | 0.209 | -0.128 |  |  |
+| 36m | regression | 6 | 407.333 | 0.126 | +0.096..+0.211 | 0.268 | +0.201..+0.416 | -0.078 | -0.289 | 0.155 | -0.113 |  |  |
+| 36m | pe_peers | 6 | 384.833 | 0.058 | +0.026..+0.127 | 0.111 | +0.081..+0.205 | -0.106 | -0.229 | 0.038 | -0.074 |  |  |
+| 36m | pb_peers | 6 | 416.667 | 0.096 | +0.058..+0.157 | 0.233 | +0.152..+0.388 | -0.095 | -0.247 | 0.102 | -0.130 |  |  |
+| 36m | ps_peers | 6 | 379.500 | 0.108 | +0.046..+0.191 | 0.262 | +0.150..+0.374 | -0.090 | -0.262 | 0.169 | -0.093 |  |  |
+| 36m | peers_combined | 6 | 427.833 | 0.114 | +0.060..+0.194 | 0.289 | +0.213..+0.413 | -0.044 | -0.251 | 0.180 | -0.109 |  |  |
+| 36m | pe_own | 4 | 362.250 | 0.010 |  | -0.028 |  | -0.207 | -0.249 | -0.087 | -0.058 |  |  |
+| 36m | pb_own | 4 | 406.250 | 0.082 |  | 0.110 |  | -0.198 | -0.276 | 0.043 | -0.067 |  |  |
+
+#### HK: 9 dates (2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025), 487 companies
+
+| horizon | method | dates | names/date | rank_corr | rank_corr_90% | cheap_minus_dear | cheap_minus_dear_90% | cheap_median | dear_median | cheap_mean | dear_mean | in_range | in_range_90% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 12m | ep | 9 | 173.556 | 0.014 | -0.054..+0.085 | -0.040 | -0.099..+0.024 | -0.028 | -0.047 | -0.016 | 0.024 |  |  |
+| 12m | bp | 9 | 173.556 | 0.063 | -0.025..+0.144 | -0.019 | -0.103..+0.059 | -0.034 | -0.065 | -0.011 | 0.008 |  |  |
+| 12m | sp | 9 | 147.333 | 0.041 | -0.025..+0.108 | 0.014 | -0.061..+0.084 | -0.040 | -0.059 | -0.011 | -0.025 |  |  |
+| 12m | regression | 9 | 170.778 | 0.006 | -0.061..+0.064 | -0.008 | -0.062..+0.039 | -0.038 | -0.035 | -0.001 | 0.007 |  |  |
+| 12m | pe_peers | 9 | 155.556 | -0.034 | -0.109..+0.037 | -0.047 | -0.096..+0.003 | -0.052 | -0.024 | -0.012 | 0.035 |  |  |
+| 12m | pb_peers | 9 | 171.778 | 0.028 | -0.064..+0.110 | 0.017 | -0.042..+0.070 | -0.043 | -0.076 | 0.005 | -0.012 |  |  |
+| 12m | ps_peers | 9 | 147.333 | 0.002 | -0.067..+0.066 | -0.038 | -0.102..+0.020 | -0.064 | -0.033 | -0.031 | 0.006 |  |  |
+| 12m | peers_combined | 9 | 173.556 | -0.004 | -0.097..+0.080 | -0.031 | -0.097..+0.036 | -0.047 | -0.036 | -0.014 | 0.016 |  |  |
+| 12m | pe_own | 6 | 147.167 | -0.018 | -0.070..+0.032 | -0.061 | -0.104..-0.024 | -0.041 | -0.040 | -0.032 | 0.029 | 0.300 | +0.264..+0.331 |
+| 12m | pb_own | 6 | 170.667 | -0.056 | -0.156..+0.044 | -0.032 | -0.094..+0.037 | -0.052 | -0.028 | -0.032 | 0.000 | 0.273 | +0.245..+0.301 |
+| 36m | ep | 7 | 197.000 | 0.080 | -0.020..+0.176 | -0.011 | -0.198..+0.160 | -0.101 | -0.192 | 0.007 | 0.018 |  |  |
+| 36m | bp | 7 | 197.000 | 0.152 | +0.049..+0.278 | 0.014 | -0.210..+0.251 | -0.047 | -0.207 | 0.058 | 0.044 |  |  |
+| 36m | sp | 7 | 167.143 | 0.087 | -0.003..+0.192 | 0.104 | +0.000..+0.233 | -0.177 | -0.252 | 0.021 | -0.082 |  |  |
+| 36m | regression | 7 | 193.429 | 0.110 | -0.016..+0.261 | 0.078 | -0.076..+0.250 | -0.053 | -0.175 | 0.071 | -0.006 |  |  |
+| 36m | pe_peers | 7 | 172.857 | 0.067 | -0.077..+0.209 | 0.022 | -0.157..+0.205 | -0.108 | -0.155 | 0.051 | 0.029 |  |  |
+| 36m | pb_peers | 7 | 195.286 | 0.126 | -0.009..+0.302 | 0.076 | -0.125..+0.324 | -0.096 | -0.255 | 0.059 | -0.016 |  |  |
+| 36m | ps_peers | 7 | 167.143 | 0.078 | -0.008..+0.209 | -0.016 | -0.203..+0.214 | -0.171 | -0.209 | -0.022 | -0.006 |  |  |
+| 36m | peers_combined | 7 | 197.000 | 0.105 | -0.026..+0.274 | 0.080 | -0.102..+0.306 | -0.085 | -0.183 | 0.031 | -0.049 |  |  |
+| 36m | pe_own | 4 | 187.250 | 0.099 |  | 0.090 |  | -0.068 | -0.129 | 0.062 | -0.027 |  |  |
+| 36m | pb_own | 4 | 217.000 | 0.035 |  | 0.007 |  | -0.159 | -0.150 | -0.026 | -0.033 |  |  |
+
+- **No method's 12-month link holds out.** The US's own P/E and P/B, the only ones above 0 on development (+0.14 and
+  +0.15, on 3 dates), are +0.05 (-0.05 to +0.17) and +0.07 (-0.06 to +0.20); Hong Kong's own P/E goes the wrong way
+  (cheapest third less dearest -6.1%, -10.4% to -2.4%). CN's B/P (+0.11, +0.05 to +0.18) and E/P (+0.07, +0.00 to
+  +0.14), the simple measures, are the only 12-month links with intervals above 0. Over 36 months the US's B/P, S/P,
+  regression and peers have positive intervals (no 36-month interval exists on development to compare).
+- **The combined value can't be tested in the past:** its discounted methods and the closest companies' forward
+  multiples need dated forecasts, which start in 2026; so the report can't say that its targets have predicted returns.
+- **The own multiples' quartiles** held 27-36% of the prices a year on (half for a stable multiple), as on development.
+
+### The own history and the profit's growth (entry 42's check; a method fault)
+
+The own P/E's error (ln of its value over the price, what combine.SPREADS measures) against the profit's growth over
+the years before (60 months where the snapshots have it, else 48 or 36; CN's start in 2019), with the median error in
+the slowest, middle and fastest fifth of growth, and whether later 12-month excess returns follow the error:
+
+| rows | method | market | n | Junes | rank corr (growth, error) | error, fifth 1 | error, fifth 3 | error, fifth 5 | growth, fifth 1 | growth, fifth 5 | excess 12m, fifth 5 | rank corr (error, excess), fifth 5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| development | pe_own | cn | 245 | 2022 | 0.55 | -0.13 | 0.12 | 0.51 | -0.13 | 0.57 | -0.05 | 0.12 |
+| development | pe_own | hk | 441 | 2020, 2021, 2022 | 0.49 | -0.32 | 0.24 | 0.47 | -0.12 | 0.37 | -0.09 | -0.01 |
+| development | pe_own | us | 618 | 2020, 2021, 2022 | 0.49 | -0.34 | 0.03 | 0.28 | -0.08 | 0.34 | -0.02 | 0.28 |
+| development | pb_own | cn | 279 | 2022 | 0.09 | 0.09 | 0.14 | 0.29 | -0.02 | 0.23 | -0.10 | 0.09 |
+| development | pb_own | hk | 520 | 2020, 2021, 2022 | 0.10 | 0.16 | 0.30 | 0.31 | -0.00 | 0.24 | -0.12 | -0.12 |
+| development | pb_own | us | 694 | 2020, 2021, 2022 | 0.21 | -0.11 | -0.00 | 0.08 | -0.02 | 0.20 | -0.06 | 0.19 |
+| held out | pe_own | cn | 1256 | 2022, 2023, 2024, 2025 | 0.62 | -0.36 | 0.10 | 0.46 | -0.11 | 0.39 | -0.03 | 0.05 |
+| held out | pe_own | hk | 757 | 2020, 2021, 2022, 2023, 2024, 2025 | 0.51 | -0.33 | 0.07 | 0.38 | -0.18 | 0.31 | -0.05 | -0.03 |
+| held out | pe_own | us | 1617 | 2020, 2021, 2022, 2023, 2024, 2025 | 0.40 | -0.25 | 0.01 | 0.13 | -0.08 | 0.32 | -0.05 | -0.11 |
+| held out | pb_own | cn | 1463 | 2022, 2023, 2024, 2025 | 0.34 | 0.06 | 0.14 | 0.45 | -0.03 | 0.19 | -0.04 | -0.09 |
+| held out | pb_own | hk | 885 | 2020, 2021, 2022, 2023, 2024, 2025 | 0.30 | 0.04 | 0.15 | 0.39 | -0.02 | 0.20 | -0.08 | -0.06 |
+| held out | pb_own | us | 1810 | 2020, 2021, 2022, 2023, 2024, 2025 | 0.25 | -0.13 | -0.00 | 0.08 | -0.01 | 0.21 | -0.07 | -0.13 |
+
+On development first, then on held-out rows, the own P/E's error grows with the profit's past growth in every market
+(rank +0.49 to +0.55; held out +0.40 to +0.62): a company whose profit grew fastest comes out 1.14-1.66 times its price
+(top fifth's median) and one whose profit fell 0.70-0.88 times, while the constants put a group's median near 1. Later
+returns don't make up the gap: the fastest fifth's median excess return is -2% to -9%, while its median value is 14-66%
+above the price; inside that fifth a larger error goes with a higher return in some markets and years (development US
++0.28, CN +0.12) and a lower one in others (held-out US -0.11), so no conditional link is shown either way. Part of the
+error is mechanical (ln of the past P/E over today's falls as the profit rises, whatever the cause); what matters is
+that the constants, measured over all growth, misplace the fastest and slowest fifths: a calibration miss of the stated
+ranges, not proof that these companies are mispriced. The past multiple priced growth that is now in the profit: the method double-counts it, as
+stage 40 found for the peers' trailing-on-forward multiple. The own P/B shows less (development +0.09 to +0.21, held out
++0.25 to +0.34). This is the method's known weakness written in entry 41 for NVIDIA, Amazon and Eli Lilly, now measured;
+on the held-out reports it makes Novo Nordisk a 买入 at 2.7 times its price (its own P/E, 143 against 41, weighs 52%)
+and puts Microsoft (718 against 493, the own P/E alone) and Salesforce (546 against 198) far above their prices. It
+goes to stage 42b (PLAN.md), so stages 36-42 aren't merged yet.
+
+### Stage 38's growth model on held-out companies
+
+backtest/growth.py `average` with the held-out companies predicted (their start years are the development ones', so
+shared luck isn't tested): the comparable companies' mean revenue multiple against what happened (1 is right; 90% of
+resampled companies).
+
+| market | companies predicted | n | mean | trimmed 10% each side | trimmed top 10% | median |
+|---|---|---|---|---|---|---|
+| cn | all | 1387 | 1.17 (1.01-1.43) | 0.76 (0.65-0.90) | 0.69 (0.58-0.84) | 0.64 (0.55-0.74) |
+| cn | small third | 677 | 1.37 (1.03-1.85) | 0.82 (0.62-1.12) | 0.74 (0.54-1.05) | 0.66 (0.50-0.91) |
+| cn | middle third | 572 | 0.96 (0.84-1.09) | 0.68 (0.60-0.77) | 0.61 (0.54-0.69) | 0.59 (0.52-0.66) |
+| cn | large third | 457 | 0.95 (0.87-1.04) | 0.74 (0.67-0.81) | 0.67 (0.61-0.74) | 0.65 (0.60-0.72) |
+| cn | largest tenth | 145 | 0.96 (0.87-1.08) | 0.81 (0.73-0.92) | 0.74 (0.67-0.82) | 0.73 (0.66-0.81) |
+| cn | 20%+ over GDP | 715 | 1.15 (0.88-1.49) | 0.72 (0.58-0.88) | 0.65 (0.51-0.84) | 0.57 (0.45-0.72) |
+| cn | 0-20% over GDP | 1020 | 0.97 (0.87-1.07) | 0.70 (0.63-0.77) | 0.64 (0.57-0.70) | 0.61 (0.55-0.67) |
+| cn | below GDP | 1099 | 1.33 (1.08-1.61) | 0.84 (0.66-1.10) | 0.75 (0.59-0.96) | 0.70 (0.57-0.89) |
+| us | all | 482 | 0.74 (0.63-0.90) | 0.45 (0.37-0.55) | 0.40 (0.33-0.49) | 0.37 (0.29-0.46) |
+| us | small third | 203 | 0.65 (0.48-0.88) | 0.28 (0.21-0.39) | 0.24 (0.19-0.35) | 0.18 (0.13-0.27) |
+| us | middle third | 184 | 0.86 (0.77-0.96) | 0.72 (0.65-0.80) | 0.65 (0.58-0.72) | 0.65 (0.59-0.73) |
+| us | large third | 167 | 0.94 (0.82-1.05) | 0.81 (0.71-0.91) | 0.73 (0.64-0.83) | 0.76 (0.66-0.86) |
+| us | largest tenth | 70 | 0.97 (0.87-1.09) | 0.88 (0.80-0.99) | 0.81 (0.72-0.90) | 0.82 (0.73-0.91) |
+| us | 20%+ over GDP | 260 | 0.72 (0.58-0.92) | 0.35 (0.28-0.47) | 0.31 (0.25-0.39) | 0.23 (0.18-0.30) |
+| us | 0-20% over GDP | 376 | 0.81 (0.62-1.06) | 0.62 (0.48-0.80) | 0.56 (0.42-0.72) | 0.56 (0.43-0.72) |
+| us | below GDP | 364 | 0.71 (0.52-0.99) | 0.41 (0.31-0.57) | 0.37 (0.27-0.52) | 0.36 (0.27-0.51) |
+| us | $50m revenue or more | 435 | 0.85 (0.74-0.97) | 0.63 (0.54-0.72) | 0.56 (0.49-0.64) | 0.55 (0.48-0.63) |
+| us | $300m or more, below GDP | 280 | 0.72 (0.49-1.09) | 0.57 (0.38-0.87) | 0.51 (0.36-0.77) | 0.53 (0.36-0.79) |
+| us | $300m or more, 0-20% over GDP | 301 | 0.96 (0.89-1.02) | 0.82 (0.77-0.87) | 0.74 (0.69-0.79) | 0.76 (0.71-0.81) |
+| us | $300m or more, 20%+ over GDP | 180 | 0.77 (0.64-0.93) | 0.53 (0.43-0.65) | 0.47 (0.39-0.58) | 0.43 (0.36-0.53) |
+| hk | all | 665 | 0.84 (0.59-1.23) | 0.47 (0.32-0.72) | 0.42 (0.30-0.62) | 0.40 (0.27-0.61) |
+| hk | small third | 255 | 0.74 (0.44-1.47) | 0.27 (0.17-0.52) | 0.24 (0.14-0.51) | 0.21 (0.13-0.43) |
+| hk | middle third | 267 | 1.04 (0.88-1.22) | 0.74 (0.64-0.87) | 0.67 (0.57-0.78) | 0.64 (0.55-0.75) |
+| hk | large third | 236 | 0.98 (0.89-1.08) | 0.85 (0.78-0.94) | 0.78 (0.71-0.85) | 0.80 (0.73-0.88) |
+| hk | largest tenth | 67 | 1.03 (0.92-1.17) | 0.95 (0.85-1.09) | 0.88 (0.78-0.99) | 0.90 (0.79-1.03) |
+| hk | 20%+ over GDP | 297 | 0.77 (0.49-1.33) | 0.39 (0.24-0.69) | 0.35 (0.22-0.61) | 0.32 (0.19-0.55) |
+| hk | 0-20% over GDP | 341 | 1.32 (1.22-1.44) | 0.93 (0.86-0.99) | 0.84 (0.78-0.90) | 0.84 (0.78-0.90) |
+| hk | below GDP | 523 | 0.77 (0.44-1.40) | 0.40 (0.24-0.73) | 0.36 (0.22-0.66) | 0.35 (0.19-0.63) |
+
+Neither bias found on development holds out: CN's companies growing below GDP are too high (1.33, 1.08-1.61; 0.71 on
+development) and the US's $300m-or-more below GDP are 0.72 (0.49-1.09; 1.17). The mean's error for a whole market is
+-26% to +17% with wide intervals (heavy tails); the largest tenth, whose values reports read most, is right in every
+market (0.96-1.03). Nothing follows for the method.
+
+### (b) Reading the reports
+
+21 held-out reports chosen by code (per market, the first 7 by sha256 of "42:market:code") and the spot checks
+(688795, 688180 君实生物, 600036 and 03968 招商银行, NVIDIA, Novo Nordisk, Palantir, Snowflake, JPMorgan), rebuilt
+offline from the frozen fact sheets with stage 41's code (no network, no DeepSeek, so the AI sections say 暂不可用).
+Each was read as figures, sources and dates (price, its date and source against the others, statements' period,
+consensus and its freshness, every method's range and weight, the street lines with their keys filled), and pages 1
+of 600098, GFS and Novo Nordisk as images (scale 1.6). 牧原股份 isn't among the frozen companies and wasn't built (it
+would need a live build of today's data). Findings and outcomes:
+
+| finding | companies | outcome |
+|---|---|---|
+| The own P/E far above the price where the profit grew (and below where it fell) | NVO 买入 at +173%; MSFT, CRM; NVDA without a target; 000738's own family 卖出 | method fault, measured above: stage 42b |
+| A US bank the members type a bank (Nasdaq's "Major Banks") is typed an operating company in its own report, which reads only Damodaran's industry: State Street ("Investments & Asset Management") and the foreign banks' ADRs he doesn't classify (Itaú; Santander, HDFC, UBS, ICICI, ING, Barclays, Bradesco among the members) | STT: target 335 against 165 (regression 708, DCF up to 1,310), stopped from 买入 only by a quality check; ITUB 13.85 against 7.66 | coding fault, not fixed here: fixing it alone carries the next fault into reports; stage 42b |
+| The members' rule (market.form) reads Damodaran's "Financial Svcs. (Non-bank & Insurance)" as an insurer: 13 US members (AXP, CME, ICE, Nasdaq, Capital One, Coinbase, SoFi, Synchrony, Affirm, Tradeweb, Rocket, Chime, Corebridge), 4 in HK, 2 in CN are valued on book | 06069, COIN | coding fault; fixing it moves 19 members between the regression's forms, whose errors were measured on them, so it needs the measurement again: stage 42b |
+| An unrated company just above a profit of 0 said "no method measured for its group" while its methods were shown with weights (COVER) | GFS, NRG; MT, GEL, 02689 on development | wording fixed: it now gives the net margin and the loss group's share (GFS: 2.8%, 69%) |
+| The street lines' "what the street's target needs" read the DCF on the market-relative basis, also where the DCF has no weight, so a target near ours "needs" 30% growth a year | 000960, 03692, 01860, NEE | reported to stage 42b (pages) |
+| One family alone gives a target far from the price, with 持有 | 600098 +75% (the regression), 00002 -29% (the DCF) | as entry 41(c) rules (no target only where one family alone would buy or sell); unchanged |
+| A bank's rating reads its excess-return value over its group's ratio | 03968: 160.52 absolute, HK mainland financials at 3.03 times their price, so 52.97 | as stage 39 rules; the ratio hides why mainland financials' book returns look so high, which no cash-flow rule explains |
+| Typing: a gas and power utility (600098) and a tin miner typed cyclicals, valued by the regression alone | 600098, 000960, 600256 | as the type rules say; their cyclical methods aren't measured |
+| Prices and dates: CN and HK from Tencent on 2026-11-30, US from Yahoo on 2026-11-27 (the last US trading day), the others' prices beside them; statements to 2026-09-30 (CN, US) | all | right |
+
+### What follows (entry 42(c))
+
+- **Method fault:** the own history's error grows with the profit's growth (above). Stage 42b, before 43, with its
+  evidence, its model and effort, and a fresh held-out set; this stage doesn't ask to merge.
+- **The report's line on reliability** and the stage 32 warnings stay until stage 42b: the held-out result says the
+  targets are as close to the price as the development ranges said, and that nothing here shows they predict returns.
+- **Fixed here, no method change:** the bench's held-out filter, bench.issuers on the frozen listings (the same 62
+  companies), and the unrated reason near a profit of 0.
+- **The stage review** (Sonnet, once) found the coverage and bias readings too kind, the before/after gap on different
+  companies, missing groups in the misses' list and the live listings; the text above is corrected and every figure in
+  it was read again from data/backtest/bench/heldout/.
