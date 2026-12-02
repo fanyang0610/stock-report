@@ -4568,3 +4568,419 @@ Their fair values and ratings are the same before and after. Only their cross-ch
 - **The business.** The US source's industries are broad and sometimes wrong (tobacco as health care), and Damodaran's, tested on the
   same companies, aren't clearly better.
 - **EV/Sales for loss-makers** is measured on 30-43 companies a market and is wide. Entry 41 decides its weight.
+
+## 40. Stage 41: one range, rating and target (2026-12-02; backtest/combine.py, backtest/bench.py)
+
+PLAN.md "Rating (code)" ("Since stage 41") has the rules, their reasons and their sources; this section has what they rest
+on. Only development companies are measured (no held-out company, no spot check, no outcome after 2023-06-30). Commands,
+with the frozen inputs:
+
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine errors|spreads|margins|steps
+    uv run python -m backtest.bench values --label after41
+
+`values --label before41` was run on stage 40's commit before any change: it equals `after40` on all 160 rows and every
+column apart from run times (missing values counted equal). The tables below were made by these commands; the before/after figures are read from
+data/backtest/bench/values_before41.csv and values_after41.csv.
+
+### Each method's error in its group (the evidence for the weights and the ranges)
+
+The error is ln(value / price) on the same day: for the main discounted method, each member's value over price over its
+group's (market.worth), the view the rating reads; for the closest companies' P/E and EV/Sales, each member priced by its
+ten closest leaving itself out, as relative.multiple prices a company; for the own P/E and P/B, the 5-year median multiple
+on the trailing profit or today's book at the past Junes with a 12-month outcome by 2023-06-30 (Hong Kong and the US
+2020-22, CN 2022: 36 of 60 months of snapshots exist only from then). The groups are stage 40's (relative.size_group), the
+10 largest joined to the next 40: no 1-10 group of any method reached 10 development companies. A group is kept under stage
+40's limits (relative.allowed): 10 companies, exp(median) within 0.80-1.25, half the middle half of prices over the value at
+most 0.75. Sigma is the middle half over 1.349.
+
+| method | market | form | group | companies | q25 | median | q75 | sigma | value_over_price | half_range | allowed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| discounted | cn | financial | 1-50 | 26 | -0.65 | -0.23 | 0.21 | 0.64 | 0.80 | 0.56 | biased |
+| discounted | cn | financial | 51-200 | 18 | -1.44 | -0.83 | -0.41 | 0.76 | 0.44 | 1.35 | biased |
+| discounted | cn | other | 1-50 | 24 | -0.47 | -0.12 | 0.53 | 0.74 | 0.89 | 0.51 | yes |
+| discounted | cn | other | 51-200 | 86 | -0.87 | -0.09 | 0.36 | 0.92 | 0.92 | 0.85 | too wide |
+| discounted | cn | other | 201+ | 305 | -1.06 | -0.19 | 0.33 | 1.03 | 0.83 | 1.08 | too wide |
+| discounted | cn | other | loss | 37 | -3.43 | -1.95 | -0.77 | 1.97 | 0.14 | 14.32 | biased |
+| discounted | hk | financial | 1-50 | 21 | -0.15 | -0.09 | 0.08 | 0.17 | 0.91 | 0.12 | yes |
+| discounted | hk | other | 1-50 | 30 | -0.61 | -0.12 | 0.25 | 0.63 | 0.89 | 0.53 | yes |
+| discounted | hk | other | 51-200 | 92 | -0.52 | 0.06 | 0.61 | 0.83 | 1.06 | 0.57 | yes |
+| discounted | hk | other | 201+ | 70 | -0.80 | -0.25 | 0.34 | 0.85 | 0.78 | 0.76 | biased |
+| discounted | hk | other | loss | 33 | -1.95 | -1.20 | -0.58 | 1.02 | 0.30 | 2.63 | biased |
+| discounted | us | financial | 1-50 | 29 | -0.51 | 0.02 | 0.17 | 0.50 | 1.03 | 0.41 | yes |
+| discounted | us | financial | 51-200 | 29 | -0.12 | 0.09 | 0.34 | 0.34 | 1.10 | 0.21 | yes |
+| discounted | us | other | 1-50 | 32 | -0.82 | -0.31 | -0.07 | 0.56 | 0.73 | 0.60 | biased |
+| discounted | us | other | 51-200 | 95 | -0.39 | 0.01 | 0.51 | 0.67 | 1.01 | 0.44 | yes |
+| discounted | us | other | 201+ | 271 | -0.64 | -0.03 | 0.43 | 0.79 | 0.97 | 0.62 | yes |
+| discounted | us | other | loss | 37 | -1.38 | -0.37 | 0.53 | 1.41 | 0.69 | 1.69 | biased |
+| evs_peers | cn | other | 1-50 | 24 | -0.58 | -0.11 | 0.22 | 0.59 | 0.89 | 0.49 | yes |
+| evs_peers | cn | other | 51-200 | 85 | -0.43 | -0.18 | 0.25 | 0.50 | 0.84 | 0.38 | yes |
+| evs_peers | cn | other | 201+ | 281 | -0.26 | 0.11 | 0.50 | 0.56 | 1.11 | 0.34 | yes |
+| evs_peers | cn | other | loss | 35 | -0.84 | -0.39 | -0.08 | 0.56 | 0.68 | 0.61 | biased |
+| evs_peers | hk | other | 1-50 | 29 | -0.86 | -0.28 | 0.36 | 0.91 | 0.76 | 0.84 | biased |
+| evs_peers | hk | other | 51-200 | 91 | -0.53 | 0.04 | 0.53 | 0.79 | 1.04 | 0.56 | yes |
+| evs_peers | hk | other | 201+ | 67 | -0.45 | 0.24 | 0.74 | 0.88 | 1.27 | 0.54 | biased |
+| evs_peers | hk | other | loss | 41 | -0.99 | -0.37 | 0.11 | 0.82 | 0.69 | 0.90 | biased |
+| evs_peers | us | other | 1-50 | 31 | -0.62 | -0.40 | -0.09 | 0.40 | 0.67 | 0.39 | biased |
+| evs_peers | us | other | 51-200 | 93 | -0.55 | -0.16 | 0.25 | 0.59 | 0.85 | 0.48 | yes |
+| evs_peers | us | other | 201+ | 269 | -0.25 | 0.08 | 0.43 | 0.51 | 1.08 | 0.32 | yes |
+| evs_peers | us | other | loss | 40 | -0.94 | -0.03 | 0.57 | 1.12 | 0.97 | 1.00 | too wide |
+| pb_own | cn | financial | 1-50 | 29 | 0.17 | 0.24 | 0.35 | 0.13 | 1.27 | 0.07 | biased |
+| pb_own | cn | financial | 51-200 | 4 | 0.24 | 0.29 | 0.37 | 0.09 | 1.34 | 0.05 | fewer than 10 |
+| pb_own | cn | financial | 201+ | 1 | 0.25 | 0.25 | 0.25 | 0.00 | 1.29 | 0.00 | fewer than 10 |
+| pb_own | cn | other | 1-50 | 20 | -0.09 | 0.10 | 0.37 | 0.34 | 1.11 | 0.20 | yes |
+| pb_own | cn | other | 51-200 | 58 | -0.33 | 0.00 | 0.25 | 0.43 | 1.00 | 0.31 | yes |
+| pb_own | cn | other | 201+ | 145 | 0.01 | 0.16 | 0.36 | 0.26 | 1.17 | 0.15 | yes |
+| pb_own | cn | other | loss | 15 | -0.37 | -0.17 | 0.03 | 0.30 | 0.85 | 0.24 | yes |
+| pb_own | hk | financial | 1-50 | 31 | 0.20 | 0.32 | 0.49 | 0.21 | 1.38 | 0.10 | biased |
+| pb_own | hk | financial | 51-200 | 7 | 0.37 | 0.57 | 0.62 | 0.19 | 1.77 | 0.08 | fewer than 10 |
+| pb_own | hk | financial | 201+ | 1 | 0.24 | 0.32 | 0.40 | 0.12 | 1.38 | 0.06 | fewer than 10 |
+| pb_own | hk | financial | loss | 1 | 0.22 | 0.22 | 0.22 | 0.00 | 1.25 | 0.00 | fewer than 10 |
+| pb_own | hk | other | 1-50 | 32 | -0.17 | 0.22 | 0.39 | 0.41 | 1.24 | 0.25 | yes |
+| pb_own | hk | other | 51-200 | 105 | -0.08 | 0.22 | 0.46 | 0.40 | 1.25 | 0.22 | yes |
+| pb_own | hk | other | 201+ | 82 | 0.18 | 0.35 | 0.55 | 0.27 | 1.42 | 0.13 | biased |
+| pb_own | hk | other | loss | 36 | -0.23 | 0.10 | 0.47 | 0.52 | 1.11 | 0.32 | yes |
+| pb_own | us | financial | 1-50 | 24 | -0.05 | 0.04 | 0.24 | 0.21 | 1.04 | 0.13 | yes |
+| pb_own | us | financial | 51-200 | 20 | -0.07 | 0.12 | 0.22 | 0.21 | 1.13 | 0.13 | yes |
+| pb_own | us | financial | loss | 3 | -0.03 | -0.01 | 0.08 | 0.08 | 0.99 | 0.05 | fewer than 10 |
+| pb_own | us | other | 1-50 | 30 | -0.38 | -0.17 | -0.00 | 0.28 | 0.84 | 0.23 | yes |
+| pb_own | us | other | 51-200 | 95 | -0.24 | -0.07 | 0.08 | 0.24 | 0.93 | 0.18 | yes |
+| pb_own | us | other | 201+ | 181 | -0.19 | -0.00 | 0.19 | 0.28 | 1.00 | 0.19 | yes |
+| pb_own | us | other | loss | 31 | -0.24 | -0.01 | 0.14 | 0.28 | 0.99 | 0.20 | yes |
+| pe_own | cn | financial | 1-50 | 29 | 0.15 | 0.32 | 0.44 | 0.21 | 1.38 | 0.11 | biased |
+| pe_own | cn | financial | 51-200 | 4 | 0.19 | 0.23 | 0.33 | 0.11 | 1.26 | 0.06 | fewer than 10 |
+| pe_own | cn | other | 1-50 | 20 | -0.10 | 0.04 | 0.28 | 0.28 | 1.04 | 0.17 | yes |
+| pe_own | cn | other | 51-200 | 52 | -0.22 | -0.01 | 0.27 | 0.37 | 0.99 | 0.24 | yes |
+| pe_own | cn | other | 201+ | 135 | -0.06 | 0.17 | 0.37 | 0.32 | 1.18 | 0.19 | yes |
+| pe_own | hk | financial | 1-50 | 30 | 0.14 | 0.31 | 0.57 | 0.32 | 1.37 | 0.15 | biased |
+| pe_own | hk | financial | 51-200 | 6 | 0.00 | 0.05 | 0.28 | 0.21 | 1.05 | 0.12 | fewer than 10 |
+| pe_own | hk | financial | 201+ | 1 | 0.18 | 0.29 | 0.39 | 0.16 | 1.33 | 0.08 | fewer than 10 |
+| pe_own | hk | other | 1-50 | 31 | -0.19 | 0.10 | 0.38 | 0.42 | 1.11 | 0.26 | yes |
+| pe_own | hk | other | 51-200 | 101 | -0.22 | 0.12 | 0.50 | 0.53 | 1.13 | 0.32 | yes |
+| pe_own | hk | other | 201+ | 78 | 0.00 | 0.27 | 0.56 | 0.41 | 1.31 | 0.21 | biased |
+| pe_own | us | financial | 1-50 | 23 | -0.03 | 0.17 | 0.34 | 0.27 | 1.18 | 0.16 | yes |
+| pe_own | us | financial | 51-200 | 20 | 0.03 | 0.25 | 0.43 | 0.30 | 1.29 | 0.16 | biased |
+| pe_own | us | other | 1-50 | 29 | -0.24 | 0.04 | 0.25 | 0.36 | 1.04 | 0.24 | yes |
+| pe_own | us | other | 51-200 | 86 | -0.20 | -0.02 | 0.19 | 0.29 | 0.99 | 0.20 | yes |
+| pe_own | us | other | 201+ | 166 | -0.28 | 0.04 | 0.27 | 0.40 | 1.04 | 0.28 | yes |
+| pe_peers | cn | other | 1-50 | 24 | -0.29 | 0.02 | 0.36 | 0.48 | 1.02 | 0.32 | yes |
+| pe_peers | cn | other | 51-200 | 83 | -0.29 | 0.02 | 0.19 | 0.35 | 1.02 | 0.25 | yes |
+| pe_peers | cn | other | 201+ | 271 | -0.34 | 0.03 | 0.27 | 0.45 | 1.03 | 0.32 | yes |
+| pe_peers | cn | other | loss | 3 | -0.64 | -0.57 | -0.06 | 0.43 | 0.56 | 0.42 | fewer than 10 |
+| pe_peers | hk | other | 1-50 | 26 | -0.50 | -0.11 | 0.12 | 0.46 | 0.89 | 0.38 | yes |
+| pe_peers | hk | other | 51-200 | 87 | -0.34 | -0.06 | 0.24 | 0.43 | 0.94 | 0.31 | yes |
+| pe_peers | hk | other | 201+ | 66 | -0.34 | 0.02 | 0.32 | 0.49 | 1.02 | 0.34 | yes |
+| pe_peers | hk | other | loss | 3 | 0.25 | 0.58 | 0.96 | 0.52 | 1.78 | 0.20 | fewer than 10 |
+| pe_peers | us | other | 1-50 | 31 | -0.50 | -0.23 | 0.09 | 0.44 | 0.80 | 0.37 | biased |
+| pe_peers | us | other | 51-200 | 93 | -0.28 | -0.08 | 0.18 | 0.34 | 0.92 | 0.24 | yes |
+| pe_peers | us | other | 201+ | 270 | -0.16 | 0.05 | 0.36 | 0.38 | 1.05 | 0.24 | yes |
+| pe_peers | us | other | loss | 11 | -0.44 | -0.09 | 0.23 | 0.49 | 0.92 | 0.38 | yes |
+
+What it says. The discounted method is usable in few groups: CN's 51st-and-smaller non-financials are too wide (half-range
+0.85 and 1.08), every market's loss-makers are biased (their DCFs are 0.14-0.69 of the price against the group), the US's 50
+largest are at 0.73 of their price against their group (stage 39's size tilt, measured again here) and HK's 201st-and-smaller
+at 0.78. The closest P/E passes everywhere it has 10 companies except the US's 50 largest (exp(median) 0.795): its spread
+(sigma 0.34-0.49) is narrower than EV/Sales' (0.50-0.79). The own history passes for most non-financial groups (sigma
+0.24-0.53; Hong Kong's 201st-and-smaller fail at 1.31 and 1.42) and fails for CN's and Hong Kong's financials and the US's
+51st-200th financials' P/E (1.27-1.38: their own past multiples were above their price at those Junes). Its errors are measured at fewer dates (one to three Junes) than the others' (one
+day), so its sigma has more sampling error than its count of companies suggests.
+
+**Weights.** Each counting method weighs 1/sigma^2 (the minimum-variance weights for independent estimates; Bates and
+Granger 1969 was not read for this stage and no choice rests on the paper beyond that arithmetic). A family weighs as its
+best member (methods of one family move together: as if perfectly correlated, a second adds nothing), shared among its
+members in proportion. Two estimates are independent here when they share no estimate: the discounted methods share one
+rate, one forecast and one market ratio, so only the type's main one counts (the others are shown as "shared"); the
+closest companies' multiples and the regression read other companies' prices on the same day (the market family); the
+own history reads the company's own past prices. The trailing profit and the book are reported facts every family reads.
+The price's own noise is in every measured error, so the sigmas are wider and closer together than the methods' own:
+the weights are flatter than true inverse-variance ones, the conservative side.
+
+**Where a P/E stops being better than EV/Sales** (`margins`: the closest companies' errors of the profitable development
+members by fifth of the operating margin):
+
+| market | fifth | companies | margin_from | margin_to | sigma_pe | sigma_evs | mean_abs_pe | mean_abs_evs |
+|---|---|---|---|---|---|---|---|---|
+| cn | 1 | 77 | 0.000 | 0.046 | 0.636 | 0.643 | 0.529 | 0.618 |
+| cn | 2 | 76 | 0.047 | 0.089 | 0.365 | 0.531 | 0.415 | 0.505 |
+| cn | 3 | 76 | 0.089 | 0.136 | 0.334 | 0.376 | 0.321 | 0.339 |
+| cn | 4 | 76 | 0.136 | 0.226 | 0.337 | 0.528 | 0.403 | 0.503 |
+| cn | 5 | 76 | 0.231 | 0.716 | 0.405 | 0.520 | 0.376 | 0.461 |
+| hk | 1 | 36 | 0.007 | 0.061 | 0.734 | 0.914 | 0.900 | 0.998 |
+| hk | 2 | 35 | 0.064 | 0.098 | 0.300 | 0.504 | 0.368 | 0.845 |
+| hk | 3 | 36 | 0.100 | 0.171 | 0.406 | 0.792 | 0.359 | 0.648 |
+| hk | 4 | 35 | 0.172 | 0.278 | 0.290 | 0.626 | 0.325 | 0.529 |
+| hk | 5 | 36 | 0.294 | 16.609 | 0.412 | 0.648 | 0.389 | 0.797 |
+| us | 1 | 81 | 0.005 | 0.091 | 0.529 | 0.633 | 0.505 | 0.718 |
+| us | 2 | 80 | 0.094 | 0.157 | 0.321 | 0.532 | 0.303 | 0.443 |
+| us | 3 | 81 | 0.158 | 0.217 | 0.288 | 0.408 | 0.284 | 0.370 |
+| us | 4 | 80 | 0.217 | 0.301 | 0.250 | 0.481 | 0.282 | 0.439 |
+| us | 5 | 81 | 0.302 | 0.755 | 0.430 | 0.630 | 0.370 | 0.474 |
+
+In the lowest fifth (operating margin up to 4.6% in CN, 6.1% in HK, 9.1% in the US) the P/E's sigma is at its largest and
+nearest EV/Sales' (CN 0.636 against 0.643; HK 0.734 against 0.914; US 0.529 against 0.633); above it the P/E's is lower in
+every fifth (0.25-0.43 against 0.38-0.79). TAPER is the top of the lowest fifth, rounded: 5%, 6% and 9%. A P/E's weight
+rises in proportion to the margin up to it and EV/Sales takes the rest, so neither switches on or off.
+
+**How wide is too wide** was set before any spot check was looked at, from Morningstar's published Uncertainty Ratings
+(judge.LEVELS): their widest level, "extreme", asks a 75% discount for 5 stars, so a range whose half-width is over 75% of
+the value fits no row of the table and gets 不评级. It is the same limit stage 40 put on a group's middle half (relative.WIDEST).
+
+### The lines where a value used to step (`steps`)
+
+Each development company valued with its trailing net profit at +0.01% and -0.01% of revenue (the rest of its sheet as
+it is), once with the group and the regression's loss flag switching at 0 (a 0/1 switch, in the stage 41 combination)
+and once as now (combine.loss_share and COVER); and each cyclical with its growth across the cycle at 25% less and more
+0.01 points. The step is ln(value above / value below); "valued both" counts the companies with a target on both sides
+(the others are 不评级, or 持有 with no target, on one side or both).
+
+| line | how | market | companies | valued_both | median_abs_step | p90_abs_step | over_5pct | rating_changes |
+|---|---|---|---|---|---|---|---|---|
+| cycle growth 25% | stage 38's share | cn | 6 | 6 | 0.000 | 0.000 | 0 | 0 |
+| cycle growth 25% | stage 38's share | hk | 2 | 1 | 0.000 | 0.000 | 0 | 0 |
+| cycle growth 25% | stage 38's share | us | 2 | 2 | 0.000 | 0.000 | 0 | 0 |
+| net profit 0 | switch (before) | cn | 37 | 31 | 0.158 | 0.613 | 28 | 6 |
+| net profit 0 | switch (before) | hk | 36 | 18 | 0.213 | 0.611 | 16 | 12 |
+| net profit 0 | switch (before) | us | 40 | 18 | 0.188 | 0.311 | 18 | 15 |
+| net profit 0 | taper (stage 41) | cn | 37 | 34 | 0.001 | 0.008 | 0 | 0 |
+| net profit 0 | taper (stage 41) | hk | 36 | 27 | 0.001 | 0.008 | 0 | 0 |
+| net profit 0 | taper (stage 41) | us | 40 | 18 | 0.001 | 0.001 | 0 | 0 |
+
+With the 0/1 switch the value stepped by a median of 16-21% and the rating changed for 33 companies (CN 6, Hong Kong 12,
+US 15; in the US mostly 不评级 just below 0 and rated just above). With the taper no rating changes, no step is over 5% and
+the median is 0.1%. At the cycle line nothing moves: a cyclical's share in the growing business is 1 by 25%
+(value.cycle_share) and its operating multiples take their full weight there, as a growth company's do. Before COVER, 14
+development companies (13 in the US) were rated just above 0 and 不评级 just below on a method of 0.1% share, and a family
+of 0.1% weight turned 4 持有 into 卖出; Live Nation's value moved 24% over 0.02 points of margin, where its one method
+measured on both sides weighed as little as the size group's at 0.11% (it now has one family and no target).
+
+### The bench before and after (160 companies; 132 development ones in the tables)
+
+**Control.** Where the type's main discounted method is the same before and after (122 development companies), its
+12-month value after equals the fair value before on every one (to 1e-9): the methods' values didn't move; what moved is
+how they are put together. Three rows fail as before (no fact sheet: 600068, BIDU; a share count).
+
+#### Ratings before (rows) and after (columns), development companies
+
+| market | before | after 买入 | after 持有 | after 卖出 | after 不评级 |
+|---|---|---|---|---|---|
+| cn | 不评级 | 0 | 1 | 0 | 2 |
+| cn | 买入 | 0 | 3 | 0 | 1 |
+| cn | 卖出 | 0 | 11 | 3 | 0 |
+| cn | 持有 | 2 | 15 | 2 | 1 |
+| hk | 不评级 | 0 | 0 | 0 | 1 |
+| hk | 买入 | 0 | 3 | 0 | 0 |
+| hk | 卖出 | 0 | 6 | 2 | 0 |
+| hk | 持有 | 0 | 24 | 0 | 5 |
+| us | 不评级 | 0 | 0 | 0 | 1 |
+| us | 买入 | 1 | 3 | 0 | 1 |
+| us | 卖出 | 0 | 7 | 0 | 4 |
+| us | 持有 | 0 | 26 | 0 | 4 |
+
+#### Why each rating stands (state) and its confidence
+
+| market | blocked | no_method | one_family | resolved | too_wide | unresolved | 高 | 中 | 低 |
+|---|---|---|---|---|---|---|---|---|---|
+| cn | 1 | 2 | 3 | 33 | 0 | 0 | 10 | 6 | 21 |
+| hk | 0 | 5 | 5 | 29 | 0 | 1 | 9 | 5 | 21 |
+| us | 2 | 8 | 3 | 30 | 1 | 2 | 11 | 12 | 14 |
+
+What moved the ratings. Of the 33 卖出 before, 24 are 持有 now, 5 stay and 4 are 不评级. Most were a DCF near 0 or far
+below the price (stage 38's mean of paths floored at 0; stage 39's ratio) with the market and own-history families near
+the price; the DCF alone no longer sells (CNH, AGM, 601866, 688052, 688220, D). Of the 12 买入, 9 are 持有 for the same
+reason the other way, 2 are 不评级 and 1 stays. 16 development companies are 不评级: a CN bank and broker (their own
+history and their discounted groups are biased); six US and two Hong Kong loss-makers, and BTMD (an operating profit, a
+net loss): the DCF and EV/Sales fail for loss-makers in every market and the US's regression too, while the loss groups
+pass the own P/B, which the operating types don't use, and in the US the closest P/E, which a loss can't use; two of
+Hong Kong's 201st-and-smaller non-financials, for which no method passing their group could be given; MT and GEL,
+whose net margins (1.6% and 3.9%) put them more than half in the loss group, where none of their methods is measured
+(combine.COVER), and the Hong Kong cyclical 02689 (net margin 4.8%), whose one method, the regression, is measured
+only in the loss group, a fifth of it;
+and UTL, a DCF alone whose range is wider than 75% of the value. One family alone never buys or sells: 11 companies whose one family would have are 持有 with no target (entry 41(c));
+families on opposite sides gave 持有 3 times (two US banks, a Hong Kong grower).
+
+#### Mean weight of each family and number of families counting (development; 不评级 count 0)
+
+| market | discounted | market today | own history | families |
+|---|---|---|---|---|
+| cn | 0.01 | 0.60 | 0.28 | 1.43 |
+| hk | 0.20 | 0.53 | 0.12 | 1.59 |
+| us | 0.16 | 0.36 | 0.23 | 1.69 |
+
+| type | discounted | market today | own history | families |
+|---|---|---|---|---|
+| bank | 0.27 | 0.17 | 0.40 | 1.33 |
+| broker | 0.50 | 0.00 | 0.00 | 0.50 |
+| cyclical | 0.12 | 0.75 | 0.03 | 1.30 |
+| fast_grower | 0.06 | 0.63 | 0.31 | 2.18 |
+| holding | 0.30 | 0.00 | 0.70 | 2.00 |
+| income | 0.26 | 0.58 | 0.00 | 1.50 |
+| insurer | 0.57 | 0.00 | 0.43 | 1.25 |
+| loss_making | 0.00 | 0.62 | 0.00 | 0.62 |
+| ordinary | 0.12 | 0.49 | 0.32 | 2.13 |
+| pre_revenue | 0.00 | 0.00 | 0.00 | 0.00 |
+| reit | 1.00 | 0.00 | 0.00 | 1.00 |
+
+The discounted family counts little in CN (1% on average): its error passes only for the 50 largest non-financials (the
+51st and smaller are too wide), so CN's targets rest on the market today and the own history. In Hong Kong and the US it
+has a sixth to a fifth.
+
+#### What moved: ln(value the rating reads after / before), medians by group (development)
+
+| market | companies | median move | ln(value/price) before | after | 不评级 after |
+|---|---|---|---|---|---|
+| cn | 42 | 0.14 | -0.19 | 0.25 | 0.10 |
+| hk | 41 | 0.02 | -0.03 | 0.15 | 0.15 |
+| us | 49 | -0.02 | 0.20 | 0.08 | 0.20 |
+
+| type | companies | median move | ln(value/price) before | after | 不评级 after |
+|---|---|---|---|---|---|
+| bank | 6 | -0.32 | 0.25 | 0.01 | 0.17 |
+| broker | 2 | 0.00 | -0.24 | -0.12 | 0.50 |
+| cyclical | 10 | -0.10 | 0.54 | 0.37 | 0.10 |
+| fast_grower | 17 | 0.21 | 0.12 | 0.24 | 0.00 |
+| holding | 1 | -0.61 | 0.90 | 0.29 | 0.00 |
+| income | 6 | -0.03 | -0.16 | 0.27 | 0.17 |
+| insurer | 4 | 0.00 | 0.31 | 0.10 | 0.00 |
+| loss_making | 24 | 1.30 | -0.73 | 0.26 | 0.38 |
+| ordinary | 55 | -0.00 | 0.08 | 0.13 | 0.07 |
+| pre_revenue | 3 |  |  |  | 1.00 |
+| reit | 1 | 0.00 | 0.50 | 0.50 | 0.00 |
+
+| size | companies | median move | ln(value/price) before | after | 不评级 after |
+|---|---|---|---|---|---|
+| small | 43 | 0.02 | -0.04 | 0.18 | 0.26 |
+| mid | 43 | 0.21 | -0.17 | 0.22 | 0.09 |
+| large | 43 | -0.03 | 0.20 | 0.05 | 0.12 |
+
+| margin third | companies | median move | ln(value/price) before | after | 不评级 after |
+|---|---|---|---|---|---|
+| low | 43 | 0.82 | -0.69 | 0.35 | 0.30 |
+| mid | 43 | -0.03 | 0.22 | 0.07 | 0.07 |
+| high | 43 | 0.00 | 0.20 | 0.19 | 0.09 |
+
+Each group's move. Loss-makers and the lowest third of margins moved most (median +1.30 and +0.82 in logs): their DCFs
+were near 0 (a value over price of 0.48 at the median before) and now count at their measured weight, if at all, beside
+EV/Sales and the regression, which price them as the market does. Banks moved down (-0.32): their excess-return values
+were above their price (+0.25 in logs at the median) and the own P/B and the regression, nearer it, now weigh most.
+Cyclicals moved down (-0.10): dcf_normal counts little and the regression prices them on today's accounts. The control
+holds in every group.
+
+#### Coverage of today's price (in-sample: the ranges were measured on these companies)
+
+| market | companies with a range | price carried a year inside it | median half-range | 90th pct half-range | median ln(target / price carried) |
+|---|---|---|---|---|---|
+| cn | 34 | 0.53 | 0.36 | 0.58 | 0.19 |
+| hk | 30 | 0.73 | 0.41 | 0.70 | 0.09 |
+| us | 34 | 0.71 | 0.35 | 0.57 | -0.01 |
+
+Today's price carried a year at the cost of equity falls inside the combined range for 53% (CN), 73% (Hong Kong) and 71%
+(US) of the development companies with a range (one family alone that would buy or sell has none, entry 41(c)): about the half a middle-half range should hold, a little more where the
+families' ranges are averaged in levels (wider than needed when they disagree). It is in-sample: the ranges were measured
+on these companies (the own history at past dates). The target sits above the carried price by a median of 19% in CN, 9%
+in Hong Kong and -1% in the US (in logs): the groups' median errors (CN's own P/E of the 201st-and-smaller +0.17) are within
+the limits and aren't taken out, and an average in levels is above one in logs. No rated range is over the 75% limit; the
+median half-range is 0.35-0.41 of the value.
+
+#### Slopes of ln(value / price) on size, growth and margin (development; `rules.slopes(("before41", "after41"))`)
+
+| market | slope on | companies | n | before | rank corr. before | after | rank corr. after |
+|---|---|---|---|---|---|---|---|
+| cn | size | all | 33 | -0.51 | -0.19 | -0.12 | -0.11 |
+| cn | size | over 0.1 both times | 30 | -0.07 | -0.11 | -0.07 | -0.03 |
+| cn | growth | all | 33 | -0.25 | -0.34 | -0.06 | -0.25 |
+| cn | growth | over 0.1 both times | 30 | -0.14 | -0.35 | -0.05 | -0.25 |
+| cn | margin | all | 33 | 0.19 | 0.26 | -0.05 | -0.25 |
+| cn | margin | over 0.1 both times | 30 | 0.11 | 0.18 | -0.06 | -0.33 |
+| hk | size | all | 30 | 0.16 | 0.25 | -0.18 | 0.03 |
+| hk | size | over 0.1 both times | 29 | 0.49 | 0.37 | -0.03 | 0.13 |
+| hk | growth | all | 29 | -0.18 | -0.26 | -0.08 | -0.09 |
+| hk | growth | over 0.1 both times | 28 | -0.21 | -0.27 | -0.10 | -0.09 |
+| hk | margin | all | 30 | 0.14 | 0.43 | 0.06 | 0.13 |
+| hk | margin | over 0.1 both times | 29 | 0.16 | 0.52 | 0.07 | 0.19 |
+| us | size | all | 34 | -0.03 | 0.09 | -0.43 | -0.22 |
+| us | size | over 0.1 both times | 32 | -0.65 | -0.03 | -0.54 | -0.25 |
+| us | growth | all | 32 | 0.29 | -0.09 | -0.04 | -0.00 |
+| us | growth | over 0.1 both times | 30 | -0.06 | -0.15 | -0.07 | -0.08 |
+| us | margin | all | 34 | -0.01 | 0.12 | 0.03 | 0.17 |
+| us | margin | over 0.1 both times | 32 | 0.23 | 0.16 | 0.13 | 0.11 |
+
+(The companies with a value both times: one family alone now has none.) The margin tilt is gone in CN and nearly in
+Hong Kong (0.19 and 0.14 per 10 points of margin before, -0.05 and 0.06 after): a DCF near 0 for thin margins set it. The
+US's size tilt grew in rank (-0.03 to -0.25 among those over 0.1 of the price): its
+50 largest have neither a discounted value nor the closest P/E counting (both biased there), so they rest on their own
+history and the regression where it has a group. Stage 42 checks the tilt on the held-out companies.
+
+#### Spot checks (not in the tables above)
+
+| market | code | type | price | rating before | value before | rating after | target after | low | high | state | confidence | weights |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 688180 | loss_making | 26.66 | 持有 | 18.01 | 持有 | 21.53 | 11.13 | 36.21 | resolved | 低 | {"regression": 1.0} |
+| cn | 002594 | fast_grower | 75.30 | 持有 | 99.06 | 持有 | 89.21 | 64.58 | 110.63 | resolved | 中 | {"dcf": 0.116, "pe_own": 0.631, "pe_peers": 0.149, "evs_peers": 0.008, "regression": 0.096} |
+| cn | 000858 | income | 72.13 | 持有 | 105.18 | 持有 | 96.04 | 63.19 | 163.53 | resolved | 高 | {"dcf": 0.453, "regression": 0.547} |
+| cn | 600036 | bank | 42.09 | 买入 | 58.43 | 不评级 |  |  |  | no_method |  | {} |
+| cn | 600276 | ordinary | 48.78 | 卖出 | 32.19 | 持有 | 63.58 | 47.16 | 74.93 | resolved | 中 | {"dcf": 0.097, "pe_own": 0.673, "pe_peers": 0.152, "regression": 0.078} |
+| cn | 600519 | ordinary | 1460.39 | 持有 | 1618.24 | 持有 | 1670.20 | 1219.67 | 1988.72 | resolved | 高 | {"dcf": 0.097, "pe_own": 0.673, "pe_peers": 0.23} |
+| cn | 601088 | income | 49.57 | 持有 | 42.42 | 持有 | 42.42 | 24.97 | 67.87 | resolved | 低 | {"ddm": 1.0} |
+| cn | 601318 | insurer | 56.42 | 持有 | 64.57 | 不评级 |  |  |  | no_method |  | {} |
+| cn | 688235 | fast_grower | 296.17 | 卖出 | 177.11 | 卖出 | 152.78 | 101.50 | 228.68 | resolved | 中 | {"dcf": 0.297, "pe_peers": 0.465, "regression": 0.237} |
+| cn | 688795 | loss_making | 318.71 | 卖出 | 66.66 | 持有 | 213.15 | 110.17 | 358.52 | resolved | 低 | {"regression": 1.0} |
+| us | SNOW | loss_making | 276.29 | 卖出 | 48.29 | 不评级 |  |  |  | no_method |  | {} |
+| us | AAPL | ordinary | 358.54 | 持有 | 307.83 | 持有 | 309.65 | 241.15 | 393.64 | resolved | 低 | {"pe_own": 1.0} |
+| us | AMZN | ordinary | 254.12 | 卖出 | 178.45 | 持有 |  |  |  | one_family | 低 | {"pe_own": 1.0} |
+| us | BABA | ordinary | 89.68 | 持有 | 86.26 | 持有 | 97.46 | 71.75 | 136.59 | resolved | 中 | {"dcf": 0.192, "pe_own": 0.438, "pe_peers": 0.37} |
+| us | JPM | bank | 322.96 | 持有 | 365.69 | 持有 | 269.27 | 212.95 | 317.63 | unresolved | 低 | {"pb_own": 0.846, "excess_return": 0.154} |
+| us | LLY | fast_grower | 1392.38 | 卖出 | 725.11 | 持有 | 2092.86 | 1629.92 | 2660.54 | resolved | 低 | {"pe_own": 1.0} |
+| us | MU | cyclical | 646.95 | 买入 | 1184.95 | 不评级 |  |  |  | no_method |  | {} |
+| us | NVDA | fast_grower | 150.49 | 持有 | 267.46 | 持有 |  |  |  | one_family | 低 | {"pe_own": 1.0} |
+| us | NVO | fast_grower | 41.07 | 买入 | 110.30 | 买入 | 110.42 | 87.99 | 142.50 | resolved | 中 | {"dcf": 0.098, "pe_own": 0.524, "pe_peers": 0.278, "regression": 0.099} |
+| us | O | reit | 60.51 | 买入 | 90.11 | 持有 | 90.11 | 58.62 | 170.89 | resolved | 低 | {"ddm": 1.0} |
+| us | PLTR | fast_grower | 172.17 | 卖出 | 58.76 | 不评级 |  |  |  | no_method |  | {} |
+| us | TSM | ordinary | 353.34 | 持有 | 479.52 | 持有 | 531.91 | 414.25 | 676.19 | resolved | 低 | {"pe_own": 1.0} |
+| hk | 00700 | ordinary | 357.60 | 持有 | 370.07 | 持有 | 441.54 | 336.64 | 639.30 | resolved | 高 | {"dcf": 0.192, "pe_own": 0.438, "pe_peers": 0.37} |
+| hk | 00823 | reit | 39.72 | 持有 | 47.93 | 不评级 |  |  |  | no_method |  | {} |
+| hk | 01167 | pre_revenue | 3.94 | 不评级 |  | 不评级 |  |  |  |  |  | {} |
+| hk | 01211 | fast_grower | 59.40 | 持有 | 70.01 | 持有 | 72.68 | 54.14 | 106.41 | resolved | 中 | {"dcf": 0.233, "pe_own": 0.347, "pe_peers": 0.378, "regression": 0.043} |
+| hk | 02318 | insurer | 53.85 | 持有 | 56.95 | 持有 | 56.95 | 41.44 | 77.36 | resolved | 低 | {"excess_return": 1.0} |
+| hk | 03968 | bank | 51.70 | 持有 | 52.97 | 持有 | 52.97 | 42.41 | 68.05 | resolved | 低 | {"excess_return": 1.0} |
+
+The spot checks' moves:
+- NVIDIA and Amazon 持有 with no target, Eli Lilly 持有 (2,093): the own P/E alone (their DCF and closest P/E aren't
+  measured for the US's 50 largest; the regression's 1-10 group never passed). Their 5-year median P/E (65 for NVIDIA, 40
+  for Amazon) was paid when the profit was a fraction of today's; on today's profit it gives 3.8, 2.2 and 1.5 times the
+  price. For NVIDIA and Amazon that one method alone would buy (the table's margin reached, the price under its range), so
+  no target is given (entry 41(c), found by the stage review); for Eli Lilly it would hold (its uncertainty is very
+  high), so its target stands. Stage 42 checks whether this error grows
+  with the profit's 5-year growth.
+- Palantir 不评级 (was 卖出): 33 months of history, under the 36 the own history was measured with, and its group (11-50)
+  passes none of the others. 600036 招商银行 (was 买入), 601318 中国平安, MU (was 买入), 00823 Link REIT and Snowflake
+  (was 卖出) are 不评级 for no measured method in their groups.
+- 688795 摩尔线程 卖出 → 持有 (213, 110-359, low): the regression alone (EV/Sales and the closest P/E aren't measured for
+  CN loss-makers); the DCF (67) is shown, not counted.
+- 600276 恒瑞医药 卖出 → 持有 (64 against 48.78, under the table's margin): its own P/E weighs 67% and the closest P/E
+  15%; the DCF (32 before) counts 10%.
+- 600519 贵州茅台 持有 (1,670, high confidence: all three families near the price). 00700 腾讯 持有 (442, high). 002594
+  比亚迪 and 01211 持有, NVO 买入 (110 against 41: DCF, own P/E and closest P/E on the same side). O (Realty Income) 买入 →
+  持有: the dividend model alone. JPM 持有 with the families on opposite sides.
+
+### Faults found on the way, and the stage review
+
+- The own P/E put a trailing multiple on next year's profit (NVIDIA 933 against a price of 150; entry 40's note): now on the
+  trailing profit, as measured. It took a median of 12 months or the whole 10 years where the measurement took the last
+  60 with 36 or more: now as measured (Palantir's 33 months at a P/E of 390 no longer count).
+- A first taper on the trailing net margin for every P/E removed the forward P/E of Global Payments, Sony, Trimble and
+  Vodafone (an operating profit, a net loss, a forward profit) and left them 不评级: each P/E now tapers on the profit it
+  reads.
+- Reports: page 1 said a DCF "counts in the target" at 0 weight; the closest companies' note printed the method's range in
+  prices as multiples; the regression's note said it has no part in the target; the discounted family was called a DCF
+  for banks; an unrated page had no methods and crashed on the street's line; 不评级 reasons were in English.
+- The stage review (Sonnet) found that one family alone that would buy or sell still gave a target (NVIDIA 554 against
+  157, Amazon 547 against 254): entry 41(c) says none when none can be supported, so it is now 持有 with no target (11
+  development companies). Withholding it wherever a lone family's range misses the price was tried and dropped: a
+  middle half leaves out half of all prices by construction, and 25 companies lost their target. It also found that the
+  members' discounted error is measured on their first method above 0 (rating.main_of) while a researched company counts
+  a DCF of 0; they differ only where the first method is worth 0, and none did on the bench. COVER and the per-P/E
+  margin were written after the bench showed the faults above: structural, and nothing in them is set on returns.
+- Not done: the regression isn't weighted by sales (stage 40's note: it reads high for companies with large sales); the
+  own history's error against the profit's 5-year growth (NVIDIA, Amazon, Eli Lilly) is for stage 42 to check; the US's
+  50 largest non-financials have neither the DCF nor the closest P/E counting, so most can get no 买入 or 卖出; SPREADS
+  is pasted from stage41_spreads.md (the review found them identical); Bates and Granger (1969) wasn't read.
+

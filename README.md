@@ -165,16 +165,18 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
   and Damodaran's published industry data.
 - **Playbook by company type** (after Damodaran's life-cycle approach): ordinary business, fast grower, loss-maker,
   pre-revenue, bank, insurer, broker, cyclical, utility / high-dividend, REIT or holding company. Each type has its own
-  main valuation and cross-checks, such as a 10-year FCFF DCF, an excess-return model on book equity for financials, a
-  normal-year DCF for cyclicals, or a dividend discount model.
+  methods, such as a 10-year FCFF DCF, an excess-return model on book equity for financials, a normal-year DCF for
+  cyclicals or a dividend discount model, beside the closest companies' multiples, its own past multiples and what the
+  market pays for accounts like its own.
 - **Measured assumptions.** Growth fades to base rates measured on thousands of companies (how often a company of that
   size has kept such growth); margins and excess returns fade at measured rates; a moat graded from data sets how long
   returns stay above the cost of capital (Morningstar's three-stage structure).
 - **Rating.** A value discounted at a published rate (the currency's riskless rate, Damodaran's current equity risk
   premium and his country risk), set against the market's own: every member of its market is valued by the same rules,
-  and the value is divided by their total value over their total price. The page shows the value before and after. An
-  uncertainty band is widened by accounting and risk checks, and the 12-month target closes part of the gap to fair
-  value.
+  and the value is divided by their total value over their total price. The page shows the value before and after.
+  The 12-month target weighs every method by how far it misses on companies like this one (measured on past data), with
+  a range; Buy or Sell needs the price outside that range and independent methods on the same side, else Hold, with a
+  confidence. Accounting and risk checks raise the uncertainty level (a wider margin for a Buy or Sell) or block a Buy.
 - **Words.** DeepSeek writes the business description, thesis, bull and bear cases, risks and the comparison, from the
   fact sheet and sources code gives it. Any figure it writes must be a fact-sheet key or appear in the cited source;
   quotes are checked verbatim.

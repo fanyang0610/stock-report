@@ -143,7 +143,7 @@ def test_page_one_leads_with_what_the_price_needs():
     paths = {"market": "cn", "firms": 131, "effective": 100.0, "thin": False, "larger": 900, "years": 10, "starts": (2010, 2015),
              "failed_share": 0.02, "mean": 78.8, "median": 40.0, "p25": 22.7, "p75": 75.0, "top_part": 0.38, "limit": 30.0, "limited": 0.0}
     v = {"currency": "CNY", "market": "cn", "main": "dcf", "fair_value": 78.8, "fair_bear": 22.7, "fair_bull": 75.0,
-         "methods": {"dcf": {"paths": paths, "path": {}}},
+         "methods": {"dcf": {"paths": paths, "path": {}, "target": 78.8}},
          "reverse": {"needs": [{"margin": 0.181, "multiple": 38.8, "share": 0.004}, {"margin": 0.272, "multiple": 19.5, "share": 0.027},
                                {"margin": 0.362, "multiple": 12.7, "share": 0.046}]}}
     need = compare.price_needs(v)
@@ -152,11 +152,11 @@ def test_page_one_leads_with_what_the_price_needs():
     assert "131 家" in line and "2010-2015 年起步" in line and "中位数 40.00元" in line and "占平均值的 38%" in line
     assert "拉到了中间一半之上" in line and "2012 年以后退市" in line and "不是独立样本" in line
     assert "这样规模的公司很少" not in line and "上限以内" not in line
-    big = v | {"market": "us", "methods": {"dcf": {"path": {}, "paths": paths | {
+    big = v | {"market": "us", "methods": {"dcf": {"path": {}, "target": 78.8, "paths": paths | {
         "market": "us", "thin": True, "firms": 20, "effective": 17.0, "larger": 3, "limited": 0.07, "limit": 2.6}}}}
     line = compare.path_value(big)  # a company larger than almost any: how few there are, and the limit
     assert "20 家" in line and "只相当于 17 家" in line and "只有 3 家" in line and "最多 2.6 倍" in line and "被收购" in line
     turning = paths | {"growing": {"share": 0.3}}
-    assert "30% 按成长企业估值" in compare.path_value(v | {"methods": {"dcf": {"path": {}, "paths": turning}}})
-    assert compare.path_quartiles(v | {"fair_value": 157.6}) == (pytest.approx(45.4), pytest.approx(150.0))  # a year on, as the value
+    assert "30% 按成长企业估值" in compare.path_value(v | {"methods": {"dcf": {"path": {}, "target": 78.8, "paths": turning}}})
+    assert compare.path_quartiles(v | {"methods": {"dcf": {"paths": paths, "target": 157.6}}}) == (pytest.approx(45.4), pytest.approx(150.0))  # a year on
     assert compare.price_needs({"reverse": {"needs": [{"margin": 0.2, "multiple": None, "share": None}]}}) is None

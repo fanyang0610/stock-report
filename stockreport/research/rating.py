@@ -1,23 +1,25 @@
-"""Research stage 10, part 2 (stage 15's rating): each method's value and 12-month target, the main method's fair value,
-bear / base / bull, the rating (judge.py), what today's price assumes (reverse DCF, with base rates, and the return it
-implies), the sensitivity grid and the comparison with the street; saved as data/research/<market>/<code>/valuation.json
+"""Research stage 10, part 2 (stage 41's rating): each method's value and 12-month value, one range, rating and target
+from all of them (combine.py), what today's price assumes (reverse DCF, with base rates, and the return it implies), the
+sensitivity grid and the comparison with the street; saved as data/research/<market>/<code>/valuation.json
 (`research CODE --value`).
-- Fair value a year from now: the type's main method (value.METHODS, the first that runs), an absolute method's value
-  today rolled forward 12 months at the cost of equity less the dividend yield; the other methods are cross-checks
-  (its own history's multiple on the next 12 months' consensus: a normal trailing multiple a year from now; the closest
-  companies' multiple, worth today on one basis and rolled forward the same way: stage 40, relative.py).
-- Rates (stage 39): value.inputs's, from published figures, never solved from prices. Each value is shown as it is (the
-  absolute view) and against the market's own value over price (market.py: every member valued by these rules). The
-  rating reads the second: a fair value over that ratio (against), so a stock priced like its market comes out at its
-  price. The multiples are prices already, so they aren't moved. So is the regression on the accounts (relative.py),
-  shown beside them without a part in the main method, the range, the votes or the rating (combining them: stage 41).
-- The 12-month target: the price a year on if it earns its cost of equity and closes a third of its (log) gap to the
-  fair value, as the gap closes over about three years (CONVERGE); bear and bull the same way.
-- Bear and bull (judge.scenarios): the first forecast year's analysts' low and high (Yahoo; CN: the brokers' reports)
-  and the moat off and on; with a DCF, the comparable paths' quartiles (growth and the long-run margin together, stage
-  38: one rule for every type); else the margin's or ROE's, the book's growth's and a stand-in multiple's quartiles.
+- Each method's 12-month value: what the next 12 months' figures support a year from now. A value today (a DCF, the
+  closest companies' multiple on one basis: stage 40, relative.py) rolled forward at the cost of equity less the
+  dividend yield; its own history's 5-year median multiple on the trailing profit or today's book, as its error was
+  measured (on next year's profit a trailing multiple counts growth twice). The regression on the accounts (relative.py)
+  the same way.
+- Rates (stage 39): value.inputs's, from published figures, never solved from prices. Each discounted value is shown as
+  it is (the absolute view) and against the market's own value over price (market.py: every member valued by these
+  rules); the rating reads the second (against), so a stock priced like its market comes out at its price. The
+  multiples and the regression are prices already, so they aren't moved.
+- The type's main discounted method (value.METHODS) is the one whose error was measured on the market's members; its
+  scenarios (judge.scenarios: the analysts' low and high, the moat off and on; with a DCF the comparable paths'
+  quartiles, else the margin's or ROE's and the book's growth's) widen its range. The other discounted methods share
+  its inputs and are shown.
+- The 12-month target: the methods' weighted value, with their weighted range (combine.py); since stage 41 no longer
+  today's price moved part way to a fair value.
 - 不评级 / 评级暂停: pre-revenue; a non-standard audit opinion or a hard red flag of the results review (investigation,
-  going concern: no target); a pending takeover suspends the rating."""
+  going concern: no target); a pending takeover suspends the rating; no method measured for its group; a range wider
+  than the widest uncertainty level."""
 
 import logging
 from datetime import date
@@ -27,14 +29,13 @@ import numpy as np
 from stockreport import review
 from stockreport.signals import MIN_ANALYSTS
 from stockreport.fetch import yahoo
-from stockreport.research import comparables, dcf, fade, folder, forecasts, growth, judge, load, peers, relative, save, sheet, stamp, texts, value
+from stockreport.research import combine, comparables, dcf, fade, folder, forecasts, growth, judge, load, peers, relative, save, sheet, stamp, texts, value
 from stockreport.research import market as markets
 from stockreport.research.checks import FINANCIAL, cagr
 
 log = logging.getLogger(__name__)
 ABSOLUTE = {"dcf", "dcf_normal", "excess_return", "pb_roe", "ddm"}  # the methods that read a discount rate
-CONVERGE = 3  # years for the price to reach fair value: Morningstar's "generally within three years" (Equity Research
-# Methodology, 2020); value-to-price predicts abnormal returns for up to three years (Ali, Hwang and Trombley 2003)
+LEAST = 36  # months of a positive multiple in the last 60 for its own history's median (bench.own_multiples' least)
 TABLE_CURRENCY = {"cn": "CNY", "us": "USD", "hk": "CNY"}  # Eastmoney's HK amounts are CNY (stage 9)
 NAMES = {"dcf": "DCF (FCFF, 10 years)", "dcf_normal": "DCF, normalized on capital", "pe_own": "P/E against own history",
          "pe_peers": "P/E of the closest companies", "pe_normal": "own P/E on normalized EPS", "pb_own": "P/B against own history",
@@ -47,20 +48,21 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
             only: set | None = None) -> dict:
     """Each method of the type's playbook (or `only` these): {name: {value (today), target (12 months), ...}} per
     share, quote currency."""
-    v, t, own, w = f["valuation"], f["valuation"]["ttm"], f["valuation"]["own_history"], value.applies(k, kind) & (only or set(value.METHODS[kind]))
+    v, t, own, w = f["valuation"], f["valuation"]["ttm"], f["valuation"]["own_history"], set(value.METHODS[kind]) & (only or set(value.METHODS[kind]))
     shares, fx, coe, g = k["shares"], k["fx"], k["cost_equity"], k["g"]
     dps = value.next_dividend(f, k, cons) * eps_factor
     roll = 1 + coe - dps / v["price"]
     eps = [e * eps_factor for e in cons["eps"]]
     eps_ntm = (cons["ntm_eps"] or (t["ni"] or 0) / shares) * eps_factor
-    book, payout, out = v["book_common"], value.payout_5y(f) or f["checks"]["income"].get("payout") or 0.0, {}
-    fwd_book = book + eps_ntm * shares * (1 - payout) if book else None
+    book, out = v["book_common"], {}
     per = lambda total: max(total, 0.0) / shares / fx
-    window = "median" if kind == "cyclical" else "median_5y"  # a full cycle for a cyclical; else brokers' latest 5 years
-    q = k.get("quantile")  # a scenario: the multiples' quartile in place of their median (stage 18)
-    pick = lambda key, at: own[key].get(at.replace("median", f"q{round(q * 100)}") if q else at)
-    multiple = lambda key: pick(key, window) or pick(key, "median")
-    near = lambda kind: relative.multiple(f, k, cons, kind, today, q or 0.5)
+    # a full cycle for a cyclical (its normal P/E, not measured: shown); else its latest 5 years, with at least LEAST months
+    # of a positive multiple in them, as its error was measured (bench.own_multiples); a sheet built before stage 41 has
+    # the months of its whole history only, of which at most the last 60 are in the window
+    recent = lambda x: x.get("months_5y", min(x.get("months") or 0, 60))
+    multiple = lambda key: own[key].get("median") if kind == "cyclical" else \
+        own[key].get("median_5y") if recent(own[key]) >= LEAST else None
+    near = lambda kind: relative.multiple(f, k, cons, kind, today)
     case = lambda m: value.moat_case(m, k.get("moat_case"))  # a scenario: the moat off or on
     quartiles = lambda h: (h.quantile(0.75) - h.quantile(0.25)) / 2  # half the interquartile range: a quartile's move
     if {"dcf", "dcf_normal"} & set(w):
@@ -92,14 +94,17 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
             "moat": roic, "g": g_dcf, "terminal_multiple": dcf.terminal(1.0, g_dcf, k["stable_wacc"], roic["ronic"]),
             "years": {key: res[key] for key in ("revenue", "ebit", "nopat", "reinvestment", "fcff")},
             "pv_terminal_share": res["pv_terminal"] / res["operating"] if res["operating"] > 0 else None}
-    if "pe_own" in w and multiple("pe") and eps_ntm > 0:
-        out["pe_own"] = {"multiple": multiple("pe"), "target": multiple("pe") * eps_ntm / fx}
+    eps_ttm = (t["ni"] or 0) / shares * eps_factor
+    if "pe_own" in w and multiple("pe") and eps_ttm > 0:  # its own trailing multiple on the trailing profit, as its error
+        worth = multiple("pe") * eps_ttm / fx  # was measured (on next year's, a trailing multiple counts growth twice)
+        out["pe_own"] = {"multiple": multiple("pe"), "value": worth, "target": worth * roll}
     if "pe_peers" in w and eps_ntm > 0 and (x := near("pe")):  # worth today, on one basis (stage 40), then a year on
         worth = x["multiple"] * (eps_ntm if x["forward"] else (t["ni"] or 0) / shares * eps_factor) / fx
         if worth > 0:
             out["pe_peers"] = x | {"value": worth, "target": worth * roll}
-    if "pb_own" in w and multiple("pb") and fwd_book:
-        out["pb_own"] = {"multiple": multiple("pb"), "target": multiple("pb") * fwd_book / shares / fx}
+    if "pb_own" in w and multiple("pb") and book:  # on today's book, as measured, then a year on
+        worth = multiple("pb") * book / shares / fx
+        out["pb_own"] = {"multiple": multiple("pb"), "value": worth, "target": worth * roll}
     if "evs_peers" in w and (x := near("evs")):
         rev = cons["ntm_revenue"] if x["forward"] else (value.one_off(f) or {}).get("revenue") or t["revenue"]
         worth = per(x["multiple"] * rev * eps_factor - k["debt"] - k["minority"] - k["pref"] + k["cash"])
@@ -174,13 +179,6 @@ def excess(eps: list[float], normal: float, cost: float, start: int) -> float:
     return sum((e - normal) / (1 + cost) ** (i + start) for i, e in enumerate(eps))
 
 
-def converge(fair: float, carry: float) -> float:
-    """The price a year from now: `carry` (today's price earning its cost of equity, less the dividend) closing a third
-    of its log gap to the fair value a year from now, as the gap closes over CONVERGE years. Fair values are never
-    negative (each method's floor is 0), and a bear value of 0 stays 0, the limit of the log gap."""
-    return carry * (fair / carry) ** (1 / CONVERGE) if fair > 0 and carry > 0 else fair
-
-
 def against(found: dict, ratio: float) -> dict:
     """Each discounted method's 12-month value over the market's own value over price, beside the value as it is
     (`absolute`): what the stock would be worth if its whole market sold at the value these rules give it. The
@@ -188,13 +186,12 @@ def against(found: dict, ratio: float) -> dict:
     return {m: x | ({"absolute": x["target"], "target": x["target"] / ratio} if m in ABSOLUTE else {}) for m, x in found.items()}
 
 
-def regression(f: dict, today: date, roll: float) -> dict:
-    """What the market pays for accounts like its own (relative.implied), today and a year on. Shown beside the methods
-    and left out of the main method, the range, the cross-checks' votes and the rating: combining them is stage 41's. A
-    market price, so never over the market's ratio. It is display only: if it can't be worked out, the report goes out
-    without it and says so."""
+def regression(f: dict, today: date, roll: float, near: float | None = None) -> dict:
+    """What the market pays for accounts like its own (relative.implied), today and a year on: one of the market family's
+    methods (combine.py). A market price, so never over the market's ratio. If it can't be worked out, the report goes
+    out without it and says so."""
     try:
-        x = relative.implied(f, today)
+        x = relative.implied(f, today, near)
     except Exception as e:
         log.warning("%s: the regression on accounts failed: %s: %s", f.get("code"), type(e).__name__, e)
         return {"reason": "failed"}
@@ -282,9 +279,11 @@ def sensitivity(f: dict, k: dict, found: dict) -> dict:
 
 
 def main_of(found: dict, order: list[str]) -> str | None:
-    """The type's first method with a value: a DCF worth 0 on every path (a negative equity value counts as 0: limited
-    liability) can't give a fair value, so the next method stands in (the report names the one skipped). Since stage 38
-    every type has paths, so a few good outcomes keep a near-zero DCF as the main method (entry 41)."""
+    """A market member's main discounted method (market.value_member): the type's first with a value, as its group's
+    value over price adds members' values (a negative equity value counts as 0: limited liability). A researched
+    company's is the type's first found, a value of 0 included (rating.build), so nothing switches off at 0; the
+    discounted error (backtest/combine.py) was measured on the members' choice, which differs only for a member whose
+    first method is worth 0 (BACKTEST.md section 40)."""
     return next((m for m in order if ((found.get(m) or {}).get("target") or 0) > 0), None)
 
 
@@ -456,48 +455,86 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     out = {"code": f["code"], "market": market, "name": f["name"], "built": stamp(), "price": v["price"],
            "currency": v["quote_currency"], "type": kind, "type_reason": why, "inputs": k, "consensus": cons}
     found = {} if status == "不评级" else against(methods(f, k, kind, cons, today), ratio)
+    turning, blend = (k.get("cycle_share") or 0.0) if kind == "cyclical" else 0.0, {}
+    if turning and found:  # a cyclical turning into a growth company: the operating multiples join as its DCF's path does
+        more = methods(f, k, "ordinary", cons, today, only={"pe_own", "pe_peers", "evs_peers"})
+        found |= more
+        blend = {m: turning for m in more} | {m: 1 - turning for m in ("pe_normal", "pb_roe")}
     order, fcfe_payout = judge.main_order(f, kind)  # an income stock paying far from its FCFE: the FCFE model
-    main = main_of(found, order)
-    if main is None or status:
-        return finish(out | {"rating": status or "不评级", "reason": reason or "no method could value it", "methods": found})
-    target, price = found[main]["target"], v["price"]
-    def at(e: float = 1.0, s: int = 0, **scenario) -> float:  # the main method with one input moved; a case it can't
-        x = against(methods(f, k | scenario, kind, cons, today, e, s, only={main}), ratio).get(main) or {}  # value: the
-        return target if x.get("target") is None else x["target"]  # base (a value of 0 stands)
-    lo, hi = cons["range"] or (1.0, 1.0)
-    half = growth.books(market)["half"]
-    q = [k["base_growth"] - half, k["base_growth"] + half] if half else None
-    over, cases = found[main].get("paths"), {"analysts": (at(lo), at(hi)), "moat": (at(moat_case="off"), at(moat_case="on"))}
-    if over:  # growth and the margin: the comparable paths' quartiles, a year on as the value is
-        step = target / found[main]["value"]
-        cases["paths"] = (over["p25"] * step, over["p75"] * step)
-    else:
-        cases |= {"margin": (at(s=-1), at(s=+1)), "growth": (at(base_growth=q[0]), at(base_growth=q[1])) if q else (target, target),
-                  "multiple": (at(quantile=0.25), at(quantile=0.75)) if main not in ABSOLUTE else (target, target)}
-    bear, bull = judge.scenarios(target, cases)  # one rule for every type since stage 38: a label no longer sets the range
-    dividend = value.next_dividend(f, k, cons)
+    main = next((m for m in order if m in ABSOLUTE and m in found), None)  # the discounted method that counts
+    price, dividend = v["price"], value.next_dividend(f, k, cons)
+    near = combine.loss_share(priced, v["ttm"].get("ni"), v["ttm"].get("revenue"))  # how far a loss-maker: no step at 0
+    reg = regression(f, today, 1 + k["cost_equity"] - dividend / price, near) if not status else {}
+    if status or not found and reg.get("value_12m") is None:
+        return finish(out | {"rating": status or "不评级", "reason": reason or "没有一种估值方法算得出价值", "methods": found})
+    cases, bear, bull = {}, None, None
+    if main:
+        target = found[main]["target"]
+        def at(e: float = 1.0, s: int = 0, **scenario) -> float:  # the main method with one input moved; a case it can't
+            x = against(methods(f, k | scenario, kind, cons, today, e, s, only={main}), ratio).get(main) or {}  # value:
+            return target if x.get("target") is None else x["target"]  # the base (a value of 0 stands)
+        lo, hi = cons["range"] or (1.0, 1.0)
+        half = growth.books(market)["half"]
+        q = [k["base_growth"] - half, k["base_growth"] + half] if half else None
+        over, cases = found[main].get("paths"), {"analysts": (at(lo), at(hi)), "moat": (at(moat_case="off"), at(moat_case="on"))}
+        if over:  # growth and the margin: the comparable paths' quartiles, a year on as the value is
+            step = target / found[main]["value"] if found[main]["value"] else 1.0
+            cases["paths"] = (over["p25"] * step, over["p75"] * step)
+        else:
+            cases |= {"margin": (at(s=-1), at(s=+1)), "growth": (at(base_growth=q[0]), at(base_growth=q[1])) if q else (target, target)}
+        bear, bull = judge.scenarios(target, cases)  # one rule for every type since stage 38
+    values = {m: x["target"] for m, x in found.items() if x.get("target") is not None}
+    if reg.get("value_12m") is not None:
+        values["regression"] = reg["value_12m"]
+    revenue, profit = v["ttm"].get("revenue") or 0.0, v["ttm"].get("ni")
+    over = lambda x: x / revenue if x is not None and revenue > 0 else None
+    margin = over(k.get("ebit"))  # each P/E tapers on the lower of the operating margin (as measured) and the profit it reads
+    lower = lambda x: None if margin is None or x is None else min(margin, x)
+    ahead = (cons.get("ntm_eps") or 0.0) * k["shares"] if (found.get("pe_peers") or {}).get("forward") else profit
+    margins = {"operating": margin, "pe_own": lower(over(profit)), "pe_peers": lower(over(ahead))}
+    group, fin = relative.group_of(f, today), value.group_of(f)[0]
+    groups = {group: 1.0} if group == "loss" or not near else {group: 1 - near, "loss": near}  # near 0: as a loss-maker too
+    rows = combine.rows(values, priced, fin, groups, margins, main, (bear, bull) if main else None, blend)
     acts = judge.checks(f, kind)
-    u = judge.uncertainty(target, bear, bull, bool(acts["widen"]), k["market_return"])
-    j = judge.judge(main, found, order, price, dividend, k["market_return"], u, acts)
-    carry = price * (1 + k["cost_equity"]) - dividend  # the price a year on, earning its cost of equity
-    move = lambda x: converge(x, carry)
-    target12 = move(target)
+    c = combine.rate(rows, price, dividend, k["market_return"], bool(acts["widen"]))
+    out |= {"main": main, "methods": found, "rows": rows, "group": group, "groups": groups, "margin": margin, "regression": reg,
+            "fcfe_payout": fcfe_payout, "acts": acts, "scenarios": cases, "scenario_bear": bear, "scenario_bull": bull}
+    c_ = f["consensus"]
+    street, few = street_target(f)
+    seen = {"target": street, "upside": street / price - 1 if street else None, "ratings": c_.get("ratings") or c_.get("ratings_yahoo"),
+            "analysts": c_.get("analysts"), "few": few, "ours_vs_street": None, "implied": {}}  # the street's, a fact
+    # shown with or without our target
+    if c["state"] == "one_family":  # entry 41(c): one family alone, the price outside its range: no independent method
+        # supports a target there, so none is given; 持有 with low confidence, the methods and their ranges shown
+        name = combine.FAMILY_NAMES.get(next(iter(c["families"]), ""), "")
+        return finish(out | {"rating": "持有", "state": "one_family", "confidence": "低", "first": c["first"],
+                             "families": c["families"], "uncertainty": c["uncertainty"], "combined": c, "street": seen,
+                             "reason": f"只有一类方法（{name}）有实测误差，它单独看会给{c['first']}、现价在它的区间之外，没有独立的方法印证："
+                                       "给不出目标价，评级持有"})
+    if c["rating"] == "不评级":
+        why = {"no_method": "这一组公司（市场、金融或非金融、规模、盈亏）没有一种估值方法的误差测过或可用",
+               "too_wide": "各估值方法合起来的区间太宽：一半宽度超过价值的 75%，比最高一档不确定性还宽"}[c["state"]]
+        return finish(out | {"rating": "不评级", "reason": why, "state": c["state"], "combined": c, "street": seen})
+    rating, state = c["rating"], c["state"]
+    if rating == "买入" and acts["block"]:
+        state, rating = "blocked", "持有"
+    target12, u = c["value"], c["uncertainty"]
     expected = (target12 - price + dividend) / price
     d = found.get("dcf") or found.get("dcf_normal")
     ours = cagr(d["years"]["revenue"][4], v["ttm"]["revenue"], 5) if d else None
-    rev = reverse(f, k, kind, cons, found) | {"implied_return": implied(f, k, kind, cons, today, main),
+    rev = reverse(f, k, kind, cons, found) | {"implied_return": implied(f, k, kind, cons, today, main) if main else None,
                                               "needs": comparables.needs(f, k, d, price, k["comparables"].get("main")) if d else []}
     # a value a year on, as the rating reads it, back to today's absolute value (what reverse solves for): the absolute
     # methods' targets roll forward and are set against the market, so what is compared with them comes back both ways
-    back = (ratio if main in ABSOLUTE else 1.0) / (1 + k["cost_equity"] - dividend / price)
-    for x in j["cross"]:  # what the main method would need to reach a cross-check that rates it differently
-        if x["view"] != j["main_view"]:
-            x["needs"] = reverse(f, k, kind, cons, found, x["target"] * back, margin=True)
-    c = f["consensus"]
-    street, few = street_target(f)
-    needs = reverse(f, k, kind, cons, found, street * back, margin=True) if street else {}  # what our value would need to
-    # reach the street's target, which it is compared with
-    absolute = found[main].get("absolute")  # the value as it is, not set against the market's; none for a multiple
+    back = ratio / (1 + k["cost_equity"] - dividend / price)
+    families = c["families"]
+    own_side = (families.get("discounted") or {}).get("side")
+    for name, x in families.items():  # what the DCF would need to reach a family that sees it the other way
+        if d and name != "discounted" and own_side and x["side"] != own_side:
+            x["needs"] = reverse(f, k, kind, cons, found, x["value"] * back, margin=True)
+    needs = reverse(f, k, kind, cons, found, street * back, margin=True) if street and d else {}  # what our DCF would need
+    # to reach the street's target, which it is compared with
+    absolute = found[main].get("absolute") if main else None  # the value as it is, not set against the market's
     absolute_gap = None if absolute is None else judge.gap(absolute, price, dividend, k["market_return"])
     sections = None
     if judge.exposed(f):  # China-based and listed abroad: the annual report says whether it runs through a VIE
@@ -505,27 +542,23 @@ def build(market: str, code: str, today: date | None = None) -> dict:
             sections = texts.sections(market, f["code"], today)
         except Exception as e:
             log.warning("%s sections for the tail scenario: %s", code, e)
-    skipped = [m for m in order[:order.index(main)] if m in found]
     filings = folder(market, f["code"]) / "filings.json"
     out |= {"provisional": judge.release(f, load(filings) if filings.exists() else [], today),  # 暂定: results since
-            "rating": j["rating"], "state": j["state"], "main": main, "main_skipped": skipped, "fcfe_payout": fcfe_payout, "main_view": j["main_view"], "checks_view": j["checks_view"],
-            "cross": j["cross"], "acts": acts, "uncertainty": u, "scenarios": cases, "target": target12, "fair_value": target,
-            "price_to_fair": (1 + k["market_return"]) / (1 + k["market_return"] + j["fair_excess"]) if 1 + k["market_return"] + j["fair_excess"] > 0 else None,
-            "fair_excess": j["fair_excess"], "expected_return": expected, "excess_return": expected - k["market_return"],
-            "methods": found, "regression": regression(f, today, 1 + k["cost_equity"] - dividend / price), "bear": move(bear), "bull": move(bull), "fair_bear": bear, "fair_bull": bull,
+            "rating": rating, "state": state, "confidence": c["confidence"], "first": c["first"], "families": families,
+            "uncertainty": u, "target": target12, "fair_value": target12, "bear": c["low"], "bull": c["high"],
+            "price_to_fair": (1 + k["market_return"]) / (1 + k["market_return"] + c["gap"]) if 1 + k["market_return"] + c["gap"] > 0 else None,
+            "fair_excess": c["gap"], "expected_return": expected, "excess_return": expected - k["market_return"],
             "market_return": k["market_return"], "dividend_next": dividend, "reverse": rev, "sensitivity": sensitivity(f, k, found),
-            "absolute": {"fair_value": absolute, "ratio": ratio if main in ABSOLUTE and k["market"] else None, "gap": absolute_gap,
+            "absolute": {"fair_value": absolute, "ratio": ratio if main and k["market"] else None, "gap": absolute_gap,
                          "view": None if absolute is None else judge.view(absolute_gap, u, k["market_return"])},
-            "tail": judge.tail(f, sections, target, price, dividend, k["market_return"], u, j["rating"]),
+            "tail": judge.tail(f, sections, target12, price, dividend, k["market_return"], u, rating),
             "forecast_lag": judge.lag(f),  # the price far from where the consensus moved: page 1 says the implied
             # return may move with the forecasts (sluggish forecasts)
             "base_rates": base_rates(k["comparables"].get("today"), {"forecast": ours, "implied": rev.get("implied_growth_5y"),
                                                                      "street": needs.get("implied_growth_5y")} |
-                                     {x["method"]: (x.get("needs") or {}).get("implied_growth_5y") for x in j["cross"]}),
+                                     {name: (x.get("needs") or {}).get("implied_growth_5y") for name, x in families.items()}),
             "forecast_growth_5y": ours,
-            "street": {"target": street, "upside": street / price - 1 if street else None, "ours_vs_street":
-                       target / street - 1 if street else None, "target_vs_street": target12 / street - 1 if street else None, "ratings": c.get("ratings") or c.get("ratings_yahoo"),
-                       "analysts": c.get("analysts"), "implied": needs, "few": few},
+            "street": seen | {"ours_vs_street": target12 / street - 1 if street else None, "implied": needs},
             "screening": {kk: f["screening"].get(kk) for kk in ("rating", "fifth", "score_rank", "universe", "in_universe", "reason")}}
     return finish(out)
 
@@ -567,19 +600,22 @@ def show(r: dict) -> str:
                      f"their value, snapshot {mk['snapshot']}); the rating sets the stock against it")
     if r.get("target") is None:
         return "\n".join(lines + [f"  {r.get('reason')}"])
-    for m in [r["main"]] + [x["method"] for x in r["cross"]]:
-        x = r["methods"][m]
-        extra = f"  (x{x['multiple']:.2f})" if x.get("multiple") else ""
-        lines.append(f"  {NAMES[m]:<36} {'main' if m == r['main'] else 'check':>5}  target {x['target']:>9.2f}" +
-                     (f"  value {x['value']:.2f}" if x.get("value") is not None else "") + extra)
+    for x in sorted(r["rows"], key=lambda x: -x["weight"]):
+        m, d = x["method"], r["methods"].get(x["method"]) or {}
+        extra = f"  (x{d['multiple']:.2f})" if d.get("multiple") else ""
+        span = f"{x['low']:.2f}-{x['high']:.2f}" if x["low"] is not None else "-"
+        lines.append(f"  {NAMES.get(m, m):<36} {x['family']:<10} weight {x['weight']:>4.0%}  target {x['target']:>9.2f}  range {span}"
+                     + (f"  ({x['why']})" if x["why"] else "") + extra)
     s, u, a = r["street"], r["uncertainty"], r["absolute"]
-    lines.append(f"  fair value {r['fair_value']:.2f} (bear {r['fair_bear']:.2f} / bull {r['fair_bull']:.2f}): excess {pct(r['fair_excess'])}"
-                 f", price/fair {r['price_to_fair'] or 0:.2f} against {1 - u['discount']:.2f} / {1 + u['premium']:.2f} ({u['level']}; {r['state']}; main {r['main_view']}, checks {r['checks_view']}); 12-month target "
-                 f"{r['target']:.2f}, expected {pct(r['expected_return'])} vs market {r['market_return']:.1%}")
+    fam = ", ".join(f"{n} {x['view']} ({x['side']})" for n, x in r["families"].items())
+    lines.append(f"  target {r['target']:.2f} (range {r['bear']:.2f} / {r['bull']:.2f}): excess {pct(r['fair_excess'])}"
+                 f", price/target {r['price_to_fair'] or 0:.2f} against {1 - u['discount']:.2f} / {1 + u['premium']:.2f} ({u['level']}; "
+                 f"{r['state']}, first {r['first']}, confidence {r['confidence']}; families: {fam}); expected "
+                 f"{pct(r['expected_return'])} vs market {r['market_return']:.1%}")
     rv = r["reverse"]
     lines.append(f"  implied return {'-' if rv.get('implied_return') is None else f"{rv['implied_return']:.2%}"} against a required "
-                 f"{k['cost_equity']:.2%}; absolute view: fair value "
-                 f"{'-' if a['fair_value'] is None else f"{a['fair_value']:.2f}"}, excess {pct(a['gap'])} ({a['view']})")
+                 f"{k['cost_equity']:.2%}; absolute view: value "
+                 f"{'-' if a.get('fair_value') is None else f"{a['fair_value']:.2f}"}, excess {pct(a.get('gap'))} ({a.get('view')})")
     d, c = r["methods"].get("dcf") or r["methods"].get("dcf_normal"), r["consensus"]
     if d:
         p, f2 = d["path"], lambda xs: "/".join("-" if x is None else f"{x:.1%}" for x in xs)

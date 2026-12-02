@@ -1,0 +1,187 @@
+"""Stage 41: one range, rating and target from every measured method (combine.py)."""
+
+import json
+import math
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from stockreport.research import combine, compare, rating, words
+
+PRICE, M = 100.0, 0.08  # price, the market's required return; no dividend
+NARROW = (-0.1, 0.0, 0.1, 50)  # a method measured to within about 10% either side
+
+
+@pytest.fixture
+def measured(monkeypatch):
+    def set_(table):
+        monkeypatch.setattr(combine, "measured", lambda m, *a: table.get(m))
+    return set_
+
+
+def rate(values, measured_, table=None, cases=None, margin=0.3, widen=False, blend=None):
+    measured_(table if table is not None else {m: NARROW for m in values})
+    rows = combine.rows(values, "us", False, {"201+": 1.0}, {"operating": margin}, "dcf" if "dcf" in values else None, cases, blend)
+    return rows, combine.rate(rows, PRICE, 0.0, M, widen)
+
+
+def test_independent_methods_that_agree_rate_it(measured):
+    rows, c = rate({"dcf": 150.0, "pe_peers": 160.0, "pe_own": 140.0}, measured)
+    assert c["value"] == pytest.approx(150.0)  # three families measured alike: a third each
+    assert c["low"] == pytest.approx(150 * math.exp(-0.1)) and c["high"] == pytest.approx(150 * math.exp(0.1))
+    assert (c["rating"], c["state"], c["confidence"]) == ("买入", "resolved", "高")
+    rows, c = rate({"dcf": 60.0, "pe_peers": 55.0, "pe_own": 65.0}, measured)
+    assert (c["rating"], c["confidence"]) == ("卖出", "高")
+
+
+def test_families_that_disagree_give_a_hold_with_low_confidence(measured):
+    # together far above the price, but the DCF alone below it: not averaged away
+    rows, c = rate({"dcf": 80.0, "pe_peers": 200.0, "pe_own": 200.0}, measured)
+    assert c["first"] == "买入" and (c["rating"], c["state"], c["confidence"]) == ("持有", "unresolved", "低")
+    assert c["families"]["discounted"]["side"] == "卖出" and c["families"]["market"]["side"] == "买入"
+    v = {"currency": "USD", "target": c["value"], "bear": c["low"], "bull": c["high"], "rows": rows, "families": c["families"],
+         "state": c["state"], "main": "dcf"}
+    assert any("看法相反" in x and "折现估值（相对大盘）看低于现价" in x for x in compare.combination(v))
+
+
+def test_one_family_alone_never_buys_or_sells(measured):
+    rows, c = rate({"pe_own": 200.0}, measured)
+    assert c["first"] == "买入" and (c["rating"], c["state"], c["confidence"]) == ("持有", "one_family", "低")
+
+
+def test_one_family_is_unsupported_only_where_it_alone_would_buy_or_sell():
+    # 108 / 200 = 0.54: the table (very high uncertainty, half-range 0.45) holds though the price is under the range:
+    # a middle half leaves out half the prices by construction, so the target stands; at 300 the table would buy
+    rows = [{"method": "pe_own", "family": "own", "target": 200.0, "low": 120.0, "high": 300.0, "weight": 1.0}]
+    assert combine.rate(rows, PRICE, 0.0, M, False)["state"] == "resolved"
+    rows = [{"method": "pe_own", "family": "own", "target": 300.0, "low": 180.0, "high": 450.0, "weight": 1.0}]
+    c = combine.rate(rows, PRICE, 0.0, M, False)
+    assert c["first"] == "买入" and (c["rating"], c["state"]) == ("持有", "one_family")
+
+
+def test_methods_sharing_an_input_count_once(measured):
+    # the dividend model shares the DCF's rate and forecasts: shown, not counted
+    rows, _ = rate({"dcf": 150.0, "ddm": 300.0, "pe_own": 150.0}, measured)
+    w = {r["method"]: r for r in rows}
+    assert w["ddm"]["weight"] == 0 and w["ddm"]["why"] == "shared"
+    assert w["dcf"]["weight"] == pytest.approx(0.5) and w["pe_own"]["weight"] == pytest.approx(0.5)
+    # two methods of one family (today's prices of other companies) weigh as its best one, not as two
+    rows, _ = rate({"dcf": 150.0, "pe_peers": 150.0, "regression": 150.0}, measured)
+    w = {r["method"]: r["weight"] for r in rows}
+    assert w["dcf"] == pytest.approx(0.5) and w["pe_peers"] + w["regression"] == pytest.approx(0.5)
+
+
+def test_a_method_without_a_measured_error_is_shown_and_not_counted(measured):
+    rows, c = rate({"dcf": 150.0, "pe_peers": 400.0, "pe_own": 140.0}, measured,
+                   {"dcf": NARROW, "pe_own": NARROW})  # the closest P/E: its group failed the limits
+    w = {r["method"]: r for r in rows}
+    assert w["pe_peers"]["weight"] == 0 and w["pe_peers"]["why"] == "group" and w["pe_peers"]["low"] is None
+    assert c["value"] == pytest.approx(145.0)
+    rows, c = rate({"dcf": 150.0}, measured, {})
+    assert (c["rating"], c["state"]) == ("不评级", "no_method")
+
+
+def test_a_range_wider_than_the_widest_level_isnt_rated(measured):
+    wide = (-1.0, 0.0, 1.0, 50)  # half of the range: (e - 1/e) / 2 = 1.18 of the value, above Morningstar's 0.75
+    rows, c = rate({"dcf": 150.0, "pe_own": 150.0}, measured, {"dcf": wide, "pe_own": wide})
+    assert (c["rating"], c["state"]) == ("不评级", "too_wide") and c["uncertainty"]["scenario_half_range"] > combine.WIDEST
+
+
+def test_a_discounted_methods_range_takes_in_its_scenarios(measured):
+    rows, c = rate({"dcf": 150.0, "pe_own": 150.0}, measured, cases=(60.0, 400.0))
+    d = next(r for r in rows if r["method"] == "dcf")
+    assert (d["low"], d["high"]) == (60.0, 400.0)  # wider than its measured error both sides
+    rows, c = rate({"dcf": 150.0, "pe_own": 150.0}, measured, cases=(149.0, 151.0))
+    d = next(r for r in rows if r["method"] == "dcf")
+    assert d["low"] == pytest.approx(150 * math.exp(-0.1))  # narrower: the measured error stands
+
+
+def test_a_price_inside_the_range_is_held(measured):
+    # the table's margin is reached (100 x 1.08 / 200 = 0.54, under 0.7) but the range's low end is the price: 持有
+    rows = [{"method": "dcf", "family": "discounted", "target": 200.0, "low": 100.0, "high": 220.0, "weight": 0.5},
+            {"method": "pe_own", "family": "own", "target": 200.0, "low": 100.0, "high": 220.0, "weight": 0.5}]
+    c = combine.rate(rows, PRICE, 0.0, M, False)
+    assert c["first"] == "买入" and (c["rating"], c["state"]) == ("持有", "inside")
+
+
+def test_nothing_jumps_where_profit_crosses_zero(measured):
+    # a P/E fades with the operating margin and EV/Sales takes its place: no step at a profit of 0 or at the taper's end
+    table = {"pe_peers": NARROW, "evs_peers": (-0.3, 0.0, 0.3, 50), "pe_own": NARROW, "dcf": NARROW}
+    at = lambda margin, pe: rate({"dcf": 120.0, "pe_peers": pe, "pe_own": pe, "evs_peers": 120.0}, measured, table, margin=margin)[1]["value"]
+    assert at(1e-6, 1e-4) == pytest.approx(at(-1e-6, 0.0), abs=0.01)  # a P/E of a tiny profit counts for nearly nothing
+    edge = combine.TAPER["us"]
+    assert at(edge * 0.999, 150.0) == pytest.approx(at(edge * 1.001, 150.0), rel=1e-3)
+    assert combine.share("pe_own", "us", edge / 2) == pytest.approx(0.5) and combine.share("evs_peers", "us", edge / 2) == pytest.approx(0.5)
+    assert combine.share("pe_own", "us", None) == 0 and combine.share("dcf", "us", None) == 1
+    # an operating profit, a trailing net loss and a forward profit: each P/E tapers on the profit it reads
+    rows = combine.rows({"pe_own": 100.0, "pe_peers": 100.0, "evs_peers": 100.0}, "us", False, {"201+": 1.0},
+                        {"operating": 0.07, "pe_own": -0.01, "pe_peers": 0.07}, None, None)
+    w = {r["method"]: r for r in rows}
+    assert w["pe_own"]["share"] == 0 and w["pe_own"]["why"] == "margin"
+    assert w["pe_peers"]["share"] == pytest.approx(0.07 / 0.09) and w["evs_peers"]["share"] == pytest.approx(1 - 0.07 / 0.09)
+
+
+def test_nothing_jumps_where_the_net_profit_crosses_zero(monkeypatch):
+    # the size group measures the DCF and the closest P/E, the loss group only EV/Sales and with another error: the group
+    # and the P/E's weight move over the net margin, so a profit of +0 and -0 give the same value
+    table = {("dcf", "201+"): NARROW, ("pe_peers", "201+"): NARROW, ("evs_peers", "201+"): (-0.3, 0.0, 0.3, 50),
+             ("evs_peers", "loss"): (-0.5, -0.1, 0.4, 50)}
+    monkeypatch.setattr(combine, "measured", lambda m, market, fin, g: table.get((m, g)))
+
+    def at(profit):
+        near = combine.loss_share("us", profit, 1000.0)
+        groups = {"loss": 1.0} if profit < 0 else {"201+": 1 - near, "loss": near}
+        rows = combine.rows({"dcf": 150.0, "pe_peers": 150.0 * max(profit, 0) / 50, "evs_peers": 110.0}, "us", False, groups,
+                            {"operating": profit / 1000.0}, "dcf", None)
+        return combine.rate(rows, PRICE, 0.0, M, False)
+    assert at(1e-6)["value"] == pytest.approx(at(-1e-6)["value"], rel=1e-6)
+    assert at(1e-6)["high"] == pytest.approx(at(-1e-6)["high"], rel=1e-6)
+    # the DCF, measured only in the size group (a share of 0.001 here), weighs as little and makes no second family
+    assert (at(1e-6)["rating"], at(1e-6)["state"]) == (at(-1e-6)["rating"], at(-1e-6)["state"])
+    assert list(at(1e-6)["families"]) == ["market"] and list(at(60.0)["families"]) == ["discounted", "market"]
+    assert combine.loss_share("us", 45.0, 1000.0) == pytest.approx(0.5) and combine.loss_share("us", 200.0, 1000.0) == 0
+    assert combine.loss_share("us", -1.0, 1000.0) == 1 and combine.loss_share("us", None, 1000.0) == 1
+
+
+def test_a_turning_cyclical_takes_the_operating_methods_in_proportion(measured):
+    blend = {"pe_own": 0.4, "pe_normal": 0.6}
+    rows, _ = rate({"dcf": 150.0, "pe_own": 150.0, "pe_normal": 150.0}, measured,
+                   {"dcf": NARROW, "pe_own": NARROW}, blend=blend)
+    w = {r["method"]: r for r in rows}
+    assert w["pe_own"]["share"] == pytest.approx(0.4) and w["pe_own"]["weight"] == pytest.approx(0.4 / 1.4)
+
+
+def test_the_target_is_the_methods_value_a_year_on_from_their_figures(monkeypatch):
+    # own history: its 5-year median trailing P/E on the trailing profit, as its error was measured, then a year on
+    # at the cost of equity less the dividend yield; never next year's profit at a trailing multiple
+    monkeypatch.setattr(rating.value, "next_dividend", lambda f, k, cons: 2.0)
+    f = {"valuation": {"price": 100.0, "ttm": {"ni": 500.0, "revenue": 5000.0}, "book_common": 2000.0,
+                       "own_history": {"pe": {"median_5y": 20.0, "months_5y": 60}, "pb": {"median_5y": 3.0, "months_5y": 60}}},
+         "checks": {"income": {}}, "history": []}
+    k = {"shares": 100.0, "fx": 1.0, "cost_equity": 0.09, "g": 0.03, "ebit": 600.0}
+    cons = {"eps": [8.0], "ntm_eps": 8.0}
+    got = rating.methods(f, k, "ordinary", cons, date(2026, 11, 30), only={"pe_own"})["pe_own"]
+    roll = 1 + 0.09 - 2.0 / 100
+    assert got["value"] == pytest.approx(20 * 5.0) and got["target"] == pytest.approx(100 * roll)  # not 20 x 8
+    bank = rating.methods(f, k, "bank", cons, date(2026, 11, 30), only={"pb_own"})["pb_own"]
+    assert bank["target"] == pytest.approx(3.0 * 20.0 * roll)  # today's book a share, then a year on
+    f["valuation"]["own_history"]["pe"] = {"median_5y": 20.0, "months_5y": 33, "median": 20.0}  # under 36 months: as measured, none
+    assert "pe_own" not in rating.methods(f, k, "ordinary", cons, date(2026, 11, 30), only={"pe_own"})
+
+
+def test_each_new_figure_says_its_view_and_date():
+    rows = [{"method": "dcf", "family": "discounted", "target": 150.0, "low": 120.0, "high": 180.0, "weight": 0.25, "why": None},
+            {"method": "pe_own", "family": "own", "target": 140.0, "low": 120.0, "high": 160.0, "weight": 0.75, "why": None},
+            {"method": "pe_peers", "family": "market", "target": 90.0, "low": None, "high": None, "weight": 0.0, "why": "group"}]
+    v = {"currency": "USD", "target": 142.5, "bear": 120.0, "bull": 165.0, "rows": rows, "families": {}, "state": "resolved"}
+    line = compare.combination(v)
+    assert "折现估值（相对大盘） 25%" in line[0] and "自身历史倍数 75%" in line[0] and "未计入：最接近公司的市盈率" in line[1]
+    assert compare.method_basis(v, "regression") == "市场价格，不除以大盘倍数"
+    assert compare.method_basis(v | {"absolute": {"ratio": 0.8}}, "dcf").startswith("今日为绝对估值，12 个月价值已除以大盘倍数 0.80")
+    home = Path(__file__).parent / "data/research_report/600519"
+    f, val = (json.loads((home / n).read_text()) for n in ("facts.json", "valuation.json"))
+    keys = words.keys(f, val, {})
+    assert "相对大盘" in keys["target"][0] and "一年后" in keys["target"][0] and keys["price"][0].startswith("现价（20")
+    assert "一年后" in keys["target_range"][0] and "不和大盘对照" in keys["absolute_value"][0] and keys["confidence"][1] == "高"
+    assert "fair_value" not in keys and "target_vs_street" not in keys

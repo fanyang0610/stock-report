@@ -1,25 +1,20 @@
-"""Research stages 15 and 18: the rating from the main method's fair value (PLAN.md "Rating"), the way the investment-research
-skill asks: one main method per type with the others as cross-checks, the skills' checks acting on the rating, and
-discrete risks as a scenario, never in the discount rate.
-- The gap: (fair value - price + next year's dividend) / price - the market's expected return, the market's being its group's required return (value.inputs)
-  and the fair value standing over the group's own value over price (market.py, stage 39), so a stock priced like its group
-  comes out at 0.
-- The rating (stage 18): Morningstar's two-sided table on price over fair value (Uncertainty Rating Methodology Update
-  FAQ, 2022): 5 stars at a 20 / 30 / 40 / 50 / 75% discount, 1 star at a 25 / 35 / 55 / 75 / 300% premium at low /
-  medium / high / very high / extreme uncertainty. Price over fair value is today's price against the 12-month fair
-  value plus its dividend brought back a year at the market's return, (1 + m) / (1 + m + gap): 买入 at or below 1 -
-  the discount, 卖出 at or above 1 + the premium, else 持有. Until stage 18 a symmetric 10-75% band on the gap.
-- The level: Morningstar's bear and bull are the outcomes with a 25% chance of worse and of better, and "the distance
-  between the bull and bear cases in relation to the fair value estimate was used to assign an uncertainty rating".
-  Each scenario input of the main method moves to its own quartile (rating.build: the analysts' range, the moat off or
-  on and, with a DCF, the comparable paths' quartiles; else the margin or ROE, the book's growth or a stand-in
-  multiple's quartiles), and their effects are
-  combined as independent (the root of the sum of squares: moving every input to its quartile at once is a far rarer
-  case than 1 in 4). The level is the lowest whose 5-star discount covers the bear-to-bull half-range (Morningstar
-  publishes no cut-offs: code's reading); an earnings red flag moves it one level up.
-- Cross-checks: each other method's gap the same way. When most of them (more than half, each on its own gap, nothing
-  averaged) rate the opposite way (买入 against 卖出), the state is unresolved and the rating 持有, with what the cross-check would need in the main method's terms (the
-  skill: explain the economic reason, never average it away, keep it unresolved rather than force a rating).
+"""Research stages 15, 18 and 41: the rating's table, levels, checks and blocks (PLAN.md "Rating"), the skills' checks
+acting on the rating, and discrete risks as a scenario, never in the discount rate. Since stage 41 the table reads the
+combined value and range of every method measured for the company's group (combine.py), not one main method with
+cross-checks voting.
+- The gap: (value - price + next year's dividend) / price - the market's expected return, the market's being its
+  group's required return (value.inputs) and a discounted value standing over the group's own value over price
+  (market.py, stage 39), so a stock priced like its group comes out at 0.
+- The rating (stage 18): Morningstar's two-sided table on price over value (Uncertainty Rating Methodology Update FAQ,
+  2022): 5 stars at a 20 / 30 / 40 / 50 / 75% discount, 1 star at a 25 / 35 / 55 / 75 / 300% premium at low / medium /
+  high / very high / extreme uncertainty. Price over value is today's price against the 12-month value plus its
+  dividend brought back a year at the market's return, (1 + m) / (1 + m + gap): 买入 at or below 1 - the discount, 卖出
+  at or above 1 + the premium, else 持有.
+- The level: Morningstar's "the distance between the bull and bear cases in relation to the fair value estimate was used
+  to assign an uncertainty rating": the lowest level whose 5-star discount covers the range's half-width (Morningstar
+  publishes no cut-offs: code's reading); an earnings red flag moves it one level up. A discounted method's scenarios
+  (scenarios: each input at its own quartile, combined as independent, the root of the sum of squares) are part of its
+  range (combine.py).
 - Blocks: a failed quality screen (quality-screen's purpose is to drop the inferior before buying; Asness, Frazzini and
   Pedersen 2019: low-quality stocks earn less), the checklist's quick veto (3 straight years of negative free cash flow)
   or a recurring uncovered dividend (income-investment's blocking gate, for the income type: a REIT's free cash flow
@@ -32,7 +27,6 @@ discrete risks as a scenario, never in the discount rate.
 
 import math
 import re
-from collections import Counter
 from datetime import date, timedelta
 
 from stockreport.research import forecasts, value
@@ -180,26 +174,6 @@ def release(f: dict, filings: list[dict], today: date) -> dict | None:
     found += [(date.fromisoformat(d), None) for d in (f["consensus"].get("next_earnings") or []) if d]
     found = sorted(((d, t) for d, t in found if after < d <= today), key=lambda z: (z[0], z[1] is None))
     return {"date": found[0][0].isoformat(), "title": found[0][1], "period": x["period"]} if found else None
-
-
-def judge(main: str, found: dict, order: list[str], price: float, dividend: float, market_return: float, b: dict,
-          acts: dict) -> dict:
-    """The rating: the main method's view, the cross-checks against it, then the blocks."""
-    g = gap(found[main]["target"], price, dividend, market_return)
-    rows = [{"method": m, "target": found[m]["target"], "gap": gap(found[m]["target"], price, dividend, market_return)}
-            for m in order if m != main and m in found and found[m].get("target") is not None]
-    for r in rows:
-        r["view"] = view(r["gap"], b, market_return)
-    first = view(g, b, market_return)
-    opposite = {"买入": "卖出", "卖出": "买入"}.get(first)
-    votes = Counter(r["view"] for r in rows)
-    others = max(votes, key=lambda v: (votes[v], v == "持有")) if rows else None  # the view most of them give (ties: 持有)
-    state, rating = "resolved", first
-    if opposite and votes[opposite] * 2 > len(rows):  # most cross-checks rate it the opposite way, each on its own gap
-        state, rating, others = "unresolved", "持有", opposite
-    if rating == "买入" and acts["block"]:
-        state, rating = "blocked", "持有"
-    return {"rating": rating, "state": state, "main_view": first, "checks_view": others, "fair_excess": g, "cross": rows}
 
 
 def exposed(f: dict) -> bool:

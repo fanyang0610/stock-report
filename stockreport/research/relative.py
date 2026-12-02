@@ -210,24 +210,44 @@ def amounts(f: dict) -> dict:
             "assets": assets if assets > 0 else math.nan}
 
 
-def implied(f: dict, today: date) -> dict:
+def form_of(s: pd.DataFrame, financial: bool) -> pd.DataFrame:
+    return s[s["kind"].isin(FINANCIAL)] if financial else s[s["kind"] == "general"]
+
+
+def group_of(f: dict, today: date) -> str | None:
+    """The group a company's errors are measured in (size_group): its rank by market value among the members of its form
+    in the market that prices it, or a loss. None without a snapshot."""
+    market, s = others(f, today)
+    if s.empty:
+        return None
+    v = f["valuation"]
+    mcap = forecasts.convert(yahoo.load_fx(), v["market_cap"], v["quote_currency"], markets.QUOTE[market])
+    same = form_of(s, value.group_of(f)[0])
+    return size_group(1 + int((same["mcap"] > mcap).sum()), amounts(f)["loss"] < 0)
+
+
+def implied(f: dict, today: date, near: float | None = None) -> dict:
     """What the market pays for its accounts today, per share in the quote currency: {value, low, high (the middle half of
-    the prices its group's companies have at that value), group, members, snapshot}, or {reason} when it can't be given."""
+    the prices its group's companies have at that value), group, members, snapshot}, or {reason} when it can't be given.
+    `near` (stage 41, combine.loss_share): how far it is a loss-maker, 0 to 1, read for the loss flag in place of the 0 or
+    1 of its sign, so the value doesn't step where its profit crosses 0; it then needs its size group or the loss group
+    measured, whichever it is near (combine weighs the two)."""
     (financial, home), v = value.group_of(f), f["valuation"]
     if f["kind"] == "reit":
         return {"reason": "reit"}
     market, s = others(f, today)
     if s.empty:
         return {"reason": "snapshot"}
-    mcap = forecasts.convert(yahoo.load_fx(), v["market_cap"], v["quote_currency"], markets.QUOTE[market])
-    same = s[s["kind"].isin(FINANCIAL)] if financial else s[s["kind"] == "general"]
-    own = amounts(f)
-    group = size_group(1 + int((same["mcap"] > mcap).sum()), own["loss"] < 0)
+    same, own, group = form_of(s, financial), amounts(f), group_of(f, today)
     out = {"group": group, "market": market, "financial": financial, "snapshot": s["snap_date"].iloc[0]}
     out["growth_fifth"] = fifth(same, own["sales"] / own["prior"] - 1)
-    if group not in ERRORS.get((market, financial), {}) or out["growth_fifth"] not in GROWTH[(market, financial)]:
+    measured = ERRORS.get((market, financial), {})
+    known = next((g for g in ([group] if group == "loss" or not near else [group, "loss"]) if g in measured), None)
+    if known is None or out["growth_fifth"] not in GROWTH[(market, financial)]:
         return out | {"reason": "error"}
     x, base = explain(pd.DataFrame(own, index=[f["code"]]), financial)
+    if near is not None and "lossmaking" in x:
+        x["lossmaking"] = float(near)
     sector = None if financial else place(f, s, market, today)[1]
     if x.empty or (not financial and sector is None):
         return out | {"reason": "accounts"}
@@ -238,7 +258,7 @@ def implied(f: dict, today: date) -> dict:
     one = lambda t: pd.Series([t], index=x.index)
     log = predict(m, x, None if financial else one(sector), one(bool(home))).iloc[0]
     worth = float(math.exp(log) * base.iloc[0] / v["shares"] / v["fx_quote_to_report"])
-    low, _, high, n = ERRORS[(market, financial)][group]
+    low, _, high, n = measured[known]
     return out | {"value": worth, "low": worth * math.exp(-high), "high": worth * math.exp(-low), "members": m["members"], "measured": n}
 
 
@@ -319,9 +339,8 @@ def own_measures(f: dict, k: dict, cons: dict, market: str, kind: str, forward: 
     return {key: float(row[key]) if np.isfinite(row[key]) else x for key, x in out.items()}
 
 
-def multiple(f: dict, k: dict, cons: dict, kind: str, today: date, q: float = 0.5) -> dict | None:
-    """The closest companies' multiple at quantile `q` (a stand-in main method's scenarios move it to a quartile): {multiple,
-    forward, count, names, low, high (their quartiles), home}. Forward when the company and CLOSEST members have the
+def multiple(f: dict, k: dict, cons: dict, kind: str, today: date) -> dict | None:
+    """The closest companies' median multiple: {multiple, forward, count, names, low, high (their quartiles), home}. Forward when the company and CLOSEST members have the
     forecasts. In Hong Kong the sector's other home joins when its own has too few. None without ten companies."""
     market, s = others(f, today)
     if s.empty:
@@ -339,7 +358,7 @@ def multiple(f: dict, k: dict, cons: dict, kind: str, today: date, q: float = 0.
         for g, at_home in ((pool[pool["home"] == bool(home)], home), (pool, None)) if home is not None else ((pool, None),):
             near = closest(g, me)
             if len(near):
-                low, mid, high = (float((1 / near["yield"]).quantile(p)) for p in (0.25, q, 0.75))
+                low, mid, high = (float((1 / near["yield"]).quantile(p)) for p in (0.25, 0.5, 0.75))
                 return {"multiple": mid, "forward": forward, "count": len(near), "names": list(near["name"]), "low": low,
                         "high": high, "home": at_home, "market": market}
     return None

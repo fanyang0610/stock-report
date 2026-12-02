@@ -352,7 +352,9 @@ def value_one(market: str, code: str) -> dict:
            "methods": json.dumps({m: x.get("target") for m, x in (out.get("methods") or {}).items()}),
            "absolute": (out.get("absolute") or {}).get("fair_value"), "wacc": k.get("wacc"),
            "market_ratio": (k.get("market") or {}).get("ratio"), "price_in_market": k.get("priced_in"),
-           "views": json.dumps([out.get("main_view")] + [x["view"] for x in out.get("cross") or []])}
+           "views": json.dumps({name: x["view"] for name, x in (out.get("families") or {}).items()}),
+           "low": out.get("bear"), "high": out.get("bull"), "confidence": out.get("confidence"), "state": out.get("state"),
+           "group_41": out.get("group"), "weights": json.dumps({x["method"]: round(x["weight"], 3) for x in out.get("rows") or [] if x["weight"] > 0})}
     r, near = out.get("regression") or {}, (out.get("methods") or {}).get("pe_peers") or (out.get("methods") or {}).get("evs_peers") or {}
     row |= {"regression": r.get("value_12m"), "regression_low": r.get("low_12m"), "regression_high": r.get("high_12m"),  # a market
             "regression_group": r.get("group"), "regression_none": r.get("reason"),  # price: never over the market's ratio
@@ -573,14 +575,15 @@ def today_tables(v: pd.DataFrame) -> str:
             t = [x for x in json.loads(js).values() if x and x > 0]
             if len(t) >= 2:
                 ratio.append(max(t) / min(t))
-            w = [x for x in json.loads(views) if x]
+            w = json.loads(views)  # stage 41: each family's view (a dict); before, the main method's and the cross-checks'
+            w = [x for x in (w.values() if isinstance(w, dict) else w) if x]
             if len(w) >= 2:
                 differ.append(any(x != w[0] for x in w[1:]))
         ratio = pd.Series(ratio, dtype=float)
         rows.append({"market": m, "with_2+_methods": len(ratio), "max/min_median": ratio.median(),
                      "max/min_p90": ratio.quantile(0.9), "over_2x": (ratio > 2).mean(), "a_view_differs": np.mean(differ) if differ else np.nan})
-    out += ["\n### How far the methods disagree (each company's highest method value over its lowest; a cross-check "
-            "whose view differs from the main method's)\n", md(pd.DataFrame(rows))]
+    out += ["\n### How far the methods disagree (each company's highest method value over its lowest; a view that "
+            "differs from another's: until stage 40 a cross-check's against the main method's, since stage 41 a family's)\n", md(pd.DataFrame(rows))]
     return "\n".join(out)
 
 

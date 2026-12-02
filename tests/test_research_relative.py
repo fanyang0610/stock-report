@@ -254,8 +254,7 @@ def test_a_multiple_is_on_one_basis_for_both_sides(members):
     assert not trailing["forward"] and trailing["multiple"] == pytest.approx((1 / chosen["ey"]).median())
     assert (chosen["sector"] == "A").all()
     assert relative.multiple(f, k, {"ntm_eps": -1.0}, "pe", TODAY) is None  # a forecast loss isn't last year's profit
-    low = relative.multiple(f, k, {"ntm_eps": None}, "pe", TODAY, 0.25)
-    assert low["multiple"] == pytest.approx(low["low"]) and low["low"] <= trailing["multiple"] <= low["high"]
+    assert trailing["low"] <= trailing["multiple"] <= trailing["high"]
 
 
 def test_ev_sales_is_forward_only_when_both_sides_have_forecasts(members, monkeypatch):
@@ -339,7 +338,7 @@ def test_missing_total_assets_stop_the_regression_not_the_closest_companies(memb
 
 
 def test_a_failed_regression_doesnt_stop_the_report(monkeypatch):
-    monkeypatch.setattr(relative, "implied", lambda f, today: 1 / 0)
+    monkeypatch.setattr(relative, "implied", lambda f, today, near=None: 1 / 0)
     got = rating.regression({"code": "X"}, TODAY, 1.07)
     assert got == {"reason": "failed"}
     assert "计算出错" in compare.regression({"currency": "USD", "regression": got})[0]
@@ -349,27 +348,26 @@ def test_a_failed_regression_doesnt_stop_the_report(monkeypatch):
 def test_the_closest_multiple_is_worth_today_on_its_basis_and_rolled_a_year(monkeypatch, forward):
     monkeypatch.setattr(rating.value, "next_dividend", lambda f, k, cons: 0.2)
     monkeypatch.setattr(rating.value, "one_off", lambda f: None)
-    monkeypatch.setattr(relative, "multiple", lambda f, k, cons, kind, today, q: {"multiple": 20.0 if kind == "pe" else 3.0, "forward": forward, "q": q})
+    monkeypatch.setattr(relative, "multiple", lambda f, k, cons, kind, today: {"multiple": 20.0 if kind == "pe" else 3.0, "forward": forward})
     f, cons = company(), {"eps": [9.0], "ntm_eps": 9.0, "ntm_revenue": 9000.0}
     k = {"shares": 100.0, "fx": 2.0, "cost_equity": 0.09, "g": 0.03, "debt": 5000.0, "minority": 500.0, "pref": 100.0, "cash": 600.0}
     roll = 1 + 0.09 - 0.2 / 10
     at = lambda ebit, e=1.0, **more: rating.methods(f, k | {"ebit": ebit} | more, "ordinary", cons, TODAY, e, only={"pe_peers", "evs_peers"})
     pe = at(1000.0, 1.1)
-    assert set(pe) == {"pe_peers"} and pe["pe_peers"]["q"] == 0.5
+    assert set(pe) == {"pe_peers", "evs_peers"}  # both, whatever the profit: the margin sets their weights (combine.share)
     assert pe["pe_peers"]["value"] == pytest.approx(20 * (9.0 if forward else 8.0) * 1.1 / 2)  # 9 a share ahead, 800 / 100 trailing
     assert pe["pe_peers"]["target"] == pytest.approx(pe["pe_peers"]["value"] * (1 + 0.09 - 0.2 * 1.1 / 10))
-    evs = at(-1000.0, quantile=0.25)
-    assert set(evs) == {"evs_peers"} and evs["evs_peers"]["q"] == 0.25
+    evs = at(-1000.0)
     worth = (3 * (9000.0 if forward else 8000.0) - 5000 - 500 - 100 + 600) / 100 / 2
     assert (evs["evs_peers"]["value"], evs["evs_peers"]["target"]) == pytest.approx((worth, worth * roll))
     assert at(-1000.0, debt=1e6)["evs_peers"]["target"] == 0.0  # owed more than it is worth: 0, not below
 
 
 def test_a_market_price_is_rolled_a_year_and_never_divided(monkeypatch):
-    monkeypatch.setattr(relative, "implied", lambda f, today: {"value": 50.0, "low": 40.0, "high": 80.0, "group": "201+"})
+    monkeypatch.setattr(relative, "implied", lambda f, today, near=None: {"value": 50.0, "low": 40.0, "high": 80.0, "group": "201+"})
     got = rating.regression({}, TODAY, 1.07)
     assert (got["value_12m"], got["low_12m"], got["high_12m"]) == pytest.approx((53.5, 42.8, 85.6)) and got["value"] == 50.0
-    monkeypatch.setattr(relative, "implied", lambda f, today: {"reason": "error"})
+    monkeypatch.setattr(relative, "implied", lambda f, today, near=None: {"reason": "error"})
     assert rating.regression({}, TODAY, 1.07) == {"reason": "error"}
     found = rating.against({"dcf": {"target": 60.0}, "evs_peers": {"value": 70.0, "target": 75.0}}, 0.5)
     assert found["dcf"]["target"] == 120.0 and found["evs_peers"] == {"value": 70.0, "target": 75.0}
@@ -385,9 +383,25 @@ def test_the_page_says_which_view_each_figure_is_on():
          "measured": 386, "market": "us", "financial": False, "snapshot": "2026-11-30"}
     figure, meaning = compare.regression(v | {"regression": x})
     assert all(t in figure for t in ("50.00", "40.00", "80.00", "53.50", "640", "386", "不用分析师预测", "不除以大盘倍数"))
-    assert "不是预测" in meaning and "不参与评级" in meaning
+    assert "不是对回报的预测" in meaning and "计入目标价" in meaning  # stage 41: one of the market family
     for reason in ("reit", "snapshot", "accounts", "members", "error"):
         assert "没有给出" in compare.regression(v | {"regression": {"reason": reason}})[0]
     assert compare.regression(v) == []
     near = {"market": "hk", "home": True, "count": 10, "names": ["甲", "乙"], "forward": False, "low": 8.0, "high": 12.0}
     assert all(t in compare.closest(near) for t in ("港股", "10 家内地公司", "甲、乙", "过去 12 个月"))
+
+
+def test_the_loss_flag_moves_with_the_net_margin(members, monkeypatch):
+    # stage 41: read as how far a loss-maker it is (combine.loss_share), so the value doesn't step at a profit of 0
+    from stockreport.research import combine
+    monkeypatch.setitem(relative.ERRORS, ("us", False), relative.ERRORS[("us", False)] | {"loss": (-0.5, 0.0, 0.5, 50)})
+    s = market()
+    lost = np.arange(len(s)) % 4 == 0  # a quarter make a loss and sell 30% lower than their accounts would say
+    s.loc[lost, "ey"] = -0.02 * s.loc[lost, "total_assets"] / s.loc[lost, "mcap"]
+    s.loc[lost, "mcap"] *= math.exp(-0.3)
+    members["us"] = s
+    at = lambda ni: company() | {"valuation": company()["valuation"] | {"ttm": {"revenue": 8000.0, "ni": ni}}}
+    up, down = at(1e-6), at(-1e-6)
+    near = combine.loss_share("us", 1e-6, 8000.0)
+    assert relative.implied(up, TODAY, near)["value"] == pytest.approx(relative.implied(down, TODAY, 1.0)["value"], rel=1e-6)
+    assert relative.implied(up, TODAY, 0.0)["value"] != pytest.approx(relative.implied(down, TODAY, 1.0)["value"], rel=1e-3)

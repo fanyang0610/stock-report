@@ -26,7 +26,9 @@ def ttm(st: pd.DataFrame, key: str, sparse: bool = False) -> float | None:
     """Twelve months to the latest period: the fiscal year itself, or the year to date + the last fiscal year - the
     same months a year earlier (CN quarters, HK halves). A sparse line (SPARSE) left empty in a report is none that
     period, not the last period that had one (五粮液's 公允价值变动收益, last in 2023)."""
-    st = st.assign(**{key: st[key].fillna(0)}) if sparse and key in st else st.dropna(subset=[key])
+    if key not in st:  # a cache from before the line was read (a refresh that failed): unknown, not 0
+        return None
+    st = st.assign(**{key: st[key].fillna(0)}) if sparse else st.dropna(subset=[key])
     if st.empty:
         return None
     last = st.iloc[-1]
@@ -179,11 +181,9 @@ def stats(series: pd.Series, now: float | None) -> dict:
         return {"now": now, "months": len(s)}
     mean, sd, recent = float(s.mean()), float(s.std()), series.tail(60).dropna()
     recent = recent[recent > 0]
-    five = len(recent) >= 12  # the quartiles: a stand-in multiple's scenarios (stage 18)
+    five = len(recent) >= 12
     return {"now": now, "months": len(s), "mean": mean, "median": float(s.median()), "sd": sd, "min": float(s.min()), "max": float(s.max()),
-            "median_5y": float(recent.median()) if five else None, "q25": float(s.quantile(0.25)), "q75": float(s.quantile(0.75)),
-            "q25_5y": float(recent.quantile(0.25)) if five else None, "q75_5y": float(recent.quantile(0.75)) if five else None,
-            "pct": float((s < now).mean()), "above_3sd": now > mean + 3 * sd}
+            "median_5y": float(recent.median()) if five else None, "months_5y": len(recent), "pct": float((s < now).mean()), "above_3sd": now > mean + 3 * sd}
 
 
 def split_basis(a: pd.DataFrame, splits: pd.DataFrame) -> pd.Series:

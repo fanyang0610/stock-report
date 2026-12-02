@@ -226,9 +226,6 @@ def test_nothing_steps_at_an_old_size_fifth(monkeypatch):
 def test_the_type_names_set_nothing_and_growth_moves_no_margin():
     names = ("ordinary", "fast_grower", "loss_making")
     assert len({id(value.METHODS[n]) for n in names}) == 1
-    for ebit, multiples in ((10.0, {"pe_own", "pe_peers"}), (-10.0, {"evs_peers"})):
-        assert all(value.applies({"ebit": ebit}, n) == {"dcf"} | multiples for n in names)
-    assert value.applies({"ebit": -1.0}, "cyclical") == set(value.METHODS["cyclical"])
     side = {"years": 1, "rate": 0.9, "sizes": [0.045, 0.09, 0.18], "groups": [[[0.9]] * 3] * 3}
     f = {"valuation": {"ttm": {"revenue": 100.0, "ni": 8.0, "pretax": 10.0}}, "summary": {},
          "history": [{"ebit_margin": m} for m in [-0.05] + [0.10] * 7]}

@@ -383,7 +383,8 @@ def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ra
     f |= {"built": DAY.isoformat(), "consensus": f["consensus"] | {"target_mean": 1700.0, "analysts": 42}}
     (tmp_path / "facts.json").write_text(json.dumps(f))
     price, coe, dividend, solved, needed = f["valuation"]["price"], 0.065, 50.0, [], []
-    k = {"cost_equity": coe, "market_return": coe, "base_growth": 0.04, "comparables": {"main": None, "today": None}}
+    k = {"cost_equity": coe, "market_return": coe, "base_growth": 0.04, "comparables": {"main": None, "today": None},
+         "ebit": 0.6 * f["valuation"]["ttm"]["revenue"]}
 
     def methods(f, k, kind, cons, today, e=1.0, s=0, only=None, **kw):
         found = {"dcf": {"value": 1500.0 * e, "target": 1600.0 * e, "paths": {"p25": 1200.0, "p75": 1800.0},
@@ -405,35 +406,40 @@ def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ra
     for name, got in {"implied": 0.07, "sensitivity": {}, "base_rates": {}}.items():
         monkeypatch.setattr(rating, name, lambda *a, got=got: got)
     monkeypatch.setattr(rating, "finish", lambda out: out)
-    monkeypatch.setattr(rating.relative, "implied", lambda f, today: {"reason": "error"})
+    monkeypatch.setattr(rating.relative, "group_of", lambda f, today: "201+")
+    monkeypatch.setattr(rating.combine, "measured", lambda m, *a: (-0.1, 0.0, 0.1, 50))  # every method measured alike
+    monkeypatch.setattr(rating.relative, "implied", lambda f, today, near=None: {"reason": "error"})
     without = rating.build("cn", "600519", DAY)
     solved.clear(), needed.clear()
-    monkeypatch.setattr(rating.relative, "implied", lambda f, today: {"value": 1e6, "low": 9e5, "high": 2e6})
+    monkeypatch.setattr(rating.relative, "implied", lambda f, today, near=None: {"value": 1e6, "low": 9e5, "high": 2e6})
     v, by = rating.build("cn", "600519", DAY), ratio or 1.0
     roll = 1 + coe - dividend / price  # the regression is a market price: rolled a year, never over the ratio,
     assert v["regression"]["value_12m"] == pytest.approx(1e6 * roll)
-    assert {x: y for x, y in v.items() if x not in ("regression", "built")} == \
-        {x: y for x, y in without.items() if x not in ("regression", "built")}  # and it moves nothing else
-    fair = 1600.0 / by
-    assert v["fair_value"] == pytest.approx(fair) and v["absolute"]["fair_value"] == 1600.0
+    assert v["target"] > without["target"]  # and it takes part in the target, in the market family
+    v, d = without, 1600.0 / by
+    assert v["methods"]["dcf"]["target"] == pytest.approx(d) and v["absolute"]["fair_value"] == 1600.0
     assert v["absolute"]["ratio"] == ratio and v["methods"]["pe_own"]["target"] == 1500.0  # a multiple isn't divided
-    assert v["scenarios"]["analysts"] == pytest.approx((0.9 * fair, 1.1 * fair))
+    assert v["scenarios"]["analysts"] == pytest.approx((0.9 * d, 1.1 * d))
     assert v["scenarios"]["paths"] == pytest.approx((1200 * 1600 / 1500 / by, 1800 * 1600 / 1500 / by))
-    assert v["fair_bear"] < fair < v["fair_bull"]
-    assert v["fair_excess"] == pytest.approx((fair - price + dividend) / price - coe)
-    carry = price * (1 + coe) - dividend
-    assert v["target"] == pytest.approx(carry * (fair / carry) ** (1 / 3))  # a third of the way, in logs
-    assert v["street"]["ours_vs_street"] == pytest.approx(fair / 1700 - 1)
+    target = (d + 1500.0) / 2  # two families, measured alike: half each
+    assert v["target"] == v["fair_value"] == pytest.approx(target)  # the methods' value a year on, no price moved part way
+    assert v["bear"] < target < v["bull"]
+    assert v["fair_excess"] == pytest.approx((target - price + dividend) / price - coe)
+    assert v["street"]["ours_vs_street"] == pytest.approx(target / 1700 - 1)
     back = by / (1 + coe - dividend / price)
-    cross = [1500.0 * back] if ratio else []  # with no ratio the DCF and the P/E agree on 持有: nothing to explain
-    assert solved[0] is None and solved[1:] == pytest.approx([*cross, 1700.0 * back])  # None: today's price, as it is
-    assert needed == [price]  # what today's price needs: the absolute view
-    # on one basis the two agree: the street's target is above our value just when it takes a higher absolute value
-    assert (1700.0 > fair) == (solved[-1] > 1600.0 / (1 + coe - dividend / price))
+    assert solved[0] is None and solved[1:] == pytest.approx([1700.0 * back])  # None: today's price; both families see
+    assert needed == [price]  # it above the price, so nothing to explain; what today's price needs: the absolute view
+    # on one basis the two agree: the street's target is above the DCF's value just when it takes a higher absolute value
+    assert (1700.0 > d) == (solved[-1] > 1600.0 / (1 + coe - dividend / price))
+    if ratio:  # the DCF alone (3,200 against 1,460) and the price outside its range: entry 41(c), no target, 持有
+        monkeypatch.setattr(rating.combine, "measured", lambda m, *a: (-0.1, 0.0, 0.1, 50) if m == "dcf" else None)
+        one = rating.build("cn", "600519", DAY)
+        assert (one["rating"], one["state"], one["confidence"]) == ("持有", "one_family", "低") and one.get("target") is None
+        assert "给不出目标价" in one["reason"] and one["rows"] and one["street"]["target"] == 1700.0
 
 
 def test_the_analysts_comparison_is_on_the_ratings_basis():
-    v = {"type": "ordinary", "fair_value": 270.0, "absolute": {"fair_value": 133.0, "ratio": 0.49}, "forecast_growth_5y": 0.14,
+    v = {"type": "ordinary", "target": 270.0, "fair_value": 270.0, "absolute": {"fair_value": 133.0, "ratio": 0.49}, "forecast_growth_5y": 0.14,
          "methods": {}, "inputs": {"wacc": 0.095}, "reverse": {"implied_wacc": 0.079}, "street": {"target": 234.0, "implied": {}}}
     f = {"market": "us", "consensus": {}, "summary": {}}
     lines = compare.street(f, v)
@@ -446,18 +452,19 @@ def test_the_analysts_comparison_is_on_the_ratings_basis():
 
 
 def test_the_page_shows_both_views_and_says_which_the_rating_uses():
-    v = {"main": "dcf", "currency": "USD", "fair_value": 100.0, "fair_excess": 0.02, "price_to_fair": 0.98, "reverse": {"implied_return": 0.07},
+    v = {"main": "dcf", "currency": "USD", "fair_value": 100.0, "methods": {"dcf": {"target": 100.0}}, "rows": [{"method": "dcf", "weight": 0.4}], "fair_excess": 0.02, "price_to_fair": 0.98, "reverse": {"implied_return": 0.07},
          "uncertainty": {"level": "medium", "discount": 0.3, "premium": 0.35}, "absolute": {"fair_value": 60.0},
          "inputs": {"priced_in": "us", "cost_equity": 0.0947, "rf": 0.0462, "crp": 0.0023, "groups": {"financial": 1.1, "other": 0.6},
                     "premium": {"erp": 0.0462, "low": 0.0355, "high": 0.0608, "date": "2026-12-01"},
                     "market": {"ratio": 0.6, "valued": 650, "covered": 0.97, "financial": False, "china": None, "snapshot": "2026-11-30"}}}
     absolute, against, groups = compare.views(v, "S&P 500")
     assert "60.00" in absolute and "4.62%" in absolute and "2026-12-01" in absolute and "3.55%" in absolute and "不从股价倒推" in absolute
-    assert "0.60 倍" in against and "评级用相对大盘的合理价值" in against and "100.00" in against and "指数基金" in against
+    assert "0.60 倍" in against and "按相对大盘的价值 100.00" in against and "在目标价里占 40%" in against and "指数基金" in against
+    assert "本股未计入目标价" in compare.views(v | {"rows": [{"method": "dcf", "weight": 0.0}]}, "S&P 500")[1]
     assert "1.10 倍" in groups and "0.60 倍" in groups
     only = compare.views(v | {"inputs": v["inputs"] | {"market": None}}, "S&P 500")
     assert len(only) == 2 and "直接用绝对估值" in only[1]
-    assert "不再和大盘对照" in compare.views(v | {"main": "evs_peers"}, "S&P 500")[0]
+    assert "不再除以大盘倍数" in compare.views(v | {"main": None}, "S&P 500")[0]
 
 
 def test_a_financials_book_grows_with_its_economy_at_any_size(monkeypatch, tmp_path):

@@ -63,7 +63,7 @@ CYCLICAL_INDUSTRIES = {"Semiconductor", "Semiconductor Equip", "Shipbuilding & M
 DDM_FIT = (0.8, 1.1)  # dividends 80-110% of FCFE over 5 years: the dividend model, else the FCFE model (Damodaran)
 PRE_REVENUE = re.compile(r"-[A-Z]*[UB][A-Z]*$")  # HKEX "-B" (chapter 18A biotech), STAR "-U" where a name keeps it (CNINFO drops it)
 OPERATING = ["dcf", "pe_own", "pe_peers", "evs_peers"]  # one playbook (stage 38): the three names describe the company on
-# the page and set nothing. Its multiple is P/E with a trailing operating profit, EV/Sales without (applies)
+# the page and set nothing. A P/E needs a profit and takes its weight with the operating margin (combine.share, stage 41)
 METHODS = {  # PLAN.md's type table: the main method first (the fair value), then the cross-checks
     "ordinary": OPERATING, "fast_grower": OPERATING, "loss_making": OPERATING,
     "cyclical": ["dcf_normal", "pe_normal", "pb_roe"],
@@ -75,15 +75,6 @@ METHODS = {  # PLAN.md's type table: the main method first (the fair value), the
     "holding": ["dcf", "pb_own"],
     "pre_revenue": [],
 }
-
-
-def applies(k: dict, kind: str) -> set[str]:
-    """The type's methods that apply to its accounts: an operating business's multiple is P/E with a trailing operating
-    profit and EV/Sales without one, whatever its growth."""
-    names = set(METHODS[kind])
-    if METHODS[kind] is not OPERATING:
-        return names
-    return names - ({"evs_peers"} if (k.get("ebit") or 0) > 0 else {"pe_own", "pe_peers"})
 
 
 def growing(g: float | None) -> float:

@@ -151,24 +151,6 @@ def test_rating_on_price_over_fair_value_two_sided():
     assert judge.scenarios(100, {"a": (0, 150), "b": (10, 100)})[0] == 0  # never below 0
 
 
-def test_rating_against_the_main_method_and_its_cross_checks():
-    found = {"dcf": {"target": 70.0}, "pe_own": {"target": 140.0}, "pe_peers": {"target": 145.0}}
-    order, u, none = ["dcf", "pe_own", "pe_peers"], {"discount": 0.20, "premium": 0.25}, {"block": [], "widen": []}
-    # price 100, no dividend, the market's 8%, low uncertainty: the DCF prices it at 1.54 times its fair value, 卖出;
-    # the cross-checks at 0.77 and 0.74 times, 买入
-    j = judge.judge("dcf", found, order, 100, 0, 0.08, u, none)
-    assert (j["rating"], j["state"], j["main_view"], j["checks_view"]) == ("持有", "unresolved", "卖出", "买入")
-    assert j["fair_excess"] == pytest.approx(-0.38) and [x["view"] for x in j["cross"]] == ["买入", "买入"]
-    found["pe_own"]["target"] = 110.0  # 0.98 times, 持有, and a 买入: one of two isn't most, the main method's stands
-    assert judge.judge("dcf", found, order, 100, 0, 0.08, u, none)["rating"] == "卖出"
-    found["pe_own"]["target"] = 60.0  # one 卖出, one 买入: nothing averaged, no majority against the 卖出
-    assert judge.judge("dcf", found, order, 100, 0, 0.08, u, none)["state"] == "resolved"
-    cheap = {"dcf": {"target": 140.0}, "pe_own": {"target": 120.0}}
-    assert judge.judge("dcf", cheap, order, 100, 0, 0.08, u, none)["rating"] == "买入"
-    blocked = judge.judge("dcf", cheap, order, 100, 0, 0.08, u, {"block": [{"check": "quality_screen"}], "widen": []})
-    assert (blocked["rating"], blocked["state"]) == ("持有", "blocked")  # a failed check blocks 买入, never moves a 卖出
-
-
 def test_main_method_is_the_first_with_a_value():
     order = value.METHODS["loss_making"]
     found = {"dcf": {"target": 0.0}, "evs_peers": {"target": 12.0}}  # the DCF's equity value is negative: counted as 0
@@ -425,14 +407,6 @@ def test_margin_gap_kept_net_of_the_market_drift():
     assert fade.margin_kept(m, 5, False, 3, "above", net=False)["median"] == pytest.approx(0.3)
 
 
-def test_twelve_month_target_closes_a_third_of_the_gap():
-    # price 100, cost of equity 8%, dividend 2: 106 a year on; a fair value of 106 x 1.331 closes 10% of it a year
-    carry = 100 * 1.08 - 2
-    assert rating.converge(carry * 1.1 ** 3, carry) == pytest.approx(carry * 1.1)
-    assert rating.converge(carry / 1.1 ** 3, carry) == pytest.approx(carry / 1.1)  # the same way down
-    assert rating.converge(carry, carry) == pytest.approx(carry) and rating.converge(0.0, carry) == 0.0
-
-
 def test_a_cyclical_normalized_on_its_capital():
     # 10 years: the return on operating capital (equity + debt - cash - stakes) alternates 10% and 30% (average 20%) at
     # margins of 10% and 30% (average 20%); today's capital 500 (equity 400 + debt 200 - cash 50 - stakes 50): normal
@@ -544,7 +518,8 @@ def test_page_one_says_when_the_price_ran_ahead_of_the_forecasts():
     assert judge.lag(f(-0.04, 5.23, 3.69)) is None  # forecasts cut 29%, the price held: not a price run ahead
     assert judge.lag(f(0.30, 10.0, 10.0))["gap"] == pytest.approx(0.30)  # a rise the forecasts didn't follow
     from stockreport.research import compare
-    v = {"target": 1.0, "inputs": {}, "reverse": {}, "currency": "USD", "main": "pe_own", "state": "resolved",
+    v = {"target": 1.0, "bear": 0.9, "bull": 1.1, "rows": [], "families": {}, "methods": {}, "inputs": {}, "reverse": {},
+         "currency": "USD", "main": None, "state": "resolved",
          "uncertainty": {"level": "medium", "discount": 0.3, "premium": 0.35}, "price_to_fair": 1.0, "fair_excess": 0.0,
          "forecast_lag": lag}
     assert any("近 3 个月股价 -27.5%" in x and "偏高" in x for x in compare.basis({}, v, "S&P 500"))

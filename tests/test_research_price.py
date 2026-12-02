@@ -112,8 +112,8 @@ def test_one_analysts_target_is_not_a_consensus():
 
 def test_the_threshold_phrase_is_written_once():
     v = {"uncertainty": {"level": "very high", "discount": 0.5, "premium": 0.75}, "price_to_fair": 4.76}
-    assert compare.threshold(v, lead=False) == "4.76 倍；不确定性很高，0.50 倍以下买入、1.75 倍以上卖出"
-    assert compare.threshold(v).startswith("现价相当于合理价值的 4.76 倍")
+    assert compare.threshold(v, lead=False) == "4.76 倍；不确定性很高，0.50 倍以下且现价低于区间买入、1.75 倍以上且现价高于区间卖出"
+    assert compare.threshold(v).startswith("现价相当于目标价（扣除一年大盘回报）的 4.76 倍")
 
 
 def test_the_warnings_while_the_valuation_is_rebuilt():

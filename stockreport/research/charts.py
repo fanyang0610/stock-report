@@ -98,35 +98,38 @@ def history(rows: list[dict], kind: str) -> str:
 
 
 def football(val: dict, names: dict) -> str:
-    """Each method's value a year from now as a bar (the main one first, then the cross-checks), the fair value's bear to
-    bull as a band, the price, the fair value, the 12-month target and the street's target as lines."""
-    rows = [(names[val["main"]], val["methods"][val["main"]]["target"], "主要方法")]
-    rows += [(names[x["method"]], x["target"], "交叉检验") for x in val.get("cross") or []]
-    rows += [("悲观 — 乐观情景", None, None)]
-    fair, lo, hi_ = (val.get(f"fair_{a}") or val[b] for a, b in (("value", "target"), ("bear", "bear"), ("bull", "bull")))
-    marks = [val["price"], val["target"], fair, lo, hi_] + [r[1] for r in rows if r[1] is not None]
+    """Each method's 12-month value as a dot within its range (the middle half of its measured error; a discounted one's
+    with its scenarios), with its weight in the target (a method not counted is grey), the combined range as a band, and
+    the price, the 12-month target and the street's target as lines."""
+    rows = [(f"{names[x['method']]} {x['weight']:.0%}" if x["weight"] > 0 else f"{names[x['method']]}（未计入）", x["target"],
+             x.get("low"), x.get("high"), x["weight"] > 0) for x in sorted(val.get("rows") or [], key=lambda x: -x["weight"])]
+    if val.get("target") is not None:  # unrated: the methods alone, none counted
+        rows += [("目标区间（加权）", val["target"], val["bear"], val["bull"], True)]
     street = (val.get("street") or {}).get("target")
-    hi = max(marks + ([street] if street else [])) * 1.08
+    marks = [val["price"]] + ([val["target"]] if val.get("target") is not None else []) + [v for r in rows for v in r[1:4] if v is not None] + ([street] if street else [])
+    hi = max(marks) * 1.08
     h = PAD[1] + 26 * len(rows) + 36
     x = scale(0, hi, LABEL, W - PAD[2] - 60)
     body = ""
-    for i, (label, t, w) in enumerate(rows):
+    for i, (label, t, lo, hi_, counts) in enumerate(rows):
         yy = PAD[1] + 10 + i * 26
-        body += f'<text x="{LABEL - 6}" y="{yy + 13}" text-anchor="end" fill="{INK}">{escape(label)}{f"（{w}）" if w else ""}</text>'
-        if t is not None:
-            body += (f'<rect x="{LABEL}" y="{yy}" width="{max(x(t) - LABEL, 1):.1f}" height="18" fill="#c7d2fe"/>'
-                     f'<text x="{x(t) + 4:.1f}" y="{yy + 13}" fill="{INK}">{t:,.0f}</text>')
-        else:
-            body += (f'<rect x="{x(lo):.1f}" y="{yy}" width="{max(x(hi_) - x(lo), 1):.1f}" height="18" fill="#ffd8bf"/>'
-                     f'<text x="{x(hi_) + 4:.1f}" y="{yy + 13}" fill="{INK}">{lo:,.0f} — {hi_:,.0f}</text>')
+        fill, last = ("#c7d2fe" if counts else "#e5e7eb"), i == len(rows) - 1
+        body += f'<text x="{LABEL - 6}" y="{yy + 13}" text-anchor="end" fill="{INK if counts else GREY}">{escape(label)}</text>'
+        if lo is not None and hi_ is not None:
+            body += f'<rect x="{x(lo):.1f}" y="{yy}" width="{max(x(hi_) - x(lo), 1):.1f}" height="18" fill="{"#ffd8bf" if last else fill}"/>'
+        body += (f'<circle cx="{x(t):.1f}" cy="{yy + 9}" r="3.5" fill="{BLUE if counts else GREY}"/>'
+                 f'<text x="{x(max(t, hi_ or t)) + 6:.1f}" y="{yy + 13}" fill="{INK}">{t:,.0f}'
+                 + (f'（{lo:,.0f} — {hi_:,.0f}）' if lo is not None and hi_ is not None else "") + '</text>')
     bottom = PAD[1] + 10 + len(rows) * 26
-    marks = [(v_, c_, l_) for v_, c_, l_ in ((val["price"], INK, "现价"), (val["target"], BLUE, "12 个月目标价"),
-                                            (fair, "#722ed1", "合理价值"), (street, GREEN, "市场目标价")) if v_]
-    for i, (value, color, label) in enumerate(sorted(marks)):  # labels on their own rows, left to right
+    marks = [(v_, c_, l_) for v_, c_, l_ in ((val["price"], INK, "现价"), (val.get("target"), BLUE, "12 个月目标价"),
+                                            (street, GREEN, "市场目标价")) if v_]
+    for i, (value, color, label) in enumerate(sorted(marks)):  # labels on their own rows, left to right, each ending at
+        # its line, so it never crosses a lower mark's line (each ends above the next row)
+        end = x(value) > 120
         body += (f'<line x1="{x(value):.1f}" x2="{x(value):.1f}" y1="{PAD[1]}" y2="{bottom + 4 + 14 * i}" stroke="{color}" stroke-width="1.5" '
                  f'stroke-dasharray="{"" if color == INK else "4 3"}"/>'
-                 f'<text x="{x(value) + (-4 if x(value) > W * 0.7 else 4):.1f}" y="{bottom + 14 + 14 * i}" fill="{color}" '
-                 f'text-anchor="{"end" if x(value) > W * 0.7 else "start"}">{label} {value:,.0f}</text>')
+                 f'<text x="{x(value) + (-4 if end else 4):.1f}" y="{bottom + 14 + 14 * i}" fill="{color}" '
+                 f'text-anchor="{"end" if end else "start"}">{label} {value:,.0f}</text>')
     return frame(body, h + 14 * len(marks))
 
 

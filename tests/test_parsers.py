@@ -166,3 +166,9 @@ def test_statement_ebit_leaves_investment_income_out_and_keeps_a_recent_report()
     # a line the report doesn't have is none that period (sheet.ebit's sparse lines), not a missing EBIT
     sparse = rows.assign(fv_change=float("nan"))
     assert universe.statement_ebit(sparse, "cn", pd.Series({"601618": "2026-09-30"}))["601618"] == pytest.approx(want + 0.02)
+
+
+def test_a_research_sheets_line_missing_from_an_old_cache_is_unknown():
+    from stockreport.research import sheet
+    st = pd.DataFrame({"period": ["2025-12-31"], "months": [12], "revenue": [100.0]})  # cached before the line was read
+    assert sheet.ttm(st, "invest_income", sparse=True) is None and sheet.ttm(st, "revenue") == 100.0
