@@ -53,15 +53,16 @@ WIDEST = judge.LEVELS[-1][1]  # Morningstar's widest level: a 75% discount for 5
 SPREADS = {
     "discounted": {
         "cn|0": {"1-50": (-0.47, -0.12, 0.53, 24)},
-        "hk|0": {"1-50": (-0.61, -0.12, 0.25, 30), "51-200": (-0.52, 0.06, 0.61, 92)},
-        "hk|1": {"1-50": (-0.15, -0.09, 0.08, 21)},
-        "us|0": {"51-200": (-0.39, 0.01, 0.51, 95), "201+": (-0.64, -0.03, 0.43, 271)},
-        "us|1": {"1-50": (-0.51, 0.02, 0.17, 29), "51-200": (-0.12, 0.09, 0.34, 29)},
+        "cn|1": {"1-50": (-0.43, 0.0, 0.28, 26)},
+        "hk|0": {"1-50": (-0.6, -0.11, 0.25, 30), "51-200": (-0.52, 0.06, 0.61, 92)},
+        "hk|1": {"1-50": (-0.33, -0.1, 0.08, 20)},
+        "us|0": {"51-200": (-0.37, 0.03, 0.53, 97), "201+": (-0.63, -0.02, 0.43, 280)},
+        "us|1": {"1-50": (-0.13, 0.09, 0.15, 28), "51-200": (-0.17, -0.01, 0.26, 21)},
     },
     "evs_peers": {
-        "cn|0": {"1-50": (-0.58, -0.11, 0.22, 24), "51-200": (-0.43, -0.18, 0.25, 85), "201+": (-0.26, 0.11, 0.5, 281)},
+        "cn|0": {"1-50": (-0.58, -0.11, 0.22, 24), "51-200": (-0.44, -0.18, 0.25, 84), "201+": (-0.26, 0.1, 0.49, 282)},
         "hk|0": {"51-200": (-0.53, 0.04, 0.53, 91)},
-        "us|0": {"51-200": (-0.55, -0.16, 0.25, 93), "201+": (-0.25, 0.08, 0.43, 269)},
+        "us|0": {"51-200": (-0.53, -0.18, 0.25, 94), "201+": (-0.25, 0.08, 0.44, 276)},
     },
     "pb_own": {
         "cn|0": {"1-50": (-0.09, 0.1, 0.37, 20), "51-200": (-0.33, 0.0, 0.25, 58), "201+": (0.01, 0.16, 0.36, 145), "loss": (-0.37, -0.17, 0.03, 15)},
@@ -69,18 +70,25 @@ SPREADS = {
         "us|0": {"1-50": (-0.38, -0.17, -0.0, 30), "51-200": (-0.24, -0.07, 0.08, 95), "201+": (-0.19, -0.0, 0.19, 181), "loss": (-0.24, -0.01, 0.14, 31)},
         "us|1": {"1-50": (-0.05, 0.04, 0.24, 24), "51-200": (-0.07, 0.12, 0.22, 20)},
     },
-    "pe_own": {
-        "cn|0": {"1-50": (-0.1, 0.04, 0.28, 20), "51-200": (-0.22, -0.01, 0.27, 52), "201+": (-0.06, 0.17, 0.37, 135)},
-        "hk|0": {"1-50": (-0.19, 0.1, 0.38, 31), "51-200": (-0.22, 0.12, 0.5, 101)},
-        "us|0": {"1-50": (-0.24, 0.04, 0.25, 29), "51-200": (-0.2, -0.02, 0.19, 86), "201+": (-0.28, 0.04, 0.27, 166)},
-        "us|1": {"1-50": (-0.03, 0.17, 0.34, 23)},
+    "pe_own": {  # by the fifth of its profit now over its window's (CUTS), not by size: stage 42b
+        "cn|0": {"1": (-0.48, -0.15, -0.04, 45), "2": (-0.12, 0.06, 0.2, 38), "3": (-0.03, 0.16, 0.3, 40), "4": (-0.05, 0.1, 0.36, 41)},
+        "hk|0": {"2": (-0.04, 0.18, 0.37, 64), "3": (0.04, 0.22, 0.48, 58)},
+        "hk|1": {"1": (-0.38, -0.18, 0.05, 10), "2": (0.12, 0.22, 0.34, 12)},
+        "us|0": {"2": (-0.19, -0.03, 0.08, 107), "3": (-0.17, 0.0, 0.14, 100), "4": (-0.07, 0.14, 0.34, 112)},
+        "us|1": {"1": (-0.32, -0.16, 0.12, 15), "2": (-0.06, 0.02, 0.27, 20)},
     },
     "pe_peers": {
-        "cn|0": {"1-50": (-0.29, 0.02, 0.36, 24), "51-200": (-0.29, 0.02, 0.19, 83), "201+": (-0.34, 0.03, 0.27, 271)},
+        "cn|0": {"1-50": (-0.29, 0.02, 0.36, 24), "51-200": (-0.3, 0.02, 0.19, 82), "201+": (-0.34, 0.02, 0.27, 272)},
         "hk|0": {"1-50": (-0.5, -0.11, 0.12, 26), "51-200": (-0.34, -0.06, 0.24, 87), "201+": (-0.34, 0.02, 0.32, 66)},
-        "us|0": {"51-200": (-0.28, -0.08, 0.18, 93), "201+": (-0.16, 0.05, 0.36, 270), "loss": (-0.44, -0.09, 0.23, 11)},
+        "us|0": {"51-200": (-0.28, -0.08, 0.16, 94), "201+": (-0.17, 0.04, 0.34, 277), "loss": (-0.44, -0.09, 0.23, 11)},
     },
 }
+# The own P/E's error grows with the profit's growth over the months its median is taken from (stage 42, rank +0.5): the
+# past multiple priced growth that is now in the profit. Its error is measured by the fifth of the profit now over the
+# median of the positive trailing profits in those months (WINDOW, at least LEAST of them; backtest/combine.py `own_growth`):
+# the bounds between the fifths on the development rows of each market, both forms, the slowest first.
+CUTS = {"cn": (0.99, 1.17, 1.4, 1.78), "hk": (0.82, 1.04, 1.25, 1.63), "us": (0.95, 1.11, 1.32, 1.74)}
+WINDOW, LEAST = 60, 36  # months, as the own multiples' median (rating.LEAST)
 TAPER = {"cn": 0.05, "hk": 0.06, "us": 0.09}  # the operating margin from which a P/E takes its full weight: the top of the
 # lowest fifth, where the closest P/E's error is EV/Sales' and above which it is lower (backtest/combine.py `margins`)
 
@@ -94,10 +102,27 @@ def size(group: str | None) -> str | None:
     return "1-50" if group in ("1-10", "11-50") else group
 
 
-def measured(method: str, market: str, financial: bool, group: str | None) -> tuple | None:
+def window_ratio(now: float | None, profits: list) -> float | None:
+    """The profit now over the median of the positive profits in its window (at least LEAST of them), else None."""
+    pos = [x for x in profits if x is not None and x == x and x > 0]
+    if now is None or not now == now or now <= 0 or len(pos) < LEAST:
+        return None
+    pos.sort()
+    mid = len(pos) // 2
+    return now / (pos[mid] if len(pos) % 2 else (pos[mid - 1] + pos[mid]) / 2)
+
+
+def fifth(market: str, ratio: float | None) -> int | None:
+    """Its fifth of CUTS (1 the slowest growth)."""
+    return None if ratio is None or market not in CUTS else 1 + sum(ratio > c for c in CUTS[market])
+
+
+def measured(method: str, market: str, financial: bool, group: str | None, fifth: int | None = None) -> tuple | None:
     if method == "regression":
         return relative.ERRORS.get((market, financial), {}).get(group)
     key = "discounted" if FAMILY.get(method) == "discounted" else method
+    if method == "pe_own":  # its profit's fifth, where it has a profit (the loss group stays a group)
+        group = group if group == "loss" else str(fifth) if fifth else None
     return SPREADS.get(key, {}).get(f"{market}|{int(financial)}", {}).get(size(group))
 
 
@@ -120,21 +145,23 @@ def share(method: str, market: str, margin: float | None) -> float:
 
 def rows(values: dict[str, float], market: str, financial: bool, groups: dict[str | None, float],
          margins: dict[str, float | None], discounted: str | None, cases: tuple[float, float] | None,
-         blend: dict[str, float] | None = None) -> list[dict]:
+         blend: dict[str, float] | None = None, fifths: dict[str, int | None] | None = None) -> list[dict]:
     """Each method's 12-month value, range, family and weight (0: shown, not counted, with why). `groups`: the groups its
     errors are read in with their shares (its size group and the loss group, loss_share): each group's inverse variance
-    and range, in proportion to its share, from the groups where the method was measured. `margins`: the operating
-    margin ("operating") and, for a P/E, the margin it reads where that is lower."""
-    out = []
+    and range, in proportion to its share, from the groups where the method was measured; the own P/E's, its profit's
+    fifth (`fifths`) in place of the size group. `margins`: the operating margin ("operating") and, for a P/E, the
+    margin it reads where that is lower."""
+    out, fifths = [], fifths or {}
     for m, target in values.items():
         x, fam = max(target, 0.0), FAMILY.get(m)
-        es = [(w, e) for g, w in groups.items() if w > 0 and (e := measured(m, market, financial, g))]
+        es = [(w, e) for g, w in groups.items() if w > 0 and (e := measured(m, market, financial, g, fifths.get(m)))]
         part = share(m, market, margins.get(m, margins.get("operating"))) * (blend or {}).get(m, 1.0)
         at = sum(w for w, _ in es)
         low, high = (sum(w * x * math.exp(-e[2]) for w, e in es) / at, sum(w * x * math.exp(-e[0]) for w, e in es) / at) if es else (None, None)
         if m == discounted and cases:
             low, high = (min(low, cases[0]), max(high, cases[1])) if es else cases
-        why = None if es else "group"  # its error wasn't measured for companies like this one (or failed the limits)
+        why = None if es else "growth" if fifths.get(m) else "group"  # its error wasn't measured for companies like this
+        # one, or failed the limits (the own P/E: for its profit's fifth)
         if fam == "discounted" and m != discounted:
             why = "shared"  # the same rate, forecasts and market ratio as the main discounted method
         elif es and part <= 0:

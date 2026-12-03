@@ -29,7 +29,8 @@ NAMES_CN = {"dcf": "现金流折现（DCF）", "dcf_normal": "现金流折现（
             "ddm": "股息折现（两阶段）", "yield_own": "股息率 × 自身 5 年均值", "excess_return": "超额收益模型（账面权益）",
             "regression": "账面数字回归（同市场）"}
 CONFIDENCE = {"高": "每一类方法单独看都给出同样的评级", "中": "两类以上方法计入，但不是每一类单独看都给出同样的评级",
-              "低": "只有一类方法有实测误差，没有独立的方法印证", "低 unresolved": "各类方法看法相反"}
+              "低": "只有一类方法有实测误差，没有独立的方法印证", "低 unresolved": "各类方法看法相反",
+              "低 no_method": "没有经过检验的估值方法，以现价为最好的估计", "低 too_wide": "各方法合起来的区间太宽，以现价为最好的估计"}
 TYPES = {"ordinary": "普通盈利企业", "fast_grower": "快速成长企业", "loss_making": "亏损但有收入", "pre_revenue": "尚无收入（未盈利生物科技等）",
          "bank": "银行", "insurer": "保险", "broker": "券商 / 资管", "cyclical": "周期性企业", "income": "高股息成熟企业 / 公用事业",
          "reit": "房地产信托（REIT）", "holding": "控股公司 / 多元集团"}
@@ -192,7 +193,7 @@ def context(f: dict, v: dict, doc: dict) -> dict:
         "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v) + f.get("data_notes", []), "price_date": compare.price_date(f),
         "bars_note": compare.bars_note(f), "long_margin": compare.long_margin, "closest": compare.closest, "cited": cited, "findings": finds, "sections": sec,
         "fmt": {"pct": pct, "money": money, "price": price, "times": times},
-        "review_status": "已读" if doc.get("review") else "暂不可用",
+        "review_status": "已读" if doc.get("review") else "暂不可用", "reliability": compare.RELIABILITY,
     }
 
 

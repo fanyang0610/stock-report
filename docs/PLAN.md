@@ -9,7 +9,7 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-42 on their branches (merged together after 42b). Next: stage 42b.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-42b on their branches (merged together after 42b). Next: the merge of 36-42b, then stage 43.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
@@ -17,7 +17,7 @@
   - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
     backups now, once merged).
   - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: stage 42b.
+  Next: the merge of 36-42b, then stage 43.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -169,6 +169,50 @@
     Yahoo); the replies as WeChat shows them (nothing sent). 北交所 research has no daily bars at all: told so now, a
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
+
+- **Stage 42b: the own history and the profit's growth; financials' types (V7, V9), 2026-12-03.** Nothing changes on
+  WeChat until stages 36-42b are merged (the merge question is this stage's last). The rules and reasons: "Rating
+  (code)", "Since stage 42b"; the numbers: BACKTEST.md section 42; backtest/fresh.py.
+  - **(a) The own P/E** is measured by the fifth of its profit now over the median profit of its own P/E's 60 months
+    (rank with its error +0.55/+0.56/+0.66 on development), not by size: the fastest fifth (1.55-1.74 times the price)
+    doesn't count anywhere, the slowest not in HK and the US. Chosen from Damodaran's slides (a PEG doesn't neutralize
+    growth) and development rows only. NVIDIA, Amazon, Eli Lilly and TSMC lose their only counted method (the US's 50
+    largest have no other); Novo Nordisk stays 买入 (its P/E fell with its price, not with growth).
+  - **(b) One typing rule** (facts.kind_of for a sheet and its members): the market's own class for banks and insurers
+    (SIC, HK's industry type, CN's template or 申万), else Damodaran's. 19 US, 10 HK and 3 CN members change form; of
+    the bench's sheets State Street and Itaú (now banks). Ratios move 0.01 or less (US financials 0.87 to 0.91);
+    the forms' constants re-measured (CN financials' discounted group now passes; US financials' narrower). Stage 42's
+    code reproduces stage 40's and 41's constants exactly, so the changes are the rule's.
+  - **(c)** The street's "needs" only where the discounted method counts in the target.
+  - **Development bench** (132 companies): CN 买入 2 to 0, 卖出 5 to 4; US one new 买入 (Zoetis); 不评级 20 to 4 (the
+    持有 rule below); typical gap 0.35/0.30/0.19 in logs (CN/HK/US; 0.40/0.30/0.18 before).
+  - **(d) Fresh check, once** (40 new held-out companies, HK and US; **no A-share sheet could be built**: Eastmoney's
+    statements answered 9701 "busy" at four tries, 08:50-13:51): typical gap 0.31 (HK) and 0.24 (US), stage 42's code
+    0.22 and 0.28 (no gain in HK, a small one in the US), stage 36's 0.80 and 0.47; 69% and 72% of prices carried a year inside the range; no 买入, 4 卖出; the own P/E rule drops
+    Workday's, Martin Marietta's and 中国旺旺's own P/E as designed. Values fall with size (US rank -0.70, -0.86 to
+    -0.43; HK -0.44), as with stage 42's code; the members' check on today's snapshot puts the US's 51st-200th 0.12-0.24
+    below every method's constant (stage 42 found it for the market family). No method fault new to this check: it is
+    stage 42's known limit, now measured twice, and the reports' line on reliability says it.
+  - **持有 where nothing is tested** (your decision, 2026-12-03): no measured method or a range too wide gives 持有, low
+    confidence, no target, page 1 leading with what the price needs; 不评级 only for what can't be valued. NVIDIA, Amazon,
+    Eli Lilly and TSMC are 持有 again, without a target.
+  - **The report:** the stage 32 warnings (page 1, the screening cards) are gone; the back page has the measured line
+    on reliability (compare.RELIABILITY: coverage by market, the typical gap, the size lean, returns not tested).
+  - **Fixed on the way:** an own history on another share count (Credicorp's fiscal years: 15 million shares against
+    79 million) made an interim 卖出: a sheet's own multiples now count only where its last month's P/B is within a factor
+    of 2 of today's (rating.own_basis; found by the stage review); a first version read the past snapshots' 申万 codes as "other" (浦发银行 and 14 more general in
+    the past frames), fixed before the constants; Cboe typed a broker through an inferred industry, found in the fresh
+    check, fixed (a sheet passes Damodaran's own class only; among 303 frozen sheets only Cboe changes), not rerun.
+  - **Not done / open:** CN's fresh check (rerun `fresh values` for the A-shares when Eastmoney answers; CN's held-out
+    evidence is stage 42's); a research report for an A-share fails on such a day (no second source for A-share
+    statements: live on main today, not this stage's); GLLD, a Bank of Montreal note, is valued on BMO's accounts
+    (an exchange-traded note mapped to its issuer: research's listings); lenders Damodaran files as non-bank (AmEx,
+    Synchrony, Ally) stay general; Novo Nordisk is 买入 at 107 against 41 on its own P/E, which fell with the price on
+    lower expected growth (a past-growth measure can't see that; no rule from one company); one method alone with an
+    "extreme" range still gives a target (中国建材 11.18 against 2.79, 持有), as entry 41(c) rules; a family whose own
+    view is 持有 still confirms a 买入 or 卖出 by the side of its gap, as entry 41 wrote (the stage review's note).
+  - **Reports read** (offline, BACKTEST section 42): NVO, STT (built live, now a bank: 157 against 166), NVDA (持有, no
+    target), JPM, 招商银行, Schwab and six fresh companies; prices, dates and sources right in all.
 
 - **Stage 42: the held-out check (V9), 2026-12-02.** Nothing changes on WeChat: not merged (a method fault went to
   stage 42b; 36-42b merge together). The result: BACKTEST.md section 41; backtest/heldout.py.
@@ -1826,7 +1870,9 @@ and the target price are code's: DeepSeek is told them and can't change them.
 | REIT | listing type | dividend discount; cross-check: yield against its own history (P/FFO history and NAV aren't free) | occupancy, leverage, rates |
 | Holding company / conglomerate | industry | DCF; cross-check: P/B against its own history (no reliable free segment values for a sum of the parts; said so) | the discount's history |
 
-The exact tests, fixed in stage 10 (research/value.kind_of), tried in this order: the listing type and industry (bank,
+The exact tests, fixed in stage 10 (research/value.kind_of), tried in this order: the listing type and industry (since
+stage 42b one rule for a report and its market's members, facts.kind_of: the market's own class for banks and insurers,
+"Rating", "Since stage 42b"; bank,
 insurer, broker, REIT; since stage 21 Damodaran's Reinsurance is an insurer, and an insurance carrier, a company whose
 balance sheet holds float, research/facts.carrier: SEC's SIC 6300-6399 for a US filer, the snapshot's 金融-保险
 industries in HK (CN's insurers are typed by their statements' template, as before), is an insurer when Damodaran files it under Financials or doesn't classify it, or
@@ -2431,6 +2477,79 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     that year. The 3 times is code's reading.
 
 #### Rating (code)
+**Since stage 42b: the own P/E is read by its profit's growth; financials' types follow one rule** (findings V7 and V9,
+found by stage 42; research/combine.py, facts.py, market.py; measured by backtest/combine.py `own_growth` and
+backtest/relative.py `groups`, BACKTEST.md section 42).
+- **The own P/E's error is measured by the profit's growth, not by size.** Stage 42 found its error (ln of its value over
+  the price) growing with the profit's growth over the years before, on development and held-out rows alike: the past
+  multiple priced growth that is now in the profit, so the method counts it twice. What the published own-history
+  methods offer: a growth-adjusted multiple (PEG), a forward profit at the forward multiple's history, or measuring the
+  multiple against the fundamental that moves it. Damodaran's slides on earnings multiples (read in full) say a PEG
+  doesn't neutralize growth (the link is not linear; "pricing malpractice" to assume it does) and that a multiple can't
+  be compared without knowing how it moves with its fundamentals; a forward multiple's history needs dated forecasts,
+  which start in 2026 here (not measurable). So, as stage 40 did for the regression's growth fifths, the error is
+  measured by the fundamental: the profit now over the median of the positive trailing profits in the 60 months its
+  median P/E is taken from (at least 36; combine.window_ratio), the same months the multiple reads. On the development
+  rows it explains the error better than the 5-year growth stage 42 measured (rank +0.55, +0.56, +0.66 in CN, HK and the
+  US, against +0.55, +0.49, +0.49) and exists for every row with an own P/E (a loss five years before gives no growth
+  rate). Each market's fifths (CUTS: 0.99/1.17/1.40/1.78 CN, 0.82/1.04/1.25/1.63 HK, 0.95/1.11/1.32/1.74 US, both forms)
+  replace the size groups for the own P/E, with the limits as before. The fastest fifth fails in every market (1.55-1.74
+  times the price on development), the slowest in HK and the US (0.63-0.72), HK's fourth (1.38), US and HK financials'
+  third and fourth; what counts: CN 1-4, HK 2-3, the US 2-4, HK and US financials 1-2. Within a fifth the size groups
+  barely differ and the middle halves are narrower than the size groups' (half-range: a median of 0.17 against 0.24),
+  so the size groups go for this method. A research report reads the fifth from its fiscal years: each of the last 60
+  month ends takes the year then public (90 days after its end, as sheet.own_multiples), the trailing profit over their
+  median (rating.own_growth); the measurement read the snapshots' trailing profits, so a report's ratio moves in yearly
+  steps where the measurement's moved by quarter: on the frozen sheets the two put a company in the same fifth 57-70% of
+  the time and within one 86-94% (21 of the 27 fastest by the measurement are fastest in the report); the live
+  snapshots, kept from 2026-10, will give the measured ratio itself once 60 months exist. A fifth that doesn't count shows the own P/E with the reason (增长:
+  "现在的利润和它过去 5 年的利润相比变化太大……"). The own P/B is unchanged: its error moves a third as much with the book's
+  growth (rank +0.09 to +0.21), within its groups' middle halves; slicing it by fifths would fail HK's groups on HK's
+  2020-22 de-rating, not on growth. Spot checks (not rules): NVIDIA, Amazon, Eli Lilly, Microsoft, Salesforce and
+  TSMC are in the fastest fifth (ratios 1.96-6.48), so their own P/E no longer counts; NVIDIA, Amazon, Eli Lilly and
+  TSMC have no other measured method (the US's 50 largest: entry 41's note), so they are 持有 without a target (below). Novo Nordisk (1.35) is in the fourth fifth: its P/E fell from 37 to 11 with its price, not with its
+  profit, which no growth measure catches; it stays 买入 on its own P/E and the closest companies'.
+- **One rule types a listing, for its report and for its market's members** (facts.kind_of, which market.form calls):
+  a bank or an insurer is what the market's own class says where it has one (the US: SEC's SIC, 60 depository
+  institutions and 63 insurance carriers; HK: the industry type's 金融-银行 and 金融-保险; CN: the statements' template,
+  else the 申万 industry, whose codes SW48 and SW49 the past snapshots carry), else Damodaran's industry; a carrier he
+  files under an operating sector with an operating income stays general (UnitedHealth, as before); a broker is his
+  Brokerage & Investment Banking, or the market's broker class for a company he doesn't classify (SIC 6211 also holds
+  asset managers he files apart, BlackRock); in CN the template or 申万 decides all three; SIC 6798 is a REIT. Why the
+  market's class first for banks and insurers: Damodaran values financial firms on equity because their debt is raw
+  material, and deposits and float are what a regulator classes, while his datasets put custody banks, card lenders
+  and life insurers under catch-alls (State Street: Investments & Asset Management; Capital One, Corebridge: Financial
+  Svcs. (Non-bank & Insurance)). Before, the members' rule read his "Financial Svcs. (Non-bank & Insurance)" as an
+  insurer (19 members: AXP, CME, ICE, Nasdaq, Coinbase ...) and "投资银行业" as a bank (HK's securities firms), and a fact
+  sheet read his industry only (State Street and the foreign banks' ADRs he doesn't list were operating companies in
+  their reports). Now, on 2026-11-30's members: 19 US, 10 HK and 3 CN members change form; of the 263 bench fact sheets
+  only State Street and Itaú change type (both banks). Known limits: a lender he files as non-bank stays general
+  (American Express, Synchrony, Ally: their SIC is 61, not 60), as do Nu Holdings (SIC 6199, his Bank) and a past
+  member no longer listed (its SIC comes from today's snapshot: Jackson Financial at one June).
+- **Measured again with the new forms** (development companies; stage 42's code reproduces stage 40's and 41's
+  constants exactly on the same inputs, so every change is the forms'): each market's ratio moves 0.01 or less but the
+  US financials' (0.87 to 0.91); the discounted method's groups change for financials (CN's 50 largest now pass at
+  1.00 of their price, at 0.80 before: just under the limit, with a leasing firm and CNPC Capital valued as an insurer
+  and a bank; the US's 50 largest narrower, -0.13 to 0.15 in logs); the regression's CN financials gain the 51st-200th
+  and HK's 201st and smaller pass (1.22). The constants: combine.SPREADS, relative.ERRORS.
+- **No tested method: 持有, not 不评级** (your decision of 2026-12-03, after asking whether 不评级 is common practice: it
+  isn't, for this reason). Sell-side "not rated" is for conflicts, coverage changes or a company that can't be valued;
+  an analyst covering NVIDIA gives a view. Where no method is measured for companies like it, or the combined range is
+  wider than Morningstar's widest level, the price is the best estimate there is (a large market prices most companies
+  about right), so the rating is 持有 with low confidence and no target, page 1 leading with what the price needs and
+  every method's value marked as not counted. 不评级 stays for what can't be valued: no trustworthy price, a
+  non-standard audit opinion or a hard red flag, no revenue to value, no method computed, missing data. On the
+  development bench 不评级 falls from 20 to 4 (27 to 5 with the spot checks: NVIDIA, Amazon, Eli Lilly, TSMC, Palantir,
+  Micron, Snowflake ...); no 买入 or 卖出 changes.
+- **An own history on today's basis:** a sheet's own P/E and P/B count only where its last month's P/B is within a
+  factor of 2 of today's (rating.own_basis): the book moves little in a few months, so a larger gap says the history's
+  share count or book isn't today's (Credicorp's fiscal years carry 15 million shares against 79 million listed). The
+  measurement read the snapshots' own multiples, not the sheets', so no constant changes.
+- **The street's "needs"** (what our discounted method would need to reach the street's target, and the market-ratio
+  line beside it) are shown only where that method counts in our target: where it has no weight they don't explain the
+  gap, and 000960's "needs" 30% growth a year spoke for a method of no weight. The page says the target has no
+  discounted part, so the method isn't used to explain the gap.
+
 **Since stage 41: one range, rating and target from every measured method** (docs/reviews/REVIEW-2026-11-29.md, V7 and
 V8; research/combine.py; measured by backtest/combine.py, BACKTEST.md section 40). It replaces one main method with
 cross-checks voting, and the 12-month target that moved today's price a third of the way to the main method's value.
@@ -3110,7 +3229,7 @@ How they run:
 | 40 Market-based methods beside the DCF | V7 | Opus 5.5, high | new methods, tested on the bench | no |
 | 41 One range, rating and target; the report pages | V7, V8 | Opus 5.5, high | turns the methods into what the report says | no |
 | 42 The held-out check | V9 | Opus 5.5, high | an independent last check before the new valuations go live | no: a method fault went to 42b |
-| 42b The own history and the profit's growth; financials' types | V7, V9 | Opus 5.5, high | fixes what the held-out check found, then checks once more on fresh companies | yes, with 36-42 |
+| 42b The own history and the profit's growth; financials' types | V7, V9 | Opus 5.5, high | fixes what the held-out check found, then checks once more on fresh companies | yes, with 36-42 (done 2026-12-03) |
 | 43 Sell: explain the gap, then rebuild the rule | S1, S2, S3 | Opus 5.5, high | reproduces a study, then changes one thing at a time | no |
 | 44 The US score | S4 | Opus 5.5, high | looks for a fault before any method change | no |
 | 45 What to expect, on fair comparisons; the closing check | S3, S5 | Sonnet 5.5, high | specified figures, text and documents | yes, with 43-44 |

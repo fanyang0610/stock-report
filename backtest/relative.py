@@ -29,6 +29,7 @@ from stockreport.research.checks import FINANCIAL
 
 TODAY, MARKETS = date.fromisoformat(bench.FREEZE), ("us", "cn", "hk")
 HISTORY = bench.ROOT / "data" / "backtest"
+LABEL = "stage42b"  # the tables `groups` writes (stage 40's: stage40_errors.csv.gz, stage40_groups.md)
 NARROW = (1 - judge.LEVELS[0][1], 1 + judge.LEVELS[0][2])  # Morningstar's narrowest band: value over price 0.80-1.25
 WIDEST = judge.LEVELS[-1][1]  # its widest: half the range over the value
 
@@ -84,21 +85,27 @@ def total_assets(m: str, s: pd.DataFrame, d: str) -> pd.Series:
 
 @lru_cache
 def known(m: str) -> pd.DataFrame:
-    """His industry and country, and Hong Kong's reporting currency, from the frozen files whatever the data root."""
+    """His industry, sector and country, Hong Kong's reporting currency and a US company's CIK (its SIC, the market's own
+    class: facts.official; the past snapshots don't carry it), from the frozen files whatever the data root."""
     co = pd.read_csv(bench.FROZEN / "research" / "damodaran" / "companies.csv.gz", dtype={"code": str})
-    co = co[co["market"] == m].drop_duplicates("code").set_index("code")[["industry", "country"]]
+    co = co[co["market"] == m].drop_duplicates("code").set_index("code")[["industry", "sector", "country"]]
+    now = pd.read_csv(bench.FROZEN / "snapshots" / bench.FREEZE / f"{m}.csv.gz", dtype={"code": str}).set_index("code")
+    if m == "us":
+        return co.join(now["cik"], how="outer").assign(currency=None)
     if m != "hk":
-        return co.assign(currency=None)
-    now = pd.read_csv(bench.FROZEN / "snapshots" / bench.FREEZE / "hk.csv.gz", dtype={"code": str}).set_index("code")
-    return co.join(now["report_currency"].rename("currency"), how="outer")
+        return co.assign(currency=None, cik=None)
+    return co.join(now["report_currency"].rename("currency"), how="outer").assign(cik=None)
 
 
 def past_frame(m: str, s: pd.DataFrame, d: str) -> pd.DataFrame:
     sector, _ = bench.group_of(m, s)
     at = known(m).reindex(s.index)
     his, home = at["industry"], at["country"].eq("China") | at["currency"].eq("CNY")
+    word = lambda x: x if isinstance(x, str) else None
+    rows = [r | ({"cik": c} if m == "us" and "cik" not in r else {}) for r, c in zip(s.to_dict("records"), at["cik"])]
     return s.assign(total_assets=total_assets(m, s, d), sector=sector.astype(str), home=home if m == "hk" else False,
-                    kind=[market.form(i if isinstance(i, str) else "", r) for i, r in zip(his, s.to_dict("records"))])
+                    kind=[market.form(m, {"industry": word(i) or "", "sector": word(x)}, r)
+                          for i, x, r in zip(his, at["sector"], rows)])
 
 
 def of_form(s: pd.DataFrame, financial: bool) -> pd.DataFrame:
@@ -146,7 +153,7 @@ ORDER = ["1-10", "11-50", "51-200", "201+", "loss"]
 
 def groups() -> str:
     t = errors()
-    t.to_csv(bench.BENCH / "stage40_errors.csv.gz", index=False)
+    t.to_csv(bench.BENCH / f"{LABEL}_regression_errors.csv.gz", index=False)
     out, constants, fifths = [], [], {}
     for by, title in (("group", "profitable companies by market value, and loss-makers (the groups the limits are for)"),
                       ("fifth", "by growth: each date's fifths, the slowest first"), ("sales", "every company by sales, which the price can't move"),
@@ -171,7 +178,7 @@ def groups() -> str:
         if fifths.get((m, fin)):
             errors_.setdefault((m, fin), {})[g] = tuple(q)
     text = f"ERRORS = {errors_}\nGROWTH = { {k: fifths[k] for k in errors_} }"
-    (bench.BENCH / "stage40_groups.md").write_text("\n".join(out) + "\n\n" + text)
+    (bench.BENCH / f"{LABEL}_groups.md").write_text("\n".join(out) + "\n\n" + text)
     return "\n".join(out) + "\n\n" + text
 
 

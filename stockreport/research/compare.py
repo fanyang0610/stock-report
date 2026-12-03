@@ -103,12 +103,12 @@ def street(facts: dict, val: dict) -> list[str]:
         return []
     need, rev, kind = st.get("implied") or {}, val.get("reverse") or {}, val["type"]
     out = ["差距：我们的 12 个月目标价 {target}，市场一致目标价 {street_target}，我们相对市场 {ours_vs_street}"]
-    if (val.get("absolute") or {}).get("ratio"):  # every figure the street's target "needs" is on this basis (rating.build)
-        out.append("大盘对照：我们的现金流折现是绝对估值 {absolute_value} 除以大盘倍数 {market_ratio}，卖方目标价没有这一步；"
+    counted = any(r["method"] == val.get("main") and r["weight"] > 0 for r in val.get("rows") or [])
+    if counted and (val.get("absolute") or {}).get("ratio"):  # every figure the street's target "needs" is on this basis
+        out.append("大盘对照：我们的折现估值是绝对估值 {absolute_value} 除以大盘倍数 {market_ratio}，卖方目标价没有这一步；"
                    "下面市场目标价需要的数字，都按我们和大盘对照后的估值来算")
     out.append("方法：我们的目标价是各估值方法按实测误差加权的结果（{weights}），卖方通常以一种方法为主"
-               + ("" if any(r["method"] == val.get("main") and r["weight"] > 0 for r in val.get("rows") or [])
-                  else "；本股的目标价没有计入折现估值，下面只说明它要达到市场的目标价需要什么"))
+               + ("" if counted else "；本股的目标价没有计入折现估值，所以不用它来说明和市场目标价的差距"))
     d = (val.get("methods") or {}).get("dcf") or (val.get("methods") or {}).get("dcf_normal")
     if kind in ("bank", "insurer", "broker") and need.get("implied_roe") is not None:
         out.append("回报率：市场的目标价对应长期 ROE {street_roe}（按我们的股权成本 {cost_equity}），我们假设长期 ROE {roe_term}")
@@ -230,10 +230,13 @@ def threshold(v: dict, lead: bool = True) -> str:
 
 FAMILY = combine.FAMILY_NAMES | {"discounted": combine.FAMILY_NAMES["discounted"] + "（相对大盘）"}
 WHY = {"group": "这一组公司（市场、金融或非金融、规模、盈亏）的误差没有测过，或者太宽、有系统性偏差", "shared": "和主要的折现方法用同一套折现率和预测，不重复计算",
-       "margin": "营业利润率太低，市盈率不适用", "type": "这一类型现在不用它"}
+       "margin": "营业利润率太低，市盈率不适用", "type": "这一类型现在不用它",
+       "growth": "现在的利润和它过去 5 年的利润相比变化太大，这一档公司按自身历史市盈率估值，实测有系统性偏差"}
 STATE = {"unresolved": "各类方法看法相反：{sides}。分歧不靠平均消除，评级持有，置信度低",
          "one_family": "只有一类方法（{family}）有实测误差，没有独立的方法印证，评级持有，置信度低",
-         "inside": "现价在目标区间之内，评级持有"}
+         "inside": "现价在目标区间之内，评级持有",
+         "no_method": "没有一种估值方法在同类公司上测过误差：以现价为最好的估计，评级持有，置信度低，不给目标价",
+         "too_wide": "各方法合起来的区间宽过最高一档不确定性：以现价为最好的估计，评级持有，置信度低，不给目标价"}
 
 
 def weights(v: dict) -> str:
@@ -342,7 +345,7 @@ def basis(f: dict, v: dict, index: str) -> list[str]:
         return []
     main, u = v["main"], v["uncertainty"]
     out = combination(v)  # the target first: its weights, the methods left out, the families' disagreement
-    out += [x for x in (None if v.get("type") in GROWTH else price_needs(v), path_value(v)) if x]  # GROWTH: lead() has it
+    out += [x for x in (None if needs_first(v) else price_needs(v), path_value(v)) if x]  # lead() has it there
     out += [provisional(v["provisional"])] if v.get("provisional") else []
     if value.labelled(f) and v["type"] != "pre_revenue":  # the label alone says nothing: the accounts type it
         out.append("名称带 -B/-U 标记（尚未盈利的生物科技）：已有收入，按财务数字分类估值；在研管线本身没有估值，免费数据估不了")
@@ -372,21 +375,21 @@ def basis(f: dict, v: dict, index: str) -> list[str]:
 
 
 GROWTH = ("fast_grower", "loss_making")
-REBUILD = {"growth": "快速增长和亏损公司的合理价值、目标价和评级在估值方法重建期间不可靠（2026-11-29 的方法复查），请先看现价需要什么",
-           "rate": "现金流折现用的折现率正在重建（2026-11-29 的方法复查），合理价值、目标价和评级会随之变化"}  # until stage 42
-
-
-def rebuilding(v: dict) -> str | None:
-    """The warning while the valuation is rebuilt (stages 36-42): fast growers and loss-makers, and the other types
-    valued by a DCF."""
-    if v.get("type") in GROWTH:
-        return REBUILD["growth"]
-    return REBUILD["rate"] if v.get("main") in ("dcf", "dcf_normal") else None
-
-
 def lead(v: dict) -> list[str]:
-    """Page 1's first lines: the warning, and for fast growers and loss-makers what today's price needs."""
-    return [x for x in (rebuilding(v), price_needs(v) if v.get("type") in GROWTH else None) if x]
+    """Page 1's first lines: for fast growers and loss-makers, what today's price needs (the warnings of stages 32-42b
+    went with stage 42b's checks: the reliability line is on the back page, RELIABILITY)."""
+    return [x for x in (price_needs(v) if needs_first(v) else None,) if x]
+
+
+def needs_first(v: dict) -> bool:
+    """Page 1 leads with what the price needs: a fast grower or loss-maker, or a company without a target (stage 42b)."""
+    return v.get("type") in GROWTH or v.get("target") is None
+
+
+RELIABILITY = ("<b>可靠性</b>：2026 年 12 月在没有用来定规则的公司上检验过两次（BACKTEST.md 第 41、42 节）：按股权成本推算的一年后价格"
+               "落在目标区间里的比例，A 股 79%、港股 69%-80%、美股 47%-72%（区间是各方法误差的中间一半，按设计约一半落在里面）；"
+               "目标价和现价的典型差距约三成。规模越大的公司目标价相对现价越低：美国第 51 到 200 大的公司，各方法的价值在这些公司上"
+               "比按它们定下的常数再低约一到两成。目标价能不能预测回报还没有检验过：折现方法和预测市盈率要用按日期保存的预测，从 2026 年起才有。")
 
 
 def price_date(f: dict) -> str:

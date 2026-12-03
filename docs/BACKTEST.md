@@ -5435,3 +5435,342 @@ would need a live build of today's data). Findings and outcomes:
 - **The stage review** (Sonnet, once) found the coverage and bias readings too kind, the before/after gap on different
   companies, missing groups in the misses' list and the live listings; the text above is corrected and every figure in
   it was read again from data/backtest/bench/heldout/.
+
+## 42. Stage 42b: the own history and the profit's growth; financials' types; a fresh held-out check (2026-12-03; backtest/combine.py, backtest/relative.py, backtest/fresh.py)
+
+Entry 42b (V7, V9), after stage 42's held-out check (section 41). The rules and their reasons: PLAN.md "Rating (code)",
+"Since stage 42b". Commands (the data root at the bench's frozen inputs, spelled in full):
+
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine errors|own_growth|spreads
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.relative groups
+    uv run python -m backtest.bench values --label after42b
+    STOCKREPORT_DATA=<checkout>/data/backtest/bench/frozen PYTHONPATH=<checkout> uv run python backtest/fresh.py values --label L
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.fresh table|members
+
+Tables: data/backtest/bench/stage42b_* (errors, spreads, own_growth, groups, regression_errors), values_after42b.*,
+fresh42b/ (values_*.csv, values.md, members.csv.gz, families.md). Stage 40's and 41's tables are kept as they were.
+
+**Control.** Stage 42's code (691898b) on the same frozen inputs reproduces stage 40's regression groups
+(stage40_groups.md, byte for byte) and stage 41's spreads (stage41_spreads.md's constants): every change below is
+this stage's rules.
+
+### (a) The own P/E by its profit's growth (development rows only)
+
+Stage 42's measurement (the profit's 5-year growth, section 41) and the published ways to handle it were read first:
+Damodaran's slides on earnings multiples (read in full: a PEG doesn't neutralize growth, the link isn't linear) and
+the forward multiple's history (needs dated forecasts, which start in 2026: not measurable). The measure chosen is the
+fundamental the multiple's own months read: the profit now over the median of the positive trailing profits in the 60
+months its median P/E is taken from (36 or more; combine.window_ratio). On the development rows (past_stage40, the
+Junes of 2020-22, 2022 in CN), its link with the own P/E's error (ln of value over price):
+
+| market | rows | companies | with a ratio | rank corr (ratio, error) |
+|---|---|---|---|---|
+| cn | 248 | 248 | 248 | 0.55 |
+| hk | 504 | 214 | 504 | 0.56 |
+| us | 766 | 313 | 766 | 0.66 |
+
+(stage 42's 5-year growth: +0.55, +0.49, +0.49, on fewer rows: a profit below 0 five years before has no growth rate.)
+The error by fifth of that ratio (each market's bounds CUTS from these rows, both forms), with stage 40's limits:
+
+| by | market | form | group | companies | rows | q25 | median | q75 | value_over_price | half_range | allowed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| profit fifth | cn | other | 1 | 45 | 45 | -0.48 | -0.15 | -0.04 | 0.86 | 0.29 | yes |
+| profit fifth | cn | other | 2 | 38 | 38 | -0.12 | 0.06 | 0.20 | 1.06 | 0.15 | yes |
+| profit fifth | cn | other | 3 | 40 | 40 | -0.03 | 0.16 | 0.30 | 1.18 | 0.14 | yes |
+| profit fifth | cn | other | 4 | 41 | 41 | -0.05 | 0.10 | 0.36 | 1.10 | 0.18 | yes |
+| profit fifth | cn | other | 5 | 49 | 49 | 0.22 | 0.44 | 0.75 | 1.55 | 0.17 | biased |
+| profit fifth | cn | financial | 1 | 5 | 5 | 0.04 | 0.08 | 0.16 | 1.08 | 0.06 | fewer than 10 |
+| profit fifth | cn | financial | 2 | 12 | 12 | 0.23 | 0.27 | 0.36 | 1.31 | 0.05 | biased |
+| profit fifth | cn | financial | 3 | 9 | 9 | 0.30 | 0.41 | 0.43 | 1.51 | 0.05 | fewer than 10 |
+| profit fifth | cn | financial | 4 | 8 | 8 | 0.04 | 0.21 | 0.49 | 1.23 | 0.17 | fewer than 10 |
+| profit fifth | cn | financial | 5 | 1 | 1 | 0.69 | 0.69 | 0.69 | 1.99 | 0.00 | fewer than 10 |
+| profit fifth | hk | other | 1 | 67 | 86 | -0.73 | -0.33 | -0.10 | 0.72 | 0.49 | biased |
+| profit fifth | hk | other | 2 | 64 | 86 | -0.04 | 0.18 | 0.37 | 1.19 | 0.18 | yes |
+| profit fifth | hk | other | 3 | 58 | 68 | 0.04 | 0.22 | 0.48 | 1.25 | 0.17 | yes |
+| profit fifth | hk | other | 4 | 66 | 86 | 0.05 | 0.32 | 0.51 | 1.38 | 0.17 | biased |
+| profit fifth | hk | other | 5 | 60 | 88 | 0.13 | 0.55 | 0.83 | 1.74 | 0.22 | biased |
+| profit fifth | hk | financial | 1 | 10 | 17 | -0.38 | -0.18 | 0.05 | 0.84 | 0.26 | yes |
+| profit fifth | hk | financial | 2 | 12 | 12 | 0.12 | 0.22 | 0.34 | 1.24 | 0.09 | yes |
+| profit fifth | hk | financial | 3 | 20 | 31 | 0.17 | 0.28 | 0.48 | 1.33 | 0.11 | biased |
+| profit fifth | hk | financial | 4 | 12 | 17 | 0.23 | 0.41 | 0.71 | 1.51 | 0.15 | biased |
+| profit fifth | hk | financial | 5 | 9 | 13 | 0.48 | 0.62 | 0.82 | 1.87 | 0.09 | fewer than 10 |
+| profit fifth | us | other | 1 | 105 | 133 | -0.83 | -0.46 | -0.14 | 0.63 | 0.58 | biased |
+| profit fifth | us | other | 2 | 107 | 127 | -0.19 | -0.03 | 0.08 | 0.97 | 0.14 | yes |
+| profit fifth | us | other | 3 | 100 | 134 | -0.17 | 0.00 | 0.14 | 1.00 | 0.16 | yes |
+| profit fifth | us | other | 4 | 112 | 136 | -0.07 | 0.14 | 0.34 | 1.15 | 0.18 | yes |
+| profit fifth | us | other | 5 | 94 | 129 | 0.22 | 0.47 | 0.75 | 1.59 | 0.17 | biased |
+| profit fifth | us | financial | 1 | 15 | 18 | -0.32 | -0.16 | 0.12 | 0.85 | 0.25 | yes |
+| profit fifth | us | financial | 2 | 20 | 30 | -0.06 | 0.02 | 0.27 | 1.02 | 0.15 | yes |
+| profit fifth | us | financial | 3 | 14 | 17 | 0.09 | 0.23 | 0.44 | 1.26 | 0.14 | biased |
+| profit fifth | us | financial | 4 | 15 | 20 | 0.19 | 0.27 | 0.39 | 1.31 | 0.07 | biased |
+| profit fifth | us | financial | 5 | 14 | 22 | 0.29 | 0.50 | 0.85 | 1.65 | 0.16 | biased |
+
+The fastest fifth is 1.55-1.74 times its price in every market; the slowest 0.63-0.72 in HK and the US; within a fifth
+the size groups barely differ (stage42b_own_growth.md has both), and the fifths' middle halves are narrower than the
+size groups' (half-range: median 0.17, from 0.09 to 0.29, for the 13 fifths that count, against 0.24, from 0.17 to
+0.31, for the 9 size groups that counted). So the own P/E's groups are its fifths, a fifth failing the
+limits doesn't count, and the size groups go for this method (combine.SPREADS["pe_own"]). The own P/B is unchanged
+(book growth's rank +0.09 to +0.21, section 41).
+
+### (b) Financials' types: one rule
+
+facts.kind_of now types both a fact sheet and its market's members (market.form): the market's own class for banks
+and insurers (SEC's SIC 60 and 63; HK's 金融-银行 and 金融-保险; CN's template or 申万, whose codes the past snapshots
+carry), else Damodaran's industry; brokers by his Brokerage, or the market's class where he doesn't classify; SIC 6798
+a REIT. On 2026-11-30's members it changes 19 US members (the 13 "Non-bank & Insurance" insurers, Capital One and HSBC
+to banks, BlackRock, SEI and Cboe from brokers, Berkshire to an insurer), 10 HK (six securities firms typed banks for
+"投资银行业" now brokers; four non-bank lenders from insurers) and 3 CN (东方财富 a broker; 江苏金租 and 中油资本 general).
+Of the 263 bench fact sheets only State Street and Itaú change type, both to banks. In the past frames the old rule
+had also typed 建设银行, 中国银行, 中信建投, 中国银河, 中国人保 and three more CN financials Damodaran doesn't list as
+general (their past flag was off); a first version of the new rule read the past snapshots' 申万 codes (SW48, SW49) as
+"other" and made 浦发银行 and 14 others general: fixed before the constants below were measured.
+
+Each market's ratio (market.worth, the frozen snapshot of 2026-11-30), stage 42's code against this stage's:
+
+| market | form | home | before: ratio (valued/members) | after |
+|---|---|---|---|---|
+| cn | all |  | 1.476 (778/795) | 1.474 (777/795) |
+| cn | other |  | 1.134 (703/718) | 1.132 (704/720) |
+| cn | financial |  | 2.320 (75/77) | 2.325 (73/75) |
+| hk | all |  | 2.095 (375/393) | 2.084 (376/393) |
+| hk | all | not China-based | 0.882 (84/91) | 0.880 (85/91) |
+| hk | all | China-based | 2.352 (291/302) | 2.340 (291/302) |
+| hk | other |  | 1.790 (338/351) | 1.788 (341/355) |
+| hk | other | not China-based | 0.886 (76/79) | 0.882 (77/81) |
+| hk | other | China-based | 1.967 (262/272) | 1.966 (264/274) |
+| hk | financial |  | 2.613 (37/42) | 2.590 (35/38) |
+| hk | financial | not China-based | 0.882 (84/91) | 0.880 (85/91) |
+| hk | financial | China-based | 3.030 (29/30) | 3.002 (27/28) |
+| us | all |  | 0.537 (778/787) | 0.531 (778/787) |
+| us | other |  | 0.502 (681/687) | 0.493 (694/700) |
+| us | financial |  | 0.868 (97/100) | 0.908 (84/87) |
+
+The re-measured constants (development companies): the discounted method's CN financials' 50 largest now pass (median
+1.00 of the price, -0.43 to 0.28; 0.80 before, failing by a hair, with a leasing firm and CNPC Capital valued as an
+insurer and a bank); the US financials' 50 largest narrower (-0.13 to 0.15, from -0.51 to 0.17) and 51st-200th
+-0.17 to 0.26 (from -0.12 to 0.34); the other methods' groups move 0.01-0.02. The regression (relative.ERRORS): CN
+non-financials' 11th-50th -0.53/-0.11/0.33 (from -0.59/-0.15/0.32), CN financials gain the 51st-200th, HK's 201st and
+smaller now pass (median 1.22). Stage42b_spreads.md and stage42b_groups.md have every group.
+
+### (c) The street's "needs"
+
+What our discounted method would need to reach the street's target (and the market-ratio line beside it) is computed
+and shown only where that method counts in the target (000960, 03692, 01860, NEE had them on a method of no weight).
+
+### The development bench, before and after
+
+Stage 41/42's code (values_after41.csv) against this stage's on the same 132 development companies (spot checks apart),
+with the rule you set on 2026-12-03 (no tested method: 持有, low confidence, no target; PLAN "Since stage 42b"):
+
+| code | market | companies | 买入 | 持有 | 卖出 | 不评级 | error | with a target | median | median_abs | max_abs |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| stage 41/42 (after41) | cn | 42 | 2 | 30 | 5 | 4 | 1 | 34 | 0.25 | 0.40 | 1.00 |
+| stage 41/42 (after41) | hk | 41 | 0 | 33 | 2 | 6 | 0 | 30 | 0.15 | 0.30 | 1.57 |
+| stage 41/42 (after41) | us | 49 | 1 | 36 | 0 | 10 | 2 | 34 | 0.08 | 0.18 | 4.00 |
+| 42b (after42b) | cn | 42 | 0 | 35 | 4 | 2 | 1 | 35 | 0.15 | 0.35 | 1.01 |
+| 42b (after42b) | hk | 41 | 0 | 38 | 2 | 1 | 0 | 31 | 0.05 | 0.30 | 1.44 |
+| 42b (after42b) | us | 49 | 1 | 45 | 0 | 1 | 2 | 34 | 0.14 | 0.19 | 3.09 |
+
+Ratings that change (spot checks included): 不评级 to 持有 22 (no tested method or a range too wide, now 持有 without a
+target: NVIDIA, Amazon, Eli Lilly, TSMC, Palantir, Micron, Snowflake, Honda ...; 601963 重庆银行, 601881 中国银河, 600036
+and 601318 with a target, CN financials' discounted group now measured); 买入 to 持有 3 (300613 and ZM: the own P/E
+out, fastest fifth; 605499); 卖出 to 持有 1 (688122); 持有 to 买入 1 (ZTS, 199.8 against 82.4: its own P/E, second fifth,
+and the closest P/E agree). Novo Nordisk stays 买入 (fourth fifth, 107 against 41). 不评级: 20 to 4 on the development
+companies, 27 to 5 with the spot checks; those left: three without revenue to value, 万科 (audit opinion), 01167.
+**A data fault the stage review found:** Credicorp's fiscal years carry 15.0 million shares against about 79 million
+listed, so its own P/B ran at about 0.3 against 2.5 today; an interim run of this stage rated it 卖出 (152 against 361)
+on that history once the US financials' ranges narrowed. A sheet's own history now counts only where its last month's
+P/B is within a factor of 2 of today's (rating.own_basis; the book moves little in a few months): Credicorp is 持有 on
+its excess-return value (384 against 361), and GEL, HTOO, TANH lose their own multiples too (P/B 3.4, 8.6 and 3.3 times
+off). Among all frozen sheets the check sets aside those and, on held-out or fresh companies not rerun, NRG and 00017.
+The largest gaps are those of before: GLLD (a Bank of Montreal exchange-traded note the
+unscored draw picked up, valued on BMO's accounts at 22 times its $5 price: a listing fault, not a valuation one,
+written in PLAN), SMIC 00981 卖出 (-1.44), and loss-makers on their DCF.
+
+### (d) The fresh held-out check, run once
+
+Drawn by code (backtest/fresh.py `draw`): today's (2026-12-03) scored members held out as companies, outside
+bench.sample and its issuers, the first 20 per market by sha256("42b:market:code"); their fact sheets built that day
+with this stage's code and frozen beside the bench's (the shared tables stay the bench's of 2026-11-30; today's
+snapshot added). **No A-share sheet could be built:** Eastmoney's statements (RPT_F10_FINANCE_MAINFINADATA) answered
+9701 "busy" for every A-share at four tries from 08:50 to 13:51 (as on stage 41's day), so the check covers Hong Kong
+and the US, 40 companies; CN's held-out evidence is stage 42's alone. Valued once by stage 36's code (dc0c61e,
+"before36"), stage 42's (691898b, "before42b") and this stage's ("after42b"), each in its own checkout on the same frozen
+sheets, with section 41's table:
+
+| label | market | companies | error | valued | median | median_90% | q25 | q75 | median_abs | under_1/3 | over_3 | with_range | inside | inside_90% | target_carried | half_range | size_rank_corr |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| before36 | hk | 20 | 0 | 19 | 0.61 | +0.17..+0.80 | 0.09 | 0.90 | 0.80 | 0.16 | 0.16 | 0 |  |  |  |  | -0.48 |
+| before36 | us | 20 | 0 | 20 | 0.01 | -0.26..+0.27 | -0.46 | 0.42 | 0.47 | 0.05 | 0.00 | 0 |  |  |  |  | -0.52 |
+| before42b | hk | 20 | 0 | 14 | 0.18 | -0.02..+0.23 | -0.06 | 0.26 | 0.22 | 0.00 | 0.00 | 14 | 0.71 | +0.50..+0.93 | 0.10 | 0.40 | -0.39 |
+| before42b | us | 20 | 0 | 18 | 0.08 | -0.07..+0.29 | -0.08 | 0.31 | 0.28 | 0.00 | 0.06 | 18 | 0.67 | +0.50..+0.83 | -0.01 | 0.35 | -0.62 |
+| after42b | hk | 20 | 0 | 16 | 0.18 | +0.05..+0.38 | 0.04 | 0.46 | 0.31 | 0.00 | 0.06 | 16 | 0.69 | +0.50..+0.88 | 0.12 | 0.42 | -0.44 |
+| after42b | us | 20 | 0 | 18 | -0.02 | -0.17..+0.17 | -0.20 | 0.27 | 0.24 | 0.00 | 0.06 | 18 | 0.72 | +0.56..+0.89 | -0.11 | 0.34 | -0.70 |
+
+| market | 不评级 | 卖出 | 持有 |
+|---|---|---|---|
+| hk | 2 | 1 | 17 |
+| us | 2 | 3 | 15 |
+
+| market | no_method | none | one_family | resolved | too_wide |
+|---|---|---|---|---|---|
+| hk | 0 | 1 | 2 | 16 | 1 |
+| us | 2 | 0 | 0 | 18 | 0 |
+
+| market | none | 中 | 低 | 高 |
+|---|---|---|---|---|
+| hk | 2 | 2 | 9 | 7 |
+| us | 2 | 5 | 2 | 11 |
+
+| row_0 | rating | 不评级 | 卖出 | 持有 |
+|---|---|---|---|---|
+| hk | 不评级 | 2 | 0 | 1 |
+| hk | 买入 | 0 | 0 | 1 |
+| hk | 卖出 | 0 | 1 | 0 |
+| hk | 持有 | 0 | 0 | 15 |
+| us | 不评级 | 2 | 0 | 0 |
+| us | 卖出 | 0 | 2 | 0 |
+| us | 持有 | 0 | 1 | 15 |
+
+Like for like:
+
+| market | companies | before36 median | before36 median_abs | before36 max_abs | before42b median | before42b median_abs | before42b max_abs | after42b median | after42b median_abs | after42b max_abs |
+|---|---|---|---|---|---|---|---|---|---|---|
+| hk | 14 | 0.51 | 0.68 | 3.36 | 0.18 | 0.22 | 0.80 | 0.13 | 0.24 | 0.82 |
+| us | 18 | 0.01 | 0.44 | 1.38 | 0.08 | 0.28 | 1.11 | -0.02 | 0.24 | 1.13 |
+
+Every fresh company, stage 42's code against this stage's:
+
+| market | code | name | type | before42b | after42b | price | target_before42b | target_after42b | state | confidence |
+|---|---|---|---|---|---|---|---|---|---|---|
+| hk | 01347 | None | cyclical | 不评级 | 不评级 | 78.90 |  |  | too_wide |  |
+| hk | 02577 | None | loss_making | 持有 | 持有 | 26.70 | 12.05 | 11.78 | resolved | 低 |
+| hk | 02580 | None | ordinary | 持有 | 持有 | 7.12 |  | 11.02 | resolved | 低 |
+| hk | 00017 | None | pre_revenue | 不评级 | 不评级 | 2.00 |  |  |  |  |
+| hk | 00083 | None | ordinary | 持有 | 持有 | 10.39 | 8.18 | 9.00 | resolved | 高 |
+| hk | 03323 | None | cyclical | 持有 | 持有 | 2.79 |  | 11.18 | resolved | 低 |
+| hk | 01157 | None | income | 持有 | 持有 | 5.18 | 6.34 | 6.34 | resolved | 高 |
+| hk | 01626 | None | cyclical | 不评级 | 持有 | 21.52 |  |  | one_family | 低 |
+| hk | 03618 | None | bank | 持有 | 持有 | 6.41 | 8.44 | 8.51 | resolved | 低 |
+| hk | 06693 | None | fast_grower | 卖出 | 卖出 | 32.00 | 17.49 | 17.49 | resolved | 中 |
+| hk | 00586 | None | ordinary | 持有 | 持有 | 7.17 | 12.43 | 13.28 | resolved | 低 |
+| hk | 00868 | None | ordinary | 持有 | 持有 | 7.57 | 8.04 | 8.94 | resolved | 高 |
+| hk | 03858 | None | ordinary | 持有 | 持有 | 32.82 |  |  | one_family | 低 |
+| hk | 00826 | None | ordinary | 持有 | 持有 | 2.33 | 2.75 | 2.43 | resolved | 高 |
+| hk | 00968 | None | cyclical | 持有 | 持有 | 1.70 | 1.91 | 1.86 | resolved | 低 |
+| hk | 00101 | None | ordinary | 持有 | 持有 | 6.09 | 7.33 | 8.47 | resolved | 高 |
+| hk | 00322 | None | ordinary | 持有 | 持有 | 13.43 | 12.15 | 13.67 | resolved | 高 |
+| hk | 01030 | None | ordinary | 持有 | 持有 | 1.28 | 2.37 | 2.33 | resolved | 低 |
+| hk | 01199 | None | ordinary | 持有 | 持有 | 6.60 | 8.02 | 7.01 | resolved | 中 |
+| hk | 00151 | None | ordinary | 买入 | 持有 | 2.25 | 3.98 | 3.78 | resolved | 高 |
+| us | TLN | None | income | 不评级 | 不评级 | 385.77 |  |  | no_method |  |
+| us | SCHW | None | broker | 持有 | 卖出 | 92.36 | 84.64 | 78.24 | resolved | 中 |
+| us | FFIV | None | ordinary | 持有 | 持有 | 331.72 | 310.04 | 253.47 | resolved | 中 |
+| us | SWKS | None | cyclical | 不评级 | 不评级 | 77.30 |  |  | no_method |  |
+| us | MEDP | None | fast_grower | 持有 | 持有 | 630.52 | 667.77 | 637.07 | resolved | 高 |
+| us | MLM | None | ordinary | 持有 | 持有 | 541.60 | 722.14 | 486.06 | resolved | 高 |
+| us | PEG | None | income | 持有 | 持有 | 76.56 | 62.42 | 62.07 | resolved | 高 |
+| us | FTAI | None | fast_grower | 持有 | 持有 | 177.87 | 238.78 | 240.91 | resolved | 高 |
+| us | SGI | None | ordinary | 持有 | 持有 | 63.14 | 83.70 | 79.67 | resolved | 高 |
+| us | ED | None | income | 持有 | 持有 | 119.38 | 114.24 | 114.42 | resolved | 高 |
+| us | ARCC | None | income | 持有 | 持有 | 19.05 | 58.01 | 59.05 | resolved | 低 |
+| us | GEV | None | ordinary | 持有 | 持有 | 819.28 | 636.78 | 636.07 | resolved | 高 |
+| us | EXPD | None | ordinary | 持有 | 持有 | 207.40 | 198.77 | 191.52 | resolved | 高 |
+| us | EIX | None | income | 持有 | 持有 | 63.53 | 93.53 | 91.30 | resolved | 中 |
+| us | SO | None | income | 卖出 | 卖出 | 95.89 | 52.46 | 52.79 | resolved | 中 |
+| us | CBOE | None | broker | 卖出 | 卖出 | 368.84 | 255.48 | 218.44 | resolved | 高 |
+| us | BJ | None | ordinary | 持有 | 持有 | 100.18 | 137.38 | 133.34 | resolved | 低 |
+| us | ICLR | None | ordinary | 持有 | 持有 | 211.50 | 235.55 | 222.09 | resolved | 高 |
+| us | TXT | None | ordinary | 持有 | 持有 | 83.26 | 132.29 | 125.31 | resolved | 中 |
+| us | WDAY | None | ordinary | 持有 | 持有 | 176.15 | 322.59 | 196.73 | resolved | 高 |
+
+- **Bias and error:** with this stage's code the typical gap to the price is 0.31 (HK) and 0.24 (US) in logs (stage
+  42's code 0.22 and 0.28; stage 36's 0.80 and 0.47); like for like 0.24 and 0.24 (stage 42's 0.22 and 0.28): in HK
+  this stage shows no gain over stage 42's code on these companies, in the US a small one; the gain over stage 36's is
+  large in both. The samples are small: 16 and 18 companies with a value. HK's median is +0.18 (+0.05 to
+  +0.38), above the price, as stage 42's code (+0.18); the US's -0.02 (-0.17 to +0.17).
+- **Coverage:** 69% (HK, 50-88%) and 72% (US, 56-89%) of the prices carried a year fall in the combined range, more
+  than the half a middle half should hold: the ranges are wide, if anything (stage 42's held-out companies: 80% and
+  47%).
+- **Ratings:** no 买入; 卖出 06693 赤峰黄金, Southern Co, Cboe and Schwab (new: the narrower US financials' range; its
+  regression no longer counts at its new rank); 00151 中国旺旺 买入 to 持有 (its own P/E out); 不评级 4 (01347 too wide,
+  00017 pre-revenue, TLN and SWKS no measured method).
+- **The own P/E rule at work:** Workday (target 323 to 197, price 176), Martin Marietta (722 to 486, price 542) and 中国旺旺
+  lose their own P/E (fastest fifth); nothing else moves more than 0.13 in logs.
+- **Size:** the value over price falls with size: rank -0.70 (-0.86 to -0.43) in the US and -0.44 (-0.75 to -0.02) in
+  HK, with stage 42's code -0.62 and -0.39, so not this stage's; on development -0.19 (US), +0.11 (HK), -0.31 (CN), on
+  stage 42's held-out companies -0.16, -0.34, -0.07, every interval but these three taking in 0. The fresh US's
+  largest third (mostly the 51st-200th) is at -0.14 in logs against +0.26 for the smallest.
+- **As run:** the tables are stage 42b's code before three changes made after the run and not rerun: the 持有 rule, the
+  Cboe typing fix and the share-basis check (Cboe and the other companies they touch are named below).
+- **The report's fifth against the measured one:** a report reads its profits by fiscal year, the measurement by
+  monthly trailing profit. On the frozen sheets at the latest snapshot the two ratios rank alike (0.88-0.91) and put a
+  company in the same fifth 57-70% of the time, within one fifth 86-94%; of the 27 the measurement puts in the fastest
+  fifth, the report puts 21 there. The live snapshots (from 2026-10) can't give 60 months yet.
+- **The 持有 rule** (set after the run, from your question, not from these results; not rerun): TLN, SWKS and 01347
+  (no tested method, a range too wide) would be 持有 without a target; 00017 (no revenue) stays 不评级.
+- **A typing slip found here, fixed, not rerun:** Cboe (SIC 6200, not classified by Damodaran) was typed a broker
+  because a fact sheet passed the industry inferred from similar companies (damodaran.industry_like) to the rule, which
+  the members don't; a sheet now passes Damodaran's own class only. Among all 303 frozen sheets it changes Cboe alone
+  (to general); the fresh tables keep it as run.
+
+**The members' check on the fresh day's snapshot** (`fresh members`: the held-out third of each market's members, the
+methods measured today; the same companies as stage 42's check three days later, so it says how the constants travel
+in time, not on new companies):
+
+| method | market | when | rows | inside |
+|---|---|---|---|---|
+| discounted | cn | today | 23 | 0.35 |
+| discounted | hk | today | 51 | 0.51 |
+| discounted | us | today | 216 | 0.51 |
+| evs_peers | cn | today | 168 | 0.48 |
+| evs_peers | hk | today | 29 | 0.59 |
+| evs_peers | us | today | 182 | 0.57 |
+| pe_peers | cn | today | 164 | 0.48 |
+| pe_peers | hk | today | 73 | 0.49 |
+| pe_peers | us | today | 183 | 0.51 |
+| regression | cn | today | 225 | 0.52 |
+| regression | hk | today | 79 | 0.58 |
+| regression | us | today | 213 | 0.60 |
+
+The US's 51st-200th (every method):
+
+| method | market | form | group | when | held | rows | q25 | median | q75 | median_90% | c_q25 | c_median | c_q75 | c_n | inside | limits |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| discounted | us | other | 51-200 | today | 44 | 44 | -0.70 | -0.20 | 0.12 | -0.53..-0.02 | -0.37 | 0.03 | 0.53 | 97 | 0.45 | yes |
+| evs_peers | us | other | 51-200 | today | 44 | 44 | -0.78 | -0.27 | 0.08 | -0.50..-0.05 | -0.53 | -0.18 | 0.25 | 94 | 0.50 | biased |
+| pe_peers | us | other | 51-200 | today | 44 | 44 | -0.46 | -0.22 | 0.08 | -0.27..-0.06 | -0.28 | -0.08 | 0.16 | 94 | 0.41 | yes |
+| regression | us | other | 51-200 | today | 44 | 44 | -0.48 | -0.20 | 0.12 | -0.35..+0.00 | -0.45 | -0.04 | 0.31 | 221 | 0.55 | yes |
+
+Every method's held-out US 51st-200th sit 0.12-0.24 in logs below their constants (the discounted -0.20 against +0.03,
+EV/Sales -0.27 against -0.18, P/E -0.22 against -0.08, the regression -0.20 against -0.04), as stage 42's check found
+for the market family: with the fresh US's largest third, the US's mid-large companies' values come out 10-20% under
+their prices on companies not used to set the constants. The groups aren't changed on held-out results; the reports'
+line on reliability says it.
+
+**Reports read** (offline from the frozen sheets with this stage's code, no network, no DeepSeek; State Street from a
+sheet built live on 2026-12-03, since its frozen one keeps the type it was built with): Novo Nordisk, State Street,
+NVIDIA, JPMorgan, 招商银行, Schwab, and by hash three fresh companies a market (中国建材, 重庆农商行, 赤峰黄金; Textron,
+Talen, PSEG). Prices, dates and sources were right in all (Tencent, Yahoo and Eastmoney beside each other, the latest
+taken). Findings and outcomes:
+
+| finding | companies | outcome |
+|---|---|---|
+| A bank typed an operating company (target 307 against 165) | State Street | fixed by (b): a bank, 持有, 157 against 166 |
+| Unrated for want of a tested method | NVIDIA (and the 21 others) | 持有, low confidence, no target, page 1 led by what the price needs (your rule) |
+| The own P/E far above the price where the P/E fell with the price, not with growth | Novo Nordisk 买入 at 107 against 41 (own P/E 48%, fourth fifth) | open: a past-growth measure can't see a de-rating on lower expected growth; written as a known limit in PLAN (no rule from one company) |
+| The market-ratio line called a bank's discounted method a DCF | JPMorgan, Schwab, 招商银行 | wording fixed: 折现估值 (and the key absolute_value) |
+| One method alone far from the price still gives a target when its range is "extreme" | 中国建材 11.18 against 2.79 (the regression alone, 持有) | as entry 41(c) rules (no target only where one family alone would buy or sell); as stage 42 found for 600098 |
+| A broker's target well under the street's | Schwab 卖出 78 against 92 (street 114) | as measured: book-based methods for a broker, the US financials' narrower range |
+| An own history on another share count (found by the stage review) | Credicorp 卖出 at 152 against 361 in an interim run | fixed: rating.own_basis (above); 持有 |
+| Typing, ratings and the street lines of the fresh companies | the six fresh ones | sensible: 重庆农商行 a bank (excess return), 赤峰黄金 卖出 with two families below the price, Textron 持有 +51% (own P/E 60%), Talen 持有 without a target (no tested method), PSEG 持有 |
+
+### What follows (entry 42b (d))
+
+- **No method fault new to the fresh check.** The size lean (values falling with size; the US's 51st-200th 10-20% under
+  their prices on companies not used to set the constants) is stage 42's known limit, now measured twice; the reports'
+  reliability line says it. CN's version of 42b is checked on development companies only (no A-share sheet could be
+  built on the day).
+- **The report's line on reliability** is set from sections 41 and 42 (compare.RELIABILITY, the back page), and the
+  stage 32 warnings are gone (page 1 and the screening cards).
+

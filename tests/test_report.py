@@ -86,7 +86,7 @@ def test_report_dry_run(tmp_path, monkeypatch):
     cn_sells = html.split("市值前 400 只里市盈率高、近一个月交易比平时活跃的")[1].split("</section>")[0]  # CN's heading
     assert "近一个月换手率是过去一年平均的" in cn_sells and "综合风险" not in cn_sells  # its parts, no failure line
     assert report.CN_SELL_NOTE in cn_sells and html.count(report.CN_SELL_NOTE) == 1  # CN's Sell only (stage 32)
-    assert "个股报告（10-20）：买入，与本榜不同，原因见该报告；这类快速增长或亏损的公司" in cn_sells  # the card's warning
+    assert "个股报告（10-20）：买入，与本榜不同，原因见该报告" in cn_sells and "重建期间" not in cn_sells  # stage 42b: no warning
     assert not any(w in html + summary for w in ("持仓检查", "持有建议", "复核", "继续持有", "回避"))
     assert html.index("今天要做什么") < html.index('class="card buy"') < html.index("附：方法、依据和审核规则")
     us = summary.split("【美股】")[1].split("【港股】")[0]

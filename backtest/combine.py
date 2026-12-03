@@ -1,7 +1,7 @@
 """Stage 41: each method's error in its group, the evidence behind the combination's weights (BACKTEST.md section 40).
 Run with the data root at the bench's frozen inputs, spelled in full:
 
-    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine errors|spreads|margins|steps
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine errors|spreads|own_growth|margins|steps
 
 Development companies only (no held-out company, no spot check, no outcome after bench.OUTCOME_END). Each method's
 error is ln(value / price) on the same date, in the groups the regression's are measured in (relative.size_group), the
@@ -11,7 +11,9 @@ ten largest joined to the next forty (combine.size: a group of ten members, a th
 - closest P/E and EV/Sales: each member against its ten closest in its sector (and, in Hong Kong, its home), leaving it
   out, as relative.multiple prices a company, today;
 - own P/E and P/B: the median of its own month-end multiples over the 5 years before, on trailing profit and today's
-  book, at the past Junes the bench's past panel measured (bench.measures).
+  book, at the past Junes the bench's past panel measured (bench.measures); since stage 42b the own P/E's group is the
+  fifth of its profit now over the median profit of the same months (combine.window_ratio; the fifths' bounds, CUTS,
+  from these rows), its size group no longer (`own_growth` shows both).
 A group is kept under stage 40's limits (backtest/relative.py `allowed`): ten companies, a median value over price within
 Morningstar's narrowest band and a middle half no wider than its widest."""
 
@@ -83,20 +85,43 @@ def closest(m: str, spots: set) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("code")
 
 
+LABEL = "stage42b"  # the tables this code writes (stage 41's: stage41_*)
+
+
+def window_ratios(m: str, p: pd.DataFrame) -> pd.Series:
+    """Each row's profit now over the median of its positive trailing profits in the 60 months to its date (the months
+    its own P/E's median is taken from; combine.window_ratio), from the snapshots as they were."""
+    import pickle
+    with open(measured.HISTORY / f"snap_{m}.pkl", "rb") as fh:
+        snaps = pickle.load(fh)
+    key, out = {k[:7]: k for k in snaps}, []
+    for d, y in p.groupby("date"):
+        at = pd.Period(d[:7], "M")
+        months = [snaps[key[str(at - i)]]["snap"]["np_ttm"] for i in range(combine.WINDOW) if str(at - i) in key]
+        e = pd.concat(months, axis=1).reindex(y["code"])
+        out.append(pd.Series([combine.window_ratio(r.iloc[0], list(r)) for _, r in e.iterrows()], index=y.index))
+    return pd.concat(out).reindex(p.index) if out else pd.Series(np.nan, index=p.index)
+
+
 def own(m: str) -> pd.DataFrame:
     """Own P/E and P/B at the past Junes (the past panel's development rows, 12 months), with each company's group that
-    day from the regression's table (stage40_errors)."""
+    day from the regression's table (backtest.relative `groups`, stage 42b's forms) and, for the own P/E, its profit's fifth (window_ratios, in the
+    fifths of combine.CUTS)."""
     p = pd.read_csv(bench.BENCH / "past_stage40.csv.gz", dtype={"code": str})
     p = p[(p["market"] == m) & (p["horizon"] == 12)]
-    g = pd.read_csv(bench.BENCH / "stage40_errors.csv.gz", dtype={"code": str})
+    p = p.assign(ratio=window_ratios(m, p))
+    g = pd.read_csv(bench.BENCH / f"{measured.LABEL}_regression_errors.csv.gz", dtype={"code": str})  # its forms
     g = g[(g["market"] == m) & (g["when"] == "past")].assign(month=lambda d: d["date"].str[:7])
     g = g.drop_duplicates(["code", "month"]).set_index(["code", "month"])["group"]
     rows = []
     for method in ("pe_own", "pb_own"):
         x = p[p[method] > 0]
         grp = g.reindex(list(zip(x["code"], x["date"].str[:7]))).to_numpy()
+        size = pd.Series(grp, index=x.index)
+        if method == "pe_own":
+            grp = [None if pd.isna(r) else str(combine.fifth(m, r)) for r in x["ratio"]]
         rows.append(pd.DataFrame({"code": x["code"], "date": x["date"], "method": method, "e": np.log(x[method]),
-                                  "financial": x["financial"].astype(bool), "group": grp}))
+                                  "financial": x["financial"].astype(bool), "group": grp, "size": size, "ratio": x["ratio"]}))
     return pd.concat(rows)
 
 
@@ -108,17 +133,17 @@ def errors() -> pd.DataFrame:
         today = today.join(gt, how="left").assign(market=m, date="today").rename_axis("code").reset_index()
         out += [today, own(m).assign(market=m)]
     t = pd.concat(out, ignore_index=True)
-    t.to_csv(bench.BENCH / "stage41_errors.csv.gz", index=False)
+    t.to_csv(bench.BENCH / f"{LABEL}_errors.csv.gz", index=False)
     return t
 
 
 def spreads() -> str:
     """Each method's quartiles of ln(value / price) by market, form and group, the limits each group passes, and the
     constants (stockreport/research/combine.py SPREADS) for the groups that pass."""
-    t = pd.read_csv(bench.BENCH / "stage41_errors.csv.gz", dtype={"code": str}).dropna(subset=["group", "e"])
+    t = pd.read_csv(bench.BENCH / f"{LABEL}_errors.csv.gz", dtype={"code": str, "group": str}).dropna(subset=["group", "e"])
     t["group"] = t["group"].map(combine.size)
     rows, constants = [], {}
-    order = combine.SIZES
+    order = combine.SIZES + [str(i) for i in range(1, 6)]
     for (method, m, fin, g), x in t.groupby(["method", "market", "financial", "group"]):
         q = x["e"].quantile([0.25, 0.5, 0.75]).to_numpy()
         n = x["code"].nunique()
@@ -133,14 +158,39 @@ def spreads() -> str:
     r = pd.DataFrame(rows)
     r = r.sort_values(["method", "market", "form", "group"], key=lambda c: c.map(order.index) if c.name == "group" else c)
     text = bench.md(r) + "\n\nSPREADS = " + json.dumps(constants, sort_keys=True)
-    (bench.BENCH / "stage41_spreads.md").write_text(text)
+    (bench.BENCH / f"{LABEL}_spreads.md").write_text(text)
+    return text
+
+
+def own_growth() -> str:
+    """Stage 42b: the own P/E's error by the fifth of its profit now over its window's median profit (the bounds CUTS:
+    the fifths of these development rows in each market, both forms), and its size groups beside, on the same rows."""
+    t = pd.read_csv(bench.BENCH / f"{LABEL}_errors.csv.gz", dtype={"code": str, "group": str})
+    t = t[t["method"] == "pe_own"].assign(size=lambda d: d["size"].map(combine.size))
+    cuts = {m: [round(float(v), 2) for v in x["ratio"].dropna().quantile([0.2, 0.4, 0.6, 0.8])] for m, x in t.groupby("market")}
+    rank = lambda a, b: a.rank().corr(b.rank())
+    links = bench.md(pd.DataFrame([{"market": m, "rows": len(x), "companies": x["code"].nunique(), "with a ratio": x["ratio"].notna().sum(),
+                                    "rank corr (ratio, error)": rank(x["ratio"], x["e"])} for m, x in t.groupby("market")]))
+    rows = []
+    for by in ("group", "size"):
+        for (m, fin, g), x in t.dropna(subset=[by]).groupby(["market", "financial", by]):
+            s = measured.spread(x["e"])
+            q = x["e"].quantile([0.25, 0.5, 0.75]).to_numpy()
+            n = x["code"].nunique()
+            ok = ("fewer than 10" if n < 10 else "biased" if not measured.NARROW[0] <= s["value_over_price"] <= measured.NARROW[1]
+                  else "too wide" if s["half_range"] > measured.WIDEST else "yes")
+            rows.append({"by": "profit fifth" if by == "group" else "size", "market": m, "form": "financial" if fin else "other",
+                         "group": combine.size(g), "companies": n, "rows": len(x), "q25": q[0], "median": q[1], "q75": q[2],
+                         "value_over_price": s["value_over_price"], "half_range": s["half_range"], "allowed": ok})
+    text = f"CUTS = {cuts}\n\n{links}\n\n" + bench.md(pd.DataFrame(rows))
+    (bench.BENCH / f"{LABEL}_own_growth.md").write_text(text)
     return text
 
 
 def margins() -> str:
     """Where a P/E stops pricing a company better than EV/Sales: both closest-company errors by fifth of the operating
     margin among the profitable development members, today (the spread: the middle half over 1.349, a normal sigma)."""
-    t = pd.read_csv(bench.BENCH / "stage41_errors.csv.gz", dtype={"code": str})
+    t = pd.read_csv(bench.BENCH / f"{LABEL}_errors.csv.gz", dtype={"code": str})
     t = t[(t["date"] == "today") & t["method"].isin(["pe_peers", "evs_peers"]) & (t["margin"] > 0)]
     rows = []
     for m, x in t.groupby("market"):
@@ -217,7 +267,8 @@ def steps() -> str:
 def main(argv: list[str]) -> None:
     bench.check_hooks()  # the data root is FROZEN, spelled as bench spells it
     rules.offline()
-    print({"errors": lambda: f"{len(errors())} rows", "spreads": spreads, "margins": margins, "steps": steps}[argv[0]]())
+    print({"errors": lambda: f"{len(errors())} rows", "spreads": spreads, "margins": margins, "steps": steps,
+           "own_growth": own_growth}[argv[0]]())
 
 
 if __name__ == "__main__":

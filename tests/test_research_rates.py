@@ -293,10 +293,10 @@ def test_a_members_sheet_gives_back_the_figures_it_was_built_from(monkeypatch):
     assert last["ebit_margin"] == pytest.approx(17 / 190 / (18 / 24) + 2 / 200)
     assert last["equity"] == pytest.approx(290.0 * (100 + 30 - 10) / 200)  # invested capital's share of total assets today
     assert last["roe"] == 0.17 and market.member("cn", r | {"price": None}, t, DAY) is None
-    assert market.form("Bank (Money Center)", {"financial": True}) == "bank"
-    assert market.form("", {"financial": True, "industry": "证券Ⅱ"}) == "broker"
-    assert market.form("", {"financial": True, "industry": "保险Ⅱ"}) == "insurer"
-    assert market.form("R.E.I.T.", {"financial": False}) == "reit" and market.form("Software", {"financial": False}) == "general"
+    assert market.form("cn", {"industry": "Bank (Money Center)"}, {"financial": True}) == "bank"  # no class of its own: his
+    assert market.form("cn", {}, {"financial": True, "industry": "证券Ⅱ"}) == "broker"
+    assert market.form("cn", {}, {"financial": True, "industry": "保险Ⅱ"}) == "insurer"
+    assert market.form("cn", {"industry": "R.E.I.T."}, {}) == "reit" and market.form("cn", {"industry": "Software"}, {}) == "general"
 
 
 def test_a_member_that_reports_in_another_currency_than_its_price(monkeypatch):
@@ -436,14 +436,21 @@ def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ra
         one = rating.build("cn", "600519", DAY)
         assert (one["rating"], one["state"], one["confidence"]) == ("持有", "one_family", "低") and one.get("target") is None
         assert "给不出目标价" in one["reason"] and one["rows"] and one["street"]["target"] == 1700.0
+        monkeypatch.setattr(rating.combine, "measured", lambda m, *a: None)  # stage 42b: no method measured for it: the
+        none = rating.build("cn", "600519", DAY)  # price is the best estimate, 持有 with low confidence, no target
+        assert (none["rating"], none["state"], none["confidence"]) == ("持有", "no_method", "低") and none.get("target") is None
+        assert "以现价为最好的估计" in none["reason"] and compare.lead(none) == [x for x in [compare.price_needs(none)] if x]
 
 
 def test_the_analysts_comparison_is_on_the_ratings_basis():
     v = {"type": "ordinary", "target": 270.0, "fair_value": 270.0, "absolute": {"fair_value": 133.0, "ratio": 0.49}, "forecast_growth_5y": 0.14,
          "methods": {}, "inputs": {"wacc": 0.095}, "reverse": {"implied_wacc": 0.079}, "street": {"target": 234.0, "implied": {}}}
     f = {"market": "us", "consensus": {}, "summary": {}}
+    v |= {"main": "dcf", "rows": [{"method": "dcf", "weight": 0.4}]}
     lines = compare.street(f, v)
     assert "{absolute_value} 除以大盘倍数 {market_ratio}" in lines[1]
+    alone = compare.street(f, v | {"rows": [{"method": "dcf", "weight": 0.0}]})  # stage 42b: a DCF of no weight in the
+    assert not any("除以大盘倍数" in x for x in alone) and "所以不用它来说明" in alone[1]  # target doesn't explain the gap
     assert not any("除以大盘倍数" in x for x in compare.street(f, v | {"absolute": {"fair_value": 133.0, "ratio": None}}))
     need = {"implied_wacc": 0.11, "implied_growth_5y": 0.10}
     path = {"target_margin": 0.4, "margin": [0.4] * 10}

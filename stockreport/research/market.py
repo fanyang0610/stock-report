@@ -25,7 +25,6 @@ the discount rate is never solved from prices: a stock is compared with its mark
   is left."""
 
 import logging
-import re
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -56,16 +55,14 @@ def china(snap: pd.DataFrame, market: str) -> pd.Series:
     return snap["code"].map(co).eq("China") | cny
 
 
-def form(industry: str, row: dict) -> str:
-    """The member's kind, as facts.kind_of gives a fact sheet's: the screening's financials that are a bank, an insurer
-    or a broker by name are valued on book, and the other financials (exchanges, lenders) as any business."""
-    names = f"{industry} {row.get('industry')} {row.get('industry_type')}"
-    if re.search(r"R\.?E\.?I\.?T|Real Estate Investment Trust|房地产投资信托", names):
-        return "reit"
-    if not row.get("financial"):
-        return "general"
-    return ("insurer" if re.search("nsurance|保险", names) else "broker" if re.search("Brokerage|证券|Investment Bank", names)
-            else "bank" if re.search("Bank|银行", names) else "general")
+def form(market: str, dam: dict, row: dict) -> str:
+    """The member's kind by the fact sheet's rule (facts.kind_of): `dam` its Damodaran industry and sector, `row` its
+    snapshot row (the market's own class: facts.official; whether it reports an operating income, taken as reported
+    where the row doesn't say, as in the past snapshots)."""
+    from stockreport.research import facts
+    lines = [row[k] for k in ("ebit", "op_ttm") if k in row]
+    return facts.kind_of(market, dam.get("industry") or "", dam.get("sector"), facts.official(market, row), None,
+                         not lines or any(number(x) is not None for x in lines))
 
 
 def income_lines(market: str, snap: pd.DataFrame) -> pd.DataFrame:
@@ -134,7 +131,7 @@ def member(market: str, r: dict, t: dict, today: date) -> dict | None:
         return None
     of = lambda key: None if number(r.get(key)) is None else number(r[key]) * rate  # the snapshot's amounts: quote currency
     held = lambda key: None if number(b.get(key)) is None else convert(fx, number(b[key]), b.get("currency"), cur)
-    kind, shares = form(dam.get("industry") or "", r), r["mcap"] / r["price"]
+    kind, shares = form(market, dam, r), r["mcap"] / r["price"]
     country = dam.get("country") or (r.get("country") if market == "us" else None)
     tax = value.MARGINAL_TAX.get(country or value.COUNTRY[market], 0.25)
     ebit, ni, line = of("ebit"), of("np_ttm"), t["lines"].get(code) or {}

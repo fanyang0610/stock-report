@@ -35,16 +35,16 @@ FORECASTS = {"hk": 2}  # the forecast years a market's daily table has (3 elsewh
 # 50th and 75th percentile on today's members and six past Junes, and the number of companies. A group isn't here when it
 # has fewer than 10 of them, or on either side (today, the past) its median is outside Morningstar's narrowest band (value
 # over price 0.80 to 1.25) or its middle half is wider than the widest (half of it over 75% of the value).
-ERRORS = {  # (market, financials) -> group
-    ("cn", False): {"11-50": (-0.59, -0.15, 0.32, 48), "51-200": (-0.48, -0.07, 0.37, 213), "201+": (-0.36, 0.06, 0.43, 745),
-                    "loss": (-0.52, 0.10, 0.66, 125)},
-    ("cn", True): {"11-50": (-0.29, 0.02, 0.18, 42)},
-    ("hk", False): {"51-200": (-0.45, -0.03, 0.49, 194), "loss": (-0.63, 0.12, 0.75, 113)},
-    ("us", False): {"51-200": (-0.45, -0.04, 0.32, 219), "201+": (-0.30, 0.07, 0.52, 386)},
-    ("us", True): {"11-50": (-0.27, 0.04, 0.31, 51), "51-200": (-0.34, 0.01, 0.30, 47)}}
+ERRORS = {  # (market, financials) -> group; measured again with stage 42b's forms (facts.kind_of)
+    ("cn", False): {"11-50": (-0.53, -0.11, 0.33, 57), "51-200": (-0.45, -0.05, 0.4, 215), "201+": (-0.33, 0.07, 0.44, 735),
+                    "loss": (-0.54, 0.11, 0.64, 124)},
+    ("cn", True): {"11-50": (-0.34, -0.05, 0.16, 38), "51-200": (-0.34, 0.06, 0.2, 30)},
+    ("hk", False): {"51-200": (-0.44, -0.01, 0.49, 194), "201+": (-0.27, 0.2, 0.6, 223), "loss": (-0.61, 0.13, 0.75, 115)},
+    ("us", False): {"51-200": (-0.45, -0.04, 0.31, 221), "201+": (-0.3, 0.08, 0.53, 394)},
+    ("us", True): {"11-50": (-0.25, 0.04, 0.27, 48), "51-200": (-0.4, -0.04, 0.24, 37)}}
 EVERY = {1, 2, 3, 4, 5}
 GROWTH = {("cn", False): EVERY, ("hk", False): EVERY, ("us", False): EVERY,  # the fifths of growth (1 the slowest) that pass
-          ("cn", True): {4, 5}, ("us", True): {3, 4}}  # the same limits: financials' fifths are few companies, HK's too few
+          ("cn", True): {4}, ("us", True): {3, 4}}  # the same limits: financials' fifths are few companies, HK's too few
 
 
 def accounts(s: pd.DataFrame) -> pd.DataFrame:
@@ -159,7 +159,8 @@ def members(market: str, today: date) -> pd.DataFrame:
     his = co["industry"].reindex(key).to_numpy()
     s = s.assign(total_assets=totals(market, s), his_industry=his, his_sector=co["sector"].reindex(key).to_numpy(),
                  home=markets.china(s, market) if market == "hk" else False,
-                 kind=[markets.form(i if isinstance(i, str) else "", r) for i, r in zip(his, s.to_dict("records"))])
+                 kind=[markets.form(market, {"industry": i if isinstance(i, str) else "", "sector": x if isinstance(x, str) else None}, r)
+                       for i, x, r in zip(his, co["sector"].reindex(key).to_numpy(), s.to_dict("records"))])
     return s.set_index("code")
 
 

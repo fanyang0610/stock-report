@@ -143,7 +143,7 @@ def test_an_unclassified_listing_takes_its_snapshot_industrys_damodaran_industry
     assert damodaran.industry_like("hk", "09988", snap, "China") == {}  # 3 of 7: no majority
     assert damodaran.industry_like("hk", "99999", snap, None) == {}  # not in the snapshot
     from stockreport.research import facts
-    assert facts.kind_of("hk", pd.DataFrame(), hsbc["industry"], None) == "bank"
+    assert facts.kind_of("hk", hsbc["industry"], hsbc.get("sector"), None) == "bank"
 
 
 def test_yahoo_figures_in_dollars_under_a_yuan_label():
@@ -391,9 +391,40 @@ def test_an_insurance_carrier_is_valued_on_book_unless_its_business_is_operating
     assert [facts.carrier("us", c, us) for c in ("BRK.B", "UNH", "AAPL", "NEW", "XYZ")] == [True, True, False, False, False]
     hk = pd.DataFrame({"code": ["01299", "00005"], "industry_type": ["金融-保险-保险-人寿与健康保险", "金融-银行-商业银行-综合性银行"]})
     assert facts.carrier("hk", "01299", hk) and not facts.carrier("hk", "00005", hk)
-    kind = lambda *a, **k: facts.kind_of("us", pd.DataFrame(), *a, **k)
-    assert kind("Diversified", None, "Financials", True) == "insurer"  # Berkshire: on book
-    assert kind("Diversified", None, "Financials", False) == "general"  # a holding without float: its DCF
-    assert kind("Healthcare Support Services", None, "Health Care", True) == "general"  # UnitedHealth: float in the business
-    assert kind("Healthcare Support Services", None, "Health Care", True, op_income=False) == "insurer"  # profit carries gains
-    assert kind("Reinsurance", None, "Financials") == "insurer" and kind("", None, None, True) == "insurer"
+    own = lambda c: facts.official("us", us.set_index("code").loc[c].to_dict())
+    assert [own(c) for c in ("BRK.B", "UNH", "AAPL", "NEW")] == ["insurer", "insurer", "other", None]
+    kind = lambda industry, sector, own, op_income=True: facts.kind_of("us", industry, sector, own, None, op_income)
+    assert kind("Diversified", "Financials", "insurer") == "insurer"  # Berkshire: on book
+    assert kind("Diversified", "Financials", "other") == "general"  # a holding without float: its DCF
+    assert kind("Healthcare Support Services", "Health Care", "insurer") == "general"  # UnitedHealth: float in the business
+    assert kind("Healthcare Support Services", "Health Care", "insurer", op_income=False) == "insurer"  # profit carries gains
+    assert kind("Reinsurance", "Financials", None) == "insurer" and kind("", None, "insurer") == "insurer"
+
+
+def test_one_rule_types_a_financial_for_its_report_and_its_market(monkeypatch, tmp_path):
+    # stage 42b: facts.kind_of types a fact sheet and market.form the members, by one rule. Damodaran's catch-alls
+    # aren't insurers (Coinbase, CME: Financial Svcs. (Non-bank & Insurance)); the market's own class makes a bank of
+    # State Street (SIC 6022, his Investments & Asset Management) and of a foreign bank's ADR he doesn't list (6029)
+    from stockreport.fetch import frames
+    from stockreport.research import facts, market
+    sic = tmp_path / "us_sic.csv.gz"
+    pd.DataFrame({"code": ["1", "2", "3", "4", "5", "6", "7", "8"],
+                  "sic": [6022, 6029, 6199, 6200, 6211, 6211, 6411, 6798]}).to_csv(sic, index=False)
+    monkeypatch.setattr(frames, "SIC", sic)
+    us = lambda cik, industry, sector="Financials": market.form("us", {"industry": industry, "sector": sector}, {"cik": cik, "ebit": 1.0})
+    assert us(1, "Investments & Asset Management") == "bank"  # State Street
+    assert us(2, "") == "bank"  # Itaú's ADR
+    assert us(3, "Financial Svcs. (Non-bank & Insurance)") == "general"  # Coinbase
+    assert us(4, "Financial Svcs. (Non-bank & Insurance)") == "general"  # CME
+    assert us(5, "Brokerage & Investment Banking") == "broker" and us(5, "") == "broker"  # Goldman; Futu, unlisted by him
+    assert us(6, "Investments & Asset Management") == "general"  # BlackRock: SIC 6211, an asset manager to him
+    assert us(7, "Insurance (General)") == "general"  # an insurance broker isn't a carrier
+    assert us(8, "") == "reit" and us(None, "Bank (Money Center)") == "bank"  # no SIC: his industry
+    hk = lambda t, industry="": market.form("hk", {"industry": industry}, {"industry_type": t})
+    assert hk("金融-金融服务-资本市场-投资银行业与经纪业") == "broker"  # 中信证券: not a bank for its 投资银行
+    assert hk("金融-金融服务-消费信贷-消费信贷", "Financial Svcs. (Non-bank & Insurance)") == "general"  # 盛业
+    assert hk("金融-保险-保险-人寿与健康保险") == "insurer" and hk("金融-银行-商业银行-综合性银行") == "bank"
+    cn = lambda industry, his="": market.form("cn", {"industry": his}, {"industry": industry})
+    assert cn("证券Ⅱ", "Financial Svcs. (Non-bank & Insurance)") == "broker"  # 东方财富
+    assert cn("多元金融", "Financial Svcs. (Non-bank & Insurance)") == "general"  # 江苏金租
+    assert facts.kind_of("cn", "", None, facts.official("cn", {"industry": "多元金融"}, "银行")) == "bank"  # the template first

@@ -25,6 +25,7 @@ import logging
 from datetime import date
 
 import numpy as np
+import pandas as pd
 
 from stockreport import review
 from stockreport.signals import MIN_ANALYSTS
@@ -60,7 +61,7 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
     # of a positive multiple in them, as its error was measured (bench.own_multiples); a sheet built before stage 41 has
     # the months of its whole history only, of which at most the last 60 are in the window
     recent = lambda x: x.get("months_5y", min(x.get("months") or 0, 60))
-    multiple = lambda key: own[key].get("median") if kind == "cyclical" else \
+    multiple = lambda key: None if not own_basis(v) else own[key].get("median") if kind == "cyclical" else \
         own[key].get("median_5y") if recent(own[key]) >= LEAST else None
     near = lambda kind: relative.multiple(f, k, cons, kind, today)
     case = lambda m: value.moat_case(m, k.get("moat_case"))  # a scenario: the moat off or on
@@ -308,6 +309,31 @@ def implied(f: dict, k: dict, kind: str, cons: dict, today: date, main: str) -> 
     return r
 
 
+BASIS = 2.0  # the most today's P/B may differ from its own history's last month before that history is set aside
+
+
+def own_basis(v: dict) -> bool:
+    """The own history is on today's basis: its last month's P/B within a factor BASIS of today's. The book moves little
+    in a few months, so a larger gap says the history's share count or book isn't today's (Credicorp's fiscal years
+    carry 15 million shares against 79 million listed: an own P/B of 0.3 against 2.5); both own multiples are set aside
+    then, as inconsistent data is (rule 5). A history without a P/B, or no P/B today, isn't tested."""
+    last = next((x for x in reversed((v.get("own_series") or {}).get("pb") or []) if x and x > 0), None)
+    now = v.get("pb")
+    return not (last and now and now > 0 and max(now / last, last / now) > BASIS)
+
+
+def own_growth(f: dict, today: date) -> float | None:
+    """The trailing profit over the median of the profits its own P/E's median months read (combine.window_ratio): each
+    month of the last WINDOW takes the fiscal year then public (its filing, else 90 days after its end, as
+    sheet.own_multiples); the measurement read the snapshots' trailing profits (backtest/combine.py)."""
+    years = sorted((pd.Timestamp(y["period"][:10]) + pd.Timedelta(days=90), y.get("ni")) for y in f.get("history") or []
+                   if y.get("period"))
+    end = pd.Timestamp((f.get("built") or today.isoformat())[:10])
+    months = pd.date_range(end=end, periods=combine.WINDOW, freq="ME")
+    profits = [next((ni for at, ni in reversed(years) if at <= m), None) for m in months]
+    return combine.window_ratio((f["valuation"]["ttm"] or {}).get("ni"), profits)
+
+
 def typed(f: dict) -> tuple[str, str]:
     """The type (value.kind_of) on the fact sheet's figures and its market's norm, the last 5-year window's median
     growth (fade.base_rates), and why."""
@@ -494,10 +520,13 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     margins = {"operating": margin, "pe_own": lower(over(profit)), "pe_peers": lower(over(ahead))}
     group, fin = relative.group_of(f, today), value.group_of(f)[0]
     groups = {group: 1.0} if group == "loss" or not near else {group: 1 - near, "loss": near}  # near 0: as a loss-maker too
-    rows = combine.rows(values, priced, fin, groups, margins, main, (bear, bull) if main else None, blend)
+    grown = own_growth(f, today)
+    fifths = {"pe_own": combine.fifth(priced, grown)}
+    rows = combine.rows(values, priced, fin, groups, margins, main, (bear, bull) if main else None, blend, fifths)
     acts = judge.checks(f, kind)
     c = combine.rate(rows, price, dividend, k["market_return"], bool(acts["widen"]))
     out |= {"main": main, "methods": found, "rows": rows, "group": group, "groups": groups, "margin": margin, "regression": reg,
+            "own_growth": {"ratio": grown, "fifth": fifths["pe_own"]},
             "fcfe_payout": fcfe_payout, "acts": acts, "scenarios": cases, "scenario_bear": bear, "scenario_bull": bull}
     c_ = f["consensus"]
     street, few = street_target(f)
@@ -511,14 +540,20 @@ def build(market: str, code: str, today: date | None = None) -> dict:
                              "families": c["families"], "uncertainty": c["uncertainty"], "combined": c, "street": seen,
                              "reason": f"只有一类方法（{name}）有实测误差，它单独看会给{c['first']}、现价在它的区间之外，没有独立的方法印证："
                                        "给不出目标价，评级持有"})
-    if c["rating"] == "不评级":
-        why = {"no_method": "这一组公司（市场、金融或非金融、规模、盈亏）没有一种估值方法的误差测过或可用",
+    if c["rating"] == "不评级":  # stage 42b: no method measured for companies like it, or a range wider than the table's
+        # widest level: the price is the best estimate there is (a large market prices most companies about right), so
+        # 持有 with low confidence and no target, page 1 leading with what the price needs; 不评级 stays for what can't be
+        # valued at all (no trustworthy price, an audit opinion or a hard red flag, no revenue, no method computed)
+        why = {"no_method": "同类公司（同市场、金融或非金融、规模、盈亏）上没有一种估值方法的误差经过检验",
                "too_wide": "各估值方法合起来的区间太宽：一半宽度超过价值的 75%，比最高一档不确定性还宽"}[c["state"]]
         if c["state"] == "no_method" and 0 < groups.get("loss", 0.0) < 1 and any(r["weight"] > 0 for r in rows):  # COVER:
             # near a profit of 0, its methods measured for the size group only, under half of it
             why = (f"净利润接近零（净利率 {pct(over(profit))}），它有 {pct(groups.get('loss', 0.0), digits=0)} 算在亏损公司一组，"
-                   "那里没有一种方法的误差测过；图中的方法只按它的规模组测过，覆盖不到一半，不足以评级")
-        return finish(out | {"rating": "不评级", "reason": why, "state": c["state"], "combined": c, "street": seen})
+                   "那里没有一种方法的误差测过；图中的方法只按它的规模组测过，覆盖不到一半")
+        d = found.get("dcf") or found.get("dcf_normal")
+        rev = {"needs": comparables.needs(f, k, d, price, k["comparables"].get("main")) if d else []}
+        return finish(out | {"rating": "持有", "reason": why + "：以现价为最好的估计，评级持有、置信度低，不给目标价",
+                             "state": c["state"], "confidence": "低", "combined": c, "street": seen, "reverse": rev})
     rating, state = c["rating"], c["state"]
     if rating == "买入" and acts["block"]:
         state, rating = "blocked", "持有"
@@ -536,8 +571,10 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     for name, x in families.items():  # what the DCF would need to reach a family that sees it the other way
         if d and name != "discounted" and own_side and x["side"] != own_side:
             x["needs"] = reverse(f, k, kind, cons, found, x["value"] * back, margin=True)
-    needs = reverse(f, k, kind, cons, found, street * back, margin=True) if street and d else {}  # what our DCF would need
-    # to reach the street's target, which it is compared with
+    counted = any(r["method"] == main and r["weight"] > 0 for r in rows)
+    needs = reverse(f, k, kind, cons, found, street * back, margin=True) if street and d and counted else {}  # what our
+    # DCF would need to reach the street's target, which it is compared with; not where the DCF has no part in our
+    # target (stage 42b: 000960's "needs" 30% growth a year spoke for a method of no weight)
     absolute = found[main].get("absolute") if main else None  # the value as it is, not set against the market's
     absolute_gap = None if absolute is None else judge.gap(absolute, price, dividend, k["market_return"])
     sections = None

@@ -45,4 +45,5 @@ uv run python -m stockreport verdict [CODE veto|confirm --until D --reason "..."
 uv run python -m stockreport cleanup [--dry-run]                    # apply storage retention
 uv run python -m backtest.bench sample|facts|values|past [--label L]  # the valuation bench (stage 36; docs/BACKTEST.md section 35)
 uv run python -m backtest.inputs remaining|peers|recovered|fade   # what stage 37's forecast inputs rest on (docs/BACKTEST.md section 36)
+uv run python -m backtest.fresh draw|table|members                # stage 42b's fresh held-out check (docs/BACKTEST.md section 42)
 uv run pytest

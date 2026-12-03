@@ -127,7 +127,7 @@ def test_nothing_jumps_where_the_net_profit_crosses_zero(monkeypatch):
     # and the P/E's weight move over the net margin, so a profit of +0 and -0 give the same value
     table = {("dcf", "201+"): NARROW, ("pe_peers", "201+"): NARROW, ("evs_peers", "201+"): (-0.3, 0.0, 0.3, 50),
              ("evs_peers", "loss"): (-0.5, -0.1, 0.4, 50)}
-    monkeypatch.setattr(combine, "measured", lambda m, market, fin, g: table.get((m, g)))
+    monkeypatch.setattr(combine, "measured", lambda m, market, fin, g, fifth=None: table.get((m, g)))
 
     def at(profit):
         near = combine.loss_share("us", profit, 1000.0)
@@ -185,3 +185,36 @@ def test_each_new_figure_says_its_view_and_date():
     assert "相对大盘" in keys["target"][0] and "一年后" in keys["target"][0] and keys["price"][0].startswith("现价（20")
     assert "一年后" in keys["target_range"][0] and "不和大盘对照" in keys["absolute_value"][0] and keys["confidence"][1] == "高"
     assert "fair_value" not in keys and "target_vs_street" not in keys
+
+
+def test_the_own_pe_is_read_by_its_profits_growth():
+    # stage 42b: the own P/E's error is measured by the fifth of the profit now over its window's median profit
+    assert combine.window_ratio(150.0, [100.0] * 40 + [None] * 20) == pytest.approx(1.5)
+    assert combine.window_ratio(150.0, [100.0] * 20 + [-5.0] * 40) is None  # under 36 months of a profit: no median
+    assert combine.window_ratio(-1.0, [100.0] * 60) is None
+    assert [combine.fifth("us", r) for r in (0.5, 0.95, 1.0, 1.5, 2.0)] == [1, 1, 2, 4, 5]  # CUTS 0.95, 1.11, 1.32, 1.74
+    one = lambda fifth: combine.rows({"pe_own": 200.0}, "us", False, {"201+": 1.0}, {"operating": 0.3}, None, None, None,
+                                     {"pe_own": fifth})[0]
+    fast, middle, none = one(5), one(3), one(None)
+    assert fast["weight"] == 0 and fast["why"] == "growth"  # the fastest fifth: 1.59 times its price on development
+    assert none["why"] == "group"  # no ratio (a short history): not measured
+    q25, _, q75, _ = combine.SPREADS["pe_own"]["us|0"]["3"]
+    assert middle["weight"] == 1 and middle["low"] == pytest.approx(200 * math.exp(-q75)) and middle["high"] == pytest.approx(200 * math.exp(-q25))
+    assert "growth" in compare.WHY
+
+
+def test_the_own_growth_reads_the_fiscal_years_then_public():
+    # each of the 60 months takes the year then public (90 days after its end); the trailing profit over their median
+    f = {"built": "2026-11-30T08:00:00", "valuation": {"ttm": {"ni": 300.0}},
+         "history": [{"period": f"{y}-12-31", "ni": ni} for y, ni in ((2020, 100.0), (2021, 100.0), (2022, 150.0),
+                                                                   (2023, 200.0), (2024, 250.0), (2025, 300.0))]}
+    # 2021-12 .. 2026-11: 2020's year 3 months, 2021's to 2024's 12 each, 2025's 9 (from 2026-03-31): the median is 200
+    assert rating.own_growth(f, date(2026, 11, 30)) == pytest.approx(1.5)
+    assert rating.own_growth(f | {"history": f["history"][-2:]}, date(2026, 11, 30)) is None  # 20 months known
+
+
+def test_an_own_history_off_todays_basis_is_set_aside():
+    # stage 42b: Credicorp's fiscal years carry 15m shares against 79m listed: its own P/B 0.47 last month, 2.52 today
+    v = {"pb": 2.52, "own_series": {"pb": [0.3, 0.29, 0.47]}}
+    assert not rating.own_basis(v) and rating.own_basis(v | {"pb": 0.8})  # within a factor of 2: kept
+    assert rating.own_basis({"pb": 2.0, "own_series": {}}) and rating.own_basis({"pb": None, "own_series": {"pb": [1.0]}})

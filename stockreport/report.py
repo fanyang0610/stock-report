@@ -21,7 +21,6 @@ from stockreport.fetch import profiles
 from stockreport.notes import SHORT, shorten
 from stockreport.render import html_to_pdf, render_html, text_summary
 from stockreport.research import record
-from stockreport.research.compare import GROWTH
 from stockreport.score import NAMES
 
 log = logging.getLogger(__name__)
@@ -363,8 +362,7 @@ def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list
         for p in cards[kind]:
             r = recent.get(p["ticker"])
             if r and r["rating"] in ("买入", "持有", "卖出") and r["rating"] != word:
-                p["research"] = f"个股报告（{r['date'][5:]}）：{r['rating']}，与本榜不同，原因见该报告" + (
-                    "；这类快速增长或亏损的公司，个股报告的评级在估值方法重建期间不可靠" if r.get("type") in GROWTH else "")
+                p["research"] = f"个股报告（{r['date'][5:]}）：{r['rating']}，与本榜不同，原因见该报告"
     return {"code": market.upper(), "name": name, "short": name.split()[0], "currency": currency, "unit": unit, "day": day,
             "expect": expect(market), "live": live(market), "field": FIELD[market], "big": lists.big_words(market),
             "sell_words": lists.sell_words(market), "sell_note": CN_SELL_NOTE if market == "cn" else "",

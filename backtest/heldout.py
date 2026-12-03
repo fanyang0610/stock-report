@@ -122,13 +122,15 @@ def interval(x: pd.Series, f, reps: int = 2000) -> str:
     return f"{np.quantile(s, .05):+.2f}..{np.quantile(s, .95):+.2f}"
 
 
-def values() -> str:
+def values(folder=None, labels: tuple = ("before", "after41"), after: str = "after41") -> str:
     """The held-out companies' values, the method before stage 36 and stage 41's, per market: what was valued, the
     ratings, why each stands, the bias and spread of ln(value / price), the coverage of the price carried a year, and
-    the size tilt."""
+    the size tilt. Stage 42b's fresh check (backtest/fresh.py) reads its own folder and codes; the last crosstab sets
+    the label before `after` against it."""
+    folder = folder or OUT
     parts = []
-    for label in ("before", "after41"):
-        v = pd.read_csv(OUT / f"values_{label}.csv", dtype={"code": str})
+    for label in labels:
+        v = pd.read_csv(folder / f"values_{label}.csv", dtype={"code": str})
         for col in ("error", "low", "high"):  # a run with no failure has no error column; before stage 41, no range
             v[col] = v[col] if col in v else np.nan
         v["vp"] = np.log(v["fair_value"] / v["price"]).where(v["fair_value"] > 0)
@@ -149,15 +151,17 @@ def values() -> str:
                          "size_rank_corr": ok["vp"].rank().corr(np.log(ok["mcap_usd"]).rank())})
         parts.append(pd.DataFrame(rows))
     text = bench.md(pd.concat(parts, ignore_index=True))
-    v = pd.read_csv(OUT / "values_after41.csv", dtype={"code": str})
+    v = pd.read_csv(folder / f"values_{after}.csv", dtype={"code": str})
     text += "\n\n" + bench.md(pd.crosstab([v["market"]], v["rating"].fillna("error")).reset_index())
     text += "\n\n" + bench.md(pd.crosstab([v["market"]], v["state"].fillna("none")).reset_index())
     text += "\n\n" + bench.md(pd.crosstab([v["market"]], v["confidence"].fillna("none")).reset_index())
-    b = pd.read_csv(OUT / "values_before.csv", dtype={"code": str}).set_index(["market", "code"])
+    base = labels[labels.index(after) - 1]
+    b = pd.read_csv(folder / f"values_{base}.csv", dtype={"code": str}).set_index(["market", "code"])
     a = v.set_index(["market", "code"])
     text += "\n\n" + bench.md(pd.crosstab([a.index.get_level_values(0), b["rating"].reindex(a.index).fillna("error")],
                                           a["rating"].fillna("error")).reset_index())
-    (OUT / "values.md").write_text(text)
+    if folder == OUT:
+        (OUT / "values.md").write_text(text)
     return text
 
 

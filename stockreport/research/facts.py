@@ -7,6 +7,7 @@ import logging
 import math
 import re
 from datetime import date
+from functools import lru_cache
 
 import pandas as pd
 
@@ -16,9 +17,12 @@ from stockreport.research import (STATEMENT, NoAnnual, cached, checks, cn, damod
                                   load, save, segments, sheet, sources, stamp, us)
 
 log = logging.getLogger(__name__)
-INSURANCE_SIC = (6300, 6399)  # SEC's SIC major group 63: insurance carriers
+BANK_SIC, INSURANCE_SIC, BROKER_SIC, REIT_SIC = (6000, 6099), (6300, 6399), 6211, 6798  # SEC's SIC: depository
+# institutions, insurance carriers, security brokers and dealers, real estate investment trusts
 QUOTE = {"cn": "CNY", "hk": "HKD", "us": "USD"}
 KINDS = {"银行": "bank", "保险": "insurer", "证券": "broker"}
+SW_CODES = {"SW4801": "银行", "SW4802": "银行", "SW4803": "银行", "SW4804": "银行", "SW4805": "银行", "SW4901": "证券",
+            "SW4902": "保险", "SW4903": "多元金融"}  # the past snapshots' 申万 codes (SW48 银行; SW49 非银金融)
 ROLE = r"董事|总经理|總經理|总裁|總裁|行政總裁|主席|董事会秘书|財務總監|财务总监|首席"
 MANAGEMENT = (rf"(辞职|辞任|辭任|辭職|聘任|委任|选举|選舉|变更|變更|更換|更换).{{0,12}}({ROLE})|({ROLE}).{{0,8}}(辞职|辞任|辭任|辭職|"
               r"变更|變更)|Director or officer change")
@@ -344,37 +348,75 @@ def results(market: str, g: dict, today: date) -> dict | None:
                          g["filings"], today)
 
 
+def official(market: str, row: dict | None, template: str | None = None) -> str | None:
+    """The market's own class of a listing: "bank", "insurer", "broker", "reit", "other" (classed, none of these) or
+    None (no class known). The US: SEC's SIC (60 depository institutions, 63 insurance carriers, which file under
+    Regulation S-X Article 9 and 7; 6211 broker-dealers; 6798 real estate investment trusts); HK: the snapshot's industry type (金融-银行, 金融-保险, 投资银行业与经纪业);
+    CN: the statements' template (Eastmoney's ORG_TYPE), else the 申万 industry (银行, 保险, 证券; the past snapshots'
+    codes: SW_CODES)."""
+    row = row or {}
+    if market == "us":
+        cik = row.get("cik")
+        if cik is None or pd.isna(cik) or not frames.SIC.exists():
+            return None
+        sic = sic_table(frames.SIC).get(str(int(cik)))
+        if sic is None or pd.isna(sic):
+            return None
+        return ("bank" if BANK_SIC[0] <= sic <= BANK_SIC[1] else "insurer" if INSURANCE_SIC[0] <= sic <= INSURANCE_SIC[1]
+                else "broker" if sic == BROKER_SIC else "reit" if sic == REIT_SIC else "other")
+    if market == "hk":
+        t = row.get("industry_type")
+        if not isinstance(t, str) or not t:
+            return None
+        return "bank" if t.startswith("金融-银行") else "insurer" if t.startswith("金融-保险") else "broker" if "经纪" in t else "other"
+    names = [SW_CODES.get(x[:6], x) for x in (template, row.get("industry")) if isinstance(x, str) and x]
+    for x in names:
+        for key, kind in KINDS.items():
+            if key in x:
+                return kind
+    return "other" if names else None
+
+
+@lru_cache(maxsize=1)
+def sic_table(path) -> dict:
+    return pd.read_csv(path, dtype={"code": str}).drop_duplicates("code").set_index("code")["sic"].to_dict()
+
+
 def carrier(market: str, code: str, snap: pd.DataFrame) -> bool:
-    """An insurance carrier by its regulator's or index's classification, so its balance sheet holds float: US SEC's
-    SIC 6300-6399 (insurance carriers, which file under Regulation S-X Article 7: net investment income and realized
-    gains are revenue captions); HK the snapshot's 金融-保险 industries. CN's 申万 保险 members are typed insurers by
-    their statements' template (KINDS)."""
+    """An insurance carrier by its regulator's or exchange's class (official), so its balance sheet holds float."""
     row = snap[snap["code"] == code] if len(snap) else snap
-    if row.empty:
-        return False
-    if market == "us" and frames.SIC.exists() and pd.notna(row["cik"].iloc[0]):
-        sic = pd.read_csv(frames.SIC, dtype={"code": str}).drop_duplicates("code").set_index("code")["sic"]
-        return INSURANCE_SIC[0] <= sic.get(str(int(row["cik"].iloc[0])), 0) <= INSURANCE_SIC[1]
-    return market == "hk" and str(row["industry_type"].iloc[0]).startswith("金融-保险")
+    return not row.empty and market != "cn" and official(market, row.iloc[0].to_dict()) == "insurer"
 
 
-def kind_of(market: str, st: pd.DataFrame, industry: str, listing_kind: str | None, sector: str | None = None,
-            floats: bool = False, op_income: bool = True) -> str:
-    """The listing's kind. `floats`: an insurance carrier (carrier()). Damodaran values financial service firms on
-    their equity, since their debt and investments are raw material ("Valuing Financial Service Firms", 2009), so a
-    carrier he files under Financials or doesn't classify (Berkshire's Diversified, his Reinsurance, a life insurer
-    under Financial Svcs.) is an insurer, valued on book, as is one without an operating income (its pretax profit
-    carries its investment gains, Article 7's revenue). One he files under an operating sector (UnitedHealth and the
-    other health insurers: Health Care) stays general, its float's assets in the business (build)."""
-    if listing_kind == "reit" or "REIT" in industry or "R.E.I.T" in industry:
+def kind_of(market: str, industry: str, sector: str | None, own: str | None, listing_kind: str | None = None,
+            op_income: bool = True) -> str:
+    """The listing's kind, one rule for a fact sheet and for the members its market's ratio and the regression read
+    (market.form; stage 42b). `own`: the market's own class (official()). Damodaran values financial service firms on
+    their equity, since their debt is raw material ("Valuing Financial Service Firms", 2009); deposits and float are
+    what a regulator classes, and his datasets file custody banks, card lenders and life insurers under catch-alls
+    (State Street: Investments & Asset Management; Capital One, Corebridge: Financial Svcs. (Non-bank & Insurance)), so:
+    - a bank or an insurer is what the market's own class says, where it has one (SIC 6022 State Street, 6029 the
+      foreign banks' ADRs; 6411 insurance brokers aren't carriers), else his industry (Bank, Insurance, Reinsurance);
+      a carrier he files under an operating sector with an operating income (UnitedHealth: Health Care) stays general,
+      its float's assets in the business (build); without an operating income its pretax profit carries investment
+      gains (Article 7's revenue): an insurer;
+    - a broker is his Brokerage & Investment Banking, or the market's broker-dealer class for a company he doesn't
+      classify (SIC 6211 also holds asset managers he files apart: BlackRock); in CN the template or 申万 decides all
+      three, as the accounts' layout follows it;
+    - anything else is general (exchanges, card networks, lenders he files as non-bank)."""
+    if listing_kind == "reit" or own == "reit" or re.search(r"REIT|R\.E\.I\.T|Real Estate Investment Trust|房地产投资信托", industry or ""):
         return "reit"
-    if market == "cn" and st["org_type"].iloc[-1] in KINDS:
-        return KINDS[st["org_type"].iloc[-1]]
-    kind = ("bank" if industry.startswith("Bank") else "insurer" if industry.startswith(("Insurance", "Reinsurance"))
-            else "broker" if industry.startswith("Brokerage") else "general")
-    if kind == "general" and floats and (sector in (None, "", "Financials") or not op_income):
-        return "insurer"
-    return kind
+    his = None if not industry else "bank" if industry.startswith("Bank") else "insurer" \
+        if industry.startswith(("Insurance", "Reinsurance")) else "broker" if industry.startswith("Brokerage") else "general"
+    if market == "cn" and own in ("bank", "insurer", "broker"):
+        return own
+    if own == "insurer":
+        return "general" if his == "general" and sector not in (None, "", "Financials") and op_income else "insurer"
+    if own == "bank" or (own is None and his in ("bank", "insurer")):
+        return own or his
+    if his == "broker" or (his is None and own == "broker"):
+        return "broker"
+    return "general"
 
 
 def consensus(market: str, g: dict, last_fy: int) -> dict:
@@ -480,8 +522,13 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     lst = listings.issuer(market, code)
     me = lst[(lst["market"] == market) & (lst["code"] == code)]
     floats = carrier(market, code, snap)
-    kind = kind_of(market, st, dam.get("industry", ""), me["kind"].iloc[0] if len(me) else None, dam.get("sector"),
-                   floats, market != "us" or g["latest"].get("op_income") is not None or a["op_income"].notna().iloc[-1])
+    row = snap[snap["code"] == code].iloc[0].to_dict() if len(snap) and (snap["code"] == code).any() else {}
+    template = st["org_type"].iloc[-1] if market == "cn" and "org_type" in st else None
+    his = {} if dam.get("inferred") else dam  # his own class only, as the members' rule reads (an industry inferred from
+    # similar companies made Cboe, SIC 6200, a broker: stage 42b)
+    kind = kind_of(market, his.get("industry", ""), his.get("sector"), official(market, row, template),
+                   me["kind"].iloc[0] if len(me) else None,
+                   market != "us" or g["latest"].get("op_income") is not None or a["op_income"].notna().iloc[-1])
     if kind in checks.FINANCIAL:  # investments and their income are a bank's or insurer's business, not set apart
         st, a = (x.assign(**{c: float("nan") for c in ("invest_income", "fv_change", "interest_income", "nonop")})
                  for x in (st, a))
