@@ -20,7 +20,7 @@ def card(row: dict, market: str, role: str) -> str:
     where = {"buy": f"评级买入，第 {rank} 名（预计跑赢大盘：评分最高的 20 只之一）", "next": "买入候补（有买入被剔除时替补）",
              "hold": f"评级持有，第 {rank} 名（评分居中、不偏涨也不偏跌：大公司里股价最稳的 10 只之一；{row.get('reason')}）",
              "hold_next": "持有候补（有持有被剔除时替补）",
-             "sell": f"评级卖出，第 {rank} 名（预计跑输大盘：{big_words(market)}中{sell_words(market)} 10 只之一"
+             "sell": f"评级卖出，第 {rank} 名（规则排最弱、历史上未证明会跑输：{big_words(market)}中{sell_words(market)} 10 只之一"
                      + (f"；{row['reason']}）" if isinstance(row.get("reason"), str) and row["reason"] else "）"),
              "research": "个股研究（你单独查询的股票，不一定在今日名单上）"}[role]
     graded = pd.notna(row.get("g_value"))

@@ -517,11 +517,11 @@ def test_cn_sell_is_low_ep_and_a_trading_surge_without_quality_or_distress(monke
     monkeypatch.setitem(CONFIG["lists"], "largest", 400)
     df = rated(20).assign(c_ep=np.linspace(-0.05, 0.14, 20))  # E/P rises with the position
     df["abturn"] = np.linspace(1.0, 2.9, 20)[::-1]  # the surge falls with the position: C0 the strongest
-    key = lists.junk(df, "cn")
-    assert key["C0"] == pytest.approx((1 / 20 + (1 - 1.0)) / 2) and key.is_monotonic_increasing
+    key = lists.junk(df, "cn")  # C0-C5 make no profit and have no normal year: tied at the bottom (stage 43)
+    assert key["C0"] == pytest.approx((3.5 / 20 + (1 - 1.0)) / 2) and key.is_monotonic_increasing
     df.loc["C0", ["f_quality", "distress"]] = [1.0, -99.0]  # sound and safe: still the first CN Sell
     assert lists.sells(df, 3, market="cn").index[0] == "C0" and lists.junk(df, "cn")["C0"] == key["C0"]
-    assert lists.junk(df.assign(abturn=np.nan), "cn")["C0"] == pytest.approx((1 / 20 + 0.5) / 2)  # turnover missing: the middle
+    assert lists.junk(df.assign(abturn=np.nan), "cn")["C0"] == pytest.approx((3.5 / 20 + 0.5) / 2)  # turnover missing: the middle
     assert lists.junk(df.assign(c_ep=np.nan), "cn")["C0"] == pytest.approx(0.25)
     # a cheap sector's dearest stock (a bank at PE 8) isn't dear: the peers' ranking (p_ep) isn't read
     bank = df.assign(c_ep=[0.125] * 2 + [0.02] * 18, p_ep=[0.0] * 2 + [1.0] * 18, abturn=1.0)
@@ -530,9 +530,29 @@ def test_cn_sell_is_low_ep_and_a_trading_surge_without_quality_or_distress(monke
         distress=9.0, mcap_rank=range(1, 21), abturn=np.linspace(3.0, 0.5, 20))
     sell = lists.sells(s, 4, market="cn")
     assert (sell["reason"] == "").all() and sell["weak"].equals(sell["risk"])
-    assert sell.loc["C0", "weak"] == "近 12 个月扣非亏损，全市场一般 PE 100.0；近一个月换手率是过去一年平均的 3.0 倍（全市场一般 1.8 倍）"
+    assert sell.loc["C0", "weak"] == "近 12 个月扣非亏损，没有足够年份的利润算正常年份，全市场一般 PE 100.0；近一个月换手率是过去一年平均的 3.0 倍（全市场一般 1.8 倍）"
     assert lists.ep_words(0.01, 0.04) == "扣非市盈率在全市场偏高（PE 100.0，全市场一般 PE 25.0）"
     assert not sell["weak"].str.contains("负债|下跌|综合风险").any()
+
+
+def test_cn_sell_reads_a_loss_on_its_normal_year_and_every_other_loss_alike(monkeypatch):
+    """Stage 43 (c): a loss-maker's E/P is its normal year's profit over the value (c_ep8), so a cyclical's trough-year
+    loss with a profitable normal year ranks by that, not as the dearest stock; a loss in a loss-making normal year (or
+    none) sits at the bottom, a deeper loss not below a shallower one (it is cheaper on sales and book, not dearer)."""
+    monkeypatch.setitem(CONFIG["lists"], "largest", 400)
+    df = rated(20).assign(c_ep=np.linspace(0.01, 0.20, 20), c_ep8=np.linspace(0.01, 0.20, 20), abturn=1.0)
+    df.loc["C10", ["c_ep", "c_ep8"]] = [-0.30, 0.12]  # a hog producer's trough year: cheap on its normal year
+    df.loc["C11", ["c_ep", "c_ep8"]] = [-0.30, -0.02]  # a deep loss in a loss-making normal year
+    df.loc["C12", ["c_ep", "c_ep8"]] = [-0.01, -0.05]  # a shallow one
+    df.loc["C13", ["c_ep", "c_ep8"]] = [-0.02, np.nan]  # no normal year
+    ep = lists.cn_ep(df)
+    assert ep["C10"] == 0.12 and ep[["C11", "C12", "C13"]].eq(0).all()
+    key = lists.junk(df, "cn")
+    assert key["C11"] == key["C12"] == key["C13"] < key["C0"] < key["C10"]  # the losses alike, below every profit
+    assert {"C11", "C12", "C13"} <= set(lists.sells(df, 3, market="cn").index) and "C10" not in lists.sells(df, 5, market="cn").index
+    assert lists.junk(df.assign(c_ep=np.nan), "cn").eq((0.5 + 1 - 10.5 / 20) / 2).all()  # E/P missing: the middle, not a loss
+    assert lists.ep_words(-0.3, 0.05, 0.12) == "近 12 个月扣非亏损，按正常年份利润 PE 8.3，全市场一般 PE 20.0"
+    assert lists.ep_words(-0.3, 0.05, -0.02) == "近 12 个月扣非亏损，正常年份也亏损，全市场一般 PE 20.0"
 
 
 def test_abnormal_turnover_is_the_months_share_turnover_over_the_years():

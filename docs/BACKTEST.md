@@ -5774,3 +5774,223 @@ taken). Findings and outcomes:
 - **The report's line on reliability** is set from sections 41 and 42 (compare.RELIABILITY, the back page), and the
   stage 32 warnings are gone (page 1 and the screening cards).
 
+
+## 43. Stage 43: CN Sell's gap explained, losses, each market's Sell rule (2026-12-04; backtest/lsy.py, backtest/sell.py, backtest/qvm.py)
+Findings S1-S3 of the 2026-11-29 review. Liu, Stambaugh and Yuan ("Size and value in China", JFE 2019; NBER w24458, read
+in full with your yes of 2026-12-03) and their published CH-4 series (Stambaugh's page, `CH_4_fac_update_20211231.csv`,
+monthly 2000-01..2021-12, kept in data/backtest/published/) were downloaded into their own folders.
+
+**(a) The reproduction.** As the paper builds it (sections 5.1 and 7.1, appendix A): A-shares of the main boards and
+the GEM (60, 00, 30); out those listed under six months, with under 120 trading days in the last 250 or under 15 in the
+last 20, and the smallest 30% by value at the month end; split at the median value and at the 30th/70th percentiles of
+E/P (losses included: the lowest E/P, so growth) and, separately, of abnormal turnover (the last 20 trading days'
+average daily volume over total shares, over the last 250 days'); six value-weighted portfolios held a month; VMG =
+½(S/V + B/V) − ½(S/G + B/G), PMO the same with low turnover long. Our data: every A-share's month-end value and shares
+from Eastmoney (data/backtest/cn_val_daily and cn_val_month, delisted names from Baostock), daily returns
+(cn_daily_dead.npz), and every name's daily volume: Baostock's for the frame's 1,822 names (stage 29), Baostock's for
+the other 2,658 to the 通达信 packages' start (`backtest.turn rest`, new, 1.9 million rows, 2026-12-03), the packages'
+after. Panel: 92 formation months 2019-01..2026-09, 3,400-5,200 names (data/backtest/lsy_cn.pkl).
+
+"The most recently reported net profit excluding nonrecurrent gains/losses" read three ways, against the published
+series over the 35 months both have (2019-02..2021-12):
+
+| E/P's profit | MKT corr. | SMB corr. | VMG corr. | VMG mean ours / published | PMO corr. | PMO mean ours / published |
+|---|---:|---:|---:|---:|---:|---:|
+| trailing 12 months | 0.996 | 0.980 | 0.955 | −0.60% / +0.25% | 0.989 | +0.04% / +0.10% |
+| the latest report's year to date | 0.996 | 0.980 | 0.972 | −0.20% / +0.25% | 0.989 | +0.04% / +0.10% |
+| **the latest quarter alone** | 0.996 | 0.980 | **0.994** | +0.13% / +0.25% | 0.989 | +0.04% / +0.10% |
+
+So the rebuild is the paper's (tracking sd 0.44% a month for VMG and MKT, 0.50% for PMO); the paper's E/P is the
+latest quarter's 扣非 profit. Not as built: our share counts are the total of all classes for the weights too (the
+paper weights by A shares; A+H banks weigh more here); a delisted name's last month ends at its last trade.
+
+The factors, mean a month (t):
+
+| | VMG | PMO | SMB |
+|---|---:|---:|---:|
+| published, 2000-2016 (the paper's years) | +1.11% (4.2) | +0.92% (3.5) | +0.82% (2.5) |
+| published, 2017-2021 (after the paper) | +1.05% (2.2) | +0.41% (1.1) | −0.54% (−1.2) |
+| rebuilt, 2019-02..2026-09 (92 months) | +0.63% (1.3) | +0.52% (1.3) | +0.35% (0.8) |
+
+By calendar year (points a year, 95% interval from the year's months), published to 2018, rebuilt from 2019:
+VMG 2017 +30.9 (+14.9, +46.9), 2018 +17.2 (−7.2, +41.5), 2019 −5.0 (−30.2, +20.2), 2020 +1.1, 2021 +8.4, 2022 +9.0,
+2023 +12.7 (−1.8, +27.1), 2024 +15.8, 2025 −0.1, 2026 (9 months) +16.3; 2000-2016 from −3.3 (2015) to +41.0 (2003),
+positive in 16 of 17. PMO 2017 +1.1, 2018 +16.5 (+5.1, +27.9), 2019 −0.5, 2020 −13.2 (−38.6, +12.1), 2021 +15.0, 2022
++20.3, 2023 +2.5, 2024 +23.8 (+6.6, +40.9), 2025 +4.5, 2026 −4.3; 2000-2016 positive in 15 of 17 (−10.8 in 2014,
+−1.9 in 2000). Every year's interval but a few includes zero: single years can't settle it. The paper's result holds
+after its sample in the published series (VMG to 2021) and, weaker, in the rebuild to 2026.
+
+**(b) From the paper to our list, one step at a time.** One measure throughout: the Sell side's return less its field's
+(the same companies and weights), points a year, before costs; 1 month = the mean month × 12, 12 months = the mean of the
+overlapping monthly cohorts; t Newey-West (0 and 11 lags). 92 cohorts for 1 month, 81 for 12 (2019-01..2025-09).
+
+| step | E/P 1m | E/P 12m | turnover 1m | turnover 12m |
+|---|---:|---:|---:|---:|
+| 0 the paper: A-shares less the smallest 30%, 2×3 with size, value weights, 30% legs, its inputs | −4.2 (−1.3) | −2.0 (−1.7) | −3.9 (−1.4) | −1.2 (−1.3) |
+| 1 the companies: the 800 largest (the history's frame) | +0.2 (0.0) | +2.0 (0.7) | −0.1 (0.0) | +0.2 (0.2) |
+| 2 the 400 largest | +1.3 (0.2) | +2.4 (0.6) | +0.6 (0.2) | +1.1 (0.7) |
+| 3 equal weights | +1.6 (0.3) | +2.1 (0.8) | −0.7 (−0.2) | +1.1 (0.9) |
+| 4 one sort (no size split) | +1.0 (0.2) | +1.7 (0.7) | −1.2 (−0.4) | +0.7 (0.6) |
+| 5 our inputs: E/P on 扣非 TTM, turnover 30 over 365 days on tradable shares | +2.8 (0.5) | +2.3 (0.8) | −2.3 (−0.7) | +0.4 (0.4) |
+
+| step (one measure: the mean of the two ranks, lists.junk before stage 43) | 1 month | 12 months |
+|---|---:|---:|
+| 6 the average of the two ranks, weakest 30% | +0.9 (0.2) | +1.2 (0.5) |
+| 7 10 names | −4.0 (−0.5) | +1.8 (0.6) |
+| 8 at most 2 a sector | −7.4 (−1.1) | +2.7 (1.2) |
+| 9a momentum's top fifth out, no buffer | | +3.5 (1.6) |
+| 9 the buffer too: the live list | −7.0 (−1.0) | +4.7 (2.1) |
+| 11 against the fund: the list less CSI 300 (price index) | | +8.8 (3.8) |
+| of which the 400, equal amounts, less CSI 300 | | +4.1 (4.6) |
+| the live list since stage 43 (a loss on its normal year) | −9.6 (−1.3) | +3.8 (1.8) |
+
+The gap, explained as far as it goes:
+- **The companies** (step 1) remove the paper's effect: across the paper's universe the Sell legs lagged in our years
+  (−4.2 and −3.9 a year over a month), among the 800 largest they don't (+0.2, −0.1), and they don't among the 400
+  either. Weights, the size split and our inputs move it by a few points within the noise.
+- **The holding period** (1 month to 12) turns the 10-name list from lagging (−7.0, t −1.0) to leading (+4.7).
+- **10 names, the cap, momentum's exclusion and the buffer** take the 12-month lead from +1.2 (the weakest 30%) to
+  +4.7: none of these steps is significant alone.
+- **The benchmark** adds +4.1: the 400 largest, equal amounts, led CSI 300 by that much (S2's +4.0).
+- **The right tail:** the live list's typical name +3.4 (1.8) over the field's median, 52% above it; without each
+  cohort's top 5% of the field's returns −1.6 (−0.9). 200 random lists under the live rules with the measure's
+  persistence (rank autocorrelation 0.79, seed 43): mean −0.1, 5th-95th −4.3 to +4.3; 3.5% at or above +4.7 (S2: 1.5%). The rule since stage 43: its typical name +2.3 (1.3), 49% above the field's median, without the top 5% −2.6 (−2.1);
+  200 random lists (autocorrelation 0.78): 8.5% at or above its +3.8.
+- **Unexplained:** with all steps the lead isn't significant, and the 1-month to 12-month flip has no explanation here
+  beyond the tail. The paper's own years can't be rebuilt (our data start in 2018); the published series covers them.
+
+**The US and HK by the same steps** (12 months, less the field, equal amounts; field = Hold's and Sell's; `sell
+markets`; the US and HK rules didn't change):
+
+| | CN before | CN since stage 43 | US | HK |
+|---|---:|---:|---:|---:|
+| weakest 30% by the live measure | +1.2 (0.5) | +1.2 (0.4) | +0.6 (0.4) | +0.5 (0.2) |
+| weakest tenth | +0.9 (0.4) | +0.6 (0.2) | +1.9 (0.7) | +2.7 (0.5) |
+| 10 names | +1.8 (0.6) | +1.2 (0.4) | +4.7 (0.7) | +4.1 (0.6) |
+| at most 2 a sector | +2.7 (1.2) | +1.3 (0.5) | +3.1 (0.6) | +3.4 (0.5) |
+| momentum's top fifth out, no buffer | +3.5 (1.6) | +2.3 (1.1) | −3.7 (−1.8) | +2.4 (0.4) |
+| the live list | +4.7 (2.1) | +3.8 (1.8) | −3.1 (−1.5) | +2.7 (0.4) |
+| its typical name less the field's | +3.4 (1.8) | +2.3 (1.3) | −6.1 (−2.6) | −1.1 (−0.2) |
+| without the field's top 5% | −1.6 (−0.9) | −2.6 (−2.1) | −7.4 (−2.5) | −7.1 (−2.4) |
+| the field, equal amounts, less the fund | +4.1 (4.6) | +4.1 (4.6) | −0.2 (−0.1) | +5.4 (2.5) |
+| the live list less the fund | +8.8 (3.8) | +7.9 (3.4) | −3.2 (−1.5) | +8.1 (0.9) |
+
+HK's Sell led its fund mostly by the benchmark (its large and mid caps, equal amounts, led the Tracker Fund by +5.4);
+the US's lagged its fund only after momentum's exclusion (+3.1 → −3.7: the year's strongest winners among the junk are
+what rose; Asness 1997's reason for the exclusion). In all three, the names without the year's top winners lag: the
+weakest names are skewed, a few rise a lot.
+
+**(c) Losses.** CN's live list (12 months, less the 400) with E/P's losses treated four ways (variants of the same
+history, run once each):
+
+| a loss's E/P | list less the field | loss-makers on the list |
+|---|---:|---:|
+| ranked by its size (before stage 43) | +4.7 (2.1) | 64% |
+| every loss tied at the bottom (the paper's sort and dummy) | +5.2 (2.5) | 64% |
+| **its normal year's profit; a loss-making normal year at the bottom, tied (stage 43)** | +3.8 (1.8) | 34% |
+| every name on its normal year | +3.2 (0.8) | 33% |
+
+Broad groups in the 400 largest, 12 months less the field (names a month): loss-makers in cyclical sectors (research's
+materials, energy and transport, 申万 有色金属, 钢铁, 基础化工, 建筑材料, 煤炭, 石油石化, 交通运输) 6.9, +3.8 (0.5);
+other loss-makers 21.7, −2.8 (−0.8); loss-makers with a profitable normal year 18.5, +0.0 (0.0); with a loss-making
+normal year or none 10.1, −2.6 (−0.5); profitable cyclicals 68.8, +3.8 (1.0); other profitable 293.2, −0.5 (−0.6). None
+is significant; the signs are what the normal year predicts (a trough year isn't a dear price), and hog producers
+(农林牧渔) aren't in the cyclical set (the research module's sectors).
+
+**(d) Candidates for each market's Sell, named before they ran** (the weakest tenth of Hold's and Sell's field, 12
+months less the field: mean (t) | typical name | share of cohorts behind; earlier and later halves of the cohorts). The
+history has no failure logit, so safety couldn't be a candidate alone.
+
+CN (81 cohorts; earlier 2019-01..2022-04, later 2022-05..2025-09):
+
+| candidate | group | earlier | later |
+|---|---|---|---|
+| live before stage 43: E/P (TTM, a loss by its size) and turnover (30/365) | weakest tenth | +5.7 (2.2) \| +7.6 \| 38% | −3.7 (−2.0) \| −5.2 \| 71% |
+| | momentum's top fifth out | +5.9 (3.1) \| +7.3 \| 32% | −3.0 (−1.3) \| −4.4 \| 63% |
+| | the 10 names | +6.3 (2.2) \| +6.2 \| 35% | +3.0 (1.0) \| +0.6 \| 44% |
+| LSY value leg: E/P on the latest quarter | weakest tenth | +4.0 (2.7) \| +2.8 \| 35% | −0.5 (−0.1) \| −2.6 \| 46% |
+| | momentum out | +5.2 (3.3) \| +4.2 \| 32% | −0.4 (−0.1) \| −2.2 \| 46% |
+| | the 10 names | +2.5 (1.3) \| +1.8 \| 42% | −7.7 (−0.9) \| −5.7 \| 56% |
+| LSY turnover leg: abnormal turnover 20/250 | weakest tenth | +2.8 (1.2) \| +3.6 \| 50% | −1.6 (−1.0) \| −2.1 \| 68% |
+| | momentum out | +3.1 (1.2) \| +3.9 \| 48% | −2.0 (−1.3) \| −2.3 \| 66% |
+| | the 10 names | +0.3 (0.1) \| +1.5 \| 57% | −3.0 (−0.8) \| −1.7 \| 66% |
+| LSY both legs, the paper's inputs, ranks averaged | weakest tenth | +5.7 (1.7) \| +7.8 \| 38% | −4.3 (−2.3) \| −5.3 \| 63% |
+| | momentum out | +5.8 (2.2) \| +7.0 \| 35% | −3.2 (−1.7) \| −4.0 \| 68% |
+| | the 10 names | +2.7 (1.3) \| +3.1 \| 45% | −1.2 (−0.8) \| −3.0 \| 56% |
+| live, losses on the normal year (c; the rule since stage 43) | weakest tenth | +4.9 (1.5) \| +5.8 \| 45% | −3.7 (−1.5) \| −5.8 \| 63% |
+| | momentum out | +5.2 (2.0) \| +6.4 \| 35% | −2.2 (−0.9) \| −4.6 \| 61% |
+| | the 10 names | +1.9 (0.9) \| +3.0 \| 52% | +5.7 (1.6) \| +1.7 \| 44% |
+| the whole score (S&P DJI's QVM worst decile) | weakest tenth | +4.1 (1.1) \| +0.4 \| 42% | −3.4 (−0.9) \| −4.3 \| 73% |
+| | momentum out | +4.2 (1.1) \| +0.6 \| 45% | −3.5 (−1.0) \| −4.4 \| 73% |
+| | the 10 names | +8.1 (2.0) \| −0.1 \| 40% | −1.8 (−0.3) \| −4.3 \| 63% |
+
+US (93 cohorts; earlier 2018-01..2021-10, later 2021-11..2025-09):
+
+| candidate | group | earlier | later |
+|---|---|---|---|
+| live: value, quality (safety at the middle) | weakest tenth | −1.0 (−0.3) \| −2.5 \| 61% | +4.7 (1.6) \| +2.1 \| 30% |
+| | momentum out | +1.2 (0.3) \| −1.3 \| 52% | −1.2 (−0.6) \| −3.0 \| 55% |
+| | the 10 names | −1.4 (−0.4) \| −6.1 \| 59% | −4.6 (−3.2) \| −6.2 \| 74% |
+| the whole score | weakest tenth | +1.3 (0.7) \| +0.3 \| 46% | −2.7 (−2.4) \| −3.4 \| 68% |
+| | momentum out | +1.5 (0.8) \| +0.5 \| 43% | −3.6 (−2.6) \| −3.9 \| 79% |
+| | the 10 names | +2.8 (0.8) \| +1.0 \| 48% | −5.6 (−2.0) \| −5.7 \| 62% |
+| value family | weakest tenth | +1.5 (0.3) \| +1.8 \| 46% | +1.5 (0.3) \| +0.7 \| 40% |
+| | momentum out | +2.5 (0.9) \| +2.7 \| 48% | −2.4 (−0.7) \| −0.2 \| 55% |
+| | the 10 names | +1.0 (0.3) \| +3.2 \| 52% | −1.8 (−0.4) \| +0.8 \| 47% |
+| quality family | weakest tenth | −5.1 (−4.3) \| −4.9 \| 87% | +5.7 (2.0) \| +5.1 \| 32% |
+| | momentum out | −4.0 (−2.2) \| −2.4 \| 80% | +3.4 (1.6) \| +3.7 \| 40% |
+| | the 10 names | −6.0 (−2.1) \| −3.9 \| 67% | −0.2 (−0.2) \| +1.0 \| 60% |
+
+HK (109 cohorts; earlier 2016-10..2021-03, later 2021-04..2025-10):
+
+| candidate | group | earlier | later |
+|---|---|---|---|
+| live: value, quality (safety at the middle) | weakest tenth | +8.0 (0.9) \| +2.1 \| 44% | −2.5 (−0.6) \| −5.4 \| 69% |
+| | momentum out | +7.0 (0.8) \| +0.1 \| 56% | −4.2 (−1.0) \| −3.3 \| 64% |
+| | the 10 names | +15.2 (1.4) \| +4.7 \| 41% | −9.6 (−2.3) \| −6.8 \| 73% |
+| the whole score | weakest tenth | +1.2 (0.3) \| −4.2 \| 54% | −3.6 (−1.4) \| −2.8 \| 65% |
+| | momentum out | +1.4 (0.4) \| −4.2 \| 54% | −3.5 (−1.3) \| −2.5 \| 65% |
+| | the 10 names | +14.2 (1.8) \| −3.7 \| 37% | −3.4 (−0.9) \| −4.5 \| 60% |
+| value family | weakest tenth | +11.2 (2.4) \| +8.8 \| 26% | −4.4 (−0.9) \| −7.1 \| 76% |
+| | momentum out | +9.4 (3.0) \| +7.7 \| 31% | −10.6 (−4.5) \| −5.5 \| 85% |
+| | the 10 names | +12.0 (2.4) \| +9.8 \| 26% | −11.6 (−4.9) \| −6.5 \| 91% |
+| quality family | weakest tenth | +6.2 (1.0) \| +0.9 \| 50% | −3.5 (−1.1) \| −3.8 \| 64% |
+| | momentum out | +4.9 (1.0) \| −2.3 \| 46% | −3.8 (−1.1) \| −3.4 \| 64% |
+| | the 10 names | +5.8 (1.2) \| +0.8 \| 54% | −7.0 (−1.7) \| −5.8 \| 71% |
+
+The choice, by the rule set before these ran (written into PLAN.md entry 43 with the results): a group shows that its names lag when, in the
+earlier half, its mean and its typical name are both below the field's; the one that lagged most is chosen and
+checked once on the later half. CN: no group lagged in the earlier half (every candidate led, +2.8 to +5.9). HK: none
+either (+1.2 to +11.2). US: the live measure's weakest tenth (−1.0, typical −2.5) and the quality family's (−5.1,
+−4.9; momentum out −4.0, −2.4) did; quality lagged most, and the later check reverses it (+5.7, t 2.0; +3.4 momentum
+out). The US's live 10 names lagged in both halves (−1.4 and −4.6, typical −6.1 and −6.2), but its group didn't
+(+4.7 later) and the 10 don't stay close to it: the lag is the draw's (momentum's exclusion, above), not the measure's.
+Every market's halves point opposite ways, so the earlier and later years are two regimes rather than a test: the
+earlier years (2016/2018/2019 to 2021-22) favoured the expensive and the weak, the later ones didn't. Neither half was
+unseen: the review of 2026-11-29 ran the whole period.
+
+**The rule after stage 43, CN's history** (stage 27's frames with c_ep8 kept; scores unchanged, largest difference 0;
+Buy, the families and the US and HK unchanged):
+
+| CN (81 windows, 2019-01..2025-09; after costs, the fund with dividends) | before (section 34) | after |
+|---|---:|---:|
+| Sell over the fund, a year | +6.4% | +5.5% |
+| windows with Sell ahead of the fund | 63% | 59% |
+| Sell's 10th / 90th percentile over the fund | −14.7 / +30.1 | −18.3 / +33.6 |
+| Sell's own mean 12-month return (fund +6.6%) | +13.0% | +12.1% |
+| Sell's volatility (fund 18.9%) | 26.6% | 30.4% |
+| Sell's largest fall, overlapping portfolio (fund −36.5%) | −40.5% | −47.8% |
+| Hold over the fund (windows ahead) | +0.6% (59%) | +0.8% (58%) |
+
+**Today's names** (the snapshot of 2026-12-03, rebuilt as a review with the 2026-12-01 ratings in the buffer; the old
+rule on the same data gives the live list but for 2 names of data drift since 12-01): out 温氏股份 and 牧原股份 (hog
+producers' trough-year losses: normal-year P/E 29.1 and 18.1), 软通动力 (a loss, normal-year P/E 29.7) and 芯原股份
+(a loss in a loss-making normal year: now tied with the other such losses, and 电子's two places go to 盛科通信 and
+华虹宏力, which trade more above their usual); in 华虹宏力 (P/E 449), 中国稀土 (123), 麦格米特 (3,200) and 斯菱智驱 (293).
+Hold unchanged.
+
+  uv run --group backtest python -m backtest.turn rest   # the other A-shares' volume, to the packages (~50 min, Baostock)
+  uv run python -m backtest.lsy panel                    # every A-share's month ends: data/backtest/lsy_cn.pkl (~5 min)
+  uv run python -m backtest.lsy factors                  # the rebuilt factors against the published ones, by year
+  uv run python -m backtest.sell steps|markets|extras|losses|candidates
+  uv run python -m backtest.qvm frame cn && uv run python -m backtest.qvm run cn

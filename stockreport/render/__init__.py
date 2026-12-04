@@ -66,7 +66,7 @@ def summary_lines(report: dict, level: int = 0) -> list[str]:
     lines = [f"{'【测试数据】' if report.get('test') else ''}{report['title']} {report['date']}"]
     if report.get("test"):
         lines.append("以下为虚构数据，仅用于测试发送。")
-    lines.append("评级：买入 = 预计跑赢大盘；持有 = 评分居中、不偏涨也不偏跌，股价较稳；卖出 = 预计跑输大盘。只看股票本身，不看持仓。")
+    lines.append("评级：买入 = 预计跑赢大盘；持有 = 评分居中、不偏涨也不偏跌，股价较稳；卖出 = 规则排在大公司里最弱的 10 只，历史上未证明会跑输。只看股票本身，不看持仓。")
     removed = [f"{m['short']} {p['short']}（{p['reason'].split('（')[0].split('：')[0]}）→ "
                f"{p.get('replaced_by') or p['status'].removeprefix('由 ').removesuffix(' 替换')}" for m in markets for p in m["removed"]]
     lines += ["审核剔除：" + "；".join(removed)] if removed else []

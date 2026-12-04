@@ -9,15 +9,16 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-42b on their branches (merged together after 42b). Next: the merge of 36-42b, then stage 43.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-42b on their branches (merged together after 42b), stage 43 on its branch (43-45 merge together after 45). Next: the merge of 36-42b, and stage 44.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
     2026-11-29 used a price from 11-20 (D1).
   - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
     backups now, once merged).
-  - CN's Sell rule doesn't follow the paper it cites (S1, S2), and the US score shows no skill in our history (S4).
-  Next: the merge of 36-42b, then stage 43.
+  - CN's Sell rule doesn't follow the paper it cites (S1, S2; explained by stage 43, once merged), and the US score
+    shows no skill in our history (S4).
+  Next: the merge of 36-42b, and stage 44.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -169,6 +170,41 @@
     Yahoo); the replies as WeChat shows them (nothing sent). 北交所 research has no daily bars at all: told so now, a
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
+
+- **Stage 43: Sell, the gap explained, losses, each market's rule (S1, S2, S3), 2026-12-04.** Nothing changes on
+  WeChat until stages 43-45 are merged; then the text at once and CN's Sell names at the month's first report. The
+  rules and reasons: "Lists", Sell, "Stage 43"; the numbers: BACKTEST.md section 43; backtest/lsy.py, backtest/sell.py.
+  - **(a) Reproduced:** Liu, Stambaugh and Yuan's VMG and PMO rebuilt as the paper builds them (read in full; every
+    A-share's month ends 2019-2026, the other 2,658 names' volume fetched from Baostock) match their published series
+    over the 35 months both have: correlation 0.994 (VMG, on the latest quarter's 扣非 profit, the paper's E/P), 0.989
+    (PMO), 0.996 (market). Published 2000-2016 VMG +1.11% a month (t 4.2), PMO +0.92% (3.5); 2017-2021 +1.05% (2.2)
+    and +0.41% (1.1); rebuilt 2019-2026 +0.63% (1.3) and +0.52% (1.3).
+  - **(b) The gap:** the paper's Sell legs lag over a month across its universe (−4.2 and −3.9 points a year, t −1.3
+    and −1.4); among the 800 or 400 largest they don't; over 12 months the 10-name list leads by +4.7 (t 2.1), of which
+    no step is significant alone; the benchmark adds +4.1. Without each year's top 5% of returns the list lags (−1.6),
+    and 3.5% of 200 random lists with the same persistence did as well. The US's lag comes from momentum's exclusion,
+    HK's lead from its benchmark. Not explained: why one month and 12 differ, beyond the right tail.
+  - **(c) Losses:** a CN loss-maker's E/P is now its normal year's profit over its value (the score's ep8); a loss in a
+    loss-making normal year sits at the bottom with every such loss (the paper's sort). The list's loss-makers fall from
+    64% to 34% of names; in the history its lead over the field goes from +4.7 to +3.8 (t 2.1 to 1.8), and without each
+    year's top 5% of returns it lags by −2.6 (t −2.1; −1.6 before).
+  - **(d) Each market's rule:** no candidate's weakest tenth lagged in the earlier half and again in the later one, in
+    any market (CN and HK: none even in the earlier half; the US quality family's −5.1 reversed to +5.7). So each
+    market keeps its rule (CN with the loss fix), and the page no longer calls Sell names expected to lag: the headings,
+    page 1, the summary, the review's card and each market's note say they are the rule's weakest names and that our
+    history hasn't shown such names lag (report.SELL_NOTE).
+  - **History rerun (CN):** Sell over the fund +6.4% → +5.5% (59% of windows ahead), volatility 30.4%; Hold +0.8%; Buy
+    and the families unchanged. **Today (2026-12-03 snapshot):** 温氏股份, 牧原股份, 软通动力 and 芯原股份 leave CN Sell;
+    华虹宏力, 中国稀土, 麦格米特 and 斯菱智驱 enter; Hold unchanged.
+  - **Stage review (Sonnet, once):** the CN live-list figures had been computed with the old rule but the command
+    then ran the new one (backtest/sell.py now keeps `before` and the rule since stage 43 apart, and the documents
+    show both: the new list +3.8, its typical name +2.3, −2.6 without the top 5%, 8.5% of random lists as good); the
+    back page still said the weakest fifth lags before saying it isn't proven (reworded as the borrowed research's
+    finding, the stage 43 result right after it); a loss-maker without a normal year ranks at the bottom (kept: its
+    trailing year is a loss, as the paper sorts it; said in lists.cn_ep and the back page); one date. All fixed.
+  - **Not done / open:** the paper's own years can't be rebuilt from our data (the published series covers them); the
+    weights use all share classes; AGENTS.md's goal line still says Sell is "expected to go down" (yours to word);
+    stage 45 rewrites the 预期 lines and folds SELL_NOTE into them.
 
 - **Stage 42b: the own history and the profit's growth; financials' types (V7, V9), 2026-12-03.** Nothing changes on
   WeChat until stages 36-42b are merged (the merge question is this stage's last). The rules and reasons: "Rating
@@ -1230,7 +1266,8 @@ momentum drive the score (fixed in stage 1 after the stage review).
   risks; a hard red flag only adds to it.
   - **CN: the A-share model's short side (stage 29; the evidence review of 2026-11-28, part 1).** In CN, Sell's measure
     is the mean of two percentiles, the lower the more a Sell: E/P on the 扣非 TTM profit among the scored market
-    (c_ep; a loss ranks at the bottom; reported profit where 扣非 is missing; among the peers until 2026-11-29, below),
+    (c_ep; reported profit where 扣非 is missing; among the peers until 2026-11-29, below; a loss on its normal year's
+    profit since stage 43, lists.cn_ep, below),
     and 1 − the percentile of abnormal turnover among the scored market (universe.abnormal_turnover: the last 30 days' average daily share turnover over
     the last 365 days', on the days traded, at least 10 and 120 of them; a day's share turnover is the 通达信 volume
     over that day's tradable A shares, Eastmoney's FREE_SHARES_A; the history reads Baostock's turn, the same ratio);
@@ -1268,6 +1305,53 @@ momentum drive the score (fixed in stage 1 after the stage review).
       倍（全市场一般 0.8 倍）: the scored market's median beside it, as the whole market's turnover moves too); no
       failure-risk line. Page 1 says A 股是市盈率高、近一个月交易比平时活跃的, the CN Sell heading 市盈率高、近一个月交易
       比平时活跃的, the back page the rule with its sources and limits.
+  - **Stage 43 (2026-12-04; BACKTEST.md section 43): the evidence, losses and each market's rule.**
+    - The reproduction. LSY's VMG and PMO rebuilt as built (the paper read in full: section 5.1, 7.1, appendix A) on
+      every A-share's month ends 2019-2026 match the authors' published CH-4 series (2000-01..2021-12) over the 35
+      months both have: VMG correlation 0.994 on the latest quarter's 扣非 profit (0.972 on the year to date, 0.955 on
+      the trailing 12 months), PMO 0.989, the market 0.996. Footnote 14 of the earlier reading is right: losses sit in
+      the growth leg, all alike.
+    - The table of steps (Sell side less its field, points a year, 1 month / 12 months): the paper E/P −4.2 / −2.0,
+      turnover −3.9 / −1.2 → the 800 largest +0.2 / +2.0 and −0.1 / +0.2 → the 400 largest +1.3 / +2.4 and +0.6 / +1.1 →
+      equal weights +1.6 / +2.1 and −0.7 / +1.1 → no size split +1.0 / +1.7 and −1.2 / +0.7 → our inputs (TTM, 30/365
+      on tradable shares) +2.8 / +2.3 and −2.3 / +0.4 → the two ranks averaged, weakest 30% +0.9 / +1.2 → 10 names
+      −4.0 / +1.8 → 2 a sector −7.4 / +2.7 → momentum out, the buffer (the live list) −7.0 / +4.7 → against CSI 300 +8.8
+      (the 400 equal-weighted +4.1). The companies remove the paper's effect; the 12 months turn the list's lag into a
+      lead; the rest is within the noise; the right tail carries the lead (without each year's top 5%: −1.6).
+    - Every variant tried: E/P's profit three ways (above); the steps above for CN; the same steps from the group to the
+      fund for the US and HK; the live list's typical name (+3.4), without the top 5% (−1.6), 200 random lists (3.5% as
+      good); losses four ways (by size +4.7, tied +5.2, normal year +3.8, normal year for all +3.2); the same steps on
+      the rule since stage 43 (its list +3.8 over 12 months, −9.6 over one); six broad loss and
+      cyclical groups; six CN candidates and four each for the US and HK, each as its weakest tenth, without momentum's
+      top fifth and as its 10 names, in two halves. All in BACKTEST.md section 43.
+    - Losses (the fix). A loss can't be ordered by E/P: a deeper loss for the price is a cheaper stock on sales and book
+      (S1), and a cyclical's trough year isn't its normal price. A loss-maker is ranked on its normal year's profit over
+      its value (c_ep8, the score's ep8: the 5-8-year average ROA × today's assets; Damodaran, Investment Valuation
+      ch. 22, normalizes when the current year isn't a normal one; Anderson and Brooks 2006 on the long-run P/E); a
+      loss-making normal year, or none (under 5 fiscal years: the trailing year is still a loss), sits at the bottom,
+      tied (LSY's sort). In the history the list's lead over the field goes from +4.7 to +3.8 (without each year's top
+      5%: −1.6 to −2.6, t −2.1) and its loss-makers from 64% to 34%; loss-makers with a profitable normal year did
+      as the field (+0.0), with a loss-making one −2.6, cyclical loss-makers +3.8, other loss-makers −2.8 (none
+      significant). The card: 近 12 个月扣非亏损，按正常年份利润 PE 8.3 / 正常年份也亏损 / 没有足够年份的利润算正常年份.
+      Kept: E/P on TTM and turnover over 30 and 365 days on tradable shares (step 5 moves within the noise; TTM is the
+      year's profit the 12-month rating looks at, the tradable base is stage 29's reason), and the two ranks averaged
+      (one list needs one order; equal weights as the score's).
+    - The rule for each market, chosen as entry 43(d) says. Candidates named before they ran, with sources: CN the live
+      measure, LSY's value leg alone (E/P on the latest quarter), its turnover leg alone (20/250), both on the paper's
+      inputs, the live measure with the loss fix, and the whole score's weakest tenth (S&P DJI, "Harnessing
+      Multi-Factor Strategies Close to the Core", 2021); the US and HK the live measure, the whole score, the value
+      family and the quality family (safety alone can't be tested: the history has no failure logit). The rule set
+      before they ran: a group shows its names lag when, in the earlier half of the cohorts, its mean and its typical
+      name are both below the field's; the one that lagged most is checked once on the later half; the page calls the
+      names expected to lag only if it lags there too. Result: CN and HK, no group lagged in the earlier half; the US,
+      the quality family's tenth lagged most (−5.1, typical −4.9) and led in the later half (+5.7). The US's live 10
+      names lagged in both halves (−1.4, −4.6), its group didn't: the draw's lag (momentum's exclusion), not the
+      measure's. The halves point opposite ways in all three markets, and neither was unseen (the review ran it all).
+    - The decision. Each market keeps its rule (CN with the loss fix): no candidate has better evidence, and the rule
+      changes only for a fault or new evidence (rule 12). The page doesn't call the names expected to lag: 卖出 =
+      规则排在大公司里最弱的 10 只，历史检验没有证明它们会跑输大盘 (page 1, the summary, each heading 规则排最弱（未证明会
+      跑输）, the review's card), each market's note says why (report.SELL_NOTE), and the back page has the evidence. The
+      rating stays 卖出 and the list is still shown (rule 4).
   - **The financial sector's leverage (stage 17b; the lists check of 2026-11-15, F4).** Six US names outside the
     score's financials carry liabilities that are their product or their clients' money: Ares (71% of assets,
     consolidated funds), KKR (81%, Global Atlantic), Apollo (93%, Athene), Ameriprise (97%), Carlyle (77%), Equitable
@@ -3230,7 +3314,7 @@ How they run:
 | 41 One range, rating and target; the report pages | V7, V8 | Opus 5.5, high | turns the methods into what the report says | no |
 | 42 The held-out check | V9 | Opus 5.5, high | an independent last check before the new valuations go live | no: a method fault went to 42b |
 | 42b The own history and the profit's growth; financials' types | V7, V9 | Opus 5.5, high | fixes what the held-out check found, then checks once more on fresh companies | yes, with 36-42 (done 2026-12-03) |
-| 43 Sell: explain the gap, then rebuild the rule | S1, S2, S3 | Opus 5.5, high | reproduces a study, then changes one thing at a time | no |
+| 43 Sell: explain the gap, then rebuild the rule | S1, S2, S3 | Opus 5.5, high | reproduces a study, then changes one thing at a time | no (done 2026-12-04) |
 | 44 The US score | S4 | Opus 5.5, high | looks for a fault before any method change | no |
 | 45 What to expect, on fair comparisons; the closing check | S3, S5 | Sonnet 5.5, high | specified figures, text and documents | yes, with 43-44 |
 
@@ -3601,6 +3685,8 @@ How they run:
     reason; BACKTEST.md has the numbers; the new rule's snapshot before and after with each change explained; cards and
     page text say what the rule measures; tests for losses, cyclicals and the list; the history rerun; the closing
     steps; stage 44's card.
+    Done 2026-12-04: the Status entry "Stage 43" and "Lists", Sell, "Stage 43" (the reproduction, the steps, every
+    variant, the decision); BACKTEST.md section 43.
 
 44. **The US score** (S4). Find out why it has no skill in our history before changing anything.
     (a) **Where it is:** for each component, family and the score, the rank correlation, the mean and the typical
@@ -3630,7 +3716,8 @@ How they run:
     figure mixes two benchmarks.
     (b) **`track`** reports the same comparisons, so the live record can be read against the 预期 lines.
     (c) **The documents:** README.md and README.zh-CN.md, their sample pages, AGENTS.md, this plan and the reports' back
-    pages match what the code does. The stage 32 line on the CN Sell list goes.
+    pages match what the code does. The stage 32 line on the CN Sell list went in stage 43, replaced by each market's
+    note on its Sell evidence (report.SELL_NOTE): fold it into the Sell 预期 line here.
     (d) **The closing check:** a full daily build with Yahoo working and one with every Yahoo request blocked; a
     research report for a company of each type and market; the router messages of stage 34; the storage total; pytest.
     Nothing is sent without your yes. A short closing note lists every finding (D1-D9, V1-V9, S1-S5) as fixed, changed,

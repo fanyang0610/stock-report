@@ -73,6 +73,7 @@ def test_report_dry_run(tmp_path, monkeypatch):
     lines = summary.splitlines()
     assert lines[0] == "股票报告 2026-10-24" and len(summary.encode("utf-8")) <= 4000 and "已截断" not in summary
     assert lines[1].startswith("评级：买入 = 预计跑赢大盘；持有 = 评分居中、不偏涨也不偏跌")  # the three ratings first
+    assert "卖出 = 规则排在大公司里最弱的 10 只，历史上未证明会跑输" in lines[1]
     cn = summary.split("【A股】")[1].split("【美股】")[0]
     assert "预期：历史模拟（简化版）：买入平均每年比沪深300ETF多赚 2.5%" in cn and "买入 20 只，每只等额，持有到 2027-10-24" in cn
     assert "选股本身少赚 0.5%），最差一年 -18%，基金同期 -20%。持有少赚 0.4%、波动小于基金；卖出少赚 4.0%（70% 的时候跑输），这段模拟检验不了。" in cn
@@ -83,9 +84,10 @@ def test_report_dry_run(tmp_path, monkeypatch):
     html = (folder / "report.html").read_text(encoding="utf-8")
     assert "你的否决（至 2026-12-31）：测试否决" in html and html.count('class="card buy"') == 60  # CN, US and HK buys
     assert html.count('class="card hold"') == 30 and html.count('class="card sell"') == 30
-    cn_sells = html.split("市值前 400 只里市盈率高、近一个月交易比平时活跃的")[1].split("</section>")[0]  # CN's heading
+    cn_sells = html.split("市值前 400 只里市盈率高（亏损的按正常年份利润算）、近一个月交易比平时活跃的")[1].split("</section>")[0]
     assert "近一个月换手率是过去一年平均的" in cn_sells and "综合风险" not in cn_sells  # its parts, no failure line
-    assert report.CN_SELL_NOTE in cn_sells and html.count(report.CN_SELL_NOTE) == 1  # CN's Sell only (stage 32)
+    assert report.SELL_NOTE["cn"] in cn_sells and all(html.count(n) == 1 for n in report.SELL_NOTE.values())  # stage 43
+    assert "预计跑输大盘" not in html + summary and html.count("规则排最弱（未证明会跑输）") == 3  # no rule shown to lag (stage 43)
     assert "个股报告（10-20）：买入，与本榜不同，原因见该报告" in cn_sells and "重建期间" not in cn_sells  # stage 42b: no warning
     assert not any(w in html + summary for w in ("持仓检查", "持有建议", "复核", "继续持有", "回避"))
     assert html.index("今天要做什么") < html.index('class="card buy"') < html.index("附：方法、依据和审核规则")

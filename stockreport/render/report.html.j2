@@ -143,7 +143,7 @@
   {% else %}<p class="muted">今天没有符合条件的股票。</p>
   {% endfor %}
 
-  <h3>卖出<span class="count">{{ m.sells | length }} 只，预计跑输大盘：{{ m.big }}里{{ m.sell_words }}，复查 {{ m.recheck }}</span></h3>
+  <h3>卖出<span class="count">{{ m.sells | length }} 只，规则排最弱（未证明会跑输）：{{ m.big }}里{{ m.sell_words }}，复查 {{ m.recheck }}</span></h3>
   <p class="small muted">{{ m.expect.sell }}</p>
   {% if m.sell_note %}<p class="small warn">{{ m.sell_note }}</p>{% endif %}
   {% for p in m.sells %}

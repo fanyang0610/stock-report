@@ -56,7 +56,7 @@ from stockreport.score import score
 SIZES, HOLD = (20, 10, 5), 12
 FAMILY_COLS = [f"f_{f}" for f in signals.FAMILIES]
 KEEP = ["name", "sector", "peers", "financial", "country", "mcap_rank", "mcap", "float_value", "price", "score", "distress",
-        "vol_1y", "abturn", "c_ep"] + FAMILY_COLS
+        "vol_1y", "abturn", "c_ep", "c_ep8"] + FAMILY_COLS
 EXPECT = history.HISTORY / "expect.json"
 
 

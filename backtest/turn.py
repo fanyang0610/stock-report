@@ -4,6 +4,7 @@ for every A-share the history's frame scores, listed and delisted, 2017-12 on. O
 (data/backtest/cn_turn.csv.gz); the part file is removed once it is written.
 
   uv run --group backtest python -m backtest.turn fetch   # Baostock, ~1,800 names (resumable)
+  uv run --group backtest python -m backtest.turn rest    # stage 43: every other A-share, to the packages (~1 h)
   uv run python -m backtest.turn check                    # turnover's ratio against volume's, per month end
 """
 
@@ -18,24 +19,33 @@ from backtest.fetch import BT, write
 
 log = logging.getLogger("backtest.turn")
 PATH, PART = BT / "cn_turn.csv.gz", BT / "cn_turn.part.pkl"
+REST, REST_PART = BT / "cn_turn_rest.csv.gz", BT / "cn_turn_rest.part.pkl"  # stage 43: the other A-shares, to the packages
 FIELDS, START, END = "date,volume,turn,tradestatus", "2017-12-01", "2026-11-27"
 
 
-def _daily(job: tuple[str]) -> dict:
+def _daily(job: tuple[str, str]) -> dict:
     df = dead._query("query_history_k_data_plus", code=dead._baostock(job[0]), fields=FIELDS, start_date=START,
-                     end_date=END, frequency="d", adjustflag="3")
+                     end_date=job[1], frequency="d", adjustflag="3")
     return {"job": job, "rows": df.assign(code=job[0])}
 
 
-def fetch() -> None:
-    codes = sorted(pd.read_pickle(BT / "qvm_cn.pkl")["code"].unique())
-    done = dead._collect([(c,) for c in codes], _daily, PART)
+def fetch(rest: bool = False) -> None:
+    """The frame's names to END; `rest` (stage 43, Liu, Stambaugh and Yuan's universe): every other A-share in
+    Eastmoney's daily valuations, to the day before the 通达信 packages, which carry every name's volume after."""
+    if rest:
+        from backtest import panel
+        val = pd.concat([pd.read_csv(p, dtype={"code": str}, usecols=["code"]) for p in (BT / "cn_val_daily").glob("*.csv.gz")])
+        codes = sorted(set(val["code"][val["code"].str.match(panel.A_SHARE)]) - set(load()["code"]))
+        end, path, part = (BT / "tdx_start.txt").read_text().strip(), REST, REST_PART
+    else:
+        codes, end, path, part = sorted(pd.read_pickle(BT / "qvm_cn.pkl")["code"].unique()), END, PATH, PART
+    done = dead._collect([(c, end) for c in codes], _daily, part)
     d = pd.concat([r["rows"] for r in done if len(r["rows"])])
     d = d[d["tradestatus"] == "1"]
     for c in ("volume", "turn"):
         d[c] = pd.to_numeric(d[c], errors="coerce")
-    write(d[["date", "code", "volume", "turn"]].dropna(), PATH)
-    PART.unlink(missing_ok=True)
+    write(d[["date", "code", "volume", "turn"]].dropna(), path)
+    part.unlink(missing_ok=True)
     log.info("cn turnover: %d names, %d rows", d["code"].nunique(), len(d))
 
 
@@ -85,4 +95,4 @@ def check() -> None:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    {"fetch": fetch, "check": check}[sys.argv[1]]()
+    {"fetch": fetch, "rest": lambda: fetch(rest=True), "check": check}[sys.argv[1]]()
