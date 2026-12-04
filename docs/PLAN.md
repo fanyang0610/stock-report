@@ -222,6 +222,10 @@
     statements' indicators were refused; if Eastmoney is down altogether, an A-share without a cache still fails.
     Not fixed here (older): cn.secucode reads 北交所 920xxx codes as Shanghai's; their research stops earlier for lack of
     daily bars.
+  - **Stage 42b's CN fresh check, run once** (BACKTEST.md section 42): the 20 A-shares built (from Eastmoney) and valued
+    by the three codes. Typical gap to the price 0.21 in logs (stage 36's code 0.51, stage 42's 0.21), values above the
+    prices (median +0.16), 76% of the one-year prices inside the range; 19 持有, 1 卖出. The reports' reliability line now
+    gives A-shares 76%-79%.
 
 - **Report fixes from the live test, 2026-12-04 (outside the stages; your OK: "Yes, fix them", and "also fix the four
   report-text faults").** One research report a market built on main (36d77f9) in a copy, nothing sent (贵州茅台, 腾讯,
@@ -285,7 +289,7 @@
     check, fixed (a sheet passes Damodaran's own class only; among 303 frozen sheets only Cboe changes), not rerun.
   - **Not done / open:** CN's fresh check (rerun `fresh values` for the A-shares when Eastmoney answers; CN's held-out
     evidence is stage 42's); a research report for an A-share fails on such a day (no second source for A-share
-    statements: live on main today, not this stage's); GLLD, a Bank of Montreal note, is valued on BMO's accounts
+    statements: live on main today, not this stage's; both done 2026-12-04, above); GLLD, a Bank of Montreal note, is valued on BMO's accounts
     (an exchange-traded note mapped to its issuer: research's listings); lenders Damodaran files as non-bank (AmEx,
     Synchrony, Ally) stay general; Novo Nordisk is 买入 at 107 against 41 on its own P/E, which fell with the price on
     lower expected growth (a past-growth measure can't see that; no rule from one company); one method alone with an
