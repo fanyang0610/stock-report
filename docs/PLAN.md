@@ -223,6 +223,33 @@
     Not fixed here (older): cn.secucode reads 北交所 920xxx codes as Shanghai's; their research stops earlier for lack of
     daily bars.
 
+- **Report fixes from the live test, 2026-12-04 (outside the stages; your OK: "Yes, fix them", and "also fix the four
+  report-text faults").** One research report a market built on main (36d77f9) in a copy, nothing sent (贵州茅台, 腾讯,
+  Apple), and stage 33's test (NVDA, 688795, 00700). What changed:
+  - **A method's measured bias comes out of its value** (combine.rows: value x e^-q50 of its group's error, the method's
+    own figure kept as `uncorrected`): 腾讯's own P/E showed 532 against its own range 329-511 (its group's median +22%)
+    and the target carried that bias, which the range didn't. Bates and Granger combine unbiased estimates. Rule 12:
+    no constant is new, the medians are stage 42b's. On the 129 development companies of the bench (same frozen inputs
+    as stage 42b's after42b run; held-out not read): no rating changes; the 90 targets kept by both move by a median
+    of -2.4% (10th-90th -9.5% to +8.9%); the typical gap to the price CN 0.35 -> 0.33, US 0.19 -> 0.17, HK 0.26 -> 0.28;
+    10 lose their target and 2 gain one. 8 of the 10 are HK loss-makers on one measured group whose range was already
+    0.684 of the value either side, against a limit of 0.75: unbiased, it is wider than the widest level, so 持有 with
+    no target, as 42b rules. Apple's own P/E, its one measured method, corrected for its group's +14% sits under its
+    range: 持有 with no target (one family, entry 41(c)).
+  - **What the price needs is on the rating's basis**: the price times the market's ratio (rating.build; the street's
+    target already was), so Apple at 0.47 no longer "needs" 5 times its revenue; the absolute view keeps its own line.
+  - **Words**: EV/Sales left out at a high margin says so (WHY margin_high; it read "营业利润率太低"); the Morningstar
+    level is said as the value range's width (价值区间宽, not 不确定性高 beside 置信度高); page 1 says why the rating is
+    what it is (compare.rating_why); the football field's labels fit the frame (贵州茅台's DCF range was cut off).
+  - **Stage 33's four**: a profit change on a loss is said in words (扭亏为盈, 亏损收窄 / 扩大, 由盈转亏: 688795 read
+    -105.2%); the WeChat text has one code line for the reason and the target's make-up, the full basis in the PDF, and
+    the disclaimer is never the line cut (00700's lost its risks and disclaimer); the conclusion takes the code's reason
+    ({rating_why}); implied growth and implied margin are alternatives (a shared rule and the keys' labels), and an item
+    repeating an earlier one in its section is dropped.
+  - Tests: tests/test_research_combine.py (the bias, the reasons, page 1's line, the price's needs, the labels) and
+    tests/test_research_words.py (a change on a loss, repeats, the conclusion's reason, the disclaimer); 565 pass. Not
+    checked: DeepSeek's words with the new rules (no key in the copy), a live WeChat send.
+
 - **Stage 42b: the own history and the profit's growth; financials' types (V7, V9), 2026-12-03.** Nothing changes on
   WeChat until stages 36-42b are merged (the merge question is this stage's last). The rules and reasons: "Rating
   (code)", "Since stage 42b"; the numbers: BACKTEST.md section 42; backtest/fresh.py.
@@ -2602,6 +2629,12 @@ backtest/relative.py `groups`, BACKTEST.md section 42).
   line beside it) are shown only where that method counts in our target: where it has no weight they don't explain the
   gap, and 000960's "needs" 30% growth a year spoke for a method of no weight. The page says the target has no
   discounted part, so the method isn't used to explain the gap.
+
+**Since 2026-12-04: a method's measured bias comes out of its value before the weights** (combine.rows). Each method's
+estimate is its value x e^-q50, the median of its error in its group, so it sits inside its own range (value x e^-q75 to
+x e^-q25) and the target carries no bias the range already allows for (Bates and Granger combine unbiased estimates).
+The method's own figure stays on the page as 校正前. What today's price needs is worked out on the rating's basis, the
+price times the market's ratio, as the street's target already was.
 
 **Since stage 41: one range, rating and target from every measured method** (docs/reviews/REVIEW-2026-11-29.md, V7 and
 V8; research/combine.py; measured by backtest/combine.py, BACKTEST.md section 40). It replaces one main method with
