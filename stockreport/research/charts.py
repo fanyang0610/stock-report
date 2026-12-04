@@ -17,6 +17,11 @@ def frame(body: str, h: int = H) -> str:
             f'font-size="11">{body}</svg>')
 
 
+def text_width(s: str) -> float:
+    """A line's width at the frame's 11px: a wide character (Chinese, full-width brackets) about 11, the rest about 6.2."""
+    return sum(11.0 if ord(c) > 0x2E7F or c == "—" else 6.2 for c in s)
+
+
 def scale(lo: float, hi: float, a: float, b: float):
     span = (hi - lo) or 1
     return lambda x: a + (x - lo) / span * (b - a)
@@ -109,17 +114,22 @@ def football(val: dict, names: dict) -> str:
     marks = [val["price"]] + ([val["target"]] if val.get("target") is not None else []) + [v for r in rows for v in r[1:4] if v is not None] + ([street] if street else [])
     hi = max(marks) * 1.08
     h = PAD[1] + 26 * len(rows) + 36
-    x = scale(0, hi, LABEL, W - PAD[2] - 60)
+    texts = [f"{t:,.0f}" + (f"（{lo:,.0f} — {hi_:,.0f}）" if lo is not None and hi_ is not None else "") for _, t, lo, hi_, _ in rows]
+    right = W - PAD[2]  # the scale's right end: each value's label, written after its row's furthest point, ends in the frame
+    for (_, t, _, hi_, _), s in zip(rows, texts):  # (a fixed 60 cut 贵州茅台's "1,700（1,001 — 2,720）" at the edge)
+        end = max(t, hi_ or t)
+        if end > 0:
+            right = min(right, LABEL + (W - 4 - 6 - text_width(s) - LABEL) * hi / end)
+    x = scale(0, hi, LABEL, max(right, LABEL + 120))
     body = ""
-    for i, (label, t, lo, hi_, counts) in enumerate(rows):
+    for i, ((label, t, lo, hi_, counts), s) in enumerate(zip(rows, texts)):
         yy = PAD[1] + 10 + i * 26
         fill, last = ("#c7d2fe" if counts else "#e5e7eb"), i == len(rows) - 1
         body += f'<text x="{LABEL - 6}" y="{yy + 13}" text-anchor="end" fill="{INK if counts else GREY}">{escape(label)}</text>'
         if lo is not None and hi_ is not None:
             body += f'<rect x="{x(lo):.1f}" y="{yy}" width="{max(x(hi_) - x(lo), 1):.1f}" height="18" fill="{"#ffd8bf" if last else fill}"/>'
         body += (f'<circle cx="{x(t):.1f}" cy="{yy + 9}" r="3.5" fill="{BLUE if counts else GREY}"/>'
-                 f'<text x="{x(max(t, hi_ or t)) + 6:.1f}" y="{yy + 13}" fill="{INK}">{t:,.0f}'
-                 + (f'（{lo:,.0f} — {hi_:,.0f}）' if lo is not None and hi_ is not None else "") + '</text>')
+                 f'<text x="{x(max(t, hi_ or t)) + 6:.1f}" y="{yy + 13}" fill="{INK}">{s}</text>')
     bottom = PAD[1] + 10 + len(rows) * 26
     marks = [(v_, c_, l_) for v_, c_, l_ in ((val["price"], INK, "现价"), (val.get("target"), BLUE, "12 个月目标价"),
                                             (street, GREEN, "市场目标价")) if v_]

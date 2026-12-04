@@ -9,6 +9,10 @@ for the company's group (findings V7 and V8).
   also takes in its own scenarios (the comparable paths, the analysts' range, the moat): the wider of the two each side.
   A method whose group's error wasn't measured, or failed stage 40's limits (fewer than 10 companies, a median outside
   Morningstar's narrowest band, a middle half wider than its widest), is shown and doesn't count.
+- Its estimate: value x e^-q50, its measured median bias in its group taken out (2026-12-04, the live test of 腾讯's own
+  P/E: 532 shown against its own range of 329-511, its group's median +22%). Bates and Granger's combination is of
+  unbiased estimates, and a bias the range already allows for would otherwise stay in the target alone. The method's
+  own figure is kept as `uncorrected` and the report shows both.
 - Families: methods that share an estimate are one source of evidence, not two. Discounted (one discount rate, one
   forecast and one market ratio: only the type's main discounted method counts, the one each member was measured on),
   the market today (the closest companies' multiple and the regression: other companies' prices on the same day) and
@@ -158,6 +162,7 @@ def rows(values: dict[str, float], market: str, financial: bool, groups: dict[st
         part = share(m, market, margins.get(m, margins.get("operating"))) * (blend or {}).get(m, 1.0)
         at = sum(w for w, _ in es)
         low, high = (sum(w * x * math.exp(-e[2]) for w, e in es) / at, sum(w * x * math.exp(-e[0]) for w, e in es) / at) if es else (None, None)
+        mid = sum(w * x * math.exp(-e[1]) for w, e in es) / at if es else x  # its median bias out: inside its own range
         if m == discounted and cases:
             low, high = (min(low, cases[0]), max(high, cases[1])) if es else cases
         why = None if es else "growth" if fifths.get(m) else "group"  # its error wasn't measured for companies like this
@@ -165,9 +170,9 @@ def rows(values: dict[str, float], market: str, financial: bool, groups: dict[st
         if fam == "discounted" and m != discounted:
             why = "shared"  # the same rate, forecasts and market ratio as the main discounted method
         elif es and part <= 0:
-            why = "margin" if m in PE | {"evs_peers"} else "type"
+            why = "margin" if m in PE else "margin_high" if m == "evs_peers" else "type"  # a P/E at a margin too low, EV/Sales at one high enough for a P/E
         precision = sum(w * SIGMA ** 2 / (e[2] - e[0]) ** 2 for w, e in es if e[2] > e[0])  # a group it wasn't measured in adds none
-        out.append({"method": m, "family": fam, "target": x, "low": low, "high": high,
+        out.append({"method": m, "family": fam, "target": mid, "uncorrected": x, "low": low, "high": high,
                     "sigma": (at / precision) ** 0.5 if precision else None, "share": part, "cover": at,
                     "raw": part * precision if not why else 0.0, "why": why})
     best = {}

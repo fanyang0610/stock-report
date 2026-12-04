@@ -174,3 +174,29 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
     assert pdf.exists() and pdf.stat().st_size > 20_000
     text = report.summary(f, v, doc)
     assert len(text.encode("utf-8")) <= 4000 and f"评级：{v['rating']}" in text and "品牌和现金流强" in text
+    assert text.endswith("不构成投资建议。")  # the disclaimer is never the line cut (2026-12-04: 00700's text lost it)
+    long = doc | {"words": w | {"points": [{"title": f"要点{i}", "text": "品牌和渠道" * 30, "src": []} for i in range(40)]}}
+    cut = report.summary(f, v, long)
+    assert len(cut.encode("utf-8")) <= 4000 and "已截断" in cut and cut.endswith("不构成投资建议。")
+
+
+@pytest.mark.parametrize("now, before, said", [(100.0, 80.0, "+25.0%"), (37.7, -723.5, "扭亏为盈"), (-50.0, -100.0, "亏损收窄 50.0%"),
+                                               (-150.0, -100.0, "亏损扩大 50.0%"), (-10.0, 100.0, "由盈转亏"), (5.0, 0.0, None)])
+def test_a_profits_change_on_a_loss_is_said_in_words(now, before, said):
+    # 688795 on the live test of 2026-12-04: a 7.24亿 loss to a 0.38亿 profit over nine months read as -105.2%
+    assert words.change(now, before) == said
+
+
+def test_a_point_that_repeats_an_earlier_one_is_dropped():
+    lines = [{"type": "年报", "text": "公司依靠数据中心芯片和软件生态获得定价权"}]
+    item = lambda title, text: {"title": title, "text": text, "src": [1]}
+    log = []
+    got = words.verify({"points": [item("生态护城河", "数据中心芯片和软件生态带来定价权"), item("软件生态", "数据中心芯片和软件生态带来定价权，难以替代"),
+                                   item("客户粘性", "大客户长期合作")]}, {}, lines, set(), log)
+    assert [x["title"] for x in got["points"]] == ["生态护城河", "客户粘性"] and log[0]["why"] == "repeats an earlier item"
+    assert not words.alike("数据中心芯片带来定价权", "大客户长期合作，续约率高")
+
+
+def test_the_conclusion_takes_the_codes_reason_and_alternatives_are_said_as_such():
+    assert "{rating_why}" in words.THESIS and "不要自己另找原因" in words.THESIS
+    assert "用「或」" in words.SHARED  # implied growth or implied margin, not both (688795 wrote them as joint needs)

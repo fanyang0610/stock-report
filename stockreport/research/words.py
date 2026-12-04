@@ -47,6 +47,7 @@ SHARED = """你是卖方研究员，为一份中文个股研究报告写文字�
 3. 引用公司原话用「」括起，必须从 src 中某条来源逐字复制（至少 6 个字），不改写、不翻译、不拼接。
 4. 评级和目标价由程序给出，你不能改变；不写买入、卖出、增持、减持之类的建议词，需要时写 {rating}、{target}。
 5. 材料不足时写「材料不足以判断」，不要编造。每条 text 不超过 90 个字。
+6. 事实表里「现价隐含的营收增长」和「现价隐含的利润率」是对同一个现价的两种单独解释（只改一项，其余照我们的假设）：写的时候用「或」，不要写成两者都需要。
 只输出 JSON。"""
 
 BUSINESS = """任务：公司业务、行业、护城河和管理层（段永平、巴菲特、芒格、李录的追问）。
@@ -69,7 +70,7 @@ JSON：{"bear":[{"title":"","text":"","src":[]}]}"""
 
 THESIS = """任务：结论页和观点。程序已给出评级 {rating}、12 个月目标价 {target}（现价 {price}），预期 12 个月回报 {expected_return}，大盘的要求回报 {market_return}；目标价是几类估值方法一年后价值按实测误差加权的结果（{weights}），区间 {target_range}，置信度{confidence}；其中现金流折现是相对大盘的：同一套规则下，同组公司（同一市场、同一估值方式）的总价值是总市值的 {market_ratio}，不和大盘对照的绝对估值是 {absolute_value}；评级看目标价相对大盘的超额回报 {fair_excess}。评级状态为「方法分歧」「只有一类方法」或「不给买入」时（{rating_state}），结论要写明。
 下面附有已核对的业务、多头、空头三部分，以及程序列出的「与市场一致目标价不同的原因」和「与每日筛选的异同」。你的观点要和程序的评级一致，同时公平呈现两方。
-- conclusion：一句话结论（不超过 50 个字），写出 {rating}，说清为什么是这个评级。
+- conclusion：一句话结论（不超过 50 个字），写出 {rating}；为什么是这个评级只能照用 {rating_why}（程序算好的原因），不要自己另找原因，比如不要把持有说成看法分歧，除非 {rating_why} 这样写。
 - points（3 条）：投资要点：你综合多空两方之后支持 {rating} 的理由，每条 title + 1-2 句；不要照抄多头或空头的条目。
 - risks（3 条）：评级的风险：可能让 {rating} 出错的事（{rating} 为卖出时多是上行风险），每条 title + 1-2 句；不要照抄空头的条目。
 - outlook（2-3 条）：未来 1-3 年的展望；管理层的计划用「」引用原话。
@@ -96,6 +97,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
     lt, px, inc = f.get("latest") or {}, f["price"], ck.get("income") or {}
     upto = f"（日线{compare.bars_note(f)}）" if compare.bars_note(f) else ""  # the bars older than the price (D1)
     basis = "（按和大盘对照后的估值）" if (v.get("absolute") or {}).get("ratio") else ""  # what the street's target needs
+    needs_on = "（和大盘对照后）" if rev.get("ratio") else "（绝对估值）"  # what the price needs: the rating's basis (rating.build)
     nd = next((x for x in rev.get("needs") or [] if x.get("multiple") is not None), None)  # at the forecast's margin
     ratio = lambda a, b: a / b - 1 if a is not None and b else None
     ratings = st.get("ratings") or {}
@@ -117,7 +119,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "expected_return": ("预期 12 个月回报（含股息）", pct(v.get("expected_return"), True)),
         "market_return": ("大盘的要求回报（12 个月，同一折现率）", pct(v.get("market_return"))),
         "excess_return": ("预期 12 个月超额回报", pct(v.get("excess_return"), True)),
-        "band": ("现价相当于目标价的倍数和评级门槛（估值不确定性越大越宽）", compare.threshold(v, lead=False) if v.get("uncertainty") else None),
+        "band": ("现价相当于目标价的倍数和评级门槛（价值区间越宽，门槛越宽）", compare.threshold(v, lead=False) if v.get("uncertainty") else None),
         "bear": ("目标区间下沿（一年后）", price(v.get("bear"), q)), "bull": ("目标区间上沿（一年后）", price(v.get("bull"), q)),
         "street_target": ("市场一致目标价", price(st.get("target"), q)),
         "street_upside": ("市场目标价相对现价", pct(st.get("upside"), True)),
@@ -140,17 +142,18 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
                                      "too_wide": "区间太宽，以现价为最好的估计",
                                      "inside": "现价在目标区间之内", "blocked": "未通过质量检查，不给买入", "resolved": "各类方法一致"}.get(v.get("state"))),
         "g": ("永续增长率", pct(k.get("g"))),
-        "needs_multiple": ("现价需要的第 10 年营收（今天的倍数，绝对估值）", f"{nd['multiple']:.1f} 倍" if nd else None),
+        "needs_multiple": ("现价需要的第 10 年营收（今天的倍数）" + needs_on, f"{nd['multiple']:.1f} 倍" if nd else None),
         "needs_margin": ("达到这一营收时对应的长期营业利润率", pct(nd["margin"]) if nd else None),
         "needs_share": ("同类公司里做到这一营收的比例", pct(nd.get("share")) if nd else None),
         "paths_mean": ("现金流折现按同类公司真实营收路径平均的价值（一年后，相对大盘）", price(d.get("target"), q) if d.get("paths") else None),
         "paths_range": ("这些路径中间一半结果的范围", f"{price(middle[0], q)} 至 {price(middle[1], q)}" if middle else None),
-        "implied_wacc": ("现价隐含的资本成本（绝对估值）", pct(rev.get("implied_wacc"))),
-        "implied_growth": ("现价隐含的未来 5 年营收年增长（绝对估值）", pct(rev.get("implied_growth_5y"), True)),
-        "implied_margin": ("现价隐含的长期营业利润率（绝对估值）", pct(rev.get("implied_margin"))),
-        "implied_roe": ("现价隐含的长期 ROE（绝对估值）", pct(rev.get("implied_roe"))),
-        "implied_coe": ("现价隐含的股权成本（绝对估值）", pct(rev.get("implied_cost_equity"))),
-        "implied_div_growth": ("现价隐含的未来 5 年股息年增长（绝对估值）", pct(rev.get("implied_dividend_growth_5y"), True)),
+        "implied_wacc": ("现价隐含的资本成本" + needs_on, pct(rev.get("implied_wacc"))),
+        "rating_why": ("评级的原因（程序算好，结论照用）", compare.rating_why(v)),
+        "implied_growth": ("现价隐含的未来 5 年营收年增长（单独一项，利润率照我们的假设；和现价隐含的利润率二选一）" + needs_on, pct(rev.get("implied_growth_5y"), True)),
+        "implied_margin": ("现价隐含的长期营业利润率（单独一项，增长照我们的假设；和现价隐含的营收增长二选一）" + needs_on, pct(rev.get("implied_margin"))),
+        "implied_roe": ("现价隐含的长期 ROE" + needs_on, pct(rev.get("implied_roe"))),
+        "implied_coe": ("现价隐含的股权成本" + needs_on, pct(rev.get("implied_cost_equity"))),
+        "implied_div_growth": ("现价隐含的未来 5 年股息年增长" + needs_on, pct(rev.get("implied_dividend_growth_5y"), True)),
         "street_wacc": ("市场目标价相当于的资本成本" + basis, pct(need.get("implied_wacc"))),
         "street_growth": ("市场目标价需要的 5 年营收年增长" + basis, pct(need.get("implied_growth_5y"), True)),
         "street_margin": ("市场目标价需要的长期营业利润率" + basis, pct(need.get("implied_margin"))),
@@ -182,7 +185,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "revenue_ttm": ("过去 12 个月营收", money(val["ttm"].get("revenue"), r)), "ni_ttm": ("过去 12 个月净利润", money(val["ttm"].get("ni"), r)),
         "latest_period": ("最新一期报告", f"{lt['period']}（{ {'year to date': '年初至今', 'TTM': '过去 12 个月'}.get(lt.get('basis'), lt.get('basis') or '')}）" if lt.get("period") else None),
         "latest_rev_growth": ("最新一期营收同比", pct(ratio(lt.get("revenue"), lt.get("revenue_prior")), True)),
-        "latest_ni_growth": ("最新一期净利润同比", pct(ratio(lt.get("ni"), lt.get("ni_prior")), True)),
+        "latest_ni_growth": ("最新一期净利润同比", change(lt.get("ni"), lt.get("ni_prior"))),
         "m_score": ("Beneish M 值", f"{ck['beneish']['m_score']:.2f}" if (ck.get("beneish") or {}).get("m_score") is not None else None),
         "f_score": ("Piotroski F 值", f"{ck['piotroski']['f_score']}/{ck['piotroski']['signals_known']}" if ck.get("piotroski") else None),
         "z2": ("Altman Z'' 值", f"{ck['altman']['z2']:.1f}" if (ck.get("altman") or {}).get("z2") is not None else None),
@@ -310,6 +313,23 @@ def fill(text: str, k: dict) -> str:
     return out + text[at:]
 
 
+def change(now: float | None, before: float | None) -> str | None:
+    """A profit's change on a year earlier: a percentage where the year before was a profit, else words (a percentage of
+    a loss reads backwards: 688795's 7.24亿 loss to a 0.38亿 profit read as -105.2%, the live test of 2026-12-04)."""
+    if now is None or before is None or before == 0:
+        return None
+    if before > 0:
+        return pct(now / before - 1, True) if now >= 0 else "由盈转亏"
+    return "扭亏为盈" if now >= 0 else f"亏损{'收窄' if now > before else '扩大'} {pct(abs(now / before - 1))}"
+
+
+def alike(a: str, b: str, share: float = 0.6) -> bool:
+    """Two items saying the same thing: their character pairs mostly shared (NVIDIA's report gave one point twice)."""
+    pairs = lambda t: {t[i:i + 2] for i in range(len(t) - 1)}
+    x, y = pairs(quotes.norm(a)), pairs(quotes.norm(b))
+    return bool(x and y) and len(x & y) / min(len(x), len(y)) >= share
+
+
 def verify(answer: dict, k: dict, lines: list[dict], years: set, log_to: list) -> dict:
     """The answer's items that pass check(), each {title?, text (filled), raw (with keys), src}; dropped ones logged."""
     out = {}
@@ -326,7 +346,7 @@ def verify(answer: dict, k: dict, lines: list[dict], years: set, log_to: list) -
             if not isinstance(it, dict):
                 continue
             joined = f"{it.get('title') or ''} {it.get('text') or ''}".strip()
-            why = check(joined, it.get("src"), k, lines, years)
+            why = check(joined, it.get("src"), k, lines, years) or ("repeats an earlier item" if any(alike(joined, x["raw"]) for x in kept) else None)
             if why:
                 log_to.append({"field": field, "why": why, "text": joined})
                 continue
@@ -341,7 +361,7 @@ def verify(answer: dict, k: dict, lines: list[dict], years: set, log_to: list) -
 
 
 REPAIR = """下面这些条目被程序删除了，原因附后（figure：写了来源里没有的数字，改用键名，或在 src 里引用含这个数字的来源；no source and no key：
-没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标）。
+没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标；repeats an earlier item：和同一部分前面的一条说的是同一件事，换一个不同的理由或删掉）。
 按同样的规则重写这些条目（站不住的内容可以删掉），只输出这些字段，JSON 结构不变。
 被删除的条目：
 {items}"""

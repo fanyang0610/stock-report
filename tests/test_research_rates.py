@@ -378,7 +378,8 @@ def test_the_rating_reads_a_value_against_its_markets():
 @pytest.mark.parametrize("ratio", [0.5, None])
 def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ratio):
     """rating.build with its market at half its price, and with no ratio: the rating's figures are set against the market
-    once, what is compared with them is brought back the same way, and the price's own figures stay absolute."""
+    once, what is compared with them is brought back the same way, and the price's own figures are on that basis too: the
+    price times the market's ratio (2026-12-04: on the absolute view Apple, near its target, "needed" 5 times its revenue)."""
     f = json.loads((Path(__file__).parent / "data/research_report/600519/facts.json").read_text())
     f |= {"built": DAY.isoformat(), "consensus": f["consensus"] | {"target_mean": 1700.0, "analysts": 42}}
     (tmp_path / "facts.json").write_text(json.dumps(f))
@@ -427,8 +428,9 @@ def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ra
     assert v["fair_excess"] == pytest.approx((target - price + dividend) / price - coe)
     assert v["street"]["ours_vs_street"] == pytest.approx(target / 1700 - 1)
     back = by / (1 + coe - dividend / price)
-    assert solved[0] is None and solved[1:] == pytest.approx([1700.0 * back])  # None: today's price; both families see
-    assert needed == [price]  # it above the price, so nothing to explain; what today's price needs: the absolute view
+    assert solved[0] == pytest.approx(price * by) and solved[1:] == pytest.approx([1700.0 * back])  # today's price on the
+    assert needed == [pytest.approx(price * by)]  # rating's basis; both families see it above the price: nothing to explain
+    assert v["reverse"]["ratio"] == ratio  # the page names the basis (compare.needs_basis)
     # on one basis the two agree: the street's target is above the DCF's value just when it takes a higher absolute value
     assert (1700.0 > d) == (solved[-1] > 1600.0 / (1 + coe - dividend / price))
     if ratio:  # the DCF alone (3,200 against 1,460) and the price outside its range: entry 41(c), no target, 持有
