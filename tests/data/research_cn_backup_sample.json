@@ -1,0 +1,1048 @@
+{
+ "600519": {
+  "lrb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20260417",
+       "audit_opinion": "标准无保留审计意见",
+       "data": [
+        {
+         "item_field": "BIZTOTINCO",
+         "item_value": "172054171890.910000"
+        },
+        {
+         "item_field": "BIZINCO",
+         "item_value": "168838102514.790000"
+        },
+        {
+         "item_field": "INTEINCO",
+         "item_value": "3216069376.120000"
+        },
+        {
+         "item_field": "BIZTOTCOST",
+         "item_value": "57370818034.330000"
+        },
+        {
+         "item_field": "BIZCOST",
+         "item_value": "14892277570.910000"
+        },
+        {
+         "item_field": "DEVEEXPE",
+         "item_value": "190112246.580000"
+        },
+        {
+         "item_field": "SALESEXPE",
+         "item_value": "7253499600.680000"
+        },
+        {
+         "item_field": "MANAEXPE",
+         "item_value": "8320061659.660000"
+        },
+        {
+         "item_field": "INTEINCOOPCOST",
+         "item_value": "842988240.600000"
+        },
+        {
+         "item_field": "INTERESTEXPENSE",
+         "item_value": "28734948.290000"
+        },
+        {
+         "item_field": "INVEINCO",
+         "item_value": "561176.140000"
+        },
+        {
+         "item_field": "VALUECHGLOSS",
+         "item_value": "76162597.660000"
+        },
+        {
+         "item_field": "PERPROFIT",
+         "item_value": "114808950164.240000"
+        },
+        {
+         "item_field": "TOTPROFIT",
+         "item_value": "114755261605.080000"
+        },
+        {
+         "item_field": "INCOTAXEXPE",
+         "item_value": "29444936771.410000"
+        },
+        {
+         "item_field": "PARENETP",
+         "item_value": "82320067101.680000"
+        },
+        {
+         "item_field": "MINYSHARRIGH",
+         "item_value": "2990257731.990000"
+        },
+        {
+         "item_field": "BASICEPS",
+         "item_value": "65.660000"
+        }
+       ]
+      },
+      "20250930": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20261031",
+       "audit_opinion": "",
+       "data": [
+        {
+         "item_field": "BIZTOTINCO",
+         "item_value": "130903889634.880000"
+        },
+        {
+         "item_field": "BIZINCO",
+         "item_value": "128453707655.860000"
+        },
+        {
+         "item_field": "INTEINCO",
+         "item_value": "2450181979.020000"
+        },
+        {
+         "item_field": "BIZTOTCOST",
+         "item_value": "41426154052.850000"
+        },
+        {
+         "item_field": "BIZCOST",
+         "item_value": "11183972073.770000"
+        },
+        {
+         "item_field": "DEVEEXPE",
+         "item_value": "113086640.980000"
+        },
+        {
+         "item_field": "SALESEXPE",
+         "item_value": "4478672252.480000"
+        },
+        {
+         "item_field": "MANAEXPE",
+         "item_value": "5503383668.620000"
+        },
+        {
+         "item_field": "INTEINCOOPCOST",
+         "item_value": "644763065.590000"
+        },
+        {
+         "item_field": "INTERESTEXPENSE",
+         "item_value": "6505588.510000"
+        },
+        {
+         "item_field": "INVEINCO",
+         "item_value": "59165.270000"
+        },
+        {
+         "item_field": "VALUECHGLOSS",
+         "item_value": "6956011.890000"
+        },
+        {
+         "item_field": "PERPROFIT",
+         "item_value": "89489694566.480000"
+        },
+        {
+         "item_field": "TOTPROFIT",
+         "item_value": "89403444454.680000"
+        },
+        {
+         "item_field": "INCOTAXEXPE",
+         "item_value": "22504639708.510000"
+        },
+        {
+         "item_field": "PARENETP",
+         "item_value": "64626746712.180000"
+        },
+        {
+         "item_field": "MINYSHARRIGH",
+         "item_value": "2272058033.990000"
+        },
+        {
+         "item_field": "BASICEPS",
+         "item_value": "51.530000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "fzb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20261031",
+       "audit_opinion": "标准无保留审计意见",
+       "data": [
+        {
+         "item_field": "CURFDS",
+         "item_value": "51690610946.500000"
+        },
+        {
+         "item_field": "PLAC",
+         "item_value": "99096188059.750000"
+        },
+        {
+         "item_field": "NOTESACCORECE",
+         "item_value": "2609048.490000"
+        },
+        {
+         "item_field": "ACCORECE",
+         "item_value": "2609048.490000"
+        },
+        {
+         "item_field": "INVE",
+         "item_value": "61427421796.180000"
+        },
+        {
+         "item_field": "TOTCURRASSET",
+         "item_value": "252518662398.569980"
+        },
+        {
+         "item_field": "HOLDINVEDUE",
+         "item_value": "1113032405.660000"
+        },
+        {
+         "item_field": "OTHDEBTINVEST",
+         "item_value": "3496539016.410000"
+        },
+        {
+         "item_field": "EQUIINVE",
+         "item_value": "147181873.670000"
+        },
+        {
+         "item_field": "OTHERNONCFINASSE",
+         "item_value": "4105141593.220000"
+        },
+        {
+         "item_field": "CONSPROGTOT",
+         "item_value": "2471886030.580000"
+        },
+        {
+         "item_field": "CONSPROG",
+         "item_value": "2471886030.580000"
+        },
+        {
+         "item_field": "FIXEDASSENET",
+         "item_value": "22488122304.350000"
+        },
+        {
+         "item_field": "FIXEDASSECLEATOT",
+         "item_value": "22488122304.350000"
+        },
+        {
+         "item_field": "INTAASSET",
+         "item_value": "8685618688.560000"
+        },
+        {
+         "item_field": "DEVEEXPE",
+         "item_value": "117009982.850000"
+        },
+        {
+         "item_field": "TOTASSET",
+         "item_value": "303834844021.440000"
+        },
+        {
+         "item_field": "CONTRACTLIAB",
+         "item_value": "8006739780.940000"
+        },
+        {
+         "item_field": "DUENONCLIAB",
+         "item_value": "44206237.050000"
+        },
+        {
+         "item_field": "TOTALCURRLIAB",
+         "item_value": "49610476817.810000"
+        },
+        {
+         "item_field": "LEASELIAB",
+         "item_value": "189504942.770000"
+        },
+        {
+         "item_field": "TOTLIAB",
+         "item_value": "49875590112.370000"
+        },
+        {
+         "item_field": "PAIDINCAPI",
+         "item_value": "1252270215.000000"
+        },
+        {
+         "item_field": "RESE",
+         "item_value": "50543176610.940000"
+        },
+        {
+         "item_field": "UNDIPROF",
+         "item_value": "191905148832.210000"
+        },
+        {
+         "item_field": "PARESHARRIGH",
+         "item_value": "244637811032.180000"
+        },
+        {
+         "item_field": "MINYSHARRIGH",
+         "item_value": "9321442876.890000"
+        }
+       ]
+      },
+      "20250930": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20251030",
+       "audit_opinion": "",
+       "data": [
+        {
+         "item_field": "CURFDS",
+         "item_value": "51753057846.450000"
+        },
+        {
+         "item_field": "PLAC",
+         "item_value": "135402538025.640000"
+        },
+        {
+         "item_field": "NOTESACCORECE",
+         "item_value": "5235061677.500000"
+        },
+        {
+         "item_field": "NOTESRECE",
+         "item_value": "5209529939.880000"
+        },
+        {
+         "item_field": "ACCORECE",
+         "item_value": "25531737.620000"
+        },
+        {
+         "item_field": "INVE",
+         "item_value": "55858862716.480000"
+        },
+        {
+         "item_field": "TOTCURRASSET",
+         "item_value": "256587161700.860000"
+        },
+        {
+         "item_field": "HOLDINVEDUE",
+         "item_value": "1010008247.970000"
+        },
+        {
+         "item_field": "OTHDEBTINVEST",
+         "item_value": "496798634.840000"
+        },
+        {
+         "item_field": "OTHERNONCFINASSE",
+         "item_value": "4035935007.450000"
+        },
+        {
+         "item_field": "CONSPROGTOT",
+         "item_value": "3534669471.180000"
+        },
+        {
+         "item_field": "FIXEDASSECLEATOT",
+         "item_value": "21170758112.810000"
+        },
+        {
+         "item_field": "INTAASSET",
+         "item_value": "8649225375.620000"
+        },
+        {
+         "item_field": "DEVEEXPE",
+         "item_value": "165998778.470000"
+        },
+        {
+         "item_field": "TOTASSET",
+         "item_value": "304738184929.860000"
+        },
+        {
+         "item_field": "CONTRACTLIAB",
+         "item_value": "7749027043.430000"
+        },
+        {
+         "item_field": "DUENONCLIAB",
+         "item_value": "57447774.540000"
+        },
+        {
+         "item_field": "TOTALCURRLIAB",
+         "item_value": "38763379268.530000"
+        },
+        {
+         "item_field": "LEASELIAB",
+         "item_value": "205116273.860000"
+        },
+        {
+         "item_field": "TOTLIAB",
+         "item_value": "39033160057.010000"
+        },
+        {
+         "item_field": "PAIDINCAPI",
+         "item_value": "1256197800.000000"
+        },
+        {
+         "item_field": "RESE",
+         "item_value": "48503784606.050000"
+        },
+        {
+         "item_field": "UNDIPROF",
+         "item_value": "210875009053.380000"
+        },
+        {
+         "item_field": "PARESHARRIGH",
+         "item_value": "257069964386.230000"
+        },
+        {
+         "item_field": "MINYSHARRIGH",
+         "item_value": "8635060486.620000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "llb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20260417",
+       "audit_opinion": "标准无保留审计意见",
+       "data": [
+        {
+         "item_field": "MANANETR",
+         "item_value": "61522204989.350000"
+        },
+        {
+         "item_field": "ACQUASSETCASH",
+         "item_value": "3127594916.410000"
+        }
+       ]
+      },
+      "20250930": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20261031",
+       "audit_opinion": "",
+       "data": [
+        {
+         "item_field": "MANANETR",
+         "item_value": "38196802155.270000"
+        },
+        {
+         "item_field": "ACQUASSETCASH",
+         "item_value": "2282862269.890000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "gjzb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20260417",
+       "audit_opinion": null,
+       "data": [
+        {
+         "item_field": "PARENETP",
+         "item_value": "82320067101.680000"
+        },
+        {
+         "item_field": "BIZTOTINCO",
+         "item_value": "172054171890.910000"
+        },
+        {
+         "item_field": "BIZTOTCOST",
+         "item_value": "57370818034.330000"
+        },
+        {
+         "item_field": "NPCUT",
+         "item_value": "82293107655.250000"
+        },
+        {
+         "item_field": "MANANETR",
+         "item_value": "61522204989.350000"
+        },
+        {
+         "item_field": "PARENETP",
+         "item_value": "82320067101.680000"
+        },
+        {
+         "item_field": "BIZTOTINCO",
+         "item_value": "172054171890.910000"
+        },
+        {
+         "item_field": "NPCUT",
+         "item_value": "82293107655.250000"
+        }
+       ]
+      },
+      "20250930": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20251030",
+       "audit_opinion": null,
+       "data": [
+        {
+         "item_field": "PARENETP",
+         "item_value": "64626746712.180000"
+        },
+        {
+         "item_field": "BIZTOTINCO",
+         "item_value": "130903889634.880000"
+        },
+        {
+         "item_field": "BIZTOTCOST",
+         "item_value": "41426154052.850000"
+        },
+        {
+         "item_field": "NPCUT",
+         "item_value": "64680616431.200000"
+        },
+        {
+         "item_field": "MANANETR",
+         "item_value": "38196802155.270000"
+        },
+        {
+         "item_field": "PARENETP",
+         "item_value": "64626746712.180000"
+        },
+        {
+         "item_field": "BIZTOTINCO",
+         "item_value": "130903889634.880000"
+        },
+        {
+         "item_field": "NPCUT",
+         "item_value": "64680616431.200000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "ths": {
+   "flashData": "{\"title\": [\"科目\\\\时间\", [\"*经营活动产生的现金流量净额\", \"元\", 2, false, true], [\"经营活动产生的现金流量净额\", \"元\", 0, true, true], [\"固定资产折旧、油气资产折耗、生产性生物资产折旧\", \"元\", 2, false, true], [\"无形资产摊销\", \"元\", 2, false, true], [\"长期待摊费用摊销\", \"元\", 2, false, true], [\"间接法-经营活动产生的现金流量净额\", \"元\", 2, false, true]], \"report\": [[\"2025-12-31\", \"2025-09-30\"], [\"615.22亿\", \"381.97亿\"], [\"615.22亿\", \"381.97亿\"], [\"19.49亿\", false], [\"2.90亿\", false], [\"2063.77万\", false], [\"615.22亿\", false]]}"
+  },
+  "eastmoney": {
+   "income": [
+    {
+     "REPORT_DATE": "2025-12-31 00:00:00",
+     "REPORT_TYPE": "年报",
+     "NOTICE_DATE": "2026-04-17 00:00:00",
+     "UPDATE_DATE": "2026-04-17 00:00:00",
+     "CURRENCY": "CNY",
+     "TOTAL_OPERATE_INCOME": 172054171890.91,
+     "OPERATE_INCOME": 168838102514.79,
+     "INTEREST_INCOME": 3216069376.12,
+     "OPERATE_COST": 14892277570.91,
+     "RESEARCH_EXPENSE": 190112246.58,
+     "SALE_EXPENSE": 7253499600.68,
+     "MANAGE_EXPENSE": 8320061659.66,
+     "FE_INTEREST_EXPENSE": 28734948.29,
+     "FE_INTEREST_INCOME": 842988240.6,
+     "FAIRVALUE_CHANGE_INCOME": 76162597.66,
+     "INVEST_INCOME": 561176.14,
+     "OPERATE_PROFIT": 114808950164.24,
+     "TOTAL_PROFIT": 114755261605.08,
+     "INCOME_TAX": 29444936771.41,
+     "PARENT_NETPROFIT": 82320067101.68,
+     "DEDUCT_PARENT_NETPROFIT": 82293107655.25,
+     "BASIC_EPS": 65.66,
+     "OPINION_TYPE": "标准无保留意见"
+    }
+   ],
+   "balance": [
+    {
+     "REPORT_DATE": "2025-12-31 00:00:00",
+     "REPORT_TYPE": "年报",
+     "NOTICE_DATE": "2026-04-17 00:00:00",
+     "UPDATE_DATE": "2026-10-31 00:00:00",
+     "CURRENCY": "CNY",
+     "ACCOUNTS_RECE": 2609048.49,
+     "CIP": 2471886030.58,
+     "CONTRACT_LIAB": 8006739780.94,
+     "CREDITOR_INVEST": 1113032405.66,
+     "FIXED_ASSET": 22488122304.35,
+     "INTANGIBLE_ASSET": 8685618688.56,
+     "INVENTORY": 61427421796.18,
+     "LEASE_LIAB": 189504942.77,
+     "LEND_FUND": 99096188059.75,
+     "LONG_EQUITY_INVEST": 147181873.67,
+     "MINORITY_EQUITY": 9321442876.89,
+     "MONETARYFUNDS": 51690610946.5,
+     "NONCURRENT_LIAB_1YEAR": 44206237.05,
+     "NOTE_ACCOUNTS_RECE": 2609048.49,
+     "OTHER_CREDITOR_INVEST": 3496539016.41,
+     "OTHER_NONCURRENT_FINASSET": 4105141593.22,
+     "SHARE_CAPITAL": 1252270215,
+     "SURPLUS_RESERVE": 50543176610.94,
+     "TOTAL_ASSETS": 303834844021.44,
+     "TOTAL_CURRENT_ASSETS": 252518662398.57,
+     "TOTAL_CURRENT_LIAB": 49610476817.81,
+     "TOTAL_LIABILITIES": 49875590112.37,
+     "TOTAL_PARENT_EQUITY": 244637811032.18,
+     "UNASSIGN_RPOFIT": 191905148832.21,
+     "OPINION_TYPE": "标准无保留意见"
+    }
+   ],
+   "cash": [
+    {
+     "REPORT_DATE": "2025-12-31 00:00:00",
+     "REPORT_TYPE": "年报",
+     "NOTICE_DATE": "2026-04-17 00:00:00",
+     "UPDATE_DATE": "2026-04-17 00:00:00",
+     "CURRENCY": "CNY",
+     "NETCASH_OPERATE": 61522204989.35,
+     "CONSTRUCT_LONG_ASSET": 3127594916.41,
+     "FA_IR_DEPR": 1893338311.91,
+     "IA_AMORTIZE": 289613682.99,
+     "LPE_AMORTIZE": 20637734.49,
+     "OPINION_TYPE": "标准无保留意见",
+     "USERIGHT_ASSET_AMORTIZE": 55797324.89
+    }
+   ]
+  }
+ },
+ "600036": {
+  "lrb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20260328",
+       "audit_opinion": "标准无保留审计意见",
+       "data": [
+        {
+         "item_field": "BIZINCO",
+         "item_value": "337532000000.000000"
+        },
+        {
+         "item_field": "INTEINCO",
+         "item_value": "351351000000.000000"
+        },
+        {
+         "item_field": "INTEBIZINCO",
+         "item_value": null
+        },
+        {
+         "item_field": "NETINVINCO",
+         "item_value": "36837000000.000000"
+        },
+        {
+         "item_field": "VALUECHGLOSS",
+         "item_value": "-8160000000.000000"
+        },
+        {
+         "item_field": "BIZADMINEXPEN",
+         "item_value": "107952000000.000000"
+        },
+        {
+         "item_field": "OPERPROFIT",
+         "item_value": "179252000000.000000"
+        },
+        {
+         "item_field": "TOTPROFIT",
+         "item_value": "178993000000.000000"
+        },
+        {
+         "item_field": "INCOTAX",
+         "item_value": "27867000000.000000"
+        },
+        {
+         "item_field": "NETPARECOMPPROF",
+         "item_value": "150181000000.000000"
+        },
+        {
+         "item_field": "MINYSHARRIGH",
+         "item_value": "945000000.000000"
+        },
+        {
+         "item_field": "UNDIPROF",
+         "item_value": "679808000000.000000"
+        },
+        {
+         "item_field": "BASICEPS",
+         "item_value": "5.700000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "fzb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20261031",
+       "audit_opinion": "标准无保留审计意见",
+       "data": [
+        {
+         "item_field": "PLAC",
+         "item_value": "507439000000.000000"
+        },
+        {
+         "item_field": "TRADFINASSET",
+         "item_value": "647796000000.000000"
+        },
+        {
+         "item_field": "EQUIINVE",
+         "item_value": "32914000000.000000"
+        },
+        {
+         "item_field": "OTHDEBTINVEST",
+         "item_value": "1337950000000.000000"
+        },
+        {
+         "item_field": "OTHEQUININVEST",
+         "item_value": "24424000000.000000"
+        },
+        {
+         "item_field": "CONSPROG",
+         "item_value": "59000000.000000"
+        },
+        {
+         "item_field": "FIXEDASSENET",
+         "item_value": "130642000000.000000"
+        },
+        {
+         "item_field": "INTAASSET",
+         "item_value": "6000000000.000000"
+        },
+        {
+         "item_field": "GOODWILL",
+         "item_value": "9954000000.000000"
+        },
+        {
+         "item_field": "TOTASSET",
+         "item_value": "13070523000000.000000"
+        },
+        {
+         "item_field": "CONTRACTLIAB",
+         "item_value": "3548000000.000000"
+        },
+        {
+         "item_field": "BDSPAYA",
+         "item_value": "143487000000.000000"
+        },
+        {
+         "item_field": "LEASELIAB",
+         "item_value": "11253000000.000000"
+        },
+        {
+         "item_field": "TOTLIAB",
+         "item_value": "11789624000000.000000"
+        },
+        {
+         "item_field": "CAPISTOCK",
+         "item_value": "25220000000.000000"
+        },
+        {
+         "item_field": "OTHEQUIN",
+         "item_value": "177457000000.000000"
+        },
+        {
+         "item_field": "RESE",
+         "item_value": "136270000000.000000"
+        },
+        {
+         "item_field": "UNDIPROF",
+         "item_value": "679808000000.000000"
+        },
+        {
+         "item_field": "PARECOMPSHARRIGHT",
+         "item_value": "1272875000000.000000"
+        },
+        {
+         "item_field": "MINYSHARRIGH",
+         "item_value": "8024000000.000000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "llb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20260328",
+       "audit_opinion": "标准无保留审计意见",
+       "data": [
+        {
+         "item_field": "MANANETR",
+         "item_value": "451457000000.000000"
+        },
+        {
+         "item_field": "ACQUASSETCASH",
+         "item_value": "28141000000.000000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "gjzb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20260328",
+       "audit_opinion": null,
+       "data": [
+        {
+         "item_field": "NETPARECOMPPROF",
+         "item_value": "150181000000.000000"
+        },
+        {
+         "item_field": "BIZINCO",
+         "item_value": "337532000000.000000"
+        },
+        {
+         "item_field": "NPCUT",
+         "item_value": "150007000000.000000"
+        },
+        {
+         "item_field": "GOODWILL",
+         "item_value": "9954000000.000000"
+        },
+        {
+         "item_field": "MANANETR",
+         "item_value": "451457000000.000000"
+        },
+        {
+         "item_field": "NETPARECOMPPROF",
+         "item_value": "150181000000.000000"
+        },
+        {
+         "item_field": "BIZINCO",
+         "item_value": "337532000000.000000"
+        },
+        {
+         "item_field": "NPCUT",
+         "item_value": "150007000000.000000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "ths": {
+   "flashData": "{\"title\": [\"科目\\\\时间\", [\"*经营活动产生的现金流量净额\", \"元\", 2, false, true], [\"经营活动产生的现金流量净额\", \"元\", 2, true, true], [\"固定资产折旧、油气资产折耗、生产性生物资产折旧\", \"元\", 2, false, true], [\"无形资产摊销\", \"元\", 2, false, true], [\"长期待摊费用摊销\", \"元\", 2, false, true], [\"间接法-经营活动产生的现金流量净额\", \"元\", 2, false, true]], \"report\": [[\"2025-12-31\"], [\"4514.57亿\"], [\"4514.57亿\"], [\"147.68亿\"], [\"6.24亿\"], [\"10.28亿\"], [\"4514.57亿\"]]}"
+  },
+  "eastmoney": {
+   "income": [
+    {
+     "REPORT_DATE": "2025-12-31 00:00:00",
+     "REPORT_TYPE": "年报",
+     "NOTICE_DATE": "2026-03-28 00:00:00",
+     "UPDATE_DATE": "2026-03-28 00:00:00",
+     "CURRENCY": "CNY",
+     "OPERATE_INCOME": 337532000000,
+     "INTEREST_INCOME": 351351000000,
+     "INVEST_INCOME": 36837000000,
+     "FAIRVALUE_CHANGE_INCOME": -8160000000,
+     "BUSINESS_MANAGE_EXPENSE": 107952000000,
+     "OPERATE_PROFIT": 179252000000,
+     "TOTAL_PROFIT": 178993000000,
+     "INCOME_TAX": 27867000000,
+     "PARENT_NETPROFIT": 150181000000,
+     "DEDUCT_PARENT_NETPROFIT": 150007000000,
+     "BASIC_EPS": 5.7,
+     "OPINION_TYPE": "标准无保留意见"
+    }
+   ],
+   "balance": [
+    {
+     "REPORT_DATE": "2025-12-31 00:00:00",
+     "REPORT_TYPE": "年报",
+     "NOTICE_DATE": "2026-03-28 00:00:00",
+     "UPDATE_DATE": "2026-10-31 00:00:00",
+     "CURRENCY": "CNY",
+     "LEND_FUND": 507439000000,
+     "LONG_EQUITY_INVEST": 32914000000,
+     "FIXED_ASSET": 130642000000,
+     "CIP": 59000000,
+     "INTANGIBLE_ASSET": 6000000000,
+     "GOODWILL": 9954000000,
+     "TOTAL_ASSETS": 13070523000000,
+     "BOND_PAYABLE": 143487000000,
+     "LEASE_LIAB": 11253000000,
+     "TOTAL_LIABILITIES": 11789624000000,
+     "SHARE_CAPITAL": 25220000000,
+     "OTHER_EQUITY_TOOL": 177457000000,
+     "SURPLUS_RESERVE": 136270000000,
+     "UNASSIGN_RPOFIT": 679808000000,
+     "TOTAL_PARENT_EQUITY": 1272875000000,
+     "MINORITY_EQUITY": 8024000000,
+     "OPINION_TYPE": "标准无保留意见"
+    }
+   ],
+   "cash": [
+    {
+     "REPORT_DATE": "2025-12-31 00:00:00",
+     "REPORT_TYPE": "年报",
+     "NOTICE_DATE": "2026-03-28 00:00:00",
+     "UPDATE_DATE": "2026-03-28 00:00:00",
+     "CURRENCY": "CNY",
+     "NETCASH_OPERATE": 451457000000,
+     "CONSTRUCT_LONG_ASSET": 28141000000,
+     "FA_IR_DEPR": 11023000000,
+     "IA_AMORTIZE": 624000000,
+     "LPE_AMORTIZE": 1028000000,
+     "OPINION_TYPE": "标准无保留意见",
+     "USERIGHT_ASSET_AMORTIZE": 3745000000
+    }
+   ]
+  }
+ },
+ "601318": {
+  "lrb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20260327",
+       "audit_opinion": "标准无保留审计意见",
+       "data": [
+        {
+         "item_field": "BIZINCO",
+         "item_value": "1050506000000.000000"
+        },
+        {
+         "item_field": "INSUINCOME",
+         "item_value": null
+        },
+        {
+         "item_field": "INVEINCO",
+         "item_value": "152863000000.000000"
+        },
+        {
+         "item_field": "VALUECHGLOSS",
+         "item_value": "-10379000000.000000"
+        },
+        {
+         "item_field": "BIZADMINEXPEN",
+         "item_value": "82452000000.000000"
+        },
+        {
+         "item_field": "OPERPROFIT",
+         "item_value": "187696000000.000000"
+        },
+        {
+         "item_field": "TOTPROFIT",
+         "item_value": "185590000000.000000"
+        },
+        {
+         "item_field": "INCOTAXEXPE",
+         "item_value": "27289000000.000000"
+        },
+        {
+         "item_field": "NETPARESHARPROF",
+         "item_value": "134778000000.000000"
+        },
+        {
+         "item_field": "MINYSHARRIGH",
+         "item_value": "23523000000.000000"
+        },
+        {
+         "item_field": "BASICEPS",
+         "item_value": "7.680000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ },
+ "600030": {
+  "lrb": {
+   "result": {
+    "data": {
+     "report_list": {
+      "20251231": {
+       "rType": "合并期末",
+       "rCurrency": "CNY",
+       "publish_date": "20260327",
+       "audit_opinion": "标准无保留审计意见",
+       "data": [
+        {
+         "item_field": "BIZINCO",
+         "item_value": "74854368352.850000"
+        },
+        {
+         "item_field": "NETTRADEAGENTINCO",
+         "item_value": "14753461556.470000"
+        },
+        {
+         "item_field": "INTEINCO",
+         "item_value": "20235506728.500000"
+        },
+        {
+         "item_field": "NETINVINCO",
+         "item_value": "40272248119.110000"
+        },
+        {
+         "item_field": "VALUECHGNETINCO",
+         "item_value": "-1158299209.080000"
+        },
+        {
+         "item_field": "BIZADMINEXPEN",
+         "item_value": "33114094162.210000"
+        },
+        {
+         "item_field": "OPERPROFIT",
+         "item_value": "40165451178.020000"
+        },
+        {
+         "item_field": "TOTPROFIT",
+         "item_value": "39822903030.260000"
+        },
+        {
+         "item_field": "INCOTAXEXPE",
+         "item_value": "8816223539.980000"
+        },
+        {
+         "item_field": "PARENETP",
+         "item_value": "30076100951.500000"
+        },
+        {
+         "item_field": "MINYSHARRIGH",
+         "item_value": "930578538.780000"
+        },
+        {
+         "item_field": "BASICEPS",
+         "item_value": "1.960000"
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}

@@ -197,6 +197,14 @@ def predates(path, key: str) -> bool:
     return key not in pd.read_csv(path, nrows=0).columns
 
 
+def from_backup(path) -> bool:
+    """A cached statements table built from the backup (cn.statements): reused for the day it was written only."""
+    if not path.exists():
+        return False
+    t = pd.read_csv(path, nrows=1)
+    return "source" in t and (t["source"] == "Sina").any()
+
+
 PROFILE = ("country", "business", "employees", "sector", "industry", "report_currency", "currency")  # don't go stale
 
 
@@ -231,7 +239,8 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
     if g["second"] is None:
         g["second"], g["second_missing"] = pd.DataFrame(columns=["period", "currency", "months"]), True
     if market == "cn":
-        g["statements"] = cached(f / "statements.csv.gz", R, lambda: cn.statements(code))
+        st = f / "statements.csv.gz"
+        g["statements"] = cached(st, min(R, D) if from_backup(st) else R, lambda: cn.statements(code))
         g["segments"] = cached(f / "segments.csv.gz", S, lambda: cn.segments(code))
         c = f / "consensus.json"  # refetched when written before stage 37's dated brokers
         g["consensus"] = optional(c, -1 if predates(c, "brokers") else R, lambda: cn.consensus(code, today),
@@ -338,6 +347,11 @@ def left_out(g: dict) -> list[str]:
     if (g["prices"].get("daily") is not None and "source" in g["prices"]["daily"]
             and (g["prices"]["daily"]["source"] == "Tencent").any()):
         out.append("日线来自腾讯（Yahoo 无法取得）：股息记录只含近两年")
+    st = g.get("statements")
+    if st is not None and "source" in st and (st["source"] == "Sina").any():
+        da = "折旧摊销取自同花顺" if "da" in st and st.loc[st["months"] == 12, "da"].tail(1).notna().all() \
+            else "折旧摊销无法取得（净负债/EBITDA 实为净负债/EBIT，M 值未计算）"
+        out.append(f"财务报表来自新浪财经（东方财富无法取得）：{da}，银行、保险的监管指标未列入")
     return out
 
 
@@ -668,7 +682,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         "damodaran": dam, "home": street.get("country") if g.get("foreign") else None, "business": street.get("business"), "employees": street.get("employees"),
         "price": px, "quote": quote, "valuation": valuation, "summary": sheet.summary(a, kind, market), "history": sheet.history(a, dps, kind, market, held),
         "latest": last, "progress": progress(market, g, st),
-        "audit_opinion": a.iloc[-1].get("opinion") if "opinion" in a else None,
+        "audit_opinion": op if isinstance(op := a.iloc[-1].get("opinion"), str) else None,  # NaN from a cache: none
         "checks": acct, "consensus": cons | ({"note": REIT_NOTE} if kind == "reit" else {}), "flows": g["flows"], "street": {k: street.get(k) for k in (
             "beta", "short_float", "short_ratio", "insiders", "institutions", "insider_buys_6m", "insider_sells_6m",
             "insider_net_shares_6m", "target_moves_6m", "ex_dividend")},

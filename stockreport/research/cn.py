@@ -11,8 +11,8 @@ from datetime import date, timedelta
 import pandas as pd
 
 from stockreport.fetch import Http
-from stockreport.fetch.eastmoney import datacenter
-from stockreport.research import STATEMENT, num
+from stockreport.fetch.eastmoney import MAIN_PAGE, datacenter
+from stockreport.research import STATEMENT, cn_backup, num
 
 log = logging.getLogger(__name__)
 LAYOUT = {"通用": "G", "银行": "B", "保险": "I", "证券": "S"}  # ORG_TYPE -> statement report prefix
@@ -94,13 +94,26 @@ def statement_rows(income: list[dict], balance: list[dict], cash: list[dict], ma
 
 
 def statements(code: str) -> pd.DataFrame:
+    """Eastmoney's statements; when it refuses or fails, Sina's with THS's depreciation (cn_backup), in the same columns
+    and marked by `source`, so the report says so and the next day's asks Eastmoney again (facts.gather)."""
+    try:
+        return eastmoney_statements(code).assign(source="Eastmoney")
+    except Exception as e:
+        log.warning("%s Eastmoney statements: %s; Sina's are used", code, e)
+        *parts, kind, p = cn_backup.statements(secucode(code))
+        return statement_rows(*parts, [], layout=p).assign(org_type=kind, source="Sina")
+
+
+def eastmoney_statements(code: str) -> pd.DataFrame:
     sec = f'(SECUCODE="{secucode(code)}")'
-    main = get("RPT_F10_FINANCE_MAINFINADATA", sec, "REPORT_DATE")
+    main = get("RPT_F10_FINANCE_MAINFINADATA", sec, "REPORT_DATE", page_size=MAIN_PAGE)
     if not main:
         raise RuntimeError(f"no Eastmoney statements for {code}")
     kind = main[0].get("ORG_TYPE") or "通用"
     p = LAYOUT.get(kind, "G")
     parts = [get(f"RPT_F10_FINANCE_{p}{s}", sec, "REPORT_DATE") for s in ("INCOME", "BALANCE", "CASHFLOW")]
+    if not parts[0]:
+        raise RuntimeError(f"no Eastmoney income statements for {code}")
     return statement_rows(*parts, main, layout=p).assign(org_type=kind)
 
 
