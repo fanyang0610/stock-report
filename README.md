@@ -203,7 +203,7 @@ small extracted tables are kept.
 
 | Market | Prices and quotes | Fundamentals and forecasts | Filings and news | Other |
 |---|---|---|---|---|
-| China A-shares | 通达信 TDX daily packages, Tencent quotes (cross-check) | Eastmoney datacenter (statements, valuation, consensus) | CNINFO announcements, Eastmoney news | 申万 industries, CSI 300 weights, ChinaBond 10-year yield |
+| China A-shares | 通达信 TDX daily packages, Tencent quotes (cross-check) | Eastmoney datacenter (statements, valuation, consensus); Sina and THS statements when Eastmoney fails (research) | CNINFO announcements, Eastmoney news | 申万 industries, CSI 300 weights, ChinaBond 10-year yield |
 | US | Yahoo chart API, Nasdaq screener | SEC EDGAR companyfacts (XBRL), Nasdaq consensus, Yahoo (cross-check) | SEC filing index, Yahoo news | FRED 10-year Treasury yield |
 | Hong Kong | Yahoo chart API, Tencent | Eastmoney HK tables (statements, main indicators), Yahoo consensus | HKEXnews, Eastmoney news | HKEX board lots, HK Government Bond yields |
 | Research | | Damodaran's datasets and monthly equity risk premium (country risk premiums, industry margins and debt, ratings table) | | |

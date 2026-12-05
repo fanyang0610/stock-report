@@ -206,6 +206,108 @@
     weights use all share classes; AGENTS.md's goal line still says Sell is "expected to go down" (yours to word);
     stage 45 rewrites the 预期 lines and folds SELL_NOTE into them.
 
+- **A-share statements: the cause of "9701 服务器繁忙", and a backup (outside the stages), 2026-12-04.** No valuation,
+  score or list rule changed. Rules followed: 1 (free data), 5 (never invent: a figure a source lacks stays blank and the
+  report says so), 12 (a fault fixed).
+  - **Cause.** Not a busy server: Eastmoney's 主要财务指标 (RPT_F10_FINANCE_MAINFINADATA) now refuses a page of 100 rows or
+    more with code 9701 (50 answered; 100, 200 and 500 refused, again 5 hours later; the statement tables took 200).
+    Research asked for 200, so every A-share report failed (seen 2026-12-02 and 12-03). The screening's 扣非 table asks for
+    500: it would have failed at the next open reporting period (January). Both now ask for 50 (eastmoney.MAIN_PAGE);
+    the quarter 2026-09-30 came back whole (5,806 rows in 174 s) with all 5,727 held values identical. A first run of
+    that table now takes ~2.5 hours, not 17 minutes.
+  - **Backup (research/cn_backup)**, when Eastmoney's statements or indicators fail for any reason: Sina's income
+    statement, balance sheet, cash flow and key indicators (a-stock-data §6.4) and THS's cash-flow supplement for
+    depreciation and amortization, in cn.statement_rows' columns, the layout told by the income statement's lines. Sina,
+    not THS, for the statements: exact yuan under field codes, with currency, audit opinion and publish date; THS rounds
+    to 万 / 亿. Two seconds between requests; a 401, 403 or 501 stops that host for the rest of the process. A Sina answer
+    whose latest period isn't in all three statements is refused (a missing balance sheet would value it as without debt).
+    A backup table is reused for its day only, and replaces an older Eastmoney one. Page 1 says the statements came from
+    Sina, and, when THS failed too, that depreciation is missing (net debt / EBITDA is then net debt / EBIT, and the
+    Beneish score isn't computed).
+  - **Compared** with Eastmoney's rows of the same day, the field mapping matched value by value: 600519, 601088, 000333,
+    601899, 300059 (通用), 600036, 601398 (银行), 601318, 601601 (保险), 600030 (证券); the 470 company-periods from 2015.
+    - The same in every period: currency, revenue, cost, gross profit, SG&A, R&D, operating and pretax profit, tax,
+      profit, EPS, operating cash flow, capex, assets, current assets and liabilities, liabilities, equity, minority,
+      debt, long-term debt, goodwill, intangibles, inventory, retained earnings, share capital, contract liabilities,
+      investment income. Interest expense, property, receivables and preferred stock differ in at most a few periods.
+    - Notice date: Sina stamps a period with the latest report that printed it, so it is kept only within 125 days of the
+      period's end (the latest report's, which the sheet uses), else blank. A-shares' own P/E history reads Eastmoney's
+      valuation table, not these dates.
+    - Shares: no 主要财务指标, so 股本 stands in for today's count (Zijin's par is CNY 0.1: a tenth). The sheet takes
+      today's count from the valuation table and each year's from 股本's ratios, so per-share figures are unaffected.
+    - 扣非净利润: as first reported, not restated (平安 2022: 84.2bn against 111.4bn; 太保 2022 likewise); 10 of 470
+      periods differ by over 1%, 20 by less, 3 are blank.
+    - Depreciation and amortization: THS's three lines to four significant figures, the right-of-use assets' depreciation
+      inside its fixed-asset line: equal in 104 periods, within 1% in 105, over 1% apart in 22 (ICBC 2026 Q3 +22%; banks'
+      isn't used), blank in 2, only in the backup in 4.
+    - Cash: 63 periods differ by over 1%, 11 by less. 48 are 2015 to 2019 Q1, under the old accounting standard, whose
+      trading assets Sina's line carries and Eastmoney files apart (Midea, Zijin, 东方财富, 招商银行, 中信证券); 15 are 太保 since
+      2023, whose trading assets Eastmoney counts as cash and this doesn't, as for the other insurer and the banks
+      (financial firms' cash is unused). The latest fiscal year and quarter match for every company but 太保.
+    - Not carried: banks' bad loans, provision cover, capital ratios and NIM, and insurers' solvency (blank in the
+      history table).
+    - Old periods only: construction in progress at Shenhua and Zijin in 2015 to 2018 Q1 (24); 非经营资产 in 3 (Sina's
+      own repeats); the sign of interest income in 8 (taken as positive, as interest expense is).
+    - Audit opinion in Sina's words ("标准无保留审计意见", "无法（拒绝）表示意见"): the rating's test ("标准无保留") reads both.
+    - Four other kinds from 2023 on: 688795 (listed 2025, a loss), 688082 (科创板), 301236 (创业板) and 600599 (a disclaimer
+      of opinion): every line within 1%, but 301236's preferred stock in two quarters.
+  - **With Eastmoney's statements refused**, live against Sina and THS, the fact sheet and rating of 600519, 601899,
+    601088, 600036, 601318 and 600030 built: the same ratings and targets as from Eastmoney, except Zijin's target 21.47
+    against 21.43 (old years' cash). Tests: tests/test_research_cn_backup.py on a small sample of both sources.
+  - Not covered: the fact sheet's other Eastmoney tables (valuation, segments, flows, consensus). They answered while the
+    statements' indicators were refused; if Eastmoney is down altogether, an A-share without a cache still fails.
+    Not fixed here (older): cn.secucode reads 北交所 920xxx codes as Shanghai's; their research stops earlier for lack of
+    daily bars.
+  - **Stage 42b's CN fresh check, run once** (BACKTEST.md section 42): the 20 A-shares built (from Eastmoney) and valued
+    by the three codes. Typical gap to the price 0.21 in logs (stage 36's code 0.51, stage 42's 0.21), values above the
+    prices (median +0.16), 76% of the one-year prices inside the range; 19 持有, 1 卖出. The reports' reliability line now
+    gives A-shares 76%-79%.
+
+- **Report words, second pass, 2026-12-05 (outside the stages; your OK: "Yes, fix them here").** Stage 33 retested
+  main at 4f12a58 with DeepSeek (NVDA, 00700, 688795) and found the words still contradicting the figures:
+  - **What the price asks** is given to the words as one code-written judgement (words.asks: the share of comparable
+    companies that reached the revenue the price needs, else the share that grew as fast as it implies; half or more 不高,
+    under a fifth 很高: code's reading), and a shared rule says growth expectations may be called high or low only by it.
+    NVDA's text had called them too high, twice, where 93% of comparable companies got there.
+  - **Gaps carry their direction in words** (高 22.2%, 低 31.3%: words.gap for the target against the price and against
+    the street), and a direction word before a figure that carries its own sign is rejected for the repair round
+    (words.check: 跌-45.4%, 低-31.3%; 涨跌 stays a change).
+  - **A 持有 lists a downside risk** (the risks' instruction); 688795's three risks had all been upside ones.
+  - **Repeats** are checked again after the repair round, at a lower bar (0.45 of the character pairs shared: 688795's
+    two near-identical points shared 0.52, the most alike distinct items 0.32, code's reading of three reports).
+  - **A report without a target** gives the words its reason too (compare.rating_why), which NVDA's had lacked.
+  - Checked with DeepSeek twice on stage 33's inputs (NVDA, 00700, 688795): no "too high" against a 不高, no double
+    direction, no repeats, the conclusion on code's reason, every WeChat text complete with its disclaimer (2.2-2.5 KB).
+    The checks drop more items, so a section can come out short: NVDA kept one risk in the second run (the others had
+    no source, a quote not in the sources, a repeat). Tests: tests/test_research_words.py; 585 pass.
+
+- **Report fixes from the live test, 2026-12-04 (outside the stages; your OK: "Yes, fix them", and "also fix the four
+  report-text faults").** One research report a market built on main (36d77f9) in a copy, nothing sent (贵州茅台, 腾讯,
+  Apple), and stage 33's test (NVDA, 688795, 00700). What changed:
+  - **A method's measured bias comes out of its value** (combine.rows: value x e^-q50 of its group's error, the method's
+    own figure kept as `uncorrected`): 腾讯's own P/E showed 532 against its own range 329-511 (its group's median +22%)
+    and the target carried that bias, which the range didn't. Bates and Granger combine unbiased estimates. Rule 12:
+    no constant is new, the medians are stage 42b's. On the 129 development companies of the bench (same frozen inputs
+    as stage 42b's after42b run; held-out not read): no rating changes; the 90 targets kept by both move by a median
+    of -2.4% (10th-90th -9.5% to +8.9%); the typical gap to the price CN 0.35 -> 0.33, US 0.19 -> 0.17, HK 0.26 -> 0.28;
+    10 lose their target and 2 gain one. 8 of the 10 are HK loss-makers on one measured group whose range was already
+    0.684 of the value either side, against a limit of 0.75: unbiased, it is wider than the widest level, so 持有 with
+    no target, as 42b rules. Apple's own P/E, its one measured method, corrected for its group's +14% sits under its
+    range: 持有 with no target (one family, entry 41(c)).
+  - **What the price needs is on the rating's basis**: the price times the market's ratio (rating.build; the street's
+    target already was), so Apple at 0.47 no longer "needs" 5 times its revenue; the absolute view keeps its own line.
+  - **Words**: EV/Sales left out at a high margin says so (WHY margin_high; it read "营业利润率太低"); the Morningstar
+    level is said as the value range's width (价值区间宽, not 不确定性高 beside 置信度高); page 1 says why the rating is
+    what it is (compare.rating_why); the football field's labels fit the frame (贵州茅台's DCF range was cut off).
+  - **Stage 33's four**: a profit change on a loss is said in words (扭亏为盈, 亏损收窄 / 扩大, 由盈转亏: 688795 read
+    -105.2%); the WeChat text has one code line for the reason and the target's make-up, the full basis in the PDF, and
+    the disclaimer is never the line cut (00700's lost its risks and disclaimer); the conclusion takes the code's reason
+    ({rating_why}); implied growth and implied margin are alternatives (a shared rule and the keys' labels), and an item
+    repeating an earlier one in its section is dropped.
+  - Tests: tests/test_research_combine.py (the bias, the reasons, page 1's line, the price's needs, the labels) and
+    tests/test_research_words.py (a change on a loss, repeats, the conclusion's reason, the disclaimer); 565 pass. Not
+    checked: DeepSeek's words with the new rules (no key in the copy), a live WeChat send.
+
 - **Stage 42b: the own history and the profit's growth; financials' types (V7, V9), 2026-12-03.** Nothing changes on
   WeChat until stages 36-42b are merged (the merge question is this stage's last). The rules and reasons: "Rating
   (code)", "Since stage 42b"; the numbers: BACKTEST.md section 42; backtest/fresh.py.
@@ -241,7 +343,7 @@
     check, fixed (a sheet passes Damodaran's own class only; among 303 frozen sheets only Cboe changes), not rerun.
   - **Not done / open:** CN's fresh check (rerun `fresh values` for the A-shares when Eastmoney answers; CN's held-out
     evidence is stage 42's); a research report for an A-share fails on such a day (no second source for A-share
-    statements: live on main today, not this stage's); GLLD, a Bank of Montreal note, is valued on BMO's accounts
+    statements: live on main today, not this stage's; both done 2026-12-04, above); GLLD, a Bank of Montreal note, is valued on BMO's accounts
     (an exchange-traded note mapped to its issuer: research's listings); lenders Damodaran files as non-bank (AmEx,
     Synchrony, Ally) stay general; Novo Nordisk is 买入 at 107 against 41 on its own P/E, which fell with the price on
     lower expected growth (a past-growth measure can't see that; no rule from one company); one method alone with an
@@ -1892,7 +1994,7 @@ no daily bars yet) says what is missing and when; 数据源出错 only for a req
 ### Data (stage 9; free only)
 | Data | CN | HK | US |
 |---|---|---|---|
-| Statements, 10+ years | Eastmoney F10 (as the history tables) | Eastmoney HK, Yahoo timeseries | SEC companyfacts |
+| Statements, 10+ years | Eastmoney F10 (as the history tables); Sina and THS when it fails (2026-12-04, research/cn_backup) | Eastmoney HK, Yahoo timeseries | SEC companyfacts |
 | Segments | Eastmoney 主营构成 (RPT_F10_FN_MAINOP; probed: 茅台酒 / 系列酒, 国内 / 国外) | the A line's 主营构成, else the issuer's own SEC filing, else the annual report's segment note (2026-11-13) | the 10-K's or 20-F's XBRL instance (2026-11-13) |
 | Consensus forecasts, ratings, targets | Eastmoney 盈利预测 (RPT_WEB_RESPREDICT; probed: 茅台 42 institutions, EPS to 2028), broker reports (reportapi) | Yahoo earnings trend, targets, recommendations | Nasdaq analyst API, Yahoo |
 | Filings and full reports | CNINFO | HKEXnews | EDGAR (10-K, 10-Q, 8-K, Form 4) |
@@ -2633,6 +2735,12 @@ backtest/relative.py `groups`, BACKTEST.md section 42).
   line beside it) are shown only where that method counts in our target: where it has no weight they don't explain the
   gap, and 000960's "needs" 30% growth a year spoke for a method of no weight. The page says the target has no
   discounted part, so the method isn't used to explain the gap.
+
+**Since 2026-12-04: a method's measured bias comes out of its value before the weights** (combine.rows). Each method's
+estimate is its value x e^-q50, the median of its error in its group, so it sits inside its own range (value x e^-q75 to
+x e^-q25) and the target carries no bias the range already allows for (Bates and Granger combine unbiased estimates).
+The method's own figure stays on the page as 校正前. What today's price needs is worked out on the rating's basis, the
+price times the market's ratio, as the street's target already was.
 
 **Since stage 41: one range, rating and target from every measured method** (docs/reviews/REVIEW-2026-11-29.md, V7 and
 V8; research/combine.py; measured by backtest/combine.py, BACKTEST.md section 40). It replaces one main method with
@@ -3976,7 +4084,8 @@ above).
   - 10-year yield: the ChinaBond 10-year yield as republished in Eastmoney datacenter RPTA_WEB_TREASURYYIELD (EMM00166466).
   - Not used (2026-10-17): the push2 list API (clist) and push2delay dropped every connection after ~25 requests; Eastmoney kline is the same push2 family; Tencent's adjusted kline adds dividends instead of compounding them (understates momentum); yield.chinabond.com.cn timed out.
   - 扣非 net profit per quarter (stage 1, verified 2026-10-24): Eastmoney datacenter 主要财务指标
-    RPT_F10_FINANCE_MAINFINADATA filtered by REPORT_DATE and the A-share types: KCFJCXSYJLR (year-to-date 扣非 net
+    RPT_F10_FINANCE_MAINFINADATA (pages of 50: 100 or more is refused as 9701 since 2026-12-02) filtered by
+    REPORT_DATE and the A-share types: KCFJCXSYJLR (year-to-date 扣非 net
     profit, CNY) with the first NOTICE_DATE, ~6,500 rows a quarter back to 2015 (99.4% filled for 2026-06-30), ~22 s a
     quarter. data/history/cn_deduct.csv.gz (2.9 MB, 2015-03.., and each December 31 from 2009: stage 6, the
     long-run figures' annual 扣非, ~3,000-5,400 rows a year), each period once, the open one daily.

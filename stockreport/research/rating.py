@@ -545,13 +545,14 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         # 持有 with low confidence and no target, page 1 leading with what the price needs; 不评级 stays for what can't be
         # valued at all (no trustworthy price, an audit opinion or a hard red flag, no revenue, no method computed)
         why = {"no_method": "同类公司（同市场、金融或非金融、规模、盈亏）上没有一种估值方法的误差经过检验",
-               "too_wide": "各估值方法合起来的区间太宽：一半宽度超过价值的 75%，比最高一档不确定性还宽"}[c["state"]]
+               "too_wide": "各估值方法合起来的区间太宽：一半宽度超过价值的 75%，比最宽一档还宽"}[c["state"]]
         if c["state"] == "no_method" and 0 < groups.get("loss", 0.0) < 1 and any(r["weight"] > 0 for r in rows):  # COVER:
             # near a profit of 0, its methods measured for the size group only, under half of it
             why = (f"净利润接近零（净利率 {pct(over(profit))}），它有 {pct(groups.get('loss', 0.0), digits=0)} 算在亏损公司一组，"
                    "那里没有一种方法的误差测过；图中的方法只按它的规模组测过，覆盖不到一半")
         d = found.get("dcf") or found.get("dcf_normal")
-        rev = {"needs": comparables.needs(f, k, d, price, k["comparables"].get("main")) if d else []}
+        rev = {"needs": comparables.needs(f, k, d, price * ratio, k["comparables"].get("main")) if d else [],
+               "ratio": ratio if k["market"] else None}  # the price on the rating's basis (below)
         return finish(out | {"rating": "持有", "reason": why + "：以现价为最好的估计，评级持有、置信度低，不给目标价",
                              "state": c["state"], "confidence": "低", "combined": c, "street": seen, "reverse": rev})
     rating, state = c["rating"], c["state"]
@@ -561,8 +562,13 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     expected = (target12 - price + dividend) / price
     d = found.get("dcf") or found.get("dcf_normal")
     ours = cagr(d["years"]["revenue"][4], v["ttm"]["revenue"], 5) if d else None
-    rev = reverse(f, k, kind, cons, found) | {"implied_return": implied(f, k, kind, cons, today, main) if main else None,
-                                              "needs": comparables.needs(f, k, d, price, k["comparables"].get("main")) if d else []}
+    # what the price assumes, on the rating's own basis: the DCF counts at its absolute value over the market's ratio, so
+    # the price it is compared with is the price times that ratio (as the street's target below, `back`). On the absolute
+    # view the live test of 2026-12-04 had Apple, rated near its price, "needing" 5 times its revenue with the US market
+    # worth 0.47 of its price under these rules. The implied return stays the absolute view's, named so.
+    rev = reverse(f, k, kind, cons, found, price * ratio) | {
+        "implied_return": implied(f, k, kind, cons, today, main) if main else None, "ratio": ratio if k["market"] else None,
+        "needs": comparables.needs(f, k, d, price * ratio, k["comparables"].get("main")) if d else []}
     # a value a year on, as the rating reads it, back to today's absolute value (what reverse solves for): the absolute
     # methods' targets roll forward and are set against the market, so what is compared with them comes back both ways
     back = ratio / (1 + k["cost_equity"] - dividend / price)

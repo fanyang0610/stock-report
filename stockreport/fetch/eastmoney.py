@@ -15,6 +15,8 @@ from stockreport.fetch import HISTORY, Http, merge, needs_refresh, save_raw, sav
 log = logging.getLogger(__name__)
 URL = "https://datacenter-web.eastmoney.com/api/data/v1/get"
 A_SHARES = '(SECURITY_TYPE_CODE in ("058001001","058001008"))'
+MAIN_PAGE = 50  # 主要财务指标 (RPT_F10_FINANCE_MAINFINADATA) refuses pages of 100 rows or more as "9701 服务器繁忙" since
+# 2026-12-02 (50 answered, 100, 200 and 500 refused, 2026-12-04); the other reports take larger pages
 http = Http(min_interval=1.0)
 
 
@@ -338,8 +340,9 @@ def update_cn_deduct(today: date) -> None:
         wanted = p >= "2015" or (p >= "2009" and p.endswith("12-31"))
         if wanted and (p not in have or (is_open(period, today) and not fresh)):
             fields = ANNUAL_FIELDS if p.endswith("12-31") else DEDUCT_FIELDS
-            rows = datacenter("RPT_F10_FINANCE_MAINFINADATA", f"(REPORT_DATE='{p}'){A_SHARES}", ",".join(fields))
-            merge(CN_DEDUCT, deduct_table(rows, p), ["code", "period"])  # each quarter as it comes: the first run is ~17 min
+            rows = datacenter("RPT_F10_FINANCE_MAINFINADATA", f"(REPORT_DATE='{p}'){A_SHARES}", ",".join(fields),
+                              page_size=MAIN_PAGE, max_pages=300)  # ~120 pages a quarter
+            merge(CN_DEDUCT, deduct_table(rows, p), ["code", "period"])  # each quarter as it comes: a first run is ~2.5 hours
             log.info("cn 扣非 %s: %d rows", p, len(rows))
 VALUATION_FIELDS = {"SECURITY_CODE": "code", "TRADE_DATE": "trade_date", "CLOSE_PRICE": "close",
                     "TOTAL_MARKET_CAP": "mcap", "TOTAL_SHARES": "shares", "PE_TTM": "pe_ttm", "PB_MRQ": "pb_mrq", "PS_TTM": "ps_ttm"}

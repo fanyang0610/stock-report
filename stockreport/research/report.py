@@ -189,6 +189,7 @@ def context(f: dict, v: dict, doc: dict) -> dict:
                    "football": charts.football(v, NAMES_CN) if v.get("rows") else "",
                    "band": charts.band(val.get("own_series") or {}, "pb" if v.get("type") in ("bank", "insurer", "broker") else "pe",
                                        None)},
+        "rating_why": compare.rating_why(v),
         "confidence_note": CONFIDENCE.get(f"{v.get('confidence')} {v.get('state')}", CONFIDENCE.get(v.get("confidence"), "")),
         "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v) + f.get("data_notes", []), "price_date": compare.price_date(f),
         "bars_note": compare.bars_note(f), "long_margin": compare.long_margin, "closest": compare.closest, "cited": cited, "findings": finds, "sections": sec,
@@ -226,7 +227,9 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
         lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}，置信度{v['confidence']}　12 个月目标价 {price(v['target'], q)}"
                      f"（区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}；现价 {price(v['price'], q)}，{day}，{pct(v['target'] / v['price'] - 1, True, 0)}），"
                      f"预期回报 {pct(v['expected_return'], True)}（含股息），大盘的要求回报 {pct(v['market_return'])}")
-        lines += ["评级依据：" + x for x in compare.basis(f, v, INDEX_NAME[(v.get("inputs") or {}).get("priced_in") or f["market"]])]
+        # the reason in one line and the target's make-up; the full basis is page 1's (the live test of 2026-12-04: the basis
+        # took most of the 4,000 bytes and 00700's text lost its risks, the comparisons and the disclaimer)
+        lines += [f"评级原因：{x}" for x in (compare.rating_why(v),) if x] + [f"目标价构成：{x}" for x in (compare.weights(v),) if x]
     for o in doc.get("others") or []:  # the issuer's other line (A+H)
         x = (f"{MARKET_NAME[o['market']]} {o['code']}：{o['rating']}" + (
             f"，目标价 {price(o['target'], o['currency'])}（现价 {price(o['price'], o['currency'])}，"
@@ -253,5 +256,5 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
         ours = f"，我们{pct(st['ours_vs_street'], True, 0)}" if st.get("ours_vs_street") is not None else ""
         lines.append(f"市场一致目标价 {price(st['target'], q)}（{pct(st['upside'], True, 0)}）{ours}"
                      + (f"。{w['vs_street']['text']}" if ok and w.get("vs_street") else ""))
-    lines += ["", "完整报告见 PDF：估值方法、三年预测、财务质量、催化剂和风险。程序生成，仅供参考，不构成投资建议。"]
-    return fit_bytes(lines, limit)
+    tail = "\n\n完整报告见 PDF：评级依据、估值方法、三年预测、财务质量、催化剂和风险。程序生成，仅供参考，不构成投资建议。"
+    return fit_bytes(lines, limit - len(tail.encode("utf-8"))) + tail  # the disclaimer is never the line cut

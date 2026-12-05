@@ -218,3 +218,51 @@ def test_an_own_history_off_todays_basis_is_set_aside():
     v = {"pb": 2.52, "own_series": {"pb": [0.3, 0.29, 0.47]}}
     assert not rating.own_basis(v) and rating.own_basis(v | {"pb": 0.8})  # within a factor of 2: kept
     assert rating.own_basis({"pb": 2.0, "own_series": {}}) and rating.own_basis({"pb": None, "own_series": {"pb": [1.0]}})
+
+
+def test_a_methods_measured_bias_is_taken_out_of_its_value(measured):
+    # 2026-12-04: 腾讯's own P/E showed 532 against its own range of 329-511 (its group's median error +22%)
+    rows, c = rate({"pe_own": 532.0, "pe_peers": 364.0}, measured, {"pe_own": (0.04, 0.22, 0.48, 58), "pe_peers": NARROW})
+    own = next(r for r in rows if r["method"] == "pe_own")
+    assert own["uncorrected"] == 532.0 and own["target"] == pytest.approx(532.0 * math.exp(-0.22))
+    assert own["low"] <= own["target"] <= own["high"]  # the value sits inside its own range
+    assert c["value"] == pytest.approx(sum(r["weight"] * r["target"] for r in rows) / sum(r["weight"] for r in rows))
+    v = {"currency": "HKD", "target": c["value"], "bear": c["low"], "bull": c["high"], "rows": rows, "families": {}, "state": "resolved"}
+    assert any(x.startswith("偏差校正") and "532" in x and "过去偏高 22%" in x for x in compare.combination(v))
+
+
+def test_a_method_left_out_says_its_own_reason(measured):
+    # a high margin leaves EV/Sales out because the P/E applies (贵州茅台 read "营业利润率太低" on the live test)
+    rows, _ = rate({"pe_peers": 1237.0, "evs_peers": 647.0}, measured, margin=0.6)
+    evs = next(r for r in rows if r["method"] == "evs_peers")
+    assert evs["weight"] == 0 and evs["why"] == "margin_high" and "够高" in compare.WHY["margin_high"]
+    rows, _ = rate({"pe_peers": 1237.0, "evs_peers": 647.0}, measured, margin=-0.1)
+    assert next(r for r in rows if r["method"] == "pe_peers")["why"] == "margin"
+
+
+def test_page_one_says_why_the_rating_is_what_it_is():
+    u = {"level": "medium", "discount": 0.30, "premium": 0.35}
+    v = {"currency": "HKD", "target": 458.63, "bear": 320.36, "bull": 559.24, "price": 341.8, "rating": "持有", "state": "resolved",
+         "uncertainty": u, "price_to_fair": 0.79}
+    why = compare.rating_why(v)  # 腾讯 on the live test: +35% to its target, and 持有
+    assert "0.79 倍" in why and "0.70 倍以下" in why and why.endswith("所以持有")
+    assert compare.rating_why(v | {"state": "inside"}).startswith("现价 ") and "之内" in compare.rating_why(v | {"state": "inside"})
+    assert compare.rating_why(v | {"target": None}) is None  # no target and no reason
+    assert compare.rating_why(v | {"target": None, "reason": "没有经过检验的估值方法"}) == "没有经过检验的估值方法"
+
+
+def test_the_price_needs_are_on_the_ratings_basis():
+    v = {"reverse": {"ratio": 0.47, "needs": [{"multiple": 1.4, "margin": 0.31, "share": 0.6}]}, "methods": {}}
+    assert compare.price_needs(v).startswith("现价需要（和大盘对照后，现价先乘以大盘倍数 0.47）")
+    assert compare.price_needs(v | {"reverse": v["reverse"] | {"ratio": None}}).startswith("现价需要（按绝对估值）")
+
+
+def test_the_football_fields_labels_end_inside_the_frame():
+    from stockreport.research import charts
+    rows = [{"method": "dcf", "target": 1700.1, "low": 1001.0, "high": 2720.0, "weight": 0.08},  # 贵州茅台's DCF row, cut off
+            {"method": "pe_own", "target": 1709.0, "low": 1399.0, "high": 1926.0, "weight": 0.74}]
+    svg = charts.football({"rows": rows, "target": 1623.0, "bear": 1272.0, "bull": 1938.0, "price": 1485.0, "street": {"target": 1699.0}},
+                          {"dcf": "现金流折现（DCF）", "pe_own": "市盈率 × 自身历史"})
+    import re
+    for x, text in re.findall(r'<text x="([\d.]+)" y="[\d.]+" fill="[^"]+">([^<]+)</text>', svg):
+        assert float(x) + charts.text_width(text) <= charts.W, text

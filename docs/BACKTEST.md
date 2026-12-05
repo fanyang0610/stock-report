@@ -5765,12 +5765,38 @@ taken). Findings and outcomes:
 | An own history on another share count (found by the stage review) | Credicorp 卖出 at 152 against 361 in an interim run | fixed: rating.own_basis (above); 持有 |
 | Typing, ratings and the street lines of the fresh companies | the six fresh ones | sensible: 重庆农商行 a bank (excess return), 赤峰黄金 卖出 with two families below the price, Textron 持有 +51% (own P/E 60%), Talen 持有 without a target (no tested method), PSEG 持有 |
 
+#### CN's part, run once on 2026-12-04
+
+The 20 A-shares of the draw above, which couldn't be built on the day, once Eastmoney's statements answered again (the
+cause was the page size: PLAN.md Status of 2026-12-04). All 20 sheets built from Eastmoney's own statements, with 42b's
+code and the smaller page, and frozen with the day's snapshot in a copy of the bench (so they are a day later than HK's
+and the US's, and their statements' own source is the same as stage 42's). Valued once by the same three codes (dc0c61e,
+691898b, 36d77f9, 42b's own: not the report fixes merged on 12-04), each exported from git to a folder of its own. The
+values: data/backtest/bench/fresh42b_cn/ (not in git).
+
+| label | market | companies | error | valued | median | median_90% | q25 | q75 | median_abs | under_1/3 | over_3 | with_range | inside | inside_90% | target_carried | half_range | size_rank_corr |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| before36 | cn | 20 | 0 | 20 | 0.39 | +0.08..+0.68 | 0.01 | 0.77 | 0.51 | 0.00 | 0.10 | 0 |  |  |  |  | -0.25 |
+| before42b | cn | 20 | 0 | 15 | 0.15 | +0.09..+0.23 | 0.05 | 0.23 | 0.21 | 0.00 | 0.00 | 15 | 0.93 | +0.80..+1.00 | 0.09 | 0.28 | -0.77 |
+| after42b | cn | 20 | 0 | 17 | 0.16 | +0.11..+0.23 | 0.09 | 0.25 | 0.21 | 0.00 | 0.00 | 17 | 0.76 | +0.59..+0.94 | 0.10 | 0.33 | -0.48 |
+
+Like for like (the 14 companies every code values): median 0.51 / 0.18 / 0.16, typical gap 0.67 / 0.22 / 0.18, largest
+1.32 / 0.40 / 0.46 (stage 36's, stage 42's, this stage's).
+
+- **Bias and error:** as in HK: the typical gap is 0.21 in logs against stage 36's 0.51, no change from stage 42's code
+  (0.18 against 0.22 like for like), and the values sit above the prices (median +0.16, +0.11 to +0.23).
+- **Coverage:** 76% (59-94%) of the prices carried a year fall in the range (stage 42's code 93%).
+- **Ratings:** 19 持有, 1 卖出 (盛美上海, target 167 against 266). 3 持有 without a target, one family only (华锡有色, 天孚通信,
+  达仁堂). The three banks stage 42's code didn't rate (北京银行, 齐鲁银行, 农业银行) now have targets, 北京银行's 50% above
+  its price.
+- **Size:** the value over price falls with size here too (rank -0.48; stage 42's code -0.77).
+
 ### What follows (entry 42b (d))
 
 - **No method fault new to the fresh check.** The size lean (values falling with size; the US's 51st-200th 10-20% under
   their prices on companies not used to set the constants) is stage 42's known limit, now measured twice; the reports'
-  reliability line says it. CN's version of 42b is checked on development companies only (no A-share sheet could be
-  built on the day).
+  reliability line says it. CN's version of 42b was checked on development companies only on the day (no A-share sheet
+  could be built); its fresh part was run on 2026-12-04 (above).
 - **The report's line on reliability** is set from sections 41 and 42 (compare.RELIABILITY, the back page), and the
   stage 32 warnings are gone (page 1 and the screening cards).
 
