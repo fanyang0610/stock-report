@@ -15,7 +15,7 @@ write words, and code checks every quote and figure it writes. The whole thing r
 |---|---|---|
 | ![Screening report summary](docs/images/screening-summary.jpg) | ![Rating cards](docs/images/screening-cards.jpg) | ![Research report](docs/images/research-page1.jpg) |
 
-<sub>Sample pages from the 2026-11-22 build, shown as produced (the reports are in Chinese).</sub>
+<sub>Sample pages from 2026-12-05/06, shown as produced (the reports are in Chinese).</sub>
 
 ## Contents
 

@@ -14,7 +14,7 @@
 |---|---|---|
 | ![筛选报告摘要](docs/images/screening-summary.jpg) | ![评级卡片](docs/images/screening-cards.jpg) | ![个股研究报告](docs/images/research-page1.jpg) |
 
-<sub>示例页面来自 2026-11-22 的构建，原样展示。</sub>
+<sub>示例页面来自 2026-12-05/06，原样展示。</sub>
 
 ## 目录
 
