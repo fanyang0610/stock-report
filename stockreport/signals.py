@@ -27,6 +27,13 @@ SUE_QUARTERS, SUE_MIN = 8, 6  # the change's spread over the preceding 8 quarter
 MIN_ANALYSTS = 3  # forward E/P and the revisions need at least 3 estimates (both now and 91 days ago)
 REV_LAG, REV_WINDOW = 91, 180  # CN: the consensus 91 days ago; a broker's estimate stands 180 days (two reports a year)
 MIN_PEERS = 10  # a sector with fewer scored stocks is ranked with the whole market (too few peers for fifths)
+# Cash backing's scale (stage 44): total assets in the US, as its source scales accruals (Sloan 1996: over average total
+# assets; Hribar and Collins 2002's cash-flow form; AQR's QMJ over total assets), on the trailing 12 months' flows; the
+# revenue scale used before has no source. CN and HK keep revenue: their flows are year to date, and peers often stand on
+# different lengths (on 28 of 93 CN month ends under 90% of the names share one, as few as 52% in a reporting season; in
+# HK half the month ends, typically 64%, interim and annual mixed): revenue over the same months cancels the length,
+# assets would rank a 9-month flow against a 12-month one.
+CASH_SCALE = {"us": "assets", "cn": "revenue", "hk": "revenue"}
 
 
 def quarters(table: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -169,7 +176,8 @@ def components(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None) ->
     """Each component's raw value (NaN where it doesn't apply). E/P on 扣非 TTM in CN (reported profit where 扣非 is
     missing), and on profit to common shareholders in the US (B/P and ROE on common book, history.us_preferred); B/P only on
     a positive book; S/P and cash backing not for banks, insurers and brokers. Forward E/P is the next 12 months'
-    consensus EPS over the price (forward), the revisions next year's consensus now minus 91 days ago over the price,
+    consensus EPS over the price (forward), cash backing operating cash flow less profit over CASH_SCALE, the
+    revisions next year's consensus now minus 91 days ago over the price,
     the same fiscal year at both dates (Chan, Jegadeesh and Lakonishok 1996), both with at least 3 estimates. EBIT/EV
     not for financials either; net issuance (issuance) for every stock, financials too (a bank's placement dilutes as
     any company's does); revenue and profit growth are the latest report's against a year
@@ -182,13 +190,14 @@ def components(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None) ->
     if market == "cn" and cn is not None:
         earnings = cn["deduct_ttm"].reindex(df.index).fillna(df["np_ttm"])
     ocf, npf, rev = (["ocf_ttm", "np_ttm", "revenue_ttm"] if market == "us" else ["ocf_ytd", "np_ytd", "revenue_ytd"])
+    scale = col("assets") if CASH_SCALE[market] == "assets" else df[rev]
     book = df["bps"] * (1 - pref)
     out = pd.DataFrame({
         "ep": earnings / df["mcap"],
         "bp": (book / df["price"]).where(book > 0),
         "sp": (df["revenue_ttm"] / df["mcap"]).where(~fin & (df["revenue_ttm"] > 0)),
         "roe": (earnings / (book * df["shares"])).where(book > 0) if market == "us" else df["roe"],
-        "cash": ((df[ocf] - df[npf]) / df[rev]).where(~fin & (df[rev] > 0)),
+        "cash": ((df[ocf] - df[npf]) / scale).where(~fin & (scale > 0)),
         "mom": df["mom_12_1"],
         "fep": (col("eps_ntm") / df["price"]).where(col("analysts") >= MIN_ANALYSTS),
         "rev": ((col("est_now") - col("est_90")) / df["price"]).where(col("est_n") >= MIN_ANALYSTS),

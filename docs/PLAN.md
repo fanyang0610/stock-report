@@ -9,7 +9,7 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-42b on their branches (merged together after 42b), stage 43 on its branch (43-45 merge together after 45). Next: the merge of 36-42b, and stage 44.** The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-42b on their branches (merged together after 42b), stages 43 and 44 on their branches (43-45 merge together after 45). Next: the merge of 36-42b, and stage 45.** The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
   "Stages". Until they are done:
   - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
@@ -170,6 +170,53 @@
     Yahoo); the replies as WeChat shows them (nothing sent). 北交所 research has no daily bars at all: told so now, a
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
+
+- **Stage 44: The US score (S4), 2026-12-05.** Nothing changes on WeChat until stages 43-45 are merged; then the US
+  预期 lines at once (from the rerun below) and the US Buy and Hold names at the month's first report. The numbers:
+  BACKTEST.md section 44; backtest/us_score.py (where, published), backtest/fetch.py sec-balance, backtest/panel.py.
+  - **Named before the results:** where (the largest winners, small names, the decade's published factors, one sector,
+    one stretch of years) and faults (survivors only, negative books, dates, stale and foreign filers' figures, ADR
+    units, currencies, share counts, sectors, financials, missing components, live against history, the universe's
+    size). Cash backing's scale was named after the first run showed its rank correlation.
+  - **Faults found and fixed:** (1) the history's books (panel.us_books) used history.us_books's P/B-history rules:
+    no year with a book at or below 0, none without SEC's share tag, none before a later merger. 118 of the 796 live
+    names were missing from the history's last snapshot (META, BRK.B, XOM, V, MA, PM, ACN, CME, UPS, MCD, AZO, LOW ...)
+    and 2018-01 held 363 names; now 746 and 725 (the diluted count where the share tag is missing). (2) Each stock's
+    latest annual and quarterly report is taken whole: groupby.last had filled a newer report's blanks with older
+    figures, mostly gross profit (10-15% of names a month). (3) history.us_annual (shared with the live build): a
+    52/53-week year ending in early January is the year before's, no longer dropped as the next year's duplicate (16
+    live names' 8-year ROA). (4) Cash backing over total assets in the US (signals.CASH_SCALE; "The score", Quality):
+    the source's scale, not revenue; CN and HK keep revenue (year-to-date flows). On the same period the history's
+    figures match the live build's (96-100% within 1%). HK and CN don't share faults 1-3.
+  - **Where the skill went (after the fixes):** the score's top fifth over its bottom fifth is −2.3 equal-weighted (t
+    −0.8), +8.7 value-weighted (t 1.7), rank correlation +0.02 (t 0.9). Without each date's top 5% of returns +3.9 (t
+    2.5) and +11.9 (t 2.8), a diagnostic of where the spread comes from, not a result: 42% of the top 1% sat in the
+    score's bottom fifth. Low volatility is the largest drag
+    (−10.0, −16.7). Each measure moves with its published series over the same months (value with French's HML 0.77,
+    momentum with MSCI USA Momentum's lead 0.71, low volatility with the S&P 500 Low Volatility's 0.72), and those
+    earned about nothing or lost: HML −0.6% a year, MTUM − SPY +0.7%, QUAL − SPY −0.7%, SPLV − SPY −7.1%, USMV − SPY
+    −5.1%. The gap is explained: the published US tilts had no premium in large stocks over 2018-2026, and the year's
+    largest winners carry the negative spreads. Not a measurement fault.
+  - **(c)** EBIT/EV is in the US history from SEC filings as first filed (1,167 companies; against Yahoo on the same
+    quarter EV 79% within 5%, EBIT/EV's ranks 0.98). No free dated US consensus found (FactSet's point-in-time set on
+    AWS Data Exchange is listed free but needs an AWS account: yours to decide); forward E/P's first 12-month result
+    from our own month-end snapshots is due 2027-10-31, the revisions' 2028-01-31.
+  - **(d) Decided:** the four faults fixed; no other method change (no evidence for large US stocks held 12 months
+    beyond the published series', and a tilt to the index is not the answer, your 2026-10-31 decision). Entry 45 now
+    says how the US page words this.
+  - **History rerun (US, 93 windows):** the 20 names over SPY +3.8% (55% ahead) → −2.9% (29%); the neutral basket +3.0%
+    → −1.6% (RSP − SPY over the same windows −3.6%: equal weights trailed in this decade; the old universe had hidden
+    it); the picks over the basket +0.8% → −1.4%; Hold −5.6% → −7.2%; Sell −5.2% → +4.4%; the family check's score
+    −4.6 → −2.3. The old code on today's data gives +4.1%: the change is the fixes, not the data. **Today (2026-12-05
+    snapshot):** Buy: Ameriprise and Sanofi out, Corebridge and Encompass Health in; Hold: Costco, Con Edison and
+    Mondelez out, Illinois Tool Works, Realty Income and Southern in; Sell unchanged (all from cash backing's scale).
+  - **Stage review (Sonnet, once):** figures match the scripts; the faults are real and fixed. Fixed after it: cash
+    backing's reason rests on the source's scale (the loss-maker share barely moves, 36% → 33%), CN's and HK's on
+    measured mixed year-to-date lengths; the trimmed-winners result is a diagnostic, kept off the US page (entry 45).
+    Not acted on: shares outstanding filled by the diluted count within a company (small, not measured).
+  - **Not done / open:** French's momentum factor (a manual download; the funds stand in); CN's and HK's cash backing
+    on trailing flows; delisted US names (no free price); 20-F filers' half-years; V, BRK.B, BP, BIDU, STZ and foreign
+    banks without a revenue tag stay out of the history.
 
 - **Stage 43: Sell, the gap explained, losses, each market's rule (S1, S2, S3), 2026-12-04.** Nothing changes on
   WeChat until stages 43-45 are merged; then the text at once and CN's Sell names at the month's first report. The
@@ -889,7 +936,17 @@ momentum drive the score (fixed in stage 1 after the stage review).
       percentile's rank correlation with the old one 0.93-0.96.
 - **Quality (stage 30, 2026-11-29: five ingredients with a published premium):** profitability (Novy-Marx 2013;
   Asness-Frazzini-Pedersen's quality-minus-junk, which holds in 23 of 24 countries), cash backing = −(net profit −
-  operating cash flow) ÷ revenue (Sloan 1996), the 8-year ROA, low volatility and net share issuance, in every market.
+  operating cash flow) ÷ total assets in the US and ÷ revenue in CN and HK (Sloan 1996), the 8-year ROA, low volatility
+  and net share issuance, in every market.
+  - **Cash backing's scale (stage 44, 2026-12-05):** Sloan (1996) scales accruals by average total assets, Hribar and
+    Collins (2002) their cash-flow form the same way, and AQR's QMJ by total assets; the revenue scale used until stage
+    44 had no source. A fault in the build, fixed where the flows allow it (signals.CASH_SCALE): the US's are trailing
+    12 months, so the US takes total assets. CN's and HK's are year to date, and peers often stand on different lengths
+    (on 28 of 93 CN month ends under 90% of the names share one, as few as 52% in a reporting season; in HK half the
+    month ends, typically 64%): revenue over the same months cancels the length, assets would rank a 9-month flow
+    against a 12-month one, so they keep revenue (open: their trailing flows). The change was prompted by a result (the
+    US rank correlation −0.03, t −3.1) and rests on the source's scale alone; over assets it is 0.00 (t −0.2), on both
+    halves (BACKTEST.md section 44). The US card reads 差额占总资产.
   - **Why these five (stage 30; the evidence review of 2026-11-28, docs/reviews/REVIEW-2026-11-28-sell-quality.md part
     3).** Hsu, Kalesnik and Kose ("What is quality?", FAJ 2019) test seven kinds of quality measure across regions.
     Profitability, accounting quality, payout/dilution and investment carry a premium in returns. Capital structure,
@@ -1728,7 +1785,9 @@ momentum drive the score (fixed in stage 1 after the stage review).
 - Stage 3's redo: the whole snapshot is the field; free float then is market value × today's float factor (CN: the
   CSI 300's; HK: HK-listed over all shares; US: market value). The snapshots have no consensus estimates and Yahoo keeps
   no history of EBIT, debt, cash and accruals, so the history's score has no forward E/P, revisions or EBIT/EV, and no
-  screen; the long-run components come from the annual reports public by each month end. The report says so.
+  screen; the long-run components come from the annual reports public by each month end. The report says so. Stage
+  44: the US's EBIT/EV from SEC filings as first filed (backtest/fetch.py sec-balance), and the US snapshots' books
+  without the P/B history's rules (panel.us_books; BACKTEST.md section 44).
 - Stage 5: each month's Hold and Sell 10 by the live rules (lists.holds, without that month's buys; lists.sells), held
   12 months the same way, with their volatility and largest fall against the fund's (BACKTEST.md section 24). Without
   the screen's inputs in the history, Hold isn't screened there.
@@ -3423,7 +3482,7 @@ How they run:
 | 42 The held-out check | V9 | Opus 5.5, high | an independent last check before the new valuations go live | no: a method fault went to 42b |
 | 42b The own history and the profit's growth; financials' types | V7, V9 | Opus 5.5, high | fixes what the held-out check found, then checks once more on fresh companies | yes, with 36-42 (done 2026-12-03) |
 | 43 Sell: explain the gap, then rebuild the rule | S1, S2, S3 | Opus 5.5, high | reproduces a study, then changes one thing at a time | no (done 2026-12-04) |
-| 44 The US score | S4 | Opus 5.5, high | looks for a fault before any method change | no |
+| 44 The US score | S4 | Opus 5.5, high | looks for a fault before any method change | no (done 2026-12-05) |
 | 45 What to expect, on fair comparisons; the closing check | S3, S5 | Sonnet 5.5, high | specified figures, text and documents | yes, with 43-44 |
 
 32. **Right price, dates and labels; rule 12** (D1, D3, D4, D8).
@@ -3815,13 +3874,20 @@ How they run:
     Done when: this plan has what was found, each cause with its evidence, and the decision; the numbers in BACKTEST.md;
     tests for each fault fixed; a snapshot before and after with the names that change and why; the history rerun; the
     closing steps; stage 45's card.
+    Done 2026-12-05: the Status entry "Stage 44" (what was found, each cause with its evidence, the decision);
+    BACKTEST.md section 44; "The score", Quality, cash backing's scale.
 
 45. **What to expect, on fair comparisons; the closing check** (S3, S5).
     (a) **The 预期 lines,** for every market and rating: the list against the same companies equal-weighted (with the
     same sector places) first, then against the fund; the mean and the typical name; the broad group the names come
     from beside the list; the share of windows ahead; and an interval from resampled blocks, with the years covered.
     Words follow the evidence: an interval that includes zero is 还没有证明. The text says what the history lacks. No
-    figure mixes two benchmarks.
+    figure mixes two benchmarks. The US (stage 44): the score's ranking showed no skill in the history (rank correlation
+    with the next 12 months about 0) because the published US value, momentum, quality and low-volatility tilts
+    themselves earned nothing or lost over 2018-2026, which our measures track. The US page says the ranking has shown
+    no skill here (the 20 names −2.9% a year over SPY, 29% of windows ahead); the result without the largest winners is
+    a diagnostic and stays off the page (the stage review). The US history holds EBIT/EV since stage 44 (report.expect
+    says so already).
     (b) **`track`** reports the same comparisons, so the live record can be read against the 预期 lines.
     (c) **The documents:** README.md and README.zh-CN.md, their sample pages, AGENTS.md, this plan and the reports' back
     pages match what the code does. The stage 32 line on the CN Sell list went in stage 43, replaced by each market's

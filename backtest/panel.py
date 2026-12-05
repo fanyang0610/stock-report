@@ -292,24 +292,47 @@ class Monthly:
 
 
 def us_books(today_snap: pd.DataFrame) -> pd.DataFrame:
-    """Every annual report with its share count in today's listed units (history.us_books on the whole
-    history, so the units follow today's count; a history cut by a merger or spin-off drops the years
-    before it, even on dates before the event), one share class per issuer."""
-    a, _, _ = history.us_books(today_snap, date(2026, 10, 18))
-    return a[a["code"].isin(set(today_snap.drop_duplicates("issuer").index))]
+    """Every annual report of today's candidates (one share class per issuer) with its share count in today's listed
+    units, as history.us_books puts them: each year's count by the later splits that bring it closest to the latest
+    count, scaled by the latest count per listed unit (ADRs, share classes). The count is SEC's shares outstanding,
+    else the year's diluted weighted count (META, ACN, UPS, CME and AstraZeneca tag only that; V, BRK.B, BP, BIDU and
+    STZ neither, and stay out). Stage 44: history.us_books also
+    leaves out a year with a book at or below 0 and every year before a share or book jump, which keeps a stock's own
+    P/B history comparable; a month end's figures need neither. The live build keeps a negative book (no B/P), and a
+    merger's new shares are a real change in the count. Those rules had dropped MCD, PM, AZO, LOW and SPG, scored others
+    on an older year with its share count, and taken out every year before a later merger: of the 796 live names of
+    2026-10-18, 118 were missing from the history's last snapshot (15 of the 100 largest)."""
+    a = history.us_annual(date(2026, 10, 18))
+    a = a[a["code"].isin(set(today_snap.drop_duplicates("issuer").index))].copy()
+    a["count"] = a["shares"].fillna(a["dil_shares"])
+    a = a[a["count"] > 0].reset_index(drop=True)
+    splits, today = history.read("us_splits"), today_snap["shares"]
+    a["f"], a["ref"] = 1.0, a.groupby("code")["count"].transform("last")
+    for code, s in splits[splits["code"].isin(set(a["code"]))].groupby("code"):
+        rows = a.index[a["code"] == code]
+        last = rows[-1]
+        ref = a.at[last, "count"] * history.closest(s, a.at[last, "fy_end"], today[code] / a.at[last, "count"])
+        a.loc[rows, "ref"] = ref
+        a.loc[rows, "f"] = [history.closest(s, a.at[i, "fy_end"], ref / a.at[i, "count"]) for i in rows]
+    a["units"] = a["count"] * a["f"] * a["code"].map(today) / a["ref"]
+    return a
 
 
 def us_snapshot(month: str, mon: Monthly, today_snap: pd.DataFrame, books: pd.DataFrame,
-                quarters: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict]:
+                quarters: pd.DataFrame | None = None, balance: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict]:
     """The US v1 snapshot at a month end: the last annual report filed by then, in today's listed units; USD at that
     month's FX. With `quarters`, a USD reporter's trailing 12 months, growth and balance sheet come from its latest
-    10-Q/10-K filed by then when that is newer than the annual report (shares stay the annual report's)."""
+    10-Q/10-K filed by then when that is newer than the annual report (shares stay the annual report's). With
+    `balance` (backtest/fetch.py sec-balance; stage 44), EBIT/EV's inputs as the live build's yahoo_balance takes them:
+    the trailing operating income (ebit) and EV = market value + debt + minorities + preferred stock − cash, from the
+    latest 10-Q/10-K filed by then whose period is at most universe.LAG_DAYS before the snapshot's figures; none
+    without a cash line."""
     day = pd.Timestamp(f"{month}-01") + pd.offsets.MonthEnd(0)
     info = {"stages": {}, "dropped": {}}
     codes = [c for c in today_snap.index if c in mon.close.columns and pd.notna(mon.close.at[month, c])]
     a = books[books["code"].isin(set(codes)) & (books["avail"] <= day.strftime("%Y-%m-%d"))]
-    a = a.sort_values(["code", "fy_end"])
-    last, prev = a.groupby("code").last(), a.groupby("code").nth(-2).set_index("code")
+    a = a.sort_values(["code", "fy_end"])  # each stock's latest report whole (groupby.last mixed in older years' figures)
+    last, prev = a.drop_duplicates("code", keep="last").set_index("code"), a.groupby("code").nth(-2).set_index("code")
     fx = {c[:3]: mon.close.at[month, c] for c in mon.close.columns if c.endswith("=X")}
     rate = last["currency"].map(lambda c: 1.0 if c == "USD" else fx.get(c, np.nan))
     df = today_snap.loc[last.index.intersection(codes), ["name", "sector", "industry_raw", "financial", "country"]].copy()
@@ -322,13 +345,21 @@ def us_snapshot(month: str, mon: Monthly, today_snap: pd.DataFrame, books: pd.Da
     df["rev_prior"], df["np_prior"] = prev["revenue"].reindex(last.index) / rate, prev["ni"].reindex(last.index) / rate
     df["period"], df["notice_date"] = last["fy_end"], last["avail"]
     if quarters is not None:
-        q = quarters[quarters["code"].isin(set(df.index)) & (quarters["filed"] <= day.strftime("%Y-%m-%d"))].groupby("code").last()
+        q = quarters[quarters["code"].isin(set(df.index)) & (quarters["filed"] <= day.strftime("%Y-%m-%d"))]
+        q = q.drop_duplicates("code", keep="last").set_index("code")
         q = q[(q["end"] > df["period"].reindex(q.index)) & (last["currency"].reindex(q.index) == "USD")]
         q = q.dropna(subset=["np_ttm", "revenue_ttm", "equity"]).rename(columns={"revenue_prior": "rev_prior", "end": "period",
                                                                               "filed": "notice_date"})
         cols = ["revenue_ttm", "np_ttm", "gp_ttm", "ocf_ttm", "equity", "liabilities", "assets", "rev_prior", "np_prior", "period"]
         df.loc[q.index, cols + ["notice_date"]] = q[cols + ["notice_date"]].fillna(df.loc[q.index, cols + ["notice_date"]])
         info["stages"]["of which on a newer quarterly report"] = len(q)
+    if balance is not None:
+        b = balance[balance["code"].isin(set(df.index)) & (balance["filed"] <= day.strftime("%Y-%m-%d"))]
+        b = b.drop_duplicates("code", keep="last").set_index("code")
+        lag = (pd.to_datetime(df["period"].reindex(b.index)) - pd.to_datetime(b["end"])).dt.days
+        b = b[(lag <= universe.LAG_DAYS) & b["cash"].notna()]
+        df["ebit"] = b["op_ttm"]
+        df["ev"] = df["mcap"] + b[["debt", "minority", "pref"]].fillna(0).sum(axis=1) - b["cash"]
     df["bps"], df["debt_ratio"] = df["equity"] / df["shares"], df["liabilities"] / df["assets"]
     df["gross_margin"], df["cash_conv"] = df["gp_ttm"] / df["revenue_ttm"], (df["ocf_ttm"] / df["np_ttm"]).where(df["np_ttm"] > 0)
     df["rev_growth"] = df["revenue_ttm"] / df.pop("rev_prior") - 1

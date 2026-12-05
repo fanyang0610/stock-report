@@ -20,8 +20,9 @@ Shumway's delisting returns (expect.json's `dead`), as no free source keeps deli
   floors). Free float then: CN market value × today's CSI 300 float factor (the median outside it; float_factors), HK
   market value × today's HK-listed share of all shares, US market value. Held 12 months; a cohort's 12 months run month
   end to month end (CN: month-end trading days). The snapshots have no consensus estimates (CN's only from 2026) and
-  Yahoo keeps no history of EBIT, debt, cash and accruals, so the score has no forward E/P, revisions or EBIT/EV here
-  and the screen doesn't run; the long-run components come from the annual reports public by each date.
+  Yahoo keeps no history of EBIT, debt, cash and accruals, so the score has no forward E/P or revisions here and the
+  screen doesn't run; the long-run components come from the annual reports public by each date. Stage 44: the US's
+  EBIT/EV comes from SEC filings as filed (backtest/fetch.py sec-balance; CN and HK have none).
 - The largest fall: the Jegadeesh-Titman portfolio, 1/12 of the money in each of the last 12 cohorts, each month's
   return the cohorts' average (cost spread as 1/12 of a round trip a month), against the fund over the same months.
   And each held year's own: a cohort's largest fall from a peak within its 12 months at month-end marks, before costs,

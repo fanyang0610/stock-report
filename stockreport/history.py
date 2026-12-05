@@ -49,9 +49,11 @@ def cn_years() -> pd.DataFrame:
 
 def us_annual(today: date | None = None) -> pd.DataFrame:
     """US annual reports, with the day each became public (filing date, else 90 days after the year end);
-    only those public by `today` when given."""
+    only those public by `today` when given. The fiscal year is the year a week before its end: a 52/53-week year
+    ending in the first days of January is the year before's (JNJ's year to 2017-01-01 is 2016), so it no longer
+    shares a label with the next year to December 31 and drops out as its duplicate (stage 44)."""
     a = read("us_annual")
-    a["year"] = a["fy_end"].str[:4].astype(int)
+    a["year"] = (pd.to_datetime(a["fy_end"]) - timedelta(days=7)).dt.year
     a["avail"] = a["filed"].fillna((pd.to_datetime(a["fy_end"]) + LAG).dt.strftime("%Y-%m-%d"))
     if today is not None:
         a = a[a["avail"] <= today.isoformat()]

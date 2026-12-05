@@ -6020,3 +6020,163 @@ Hold unchanged.
   uv run python -m backtest.lsy factors                  # the rebuilt factors against the published ones, by year
   uv run python -m backtest.sell steps|markets|extras|losses|candidates
   uv run python -m backtest.qvm frame cn && uv run python -m backtest.qvm run cn
+
+## 44. Stage 44: the US score, where its skill went and the faults found (2026-12-05; backtest/us_score.py, backtest/panel.py, backtest/fetch.py sec-balance)
+Finding S4 of docs/reviews/REVIEW-2026-11-29.md: the US score's top fifth trailed its bottom fifth (−4.0 points a year
+over 12 months, rank correlation 0.00). The candidates were written down before any result ran (PLAN.md, Status "Stage
+44"), except cash backing's scale, named after the first run showed its rank correlation (said so where it is used).
+Points of 12-month return a year; top fifth − bottom fifth within peer groups (each name's percentile among its peers,
+as the score ranks); the return less its peer group's mean; t Newey-West with 12 lags (overlapping windows: still
+flattering); formation months 2018-01..2025-10 (94).
+
+**(b) The faults, one at a time** (each row adds one change to the row above; the same SEC, price and frame data,
+today's copy, except the first row):
+
+| US frame | names 2018-01 / 2022-01 / 2026-09 | score equal (t) | value-weighted | rank corr (t) | quality equal | low vol. equal |
+|---|---|---:|---:|---:|---:|---:|
+| as of stage 43 (snapshots of 2026-10-22) | 363 / 636 / 764 | −4.5 (−1.9) | −1.0 | 0.00 (−0.1) | −7.7 | −14.2 |
+| the same code on today's data | 420 / 673 / 773 | −4.1 (−1.8) | −0.7 | 0.01 (0.2) | −7.7 | −14.1 |
+| the history's books fixed (panel.us_books) | 725 / 786 / 772 | −3.5 (−1.1) | +2.0 | 0.01 (0.6) | −5.0 | −9.9 |
+| + the latest report whole, EBIT/EV from SEC, cash backing over assets | 725 / 786 / 772 | −2.3 (−0.8) | +8.7 | 0.02 (0.9) | −4.6 | −10.0 |
+
+- **The history's books** (backtest/panel.us_books). The snapshots took their annual reports from history.us_books,
+  which keeps a stock's own P/B history comparable: it leaves out a year with a book at or below 0, every year before a
+  share or book jump (a later stock-paid merger), and every year without SEC's shares-outstanding tag. A month end's
+  figures need none of that, and the live build keeps all three. Of the 796 live names of 2026-10-18, 118 were missing
+  from the history's last snapshot, 15 of the 100 largest: META, BRK.B, XOM, V, MA, PM, ACN, CME, UPS, CMCSA, REGN
+  (68 never tag the count: 63 tag the diluted weighted count, used now; V, BRK.B, BP, BIDU and STZ tag neither and
+  stay out), MCD, AZO, LOW, TDG (book at or below 0: dropped or scored on an older year with its share count), PANW,
+  LITE, PBR (a later jump cut the years before). 2018-01 held 363 names of the 800. Now 746 of the 796 are in, 2018-01
+  holds 725, and the rest of the gap is foreign banks without a revenue tag (HSBC, NVS, SAN, SMFG) and the five
+  above. On the same latest period the history's figures match the live build's: profit, revenue, gross profit, cash
+  flow, equity and assets 96-100% within 1% (581 names); 164 names' latest period is older in the history, 151 of them
+  Yahoo-filled foreign filers whose half-years the SEC history doesn't have.
+- **The latest report whole.** `groupby("code").last()` took each column's newest non-blank value, so a 10-Q without
+  gross profit got an older quarter's (gross profit ÷ assets on an old numerator): 10-15% of names a month (137 of
+  878 on 2026-09-30). Each stock's latest annual and quarterly report is now taken whole; its gross profit missing
+  is missing (gpa coverage 82% → 76%).
+- **52/53-week years** (history.us_annual, shared with the live build): a fiscal year ending in the first days of
+  January shared its label with the next year to December 31 and was dropped as its duplicate (JNJ's 2016 and 2022;
+  114 company-years, 29 companies). The year is now the year a week before the end. Live, the 8-year ROA of 16 names
+  changes (JNJ, CDNS, LHX, ILMN, TDY, ...); no list does.
+- **Cash backing's scale** (signals.CASH_SCALE): over revenue it had no source; Sloan (1996), Hribar and Collins
+  (2002) and QMJ scale accruals by total assets. Named after the first run showed its rank correlation, so the change
+  rests on the source's scale alone. On the frame with the books fixed (third row): over revenue equal −0.3 (t −0.1),
+  value +2.6, rank corr −0.03 (t −3.1); over assets +2.5 (1.0), +13.7 (2.7), 0.00 (−0.2) (the final frame: +2.6,
+  +13.8, the table below). Earlier half rank corr −0.02 → +0.01, later −0.04 → −0.01. Its top fifth holds loss-makers
+  either way (36% over revenue, 33% over assets; 11% of the market). CN and HK keep revenue: their flows are year to
+  date, and peers often stand on different lengths (on 28 of 93 CN month ends under 90% of the names share one, as few
+  as 52%; in HK half the month ends, typically 64%), which revenue over the same months cancels and assets wouldn't.
+- Checked without a fault: the dates (every SEC row carries its first filing date; the 677 annual rows filed over 400
+  days after their year end are earlier years first filed as comparatives after a listing, the conservative date),
+  ADR units (the latest count per listed unit maps every year), currencies (flows at the month's FX, as before),
+  financials (us_financial), missing components at the middle. Not fixable here: delisted US names (no free price;
+  stage 27's correction for the lists), today's sectors on past dates, and 20-F filers' half-years.
+- **CN and HK (e):** the books step, the year label and the mixing are US code. HK's and CN's history holds every one
+  of the 100 largest live names (one recent HK listing aside). Their cash backing keeps revenue.
+
+**(a) Where it is, after the fixes** (`us_score where`):
+
+| | equal | t | value-weighted | t | rank corr | t |
+|---|---:|---:|---:|---:|---:|---:|
+| E/P | −3.2 | −0.9 | +0.1 | 0.0 | 0.02 | 0.5 |
+| B/P | −1.1 | −0.3 | +5.6 | 0.9 | −0.01 | −0.3 |
+| S/P | +1.7 | 0.4 | +4.5 | 1.0 | 0.03 | 0.6 |
+| EBIT/EV (new here) | −0.4 | −0.1 | +3.9 | 0.7 | 0.03 | 0.7 |
+| normal-year E/P | +3.0 | 1.0 | +16.5 | 3.0 | 0.06 | 2.1 |
+| **value** | −0.9 | −0.2 | +6.6 | 1.0 | 0.02 | 0.4 |
+| gross profit ÷ assets | −3.3 | −1.0 | −4.3 | −0.7 | 0.02 | 0.7 |
+| cash backing | +2.6 | 1.1 | +13.8 | 2.7 | 0.00 | −0.2 |
+| 8-year ROA | −1.6 | −0.4 | +5.9 | 1.1 | 0.00 | 0.1 |
+| low volatility | −10.0 | −1.9 | −16.7 | −1.9 | 0.00 | −0.1 |
+| net issuance | +0.6 | 0.2 | −2.3 | −0.3 | 0.06 | 2.0 |
+| **quality** | −4.6 | −1.4 | −5.8 | −0.9 | 0.02 | 0.7 |
+| 12-1 momentum | +0.6 | 0.2 | +8.5 | 1.7 | 0.00 | 0.1 |
+| **momentum** | +1.2 | 0.3 | +6.1 | 1.0 | 0.00 | 0.1 |
+| **score** | −2.3 | −0.8 | +8.7 | 1.7 | 0.02 | 0.9 |
+| score, without each date's top 1% of returns | +0.9 | 0.5 | +11.7 | 2.7 | 0.03 | 1.3 |
+| score, without each date's top 5% | +3.9 | 2.5 | +11.9 | 2.8 | 0.05 | 2.3 |
+| score, earlier half (2018-01..2021-10) | −7.5 | −2.2 | +4.7 | | −0.03 | |
+| score, later half (2021-11..2025-09) | +2.5 | 1.5 | +12.6 | | 0.07 | |
+| score, larger half by size / smaller half | −0.7 / −2.6 | | +8.9 / −2.6 | | 0.04 / 0.01 | |
+
+- The year's largest winners carry it (a diagnostic of where the spread comes from, not a result to quote: trimming
+  winners after the fact flatters any ranking): 42% of each date's top 1% of 12-month returns sat in the score's bottom fifth
+  among their peers, 10% in its top fifth; without the top 5% the score leads (+3.9, t 2.5; value-weighted +11.9, t
+  2.8) and quality leads (+3.5, t 1.8). Low volatility is the largest drag (−10.0 equal, −16.7 value-weighted) and
+  turns positive without the top 5% (+2.7).
+- By formation year the score swings from −16 (2020: the 2020-21 junk rally, quality −20, momentum −19) to +9 (2025);
+  by sector no group carries it alone (Basic Materials, Energy, Finance negative; Utilities, Real Estate positive).
+- Larger names show the skill value-weighted (+8.9), the smaller half doesn't (−2.6).
+
+**(a) Against published series, the same months** (`us_score published`; the next month's return, top fifth − bottom
+fifth within peers, 12 × the monthly mean, 2018-02..2026-09, 104 months; funds' returns from Yahoo, fetched once,
+data/backtest/published/us_factor_etfs.csv.gz; French's momentum factor not downloaded: it needs your OK):
+
+| ours (equal-weighted) | a year | correlation with | published, a year (t) |
+|---|---:|---|---:|
+| value family | −2.9% | French HML 0.77 | HML −0.6% (−0.1); VLUE − SPY −0.2%; IWD − IWF −5.9% (−1.3) |
+| EBIT/EV | −3.1% | HML 0.59 | |
+| 12-1 momentum / momentum family | +5.0% / +2.2% | MTUM − SPY 0.71 / 0.65 | MTUM − SPY +0.7% (0.2) |
+| low volatility | −9.2% | SPLV − SPY 0.72 | SPLV − SPY −7.1% (−1.8); USMV − SPY −5.1% (−1.8) |
+| quality family | −3.6% | QUAL − SPY 0.27 (QMJ 0.67 in section 33) | QUAL − SPY −0.7%; QMJ +1.0%, RMW +1.9% (section 33) |
+
+Every measure moves with its published series month by month, and every published US tilt earned about nothing or
+lost over these months; low volatility lost most in both. So the US score's missing skill is the decade's, not a
+measurement fault: the published factors themselves had no premium in large US stocks over 2018-2026, and the year's
+largest winners, which the published factors also miss (volatile, expensive, low-quality names), carry the negative
+spreads. Hou, Xue and Zhang ("Replicating anomalies", RFS 2020) and Jensen, Kelly and Pedersen (JF 2023) find the
+long-run premia mostly among small stocks and over decades; eight years of large caps can't show them.
+
+**(c) The components the history lacked.** EBIT/EV is now in the US history: operating income (trailing 12 months)
+and EV = market value + debt + minorities + preferred stock − cash and short-term investments, from each 10-Q/10-K
+as first filed (backtest/fetch.py sec-balance: 1,167 companies' SEC companyfacts, once, paced, parsed in memory;
+data/backtest/us_balance.csv.gz, 36,471 period ends). Against the live build's Yahoo figures on the same latest
+quarter (533 names): EBIT equal in all, cash 85% within 5%, debt a median 13% below Yahoo's (Yahoo's total debt
+counts leases), EV 79% within 5% and 93% within 20%, and EBIT/EV's ranks correlate 0.98 (447 names). Present on 61%
+of the frame's rows (non-financials with a 10-Q/10-K and a cash line; 20-F filers have none). Forward E/P and the
+revisions: no free dated US consensus was found (one search: FactSet's point-in-time set on AWS Data Exchange is
+listed free but needs an AWS account and a subscription, yours to decide; I/B/E/S and Capital IQ are paid). Our own
+weekly consensus starts 2026-10-19 and the month-end snapshots are kept from 2026-10-31 (stage 33), so the first
+12-month result for forward E/P is due 2027-10-31, for the revisions (which need the consensus 91 days earlier)
+2028-01-31; a few years of them are needed before a spread means anything.
+
+**(d) Decided.** The faults are fixed (the books, the latest report, the year label, cash backing's scale). No other
+method change: no candidate has evidence for large US stocks held 12 months that our history could add to, and the
+published tilts' flat decade is no reason to drop them (rule 12; a tilt towards the index is not the answer, your
+2026-10-31 decision). The US page's 预期 lines read the rerun below at once after the merge; stage 45 words them
+(entry 45 now says what this stage found).
+
+**The history rerun** (93 windows, 2018-01..2025-09, after costs, SPY with dividends):
+
+| US | as of stage 43 | old code, today's data | after stage 44 |
+|---|---:|---:|---:|
+| 20 names over SPY (windows ahead) | +3.8% (55%) | +4.1% (54%) | **−2.9% (29%)** |
+| 10th / 90th percentile over SPY | −9.6 / +18.4 | −8.4 / +20.4 | −14.1 / +8.2 |
+| by sub-period 2019-20 / 2021-22 / 2023 / 2024-26 | −0.7 / +2.0 / +6.5 / +13.9 | +0.4 / +3.5 / +5.1 / +13.8 | −10.7 / −1.6 / −0.1 / +3.6 |
+| largest fall, overlapping portfolio (SPY −23.9%) | −25.0% | −24.6% | −26.6% |
+| neutral basket over SPY (ahead) | +3.0% (65%) | +2.7% (56%) | −1.6% (34%) |
+| the 20 names over the basket (ahead) | +0.8% (39%) | +1.5% (44%) | −1.4% (39%) |
+| Hold over SPY (ahead); volatility (SPY 16.4%) | −5.6% (35%); 14.2% | −6.1% (33%); 13.9% | −7.2% (32%); 13.8% |
+| Sell over SPY (ahead); volatility | −5.2% (32%); 21.8% | −6.1% (30%); 21.0% | +4.4% (44%); 23.5% |
+| Sell with the bankruptcies put back (Nasdaq returns) | −5.6% | −6.5% | +3.8% |
+| family check, top − bottom fifth: value / quality / momentum / score | +0.2 / −7.9 / −0.1 / −4.6 | +1.8 / −7.7 / −0.9 / −4.1 | −1.0 / −4.7 / +1.2 / −2.3 |
+
+The neutral basket (every buyable name of the 20's sectors in equal amounts) trailed SPY once the universe held the
+large names it had lost: equal weights trailed cap weights in this decade, as the published equal-weighted S&P 500
+did (RSP − SPY over the same 93 windows −3.6% a year, ahead 27%). The old +2.7% to +3.0% came from the faulty
+universe, and so did most of the old 20 names' lead. The Sell list now leads SPY on average (the year's winners
+among the junk, as in section 43: its 90th percentile is +37.8).
+
+**Today's names** (the live snapshot of 2026-12-05 rescored with the code before and after, the 2026-12-01 ratings in
+the buffer; the rescored "before" equals the snapshot's score for every name): Buy: out Ameriprise (cash backing's
+percentile 0.85 → 0.59: its total assets carry clients' separate accounts, so its cash surplus is small against them;
+score rank 13 → 29) and Sanofi (0.77 → 0.61; rank 23 → 25); in Corebridge (Ameriprise's sector place, next by score)
+and Encompass Health (0.62 → 0.83; rank 26 → 20). Hold: out Costco (cash backing 0.23 → 0.81, rank 374 → 238) and Con
+Edison (rank 297 → 276), which rose out of Hold's middle band (36%-64% of the ranks for a current Hold), and Mondelez
+(quality 0.65 → 0.52, rank 385 → 483), whose place went to steadier names; in Illinois Tool Works, Realty Income and
+Southern. Sell unchanged. The year label changes 16 names' 8-year ROA and no list.
+
+  uv run python -m backtest.fetch sec-balance            # US operating income, debt, cash by filing date (~10 min, SEC)
+  uv run python -m backtest.run build us && uv run python -m backtest.qvm frame us && uv run python -m backtest.qvm run us
+  uv run python -m backtest.us_score where|published     # the tables above

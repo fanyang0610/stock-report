@@ -95,6 +95,8 @@ def phrase(row: pd.Series, c: str, market: str) -> str:
         words = words.format(f" {int(row['rev_year'])} 财年" if pd.notna(row.get("rev_year")) else "下一财年")
     peers ="" if key in SIGNED or str(row.get("peers", "")).startswith("全市场") else "同行中" + " " * words[0].isascii()
     text = f"{peers}{words}（{figure}）"
+    if key == "cash" and market == "us":  # the US's cash backing is over total assets (signals.CASH_SCALE)
+        text = text.replace("差额占营收", "差额占总资产")
     if market == "cn" and c in ("ep", "ep8"):  # CN's earnings are 扣非
         return text.replace("市盈率", "扣非市盈率") if c == "ep" else text.replace("平均盈利水平", "平均扣非盈利水平")
     return text

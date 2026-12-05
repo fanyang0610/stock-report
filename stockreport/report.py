@@ -149,7 +149,8 @@ def expect(market: str) -> dict:
     split = (f"对照组合不挑股票，每个行业按同样的名额把所有可买的股票等额买入，平均就{vs(nb['excess'], fund)}，这是买法本身的"
              f"作用；按评分挑出的 20 只又{vs(nb['picks'], '对照组合')}（{nb['picks_beat']:.0%} 的时候领先），这才是选股的作用。"
              if nb else "")
-    line = (f"按历史模拟（简化版方法：历史数据里没有分析师预测、EBIT/EV 和困境筛选），过去每月建仓、持有一年的 {e['windows']} 个 12 "
+    lacks = "分析师预测和困境筛选" if market == "us" else "分析师预测、EBIT/EV 和困境筛选"  # US EBIT/EV from SEC filings (stage 44)
+    line = (f"按历史模拟（简化版方法：历史数据里没有{lacks}），过去每月建仓、持有一年的 {e['windows']} 个 12 "
             f"个月里：平均比{fund}{more(n20['excess'])}，{n20['beat']:.0%} 跑赢。{split}最差的一个 12 个月 {n20['worst']:+.0%}（{fund}同期 "
             f"{n20['worst_fund']:+.0%}）；{fell(n20)}。模拟偏乐观，不是保证。")
     short = (f"历史模拟（简化版）：买入平均每年比{fund}{more(n20['excess'])}（{n20['beat']:.0%} 的时候跑赢" +
@@ -174,8 +175,9 @@ def expect(market: str) -> dict:
               "相对基金 " + " / ".join(f"{e['portfolios'][n]['worst_excess']:+.0%}" for n in ("10", "5")) +
               f"（20 只 {n20['worst_excess']:+.0%}），名单越短结果越分散。每月建仓、同时持有 12 批的组合，整段历史里从高点的最大跌幅 "
               f"{-n20['drawdown']:.0%}（{fund} {-e['fund_drawdown']:.0%}）。",
-              HELD[market] + "，模拟结果仍偏乐观；模拟的 12 个月里没有分析师预测，也没有 EBIT、有息负债和现金的历史，"
-              "评分不含预期 E/P、预测调整和 EBIT/EV，也没有财务困境和应计利润筛选" +
+              HELD[market] + "，模拟结果仍偏乐观；模拟的 12 个月里没有分析师预测，" +
+              ("评分不含预期 E/P 和预测调整（EBIT/EV 按当时公布的 SEC 财报重建），也没有财务困境和应计利润筛选" if market == "us" else
+               "也没有 EBIT、有息负债和现金的历史，评分不含预期 E/P、预测调整和 EBIT/EV，也没有财务困境和应计利润筛选") +
               ("；行业份额用今天的自由流通比例近似。" if market != "us" else "。")]
     backwards = [f"{NAMES[f]}（前五分之一比后五分之一每 12 个月少 {-x:.1%}）"
                  for f, x in ((f, e.get("families", {}).get(f"f_{f}", 0)) for f in NAMES) if x <= -0.0005]

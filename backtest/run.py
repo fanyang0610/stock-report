@@ -52,12 +52,15 @@ def build(market: str) -> None:
         res = history.hk_results() if market == "hk" else panel.us_books(today_snap)
         quarters = pd.read_csv(panel.BT / "us_quarterly.csv.gz", dtype={"code": str, "end": str, "filed": str}).dropna(
             subset=["end", "filed"]).sort_values(["code", "end"]) if market == "us" and QUARTERLY else None  # backtest.fetch sec
+        bal = panel.BT / "us_balance.csv.gz"  # backtest.fetch sec-balance (stage 44): EBIT/EV's inputs
+        balance = pd.read_csv(bal, dtype={"code": str, "end": str, "filed": str}).dropna(subset=["end", "filed"]).sort_values(
+            ["code", "end"]) if market == "us" and bal.exists() else None
     for m in months(market):
         if market == "cn":
             snap, info = panel.cn_snapshot(m, px, res, bal, val, tdx_names, cons.get(m))
             fwd = px.forward(m, list(snap.index))
         elif market == "us":
-            snap, info = panel.us_snapshot(m, mon, today_snap, res, quarters)
+            snap, info = panel.us_snapshot(m, mon, today_snap, res, quarters, balance)
             fwd = mon.forward(m, snap.index)
         else:
             snap, info = panel.hk_snapshot(m, mon, today_snap, res)

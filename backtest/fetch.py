@@ -7,11 +7,13 @@ are parsed in memory and never stored; every task skips what it already has, so 
   uv run python -m backtest.fetch sw          # 申万 industry change history
   uv run python -m backtest.fetch sec         # US quarterly results (Phase 13) and the annual history with R&D
   uv run python -m backtest.fetch bonus       # CN bonus shares (送转) since 2017, for net issuance (stage 30)
+  uv run python -m backtest.fetch sec-balance # US operating income, debt and cash by filing date: EBIT/EV's history (stage 44)
 """
 
 import logging
 import subprocess
 import sys
+import threading
 import time
 from datetime import date, timedelta
 
@@ -281,6 +283,89 @@ def sec_facts() -> None:
             log.info("sec facts: %d of %d", i, len(todo))
 
 
+# Stage 44: EBIT/EV's inputs as SEC filings stated them, for the history the live build's Yahoo balance sheet can't give
+# (yahoo_balance: debt = Yahoo's TotalDebt, cash with short-term investments). Debt is the first set fully tagged: the
+# non-current long-term debt plus all current debt; long-term debt (current portion included) plus short-term
+# borrowings and commercial paper; its non-current and current parts plus those; the same with finance leases. A
+# company that tags none has none (as a debt line Yahoo doesn't list). Cash is required (without it the balance sheet
+# wasn't read: no EV, as live).
+DEBT = [("LongTermDebtNoncurrent", "DebtCurrent"),
+        ("LongTermDebt", "+ShortTermBorrowings", "+CommercialPaper"),
+        ("LongTermDebtNoncurrent", "+LongTermDebtCurrent", "+ShortTermBorrowings", "+CommercialPaper"),
+        ("LongTermDebtAndCapitalLeaseObligations", "+LongTermDebtAndCapitalLeaseObligationsCurrent", "+ShortTermBorrowings",
+         "+CommercialPaper")]
+CASH = ["CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "Cash"]
+SHORT_INVEST = ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"]
+
+
+def balance(code: str, payload: dict) -> list[dict]:
+    """Every 10-Q/10-K period end since 2016-06 (us-gaap, USD) with its first filing date: trailing-12-month operating
+    income (sec.DURATION's op, the live EBIT where tagged), debt (DEBT), cash and short-term investments, minorities
+    and preferred stock, as last restated (like quarters())."""
+    gaap = payload.get("facts", {}).get("us-gaap", {})
+    filed, year = {}, {}
+    for n in (c for c in sec.DURATION["np"] if isinstance(c, str)):
+        for f in gaap.get(n, {}).get("units", {}).get("USD", []):
+            if f.get("form", "").startswith(("10-Q", "10-K")) and "start" in f:
+                filed[f["end"]] = min(filed.get(f["end"], f["filed"]), f["filed"])
+                if f["form"].startswith("10-K"):
+                    year[f["end"]] = max(year.get(f["end"], 0), sec.days(f["start"], f["end"]))
+    get = lambda names: sec.values(gaap, names)
+    op = get(sec.DURATION["op"])
+    names = {n.lstrip("+") for s in DEBT for n in s} | set(CASH) | set(SHORT_INVEST) | {"MinorityInterest", "PreferredStockValue"}
+    inst = {n: get([n]) for n in names}
+    rows = []
+    for end in sorted(e for e in filed if e >= "2016-06-01"):
+        ys = [e for e in year if e <= end]
+        at = lambda n: sec.near(inst[n], end, None, 5)
+        debt = None
+        for parts in DEBT:
+            vals = [at(n.lstrip("+")) for n in parts]
+            if all(v is not None for n, v in zip(parts, vals) if not n.startswith("+")):
+                debt = sum(v or 0.0 for v in vals)
+                break
+        cash = next((v for v in map(at, CASH) if v is not None), None)
+        rows.append({"code": code, "end": end, "filed": filed[end], "op_ttm": sec.ttm(op, end, bool(ys) and year[max(ys)] < 340),
+                     "debt": debt, "cash": None if cash is None else cash + next((v for v in map(at, SHORT_INVEST) if v is not None), 0.0),
+                     "minority": at("MinorityInterest"), "pref": at("PreferredStockValue")})
+    return rows
+
+
+def sec_balance() -> None:
+    """balance() for every company of the US annual history (one companyfacts each, 4 at a time under SEC's 10
+    requests/s, parsed in memory): data/backtest/us_balance.csv.gz. Resumable: companies already in it are skipped."""
+    path = BT / "us_balance.csv.gz"
+    have = set(pd.read_csv(path, usecols=["code"], dtype=str)["code"]) if path.exists() else set()
+    cik = sec.load_ciks()
+    codes = sorted(set(pd.read_csv(sec.ANNUAL, usecols=["code"], dtype=str)["code"]) - have)
+    todo = [(c, int(cik[c])) for c in codes if c in cik.index]
+
+    refused = threading.Event()  # the first 401 or 403 stops the run
+
+    def job(client, item):
+        if refused.is_set():
+            return None
+        try:
+            resp = client.get(sec.FACTS.format(cik=item[1]), ok=(200, 404))
+        except RuntimeError as e:
+            if "HTTP 401" in str(e) or "HTTP 403" in str(e):
+                refused.set()
+            raise
+        return balance(item[0], resp.json() if resp.status_code == 200 else {}) or [{"code": item[0]}]
+
+    rows = []
+    for i, got in enumerate(each(sec.make_http, job, todo, 4), 1):
+        rows += got or []
+        if i % 100 == 0 or i == len(todo):
+            old = pd.read_csv(path, dtype={"code": str, "end": str, "filed": str}) if path.exists() else None
+            write(pd.concat([old, pd.DataFrame(rows)]) if old is not None else pd.DataFrame(rows), path)
+            rows = []
+            log.info("sec balance: %d of %d", i, len(todo))
+        if refused.is_set():
+            log.warning("sec balance: refused (401/403); stopped at %d of %d", i, len(todo))
+            break
+
+
 def bonus() -> None:
     """Every A-share bonus issue (送转: RPT_SHAREBONUS_DET's BONUS_IT_RATIO, per 10 shares) with an ex-date since 2017
     (data/backtest/cn_bonus.csv.gz: code, ex_date, bonus per share), the live build's cn_dividends over the history:
@@ -298,4 +383,4 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     for task in sys.argv[1:]:
         {"eastmoney": eastmoney, "tdx": tdx_packages, "reports": reports, "sw": sw, "rates": rates, "sec": sec_facts,
-         "bonus": bonus}[task]()
+         "sec-balance": sec_balance, "bonus": bonus}[task]()

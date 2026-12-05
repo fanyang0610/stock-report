@@ -48,4 +48,5 @@ uv run python -m backtest.inputs remaining|peers|recovered|fade   # what stage 3
 uv run python -m backtest.fresh draw|table|members                # stage 42b's fresh held-out check (docs/BACKTEST.md section 42)
 uv run python -m backtest.lsy panel|factors                       # stage 43: Liu-Stambaugh-Yuan's CN factors rebuilt (docs/BACKTEST.md section 43)
 uv run python -m backtest.sell steps|markets|extras|losses|candidates  # stage 43: from the paper to each market's Sell list
+uv run python -m backtest.us_score where|published                  # stage 44: where the US score's skill is; beside published series
 uv run pytest
