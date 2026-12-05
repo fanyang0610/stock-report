@@ -235,7 +235,9 @@ def rating_why(v: dict) -> str | None:
     """Page 1: why the rating is what it is, in one line beside it (the live test of 2026-12-04: 腾讯 at +35% to its target
     was 持有, the reason five lines down the basis)."""
     q, u, r, s = v["currency"], v.get("uncertainty"), v.get("price_to_fair"), v.get("state")
-    if v.get("target") is None or not u:
+    if v.get("target") is None:  # no target: the reason code gave (NVIDIA's words had none and used a missing key)
+        return v.get("reason")
+    if not u:
         return None
     if s == "inside":
         return f"现价 {price(v['price'], q)} 在目标区间 {price(v['bear'], q)} 至 {price(v['bull'], q)} 之内，所以持有"

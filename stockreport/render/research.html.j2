@@ -72,7 +72,7 @@
   </div>
   {% else %}<div class="nums"><div><b>{{ F.price(v.price, r.q) }}</b><span>现价（{{ r.price_date }}）</span></div><div style="grid-column: span 3"><b>没有目标价</b><span>{{ v.reason }}</span></div></div>{% endif %}
 </div>
-{% if r.rating_why %}<p class="small" style="margin:6px 0 0"><b>为什么是{{ v.rating }}</b>：{{ r.rating_why }}</p>{% endif %}
+{% if r.rating_why and v.target is number %}<p class="small" style="margin:6px 0 0"><b>为什么是{{ v.rating }}</b>：{{ r.rating_why }}</p>{% endif %}
 {% if r.charts.football %}<div class="chart">{{ r.charts.football | safe }}</div>{% endif %}
 {% if r.basis %}<div class="box small"><b>评级依据</b><ul>{% for x in r.basis %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
 {% if r.ok and w.conclusion %}<div class="conclusion">{{ w.conclusion.text }}{{ src(w.conclusion) }}</div>{% elif not r.ok %}<div class="conclusion warn">文字分析暂不可用（DeepSeek 未响应）：以下数字和评级照常由程序算出。</div>{% endif %}

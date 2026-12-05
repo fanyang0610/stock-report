@@ -227,6 +227,24 @@
     prices (median +0.16), 76% of the one-year prices inside the range; 19 持有, 1 卖出. The reports' reliability line now
     gives A-shares 76%-79%.
 
+- **Report words, second pass, 2026-12-05 (outside the stages; your OK: "Yes, fix them here").** Stage 33 retested
+  main at 4f12a58 with DeepSeek (NVDA, 00700, 688795) and found the words still contradicting the figures:
+  - **What the price asks** is given to the words as one code-written judgement (words.asks: the share of comparable
+    companies that reached the revenue the price needs, else the share that grew as fast as it implies; half or more 不高,
+    under a fifth 很高: code's reading), and a shared rule says growth expectations may be called high or low only by it.
+    NVDA's text had called them too high, twice, where 93% of comparable companies got there.
+  - **Gaps carry their direction in words** (高 22.2%, 低 31.3%: words.gap for the target against the price and against
+    the street), and a direction word before a figure that carries its own sign is rejected for the repair round
+    (words.check: 跌-45.4%, 低-31.3%; 涨跌 stays a change).
+  - **A 持有 lists a downside risk** (the risks' instruction); 688795's three risks had all been upside ones.
+  - **Repeats** are checked again after the repair round, at a lower bar (0.45 of the character pairs shared: 688795's
+    two near-identical points shared 0.52, the most alike distinct items 0.32, code's reading of three reports).
+  - **A report without a target** gives the words its reason too (compare.rating_why), which NVDA's had lacked.
+  - Checked with DeepSeek twice on stage 33's inputs (NVDA, 00700, 688795): no "too high" against a 不高, no double
+    direction, no repeats, the conclusion on code's reason, every WeChat text complete with its disclaimer (2.2-2.5 KB).
+    The checks drop more items, so a section can come out short: NVDA kept one risk in the second run (the others had
+    no source, a quote not in the sources, a repeat). Tests: tests/test_research_words.py; 585 pass.
+
 - **Report fixes from the live test, 2026-12-04 (outside the stages; your OK: "Yes, fix them", and "also fix the four
   report-text faults").** One research report a market built on main (36d77f9) in a copy, nothing sent (贵州茅台, 腾讯,
   Apple), and stage 33's test (NVDA, 688795, 00700). What changed:

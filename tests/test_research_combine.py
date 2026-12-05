@@ -247,7 +247,8 @@ def test_page_one_says_why_the_rating_is_what_it_is():
     why = compare.rating_why(v)  # 腾讯 on the live test: +35% to its target, and 持有
     assert "0.79 倍" in why and "0.70 倍以下" in why and why.endswith("所以持有")
     assert compare.rating_why(v | {"state": "inside"}).startswith("现价 ") and "之内" in compare.rating_why(v | {"state": "inside"})
-    assert compare.rating_why(v | {"target": None}) is None  # no target: page 1 shows the reason instead
+    assert compare.rating_why(v | {"target": None}) is None  # no target and no reason
+    assert compare.rating_why(v | {"target": None, "reason": "没有经过检验的估值方法"}) == "没有经过检验的估值方法"
 
 
 def test_the_price_needs_are_on_the_ratings_basis():

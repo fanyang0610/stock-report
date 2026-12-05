@@ -48,6 +48,8 @@ SHARED = """你是卖方研究员，为一份中文个股研究报告写文字�
 4. 评级和目标价由程序给出，你不能改变；不写买入、卖出、增持、减持之类的建议词，需要时写 {rating}、{target}。
 5. 材料不足时写「材料不足以判断」，不要编造。每条 text 不超过 90 个字。
 6. 事实表里「现价隐含的营收增长」和「现价隐含的利润率」是对同一个现价的两种单独解释（只改一项，其余照我们的假设）：写的时候用「或」，不要写成两者都需要。
+7. 说现价的增长预期高还是低，只能照 {price_asks}（程序按同类公司做到的比例写好的判断）；它说要求不高时不要写增长预期过高；没有这个键时不要下这个判断。
+8. 带「高」或「低」的差距键（如 {ours_vs_street}）已经写明方向，前面不要再加高、低、上涨或下跌。
 只输出 JSON。"""
 
 BUSINESS = """任务：公司业务、行业、护城河和管理层（段永平、巴菲特、芒格、李录的追问）。
@@ -64,7 +66,7 @@ BULL = """任务：多头观点。你只代表看多的一方（另一位研究�
 JSON：{"bull":[{"title":"","text":"","src":[]}]}"""
 
 BEAR = """任务：空头观点。你只代表看空的一方（另一位研究员会单独写多头观点，不要替他写）。用芒格的反向思考：这家公司可能失败的路径，聪明人为什么不买。
-写 3 条最有力的看空理由：需求或竞争、利润率、财务质量（应收或存货快于收入、现金流低于利润、商誉、股权激励）、治理、现价隐含的假设是否过高。
+写 3 条最有力的看空理由：需求或竞争、利润率、财务质量（应收或存货快于收入、现金流低于利润、商誉、股权激励）、治理、现价隐含的假设是否过高（只能照 {price_asks} 判断）。
 每条：title 短标题（不超过 14 个字），text 1-3 句，最后一句说明这条担忧落空需要看到什么。
 JSON：{"bear":[{"title":"","text":"","src":[]}]}"""
 
@@ -72,7 +74,7 @@ THESIS = """任务：结论页和观点。程序已给出评级 {rating}、12 �
 下面附有已核对的业务、多头、空头三部分，以及程序列出的「与市场一致目标价不同的原因」和「与每日筛选的异同」。你的观点要和程序的评级一致，同时公平呈现两方。
 - conclusion：一句话结论（不超过 50 个字），写出 {rating}；为什么是这个评级只能照用 {rating_why}（程序算好的原因），不要自己另找原因，比如不要把持有说成看法分歧，除非 {rating_why} 这样写。
 - points（3 条）：投资要点：你综合多空两方之后支持 {rating} 的理由，每条 title + 1-2 句；不要照抄多头或空头的条目。
-- risks（3 条）：评级的风险：可能让 {rating} 出错的事（{rating} 为卖出时多是上行风险），每条 title + 1-2 句；不要照抄空头的条目。
+- risks（3 条）：评级的风险：可能让 {rating} 出错的事，每条 title + 1-2 句；不要照抄空头的条目。{rating} 为买入时多是下行风险，为卖出时多是上行风险，为持有时两边都要有，至少一条是股价可能下跌的风险。
 - outlook（2-3 条）：未来 1-3 年的展望；管理层的计划用「」引用原话。
 - catalysts（2-4 条）：接下来可能影响股价的事件和时间（财报、分红、解禁、产品、政策），只写材料里有的。
 - change_view（2-3 条）：什么会让我们改变看法：可观察、可证伪的信号，每条写出要看的指标的键名（如 {latest_rev_growth}）和方向。
@@ -115,15 +117,16 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "weights": ("各类方法在目标价里的权重", compare.weights(v) or None), "confidence": ("评级的置信度", v.get("confidence")),
         "fair_excess": ("目标价相对大盘的超额回报（评级依据）", pct(v.get("fair_excess"), True)),
         "price": (f"现价（{compare.price_date(f)}）", price(v["price"], q)),
-        "upside": ("目标价相对现价", pct(ratio(v.get("target"), v["price"]), True)),
+        "upside": ("目标价比现价（已写明高或低）", gap(ratio(v.get("target"), v["price"]))),
         "expected_return": ("预期 12 个月回报（含股息）", pct(v.get("expected_return"), True)),
         "market_return": ("大盘的要求回报（12 个月，同一折现率）", pct(v.get("market_return"))),
         "excess_return": ("预期 12 个月超额回报", pct(v.get("excess_return"), True)),
         "band": ("现价相当于目标价的倍数和评级门槛（价值区间越宽，门槛越宽）", compare.threshold(v, lead=False) if v.get("uncertainty") else None),
         "bear": ("目标区间下沿（一年后）", price(v.get("bear"), q)), "bull": ("目标区间上沿（一年后）", price(v.get("bull"), q)),
         "street_target": ("市场一致目标价", price(st.get("target"), q)),
-        "street_upside": ("市场目标价相对现价", pct(st.get("upside"), True)),
-        "ours_vs_street": ("我们的 12 个月目标价相对市场目标价", pct(st.get("ours_vs_street"), True)),
+        "street_upside": ("市场目标价比现价（已写明高或低）", gap(st.get("upside"))),
+        "ours_vs_street": ("我们的 12 个月目标价比市场目标价（已写明高或低）", gap(st.get("ours_vs_street"))),
+        "price_asks": ("现价对增长的要求（程序按同类公司做到的比例判断）", asks(nd, br.get("implied"))),
         "street_rated": ("给出评级的卖方机构数", f"{n_rated:g}" if n_rated else None),
         "street_bullish": ("其中看多（买入或增持）的机构数", f"{bullish:g}" if n_rated else None),
         "analysts": ("覆盖的分析师人数", f"{c['analysts']:g}" if c.get("analysts") else None),
@@ -220,6 +223,10 @@ def fact_block(k: dict) -> str:
     return "\n".join(f"{{{key}}} {label}：{value}" for key, (label, value) in k.items())
 
 
+TWICE = re.compile(r"(?<!涨)(上涨|下跌|下降|增长|增加|减少|涨|跌|增|降|高|低)\s*\{(\w+)\}")  # 涨跌 is a change, no direction
+RISE = {"上涨", "增长", "增加", "涨", "增", "高"}  # a rise word before a + figure reads right (营收年增+12%)
+
+
 def check(text: str, cites, k: dict, lines: list[dict], years: set) -> str | None:
     """Why an item can't be shown (None when it can): rule 2's checks on its text and its cited sources."""
     text = " ".join(str(text or "").split()).replace("{{", "{").replace("}}", "}")
@@ -227,6 +234,10 @@ def check(text: str, cites, k: dict, lines: list[dict], years: set) -> str | Non
         return "empty"
     if unknown := [x for x in KEY.findall(text) if x not in k]:
         return f"unknown key {unknown[0]}"
+    for m in TWICE.finditer(text):  # a direction word before a figure that carries its own sign: 跌-45.4%, 低-31.3%
+        shown = (k.get(m.group(2)) or ("", ""))[1] or ""
+        if shown[:1] in "+-" and not (m.group(1) in RISE and shown[:1] == "+"):
+            return f"direction twice: {m.group(1)}{{{m.group(2)}}} is {shown}"
     src = [lines[i - 1]["text"] for i in cites or [] if isinstance(i, int) and 1 <= i <= len(lines)]
     full = quotes.norm(" ".join(src)).replace(",", "")
     for q in quoted(text):  # verbatim in a source line (code adds the line to the item's sources)
@@ -323,8 +334,31 @@ def change(now: float | None, before: float | None) -> str | None:
     return "扭亏为盈" if now >= 0 else f"亏损{'收窄' if now > before else '扩大'} {pct(abs(now / before - 1))}"
 
 
-def alike(a: str, b: str, share: float = 0.6) -> bool:
-    """Two items saying the same thing: their character pairs mostly shared (NVIDIA's report gave one point twice)."""
+def gap(x: float | None) -> str | None:
+    """A gap with its direction in words, 高 22.2% or 低 31.3%: written as a signed figure, the words put a direction
+    before it and read twice (00700's 比市场低-31.3%, the live test of 2026-12-04)."""
+    return None if x is None else f"{'高' if x >= 0 else '低'} {pct(abs(x))}"
+
+
+ASKS = ((0.5, "不高"), (0.2, "中等"), (0.0, "很高"))  # the share of comparable companies that got there: half or more is
+# an ordinary outcome, under a fifth a rare one (code's reading of the base rates, Mauboussin and Callahan's idea)
+
+
+def asks(need: dict | None, implied_share: float | None) -> str | None:
+    """What today's price asks of growth, in words the AI may only repeat: from the share of comparable companies that
+    reached the revenue it needs (comparables.needs, the forecast's margin), else the share that grew as fast as it
+    implies. NVIDIA's text called its growth expectations too high where 93% of comparable companies got there."""
+    share = (need or {}).get("share") if (need or {}).get("share") is not None else implied_share
+    if share is None:
+        return None
+    word = next(w for cut, w in ASKS if share >= cut)
+    return f"现价对增长的要求{word}（同类公司里 {pct(share, digits=0)} 做到过）"
+
+
+def alike(a: str, b: str, share: float = 0.45) -> bool:
+    """Two items saying the same thing: their character pairs mostly shared (NVIDIA's report gave one point twice). The
+    0.45 is code's reading of three live reports (2026-12-04): 688795's two "fast growth, profit not yet" points shared
+    0.52 of their pairs, while the most alike distinct items shared 0.32."""
     pairs = lambda t: {t[i:i + 2] for i in range(len(t) - 1)}
     x, y = pairs(quotes.norm(a)), pairs(quotes.norm(b))
     return bool(x and y) and len(x & y) / min(len(x), len(y)) >= share
@@ -361,7 +395,7 @@ def verify(answer: dict, k: dict, lines: list[dict], years: set, log_to: list) -
 
 
 REPAIR = """下面这些条目被程序删除了，原因附后（figure：写了来源里没有的数字，改用键名，或在 src 里引用含这个数字的来源；no source and no key：
-没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标；repeats an earlier item：和同一部分前面的一条说的是同一件事，换一个不同的理由或删掉）。
+没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标；repeats an earlier item：和同一部分前面的一条说的是同一件事，换一个不同的理由或删掉；direction twice：键的数值已带正负号，前面又写了涨、跌、高或低，去掉这个方向词，或改写成「变化」「同比」）。
 按同样的规则重写这些条目（站不住的内容可以删掉），只输出这些字段，JSON 结构不变。
 被删除的条目：
 {items}"""
@@ -378,9 +412,13 @@ def ask_checked(client, task: str, material: str, k: dict, lines: list[dict], ye
     for field in {d["field"] for d in first}:
         got, have = again.get(field), out.get(field)
         if isinstance(have, list) and isinstance(got, list):  # up to the count asked for, no repeated title or text
-            seen = {x["raw"] for x in have} | {x["title"] for x in have if x["title"]}
-            more = [x for x in got if x["raw"] not in seen and not (x["title"] and x["title"] in seen)]
-            out[field] = (have + more)[:3 if field in ("points", "risks", "bull", "bear") else 4]
+            kept = list(have)
+            for x in got:  # a rewrite that repeats a kept item is dropped too (NVIDIA gave one risk twice after it)
+                if any(alike(x["raw"], h["raw"]) or (x["title"] and x["title"] == h["title"]) for h in kept):
+                    dropped.append({"field": field, "why": "repeats an earlier item", "text": x["raw"]})
+                else:
+                    kept.append(x)
+            out[field] = kept[:3 if field in ("points", "risks", "bull", "bear") else 4]
         elif have is None and isinstance(got, dict):
             out[field] = got
     return out

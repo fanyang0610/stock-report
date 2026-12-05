@@ -163,7 +163,8 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
     screen, street = compare.screening(f, v, 22.4), compare.street(f, v)
     w = words.write(f, v, lines, screen["keys"], street, screen)
     assert w["status"] == "done" and w["moat"][0]["text"] == "品牌价值达583.80亿美元"
-    assert [d["why"] for d in w["dropped"]] == ["no source and no key", "figure not in a cited source: 3"]
+    # the fake answers the repair round as the first, so its rewrite repeats a kept item: dropped too (2026-12-04)
+    assert [d["why"] for d in w["dropped"]] == ["no source and no key", "repeats an earlier item", "figure not in a cited source: 3"]
     assert v["rating"] in w["conclusion"]["raw"] or "{price}" in w["conclusion"]["raw"]
     assert "{" not in w["conclusion"]["text"] and w["bear"][0]["text"].startswith("市盈率22.1倍")
     doc = {"code": "600519", "market": "cn", "name": f["name"], "date": "2026-11-09", "lines": lines, "words": w,
@@ -200,3 +201,52 @@ def test_a_point_that_repeats_an_earlier_one_is_dropped():
 def test_the_conclusion_takes_the_codes_reason_and_alternatives_are_said_as_such():
     assert "{rating_why}" in words.THESIS and "不要自己另找原因" in words.THESIS
     assert "用「或」" in words.SHARED  # implied growth or implied margin, not both (688795 wrote them as joint needs)
+
+
+def test_a_gap_is_worded_with_its_direction():
+    # 00700 read 比市场低-31.3%: a signed figure after a direction word
+    assert words.gap(0.222) == "高 22.2%" and words.gap(-0.313) == "低 31.3%" and words.gap(None) is None
+
+
+@pytest.mark.parametrize("need, implied, word", [({"share": 0.93}, None, "不高"), ({"share": 0.35}, None, "中等"),
+                                                 ({"share": 0.08}, 0.6, "很高"), (None, 0.55, "不高"), (None, None, None)])
+def test_what_the_price_asks_is_said_from_the_base_rate(need, implied, word):
+    # NVDA's text called its growth expectations too high where 93% of comparable companies reached what it needs
+    got = words.asks(need, implied)
+    assert got is None if word is None else got.startswith(f"现价对增长的要求{word}")
+
+
+def test_the_prompts_hold_the_new_rules():
+    assert "只能照 {price_asks}" in words.SHARED and "前面不要再加高" in words.SHARED
+    assert "只能照 {price_asks} 判断" in words.BEAR
+    assert "为持有时两边都要有，至少一条是股价可能下跌的风险" in words.THESIS
+
+
+def test_a_rewrite_that_repeats_a_kept_item_is_dropped():
+    lines = [{"type": "年报", "text": "公司依靠数据中心芯片和软件生态获得定价权"}]
+    item = lambda title, text, src=(1,): {"title": title, "text": text, "src": list(src)}
+    first = {"risks": [item("生态被替代", "客户转向自研芯片，数据中心芯片需求下降"), item("无来源", "需求会下降", ())]}
+    again = {"risks": [item("自研替代", "客户转向自研芯片，数据中心芯片的需求下降"), item("监管", "出口限制收紧")]}
+
+    class Fake:
+        def __init__(self):
+            self.n = 0
+
+        def ask(self, system, user):
+            self.n += 1
+            return first if self.n == 1 else again
+    dropped = []
+    got = words.ask_checked(Fake(), "任务", "材料", {}, lines, set(), dropped)
+    assert [x["title"] for x in got["risks"]] == ["生态被替代", "监管"]
+    assert any(d["why"] == "repeats an earlier item" and "自研替代" in d["text"] for d in dropped)
+
+
+@pytest.mark.parametrize("text, shown, why", [("近12个月股价跌{ret_12m}", "-45.4%", "direction twice"),
+                                              ("比市场低{gap_key}", "-31.3%", "direction twice"),
+                                              ("营收年增{gap_key}", "-5.0%", "direction twice"),
+                                              ("营收年增{gap_key}", "+12.3%", None), ("近期股价涨跌{gap_key}", "-49.1%", None)])
+def test_a_direction_word_before_a_signed_figure_is_caught(text, shown, why):
+    # 00700 read 股价跌-45.4% and 比市场低-31.3% (the live tests of 2026-12-04)
+    k = {"ret_12m": ("近 12 个月股价", shown), "gap_key": ("差距", shown)}
+    got = words.check(text, [], k, [], set())
+    assert (got or "").startswith(why) if why else got is None
