@@ -68,12 +68,15 @@ def test_words_follow_the_evidence(tmp_path, monkeypatch):
     assert us["table"][0] == ("结论（和对照组合比）", ["还没有证明跑赢", "还没有证明有差别", "还没有证明会跑输"])
     assert us["table"][2] == ("　95% 区间", ["-3.0% ~ +4.0%", "-3.0% ~ +4.0%", "-5.0% ~ +18.0%"])
     assert "按已发表的退市损失" in us["sell"] and us["sell"].endswith(expectations.SELL_NOTE["us"])
+    assert "九个这样的比较" not in us["note"]  # nothing concluded: nothing to caution
+    assert "买入比标普500基金多赚 0.4%（还没有证明）" in us["line"] and "和基金比：还没有证明" in us["sell"]
     assert "波动是标普500基金的 1.2 倍" in us["hold"] and "大盘大" in us["hold"]  # its volatility was above the fund's
     hk = expectations.expect("hk", "盈富基金")
     assert "选股能力" not in hk["line"] + hk["short"] and "EBIT/EV" in hk["note"] and "退市损失" not in hk["sell"]
     lagged = run(basket={"mean": -0.05, "lo": -0.09, "hi": -0.01, "ahead": 0.2, "n": 93})
     (tmp_path / "expect.json").write_text(json.dumps({"hk": lagged}), encoding="utf-8")
-    assert "卖出 10 只少赚 5.0%，历史上跑输" in expectations.expect("hk", "盈富基金")["line"]
+    said = expectations.expect("hk", "盈富基金")
+    assert "卖出 10 只少赚 5.0%，历史上跑输" in said["line"] and "九个这样的比较" in said["note"]
 
 
 def test_finished_cohorts_are_compared_as_the_history_is(tmp_path, monkeypatch):

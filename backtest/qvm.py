@@ -221,8 +221,8 @@ class Paths:
 def month_lists(f: pd.DataFrame, market: str) -> dict[str, dict[str, pd.Series]]:
     """Each month's three ratings by the live rules (lists.positions, lists.sells, lists.holds; a name has one rating),
     the buffer keeping the month before's names, as the build keeps the newest earlier report's: rating -> month ->
-    code -> weight (equal; the buys in score order). "taken": month -> rating -> the names the rules leave out before
-    it, for its broad group (baskets.group)."""
+    code -> weight (equal; the buys in score order). "taken": month -> rating -> the other ratings' names its broad
+    group leaves out (baskets.group), as track has them: the bench isn't in the record of a report's ratings."""
     out, cfg, current = {"buy": {}, "hold": {}, "sell": {}, "taken": {}}, CONFIG["lists"], lists.NONE
     for d, g in f.groupby("date"):
         g = g.set_index("code")
@@ -231,7 +231,7 @@ def month_lists(f: pd.DataFrame, market: str) -> dict[str, dict[str, pd.Series]]
         sell = lists.sells(g, cfg["sells"], taken, current["sell"], market)
         held = lists.holds(g, cfg["holds"], taken.union(sell.index), current["hold"], market).iloc[:cfg["holds"]]
         out["buy"][d] = buys["weight"]
-        out["taken"][d] = {"hold": taken.union(sell.index), "sell": taken}
+        out["taken"][d] = {"hold": buys.index.union(sell.index), "sell": buys.index}
         for kind, names in (("hold", held), ("sell", sell)):
             out[kind][d] = pd.Series(1 / max(len(names), 1), index=names.index)
         current = {"buy": buys.index, "hold": held.index, "sell": sell.index}

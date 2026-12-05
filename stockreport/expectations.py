@@ -35,15 +35,18 @@ LACKS = {  # components and screens the live lists use that the history lacks (U
 SELL_NOTE = {  # stages 43 and 45 (docs/BACKTEST.md sections 43, 45): why the page doesn't call Sell names expected to lag
     "cn": "它引用的研究（Liu、Stambaugh、Yuan 2019）按论文的做法在 2019 年以来的全部 A 股上重做，和作者公布的结果走势一致：卖方一侧"
           "持有 1 个月确实跑输；换成市值前 400 的大公司、持有 12 个月，就不再跑输。所以这里不说它们预计跑输。",
-    "us": "按这条规则排在最弱十分之一的大公司，在前后两段历史里平均都没有跑输，证据不足，所以这里不说它们预计跑输。",
+    "us": "按这条规则排在最弱十分之一的大公司，平均收益没有在前后两段历史里都跑输（典型一只两段都偏弱，是少数大涨的股票拉高了平均），"
+          "证据不足，所以这里不说它们预计跑输。",
     "hk": "按这条规则排在最弱十分之一的大公司，在前后两段历史里没有都跑输，证据不足，所以这里不说它们预计跑输。",
 }
 NO_SKILL = ("美股的评分排名在这段历史里没有显示出选股能力（排名先后和之后 12 个月的收益几乎无关）：已发表的价值、动量、质量、低波动"
-            "倾斜在 2018-2026 年的美股大公司里自己就几乎没赚钱或亏钱，我们的指标跟着它们走。")  # stage 44, BACKTEST.md section 44
+            "倾斜在 2018-2026 年的美股大公司里自己就几乎没赚钱或亏钱，我们的指标大体跟着它们走。")  # stage 44, BACKTEST.md section 44
 KINDS = {"buy": "买入 20", "hold": "持有 10", "sell": "卖出 10"}
 VERDICT = {"buy": {"above": "历史上跑赢", "below": "历史上跑输", "unproven": "还没有证明跑赢"},
            "hold": {"above": "历史上跑赢", "below": "历史上跑输", "unproven": "还没有证明有差别"},
            "sell": {"above": "历史上反而跑赢", "below": "历史上跑输", "unproven": "还没有证明会跑输"}}
+FUND = {"above": "历史上跑赢", "below": "历史上跑输", "unproven": "还没有证明"}  # a figure against the index fund
+BRIEF = {"above": "跑赢", "below": "跑输", "unproven": "未证明"}  # the WeChat text's words
 
 
 def signed(x: float | None) -> str:
@@ -67,6 +70,7 @@ def table(comp: dict, fund: str) -> list[tuple[str, list[str]]]:
     return [("结论（和对照组合比）", cells(lambda k, c: VERDICT[k][baskets.verdict(c["basket"])])),
             ("比对照组合，平均每年", mean("basket")), ("　95% 区间", ci("basket")), ("　领先对照组合的时段", ahead("basket")),
             ("典型一只比对照组合的典型一只", mean("typical")), ("名单所在大组比对照组合", mean("group")),
+            ("　大组的典型一只比对照组合的典型一只", mean("group_typical")),
             (f"比{fund}，平均每年", mean("fund")), ("　95% 区间", ci("fund")), (f"　领先{fund}的时段", ahead("fund")),
             (f"典型一只比{fund}", mean("typical_fund")), (f"对照组合比{fund}（买法本身）", mean("basket_fund"))]
 
@@ -96,29 +100,32 @@ def expect(market: str, fund: str) -> dict:
                       f"最差 {-x['fall_worst']:.0%}（{fund}同期 {-x['fall_worst_fund']:.0%}）")
     word = {k: VERDICT[k][baskets.verdict(comp[k]["basket"])] for k in KINDS}
     b = {k: comp[k]["basket"] for k in KINDS}
+    brief = {k: BRIEF[baskets.verdict(b[k])] for k in KINDS}
+    to_fund = {k: baskets.verdict(comp[k]["fund"]) for k in KINDS}
+    lucky = ("有结论的比较也要小心：三个市场共九个这样的比较，区间偏窄，其中一个离开 0 可能是碰巧。"
+             if any(baskets.verdict(b[k]) != "unproven" for k in KINDS) else "")
     no_skill = NO_SKILL if market == "us" and baskets.verdict(e["rank_corr"]) != "above" else ""
     end = str(pd.Period(e["last"], "M") + 12)
     line = ("过去每月建仓、持有一年，和对照组合（同样的行业名额，把名单能选的股票全部等额买入）比，平均每年："
             + "；".join(f"{KINDS[k]} 只{'多' if b[k]['mean'] >= 0 else '少'}赚 {abs(b[k]['mean']):.1%}，{word[k]}" for k in KINDS)
-            + f"。买入{more(comp['buy']['fund']['mean'], fund)}，其中对照组合本身{more(comp['buy']['basket_fund']['mean'], fund)}"
-              "（这是买法，不是选股）。" + no_skill)
+            + f"。买入{more(comp['buy']['fund']['mean'], fund)}（{FUND[to_fund['buy']]}），其中对照组合本身"
+              f"{more(comp['buy']['basket_fund']['mean'], fund)}（这是买法，不是选股）。" + no_skill)
     note = (f"历史模拟：{e['first']} 至 {e['last']} 每月建仓、各持有 12 个月（最后一批到 {end}），共 {e['windows']} 个时段，相邻时段大部分"
             f"重叠。95% 区间：把连续 {baskets.BLOCK} 个月的结果整段重抽样算出（仍偏窄），含 0 就写「还没有证明」。大组是名单从中挑出的"
             "那一组，按名单的行业名额算：买入 = 各行业评分前五分之一，持有 = 大公司里评分居中的五分之一，卖出 = 大公司里规则最弱的十分"
-            f"之一。名单、对照组合和大组都扣一次交易成本。历史里缺{LACKS[market]}；{HELD[market]}。模拟偏乐观，不是保证。"
+            f"之一。名单、对照组合和大组都扣一次交易成本。{lucky}历史里缺{LACKS[market]}；{HELD[market]}。模拟偏乐观，不是保证。"
             f"买入 20 只最差的一个 12 个月 {n20['worst']:+.0%}（{fund}同期 {n20['worst_fund']:+.0%}）；{fell(n20)}。")
-    f = comp["buy"]["fund"]
-    short = (f"历史模拟 {e['first'][:4]}-{end[:4]}：买入比对照组合每年 {signed(b['buy']['mean'])}（{word['buy']}），比{fund} "
-             f"{signed(f['mean'])}；最差一年 {n20['worst']:+.0%}（基金 {n20['worst_fund']:+.0%}）。"
-             + ("评分在美股历史里没显示出选股能力。" if no_skill else ""))
     h, x = r["hold"], r["sell"]
     calm = h["vol"] / h["fund_vol"]
-    rated = (f"持有比对照 {signed(b['hold']['mean'])}（{word['hold']}）；卖出 {signed(b['sell']['mean'])}（{word['sell']}）。")
-    hold = (f"历史模拟里持有 10 只的股价波动是{fund}的 {calm:.1f} 倍；{fell(h)}。10 只合起来每月的涨跌通常比大盘"
-            f"{'小' if calm < 1 else '大'}，大盘涨得多时会落后。")
-    sell = (f"历史模拟里卖出 10 只自己平均每年 {x['mean']:+.1%}（{fund} {x['fund_mean']:+.1%}），波动是{fund}的 "
-            f"{x['vol'] / x['fund_vol']:.1f} 倍；{fell(x)}。跑输不等于下跌。" + (dead_line(e, fund) if market == "us" else "")
-            + SELL_NOTE[market])
+    short = (f"历史 {e['first'][:4]}-{end[:4]}：买入比对照组合每年 {signed(b['buy']['mean'])}（{brief['buy']}），比{fund} "
+             f"{signed(comp['buy']['fund']['mean'])}（{BRIEF[to_fund['buy']]}）；最差一年 {n20['worst']:+.0%}（基金 "
+             f"{n20['worst_fund']:+.0%}）。" + ("评分在历史里没显示出选股能力。" if no_skill else ""))
+    rated = (f"持有比对照 {signed(b['hold']['mean'])}（{brief['hold']}），卖出 {signed(b['sell']['mean'])}（{brief['sell']}）。")
+    hold = (f"历史模拟里持有 10 只{more(comp['hold']['fund']['mean'], fund)}（{FUND[to_fund['hold']]}）；股价波动是{fund}的 "
+            f"{calm:.1f} 倍；{fell(h)}。10 只合起来每月的涨跌通常比大盘{'小' if calm < 1 else '大'}，大盘涨得多时会落后。")
+    sell = (f"历史模拟里卖出 10 只自己平均每年 {x['mean']:+.1%}（{fund} {x['fund_mean']:+.1%}；和基金比：{FUND[to_fund['sell']]}），"
+            f"波动是{fund}的 {x['vol'] / x['fund_vol']:.1f} 倍；{fell(x)}。跑输不等于下跌。"
+            + (dead_line(e, fund) if market == "us" else "") + SELL_NOTE[market])
     p = e["portfolios"]
     detail = ["只买 10 只 / 5 只：最差的 12 个月相对基金 " + " / ".join(f"{p[n]['worst_excess']:+.0%}" for n in ("10", "5"))
               + f"（20 只 {n20['worst_excess']:+.0%}），名单越短结果越分散。每月建仓、同时持有 12 批的组合，整段历史里从高点的最大跌幅 "

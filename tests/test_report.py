@@ -83,8 +83,9 @@ def test_report_dry_run(tmp_path, monkeypatch):
     assert lines[1].startswith("评级：买入 = 预计跑赢大盘；持有 = 评分居中、不偏涨也不偏跌")  # the three ratings first
     assert "卖出 = 规则排在大公司里最弱的 10 只，历史上未证明会跑输" in lines[1]
     cn = summary.split("【A股】")[1].split("【美股】")[0]
-    assert ("预期：历史模拟 2019-2026：买入比对照组合每年 +0.5%（还没有证明跑赢），比沪深300ETF +2.5%；最差一年 -18%（基金 -20%）。"
-            "持有比对照 +3.0%（历史上跑赢）；卖出 -4.0%（历史上跑输）。") in cn
+    assert ("预期：历史 2019-2026：买入比对照组合每年 +0.5%（未证明），比沪深300ETF +2.5%（跑赢）；最差一年 -18%（基金 -20%）。"
+            "持有比对照 +3.0%（跑赢），卖出 -4.0%（跑输）。") in cn
+    assert "检验不了卖出名单" not in summary  # the history says what it does; it isn't untestable
     assert "买入 20 只，每只等额，持有到 2027-10-24" in cn
     assert "注意：今日部分数据获取失败（prices）" in cn and "持有 10 只：" + "、".join(hold["name"]) in cn
     assert "卖出 10 只：" + "、".join(sell["name"]) in cn and cn.splitlines()[2].count("、") == 19  # the 20 buys by name
@@ -102,13 +103,15 @@ def test_report_dry_run(tmp_path, monkeypatch):
     assert not any(w in html + summary for w in ("持仓检查", "持有建议", "复核", "继续持有", "回避"))
     assert html.index("今天要做什么") < html.index('class="card buy"') < html.index("附：方法、依据和审核规则")
     us = summary.split("【美股】")[1].split("【港股】")[0]
-    assert "买入比对照组合每年 +0.5%" in us and "比标普500基金 +2.5%" in us and f"{buys.iloc[0]['code']} " in us
-    assert "评分在美股历史里没显示出选股能力" in us and "选股能力" not in cn  # the US page's finding (stage 44)
+    assert "买入比对照组合每年 +0.5%" in us and "比标普500基金 +2.5%（跑赢）" in us and f"{buys.iloc[0]['code']} " in us
+    assert "评分在历史里没显示出选股能力" in us and "选股能力" not in cn  # the US page's finding (stage 44)
     assert "从美股市值前 800 只里选" in html
     assert "一般 12%（沪深300ETF 10%），最差 30%（沪深300ETF同期 28%）" in html  # each held year's own fall
     page = html.split('class="expect"')[1]  # CN's 预期: the basket first, then the fund; the table's rows
-    assert ("买入 20 只多赚 0.5%，还没有证明跑赢；持有 10 只多赚 3.0%，历史上跑赢；卖出 10 只少赚 4.0%，历史上跑输。买入比沪深300ETF多赚 2.5%，"
-            "其中对照组合本身比沪深300ETF多赚 2.0%") in page
+    assert ("买入 20 只多赚 0.5%，还没有证明跑赢；持有 10 只多赚 3.0%，历史上跑赢；卖出 10 只少赚 4.0%，历史上跑输。买入比沪深300ETF多赚 2.5%"
+            "（历史上跑赢），其中对照组合本身比沪深300ETF多赚 2.0%") in page
+    assert "九个这样的比较" in page and "大组的典型一只比对照组合的典型一只" in page
+    assert "持有 10 只比沪深300ETF多赚 0.5%（还没有证明）" in html and "和基金比：还没有证明" in html
     assert html.count('<table class="compare">') == 2 and "比沪深300ETF，平均每年" in page and "名单所在大组比对照组合" in page
     assert "含 0 就写「还没有证明」" in page and "2019-01 至 2025-09 每月建仓" in page and "最后一批到 2026-09" in page
     need = buys["lot_cost"].max() / 0.05  # one lot of every buy at equal amounts: the dearest lot over its 5%
@@ -179,7 +182,7 @@ def test_live_line_leaves_out_missing_figures():
                       "buy": [0.03], "hold": [float("nan")], "sell": [-0.03], "basket": [0.01], "fund": [0.005]})
     line = report.live_line("hk", cohorts, t, 1, {"sell": 0.1})
     assert "持有多赚" not in line and "、。" not in line  # a rating without its figure is left out
-    assert "比对照组合：买入多赚 2.0%；比盈富基金：买入多赚 2.5%" in line  # the basket first, then the fund
+    assert "比对照组合：买入多赚 2.0%；比盈富基金：买入多赚 2.5%" in line and "未扣交易成本" in line  # the basket first, then the fund
     assert "停牌或退市的 1 只按最后收盘价计（占卖出 10%）。" in line
     assert report.live_line("hk", cohorts, t.assign(buy=float("nan"), sell=float("nan")), 0) == ""
     assert "第一个月末之后" in report.live_line("hk", cohorts, pd.DataFrame(), 0)

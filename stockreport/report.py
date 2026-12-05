@@ -207,7 +207,7 @@ def live_line(market: str, cohorts: pd.DataFrame, t: pd.DataFrame, gone: int, he
     if mine.empty:
         return ""
     if t.empty:
-        return (f"实盘记录：从 {mine.min()} 起，每月第一份报告的名单各持有 12 个月，按月末收盘价（含股息）和对照组合、{fund}比，"
+        return (f"实盘记录：从 {mine.min()} 起，每月第一份报告的名单各持有 12 个月，按月末收盘价（含股息，未扣交易成本）和对照组合、{fund}比，"
                 f"第一个月末之后有数字。")
 
     def vs(a: str, b: str, name: str, word: str = "领先", note: str = "") -> str:
@@ -223,7 +223,7 @@ def live_line(market: str, cohorts: pd.DataFrame, t: pd.DataFrame, gone: int, he
     said = lambda base, note: "，".join(p for p in (vs(g, base(g), word[g], *(("跑输", note) if g == "sell" else ()))
                                                     for g in track.RATINGS) if p)
     basket, index = said(track.BASKET.get, "卖出跑输才算判断对"), said(lambda g: "fund", "")
-    text = (f"实盘记录（月末收盘价，含股息）：{len(t)} 批名单，已持有 {months} 个月"
+    text = (f"实盘记录（月末收盘价，含股息，未扣交易成本）：{len(t)} 批名单，已持有 {months} 个月"
             + (f"；比对照组合：{basket}" if basket else "") + (f"；比{fund}：{index}" if index else "") + "。")
     shares = "、".join(f"{dict(buy='买入', hold='持有', sell='卖出')[g]} {x:.0%}" for g, x in (held or {}).items())
     kept = f"停牌或退市的 {gone} 只按最后收盘价计" + (f"（占{shares}）" if shares else "") + "。"

@@ -161,7 +161,7 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
   group the names come from, the typical name and a 95% interval (blocks of 24 months); an interval that includes zero
   is reported as not proven. As of 2026-12-05, a year, the Buy list against its basket and against the fund: CN +0.6%
   and +3.5% (the fund lead is mostly the basket's), US −1.4% and −2.9% (the US ranking has shown no skill in our
-  history), HK +3.6% and +3.6%. Only HK's lead over its basket and CN's over the fund have intervals above zero; no
+  history), HK +3.6% and +3.6%. Only HK's lead over its basket (barely: +0.3 at the low end) and CN's over the fund have intervals above zero; no
   Hold or Sell list differs from its basket by more than chance would allow. The history has today's US listings only,
   part of HK's delisted names, and no analyst forecasts, so these are indications, not promises. Details in
   [docs/BACKTEST.md](docs/BACKTEST.md).

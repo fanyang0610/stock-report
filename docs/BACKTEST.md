@@ -6186,20 +6186,20 @@ Findings S3 and S5 of docs/reviews/REVIEW-2026-11-29.md. No score or list rule c
 43 (its c_ep8), the US as in stage 44, HK as in stage 30. Definitions: PLAN.md "What to expect" (the basket is the
 list's sector places over every name it could be drawn from; the broad group at the same places; 95% intervals from a
 circular block bootstrap in blocks of 24 months, fixed before any was computed). Points of 12-month return a year, mean
-[95% interval] share of windows ahead; list, basket and group after one round trip of costs, the fund without. CN 81
+[95% interval] share of windows ahead; list, basket and group after one round trip of costs, the fund without. The broad group leaves out the other ratings' names (not the bench, which `track` doesn't record). CN 81
 windows (formed 2019-01..2025-09), US 93 (2018-01..2025-09), HK 108 (2016-10..2025-09).
 
 | market, rating | list − basket | list − fund | typical − basket's | group − basket | basket − fund |
 |---|---|---|---|---|---|
 | CN buy | +0.6 [-2.5, +4.1] 58% | +3.5 [+0.7, +6.2] 70% | +3.8 [+1.3, +6.9] 77% | +0.7 [-1.4, +3.2] 62% | +2.9 [+0.5, +5.2] 67% |
 | CN hold | +1.2 [-6.0, +7.9] 60% | +0.8 [-14.9, +15.5] 58% | +2.0 [-2.3, +6.3] 54% | +2.0 [+0.3, +3.9] 64% | -0.4 [-9.4, +7.8] 53% |
-| CN sell | +0.4 [-4.8, +6.3] 49% | +5.5 [+1.6, +8.6] 59% | +0.1 [-4.5, +4.8] 52% | +0.3 [-3.4, +4.3] 49% | +5.1 [-1.3, +11.5] 60% |
+| CN sell | +0.4 [-4.8, +6.3] 49% | +5.5 [+1.6, +8.6] 59% | +0.1 [-4.5, +4.8] 52% | +0.2 [-3.4, +4.2] 48% | +5.1 [-1.3, +11.5] 60% |
 | US buy | -1.4 [-4.5, +1.4] 39% | -2.9 [-7.6, +1.3] 29% | +1.3 [-2.0, +4.1] 55% | -0.6 [-3.2, +1.5] 40% | -1.6 [-4.5, +2.2] 34% |
 | US hold | -1.8 [-5.2, +1.0] 43% | -7.2 [-12.4, -2.3] 32% | +0.1 [-2.6, +2.4] 53% | +0.0 [-0.6, +0.8] 54% | -5.4 [-8.5, -2.4] 24% |
-| US sell | +5.2 [-5.3, +17.7] 46% | +4.4 [-6.0, +17.7] 44% | -5.6 [-12.2, +0.3] 34% | +2.8 [-3.8, +11.6] 51% | -0.7 [-3.2, +1.3] 41% |
+| US sell | +5.2 [-5.3, +17.7] 46% | +4.4 [-6.0, +17.7] 44% | -5.6 [-12.2, +0.3] 34% | +2.8 [-3.7, +11.6] 49% | -0.7 [-3.2, +1.3] 41% |
 | HK buy | +3.6 [+0.3, +7.1] 71% | +3.6 [-1.6, +8.5] 60% | +4.0 [+0.1, +8.7] 62% | +3.0 [-0.4, +6.4] 68% | -0.0 [-3.5, +4.1] 41% |
-| HK hold | -3.8 [-8.6, +1.0] 37% | -2.9 [-8.6, +2.7] 40% | -0.9 [-3.6, +1.7] 42% | -1.5 [-3.4, +0.3] 37% | +1.0 [-2.9, +5.1] 46% |
-| HK sell | +1.7 [-9.8, +17.8] 39% | +4.3 [-10.7, +25.3] 37% | -1.3 [-10.2, +11.0] 39% | +0.6 [-8.6, +13.1] 39% | +2.6 [-2.0, +8.1] 46% |
+| HK hold | -3.8 [-8.6, +1.0] 37% | -2.9 [-8.6, +2.7] 40% | -0.9 [-3.6, +1.7] 42% | -1.6 [-3.4, +0.3] 37% | +1.0 [-2.9, +5.1] 46% |
+| HK sell | +1.7 [-9.8, +17.8] 39% | +4.3 [-10.7, +25.3] 37% | -1.3 [-10.2, +11.0] 39% | +1.0 [-7.7, +13.3] 39% | +2.6 [-2.0, +8.1] 46% |
 
 The score's rank correlation with the next 12 months, each formation month with 12 months (CN 81, US 94, HK 109): CN
 +0.079 [+0.036, +0.131], US +0.020 [-0.030, +0.068], HK +0.082 [+0.030, +0.132].
@@ -6217,9 +6217,15 @@ The score's rank correlation with the next 12 months, each formation month with 
   difference of a few points a year can't be told from zero. The live record (`track`) needs 48 finished 12-month
   cohorts for its own interval.
 - **US Sell on stage 44's frame** (`backtest.sell candidates`, rerun because stage 43's US sentence was measured on the
-  old frame): the live measure's weakest tenth +4.8 then +3.0 against the field (earlier, later halves), its 10 names
-  +13.5 then −1.0 (stage 43: −1.4 and −4.6); no candidate's weakest tenth lagged in both halves. The US sentence on the
-  page now rests on that. CN's candidates are unchanged (same frame); HK's too.
+  old frame): the live measure's weakest tenth +4.8 then +3.0 against the field (earlier, later halves); without
+  momentum's top fifth, the group the names are drawn from, +5.1 then −0.0, its typical name −4.5 then −2.0; its 10
+  names +13.5 then −1.0 (stage 43: −1.4 and −4.6). No candidate's weakest tenth lagged on the mean in both halves; the
+  page says that, and that the typical name was weak in both. The group's typical name also trails its basket's (−4.1,
+  interval below zero; on the page's table). CN's candidates are unchanged (same frame); HK's too.
+- **HK Buy's one concluded figure is marginal** (stage review, rerun here): its lower bound over the basket is +0.51
+  with blocks of 12 months, +0.28 with 24 (the one set before the results), +0.14 with 30 and −0.00 with 36; CN Buy over
+  the fund runs the other way (−0.2 with 12, +0.7 with 24). The block stays as set; the page's note says a concluded
+  figure can be chance among the nine.
 
   uv run python -m backtest.qvm run cn|us|hk     # the comparisons, into data/history/expect.json
   uv run python -m backtest.sell candidates

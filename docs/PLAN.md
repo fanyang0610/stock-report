@@ -186,7 +186,8 @@
   - **(d) The closing check** (2026-12-05/06, nothing sent): a full build with Yahoo answering (41 min; its one failed
     step was the US 10-year yield, for a key my worktree's .env lacked); one with every Yahoo request blocked on a copy
     with Friday's US and HK prices removed (22 min; no Yahoo request, Tencent's prices and the ECB's rates, the same
-    lists; the run's last print line fails when the data folder is outside the project, a test setup only); research
+    lists. Each market's build ended in an error at its last print line, after writing its lists and snapshot, because the
+    copied data folder was outside the project: the test setup, not the app); research
     reports for all 11 company types across the three markets (600519, 601088, 600030, 02318, 00823, 01167, 00001,
     NVDA, SNOW, JPM, MU: all built; 02318 took 808 s, 667 s of it gathering sources); stage 34's router messages with
     DeepSeek and without, all as specified; data/ + reports/ 1.0 GB; 595 tests pass. Both PDFs read page by page.
@@ -199,7 +200,8 @@
     - D1 wrong price or date: fixed (stage 32). D2 Yahoo can stop both reports: fixed (33; A-share statements' backup
       12-04). D3 results newer than the figures: fixed (32). D4 labels: fixed (32). D5 router: fixed (34). D6 newly
       listed company: fixed (34); 北交所 research still has no daily bars (open, 34). D7 live test inputs deleted: fixed
-      (33: month-end snapshots kept). D8 rule 12: reworded (32). D9 plan too long: fixed (35).
+      (33: month-end snapshots kept). D8 rule 12: reworded (32). D9 plan too long: changed (35 archived the old entries; this file has grown back to about
+      4,400 lines, open).
     - V1 discount rate: changed (39: published rate, never solved from prices). V2 rate set on other rules: changed (39).
       V3 comparables for the largest: changed (38: one growth model with stated limits); the size lean remains (42, said
       on the page). V4 type steps: changed (38: types only describe). V5 margins: changed (37). V6 old forecasts: fixed
@@ -210,7 +212,15 @@
       explained in part (43); why one month and 12 differ is not. S3 ten names can't settle it: explained without a fix;
       intervals now shown (45); open until years of live cohorts. S4 US score: explained, four faults fixed (44), said on
       the US page (45). S5 the lead isn't picking: fixed in reporting (45: the basket first).
-  - **Stage review (Sonnet, once):** STAGE_REVIEW_PLACEHOLDER
+  - **Stage review (Sonnet, once):** the figures match expect.json; no tuning; the interval's arithmetic holds. Fixed
+    after it: the WeChat footer still said the history can't test Sell; figures against the fund carried no verdict (US
+    Hold's lag, interval below zero, was only in the table); the history's broad group left out the bench and `track`'s
+    didn't (history rerun: only group figures moved, by at most 0.4, no verdict changed); the 实盘记录 line didn't say it
+    is before costs; the WeChat 预期 sentence was long enough that a day with notes dropped Hold's and Sell's; the US
+    Sell sentence now says the typical name was weak; the table shows the group's typical name; HK Buy's verdict is
+    marginal (BACKTEST.md 45) and its note says one of nine can be chance; D9 and the blocked run were described too
+    well. Left for you: the US Buy heading still says 预计跑赢大盘 (the rating's meaning, yours) on a page that says its
+    ranking has shown no skill.
   - **Merge (your yes needed):** merging also copies this branch's data/history/expect.json (without it the report says
     历史模拟尚未运行) and data/backtest/us_balance.csv.gz, snap_us.pkl, qvm_us.pkl and qvm_cn.pkl into main's data/.
     At once: the 预期 table and words, the Sell wording, the 实盘记录 line, the research page fixes, and, from the next
@@ -838,7 +848,8 @@
   - **买入 (Buy, expected to go up, beating the market):** 20 names from the whole liquid market, equal amounts, the
     sectors in proportion to the market's: the buy portfolio ("Lists");
   - **持有 (Hold, expected to be stable):** 10 names;
-  - **卖出 (Sell, expected to go down, lagging the market):** 10 names;
+  - **卖出 (Sell, expected to go down, lagging the market):** 10 names; (since stages 43 and 45 the pages don't call them
+    expected to lag, as our history hasn't shown it: "Lists", Sell; "What to expect")
   - **预期 (what to expect):** how each rating did in our history and what published research says.
 - **Moderate.** The aim is to beat the market's index fund over the year you hold the names, at about the market's level
   of risk. Not a defensive tilt (low volatility, dividends) and not an aggressive one (small caps, a few concentrated
@@ -1867,8 +1878,8 @@ momentum drive the score (fixed in stage 1 after the stage review).
     name is left out and the rest rescaled.
   - **Broad group (大组):** the group the names come from by the live rules, without the buffer, at the same places. Buy:
     each sector's top fifth by score among the names that can be bought. Hold: the large names in the score's middle fifth,
-    not screened and not taken by another rating. Sell: the weakest tenth, by the rule's own measure, of the large names
-    outside momentum's top fifth and the buys (stage 43's "weakest tenth").
+    not screened and not a Buy or Sell. Sell: the weakest tenth, by the rule's own measure, of the large names outside
+    momentum's top fifth and the buys (stage 43's "weakest tenth"). The buys' bench stays in (track records none).
   - **Fund**, dividends reinvested.
   - So basket → group is what the measure does, group → list what drawing the 10 or 20 names adds, basket → fund the
     way of buying (S5), and no figure mixes two benchmarks. The list is read against its basket first.
@@ -1880,7 +1891,8 @@ momentum drive the score (fixed in stage 1 after the stage review).
   The block was fixed from that arithmetic before any interval was computed. With 81-108 windows there are only 3.4-4.5
   blocks, so the interval is still narrow (S3: about 8 independent years).
 - **Words:** an interval that includes zero is 还没有证明; wholly above or below, 历史上跑赢 / 跑输. Sell's verdict is
-  about lagging; Hold's about differing.
+  about lagging; Hold's about differing. A figure against the fund carries its own verdict (verdict sentence, WeChat
+  text, Hold and Sell paragraphs). Where a market has a concluded figure, its note says one of the nine can be chance.
 - **The pages:** the market page opens with one verdict sentence for the three ratings (against the baskets, then Buy
   against the fund with the basket's own share of it), a table (the verdict, the list against its basket and the fund,
   each with the interval and the share ahead, the typical name, the broad group, the basket against the fund), and a note
