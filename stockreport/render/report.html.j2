@@ -57,10 +57,17 @@
   .ai { color: #646a73; }
   .k.s买入 { color: #237804; font-weight: 600; } .k.s持有 { color: #2f54eb; font-weight: 600; } .k.s卖出 { color: #c41d1d; font-weight: 600; }
   .tag.test { font-size: 8pt; padding: 0 1.5mm; border-radius: 2px; background: #fff2e8; color: #d4380d; border: 1px solid #ffbb96; }
+  .compare { font-size: 8.3pt; margin: 1mm 0 0.8mm; break-inside: avoid; }
+  .compare td { padding: 0.35mm 1.5mm; line-height: 1.35; }
+  .compare th, .compare .num { width: 17%; }
+  .compare th:first-child { width: 49%; }
+  .compare th.num { text-align: right; }
+  .compare tr.say td { font-weight: 600; background: #f7f8fa; }
   /* back pages */
-  .back { font-size: 8.1pt; line-height: 1.42; color: #3c4149; }
-  .back h4 { margin: 3mm 0 0.8mm; font-size: 9.5pt; color: #1f2329; }
-  footer { margin-top: 3mm; padding-top: 2mm; border-top: 1px solid #c9cdd4; color: #646a73; font-size: 8.3pt; }
+  .back { font-size: 8pt; line-height: 1.37; color: #3c4149; }
+  .back h4 { margin: 2.4mm 0 0.8mm; font-size: 9.5pt; color: #1f2329; }
+  .back p { margin-bottom: 0.8mm; }
+  footer { margin-top: 1.5mm; padding-top: 1.2mm; border-top: 1px solid #c9cdd4; color: #646a73; font-size: 8.3pt; }
 </style>
 </head>
 <body>
@@ -99,7 +106,12 @@
   <h2>{{ m.name }}{% if r.test %} <span class="tag test">测试数据</span>{% endif %}</h2>
   <div class="sub">数据日期 {{ m.data_date }}{% if m.rated %} · 评级日 {{ m.rated }}（卡片上的评级、评分和理由按评级日，价格是最新的），下月第一份报告重新评级{% endif %} · 价格单位 {{ m.unit }}</div>
   {% if m.stale %}<p class="warn">{{ m.stale }}</p>{% endif %}
-  <div class="expect"><b>买入组合的预期：</b>{{ m.expect.line }}</div>
+  <div class="expect"><b>预期（历史模拟）：</b>{{ m.expect.line }}</div>
+  {% if m.expect.table %}
+  <table class="compare"><thead><tr><th></th><th class="num">买入 20</th><th class="num">持有 10</th><th class="num">卖出 10</th></tr></thead>
+    <tbody>{% for label, cells in m.expect.table %}<tr{% if loop.first %} class="say"{% endif %}><td>{{ label }}</td>{% for c in cells %}<td class="num">{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+  <p class="small muted">{{ m.expect.note }}</p>
+  {% endif %}
   {% if m.live %}<p class="small">{{ m.live }}</p>{% endif %}
 
   <h3>买入<span class="count">{{ m.buys | length }} 只，预计跑赢大盘：从{{ m.field }}里选，每只 {{ m.share or "等额" }}，持有 12 个月</span></h3>
@@ -145,7 +157,6 @@
 
   <h3>卖出<span class="count">{{ m.sells | length }} 只，规则排最弱（未证明会跑输）：{{ m.big }}里{{ m.sell_words }}，复查 {{ m.recheck }}</span></h3>
   <p class="small muted">{{ m.expect.sell }}</p>
-  {% if m.sell_note %}<p class="small warn">{{ m.sell_note }}</p>{% endif %}
   {% for p in m.sells %}
   <div class="card sell">
     <div class="top"><span class="rank">{{ p.rank }}</span><span class="who">{{ who(p, m) }}</span>
@@ -164,7 +175,7 @@
   <h2>附：方法、依据和审核规则</h2>
   {% for title, text in r.method %}<h4>{{ title }}</h4><p>{{ text }}</p>{% endfor %}
   <h4>预期的依据</h4>
-  {% for m in r.markets %}<p><b>{{ m.name }}：</b>{{ m.expect.line }}{% for line in m.expect.detail %} {{ line }}{% endfor %}</p>{% endfor %}
+  {% for m in r.markets %}<p><b>{{ m.name }}：</b>{% for line in m.expect.detail %}{{ line }} {% endfor %}</p>{% endfor %}
   <p>{{ r.common }}</p>
   <footer>
     {% for m in r.markets %}{{ m.name }} 数据日期 {{ m.data_date }}{% if m.stale %}（<span class="warn">{{ m.stale }}</span>）{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}<br>

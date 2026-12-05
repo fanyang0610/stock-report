@@ -1,7 +1,7 @@
 # Plan
 
 ## Status
-- Live (2026-11-30): main carries stages 1-34, and WeChat runs it from the main checkout. The 06:30 `run` builds the
+- Live (2026-12-06): main carries stages 1-42b, and WeChat runs it from the main checkout. The 06:30 `run` builds the
   screening (Buy 20 / Hold 10 / Sell 10 per market, CN, US, HK); the keyword reply and `send` review it first; any
   other message goes to the router and, for a listed company, to a research report. The router and the research
   report read the code at each message; the lists change at the month's first report ("Lists").
@@ -9,16 +9,11 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; stages 32-35 done (below), stages 36-42b on their branches (merged together after 42b), stages 43 and 44 on their branches (43-45 merge together after 45). Next: the merge of 36-42b, and stage 45.** The review is
-  docs/reviews/REVIEW-2026-11-29.md; the stages, the model and effort for each, and how they run are at the end of
-  "Stages". Until they are done:
-  - Fair values, targets and ratings of fast growers and loss-makers aren't reliable (V1-V9), and NVIDIA's report of
-    2026-11-29 used a price from 11-20 (D1).
-  - Yahoo's blocks stopped the US and HK lists on 5 of the 13 days 11-16..11-28 (D2; stage 33 builds them from
-    backups now, once merged).
-  - CN's Sell rule doesn't follow the paper it cites (S1, S2; explained by stage 43, once merged), and the US score
-    shows no skill in our history (S4).
-  Next: the merge of 36-42b, and stage 44.
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** Stages 32-42b are
+  on main; stages 43-45 are on their branch and merge together (your yes pending). The review is
+  docs/reviews/REVIEW-2026-11-29.md; the stages are at the end of "Stages"; what each finding came to is in the closing
+  note under "Stage 45" below.
+  Until 43-45 are merged, WeChat's 预期 lines are the old ones and CN's Sell rule is the one before stage 43.
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
@@ -170,6 +165,59 @@
     Yahoo); the replies as WeChat shows them (nothing sent). 北交所 research has no daily bars at all: told so now, a
     source is still missing. tencent.update_quotes (CN backup quotes) still prefixes only sh/sz; its codes are the
     screened universe, which has no 北交所 stock.
+
+- **Stage 45: what to expect, on fair comparisons; the closing check (S3, S5), 2026-12-06.** No score, list or
+  valuation rule changed. The rules and reasons: "What to expect"; the numbers: BACKTEST.md section 45;
+  stockreport/baskets.py, expectations.py.
+  - **(a) The 预期 figures:** every rating against its basket (the same sector places, every name the list could be drawn
+    from), then the fund, with the broad group, the typical name, the share of periods ahead and a 95% interval (blocks
+    of 24 months); an interval holding zero is 还没有证明. Today's (points a year; against the basket / the fund): CN Buy
+    +0.6 (unproven) / +3.5, Hold +1.2 / +0.8, Sell +0.4 / +5.5; US Buy −1.4 / −2.9, Hold −1.8 / −7.2, Sell +5.2 / +4.4; HK
+    Buy +3.6 (above zero: +0.3 to +7.1) / +3.6, Hold −3.8 / −2.9, Sell +1.7 / +4.3. Eight of the nine list-less-basket
+    figures aren't proven. The US page says its ranking has shown no skill here. Stage 43's US Sell sentence was
+    measured on the frame before stage 44's fixes; on today's the 10 names no longer lag in both halves, so the sentence
+    now rests on the weakest tenth, which lagged in neither (BACKTEST.md 45).
+  - **(b) `track`** prints each cohort's ratings against their baskets, groups and fund, and the finished 12-month cohorts
+    beside the history's figures by the same code; the market page's 实盘记录 line reads baskets first. The November and
+    December cohorts got Hold's and Sell's baskets (not groups).
+  - **(c) Documents:** both READMEs (Sell "expected to lag" and the survivors-only line were wrong), their sample caption,
+    this file, the market and back pages. **Not edited: AGENTS.md** (yours): its goal line still says Sell is "expected
+    to go down", and its Layout line doesn't name baskets.py or expectations.py.
+  - **(d) The closing check** (2026-12-05/06, nothing sent): a full build with Yahoo answering (41 min; its one failed
+    step was the US 10-year yield, for a key my worktree's .env lacked); one with every Yahoo request blocked on a copy
+    with Friday's US and HK prices removed (22 min; no Yahoo request, Tencent's prices and the ECB's rates, the same
+    lists; the run's last print line fails when the data folder is outside the project, a test setup only); research
+    reports for all 11 company types across the three markets (600519, 601088, 600030, 02318, 00823, 01167, 00001,
+    NVDA, SNOW, JPM, MU: all built; 02318 took 808 s, 667 s of it gathering sources); stage 34's router messages with
+    DeepSeek and without, all as specified; data/ + reports/ 1.0 GB; 595 tests pass. Both PDFs read page by page.
+  - **Faults the check found, fixed:** a company without a target got a 预测与估值 heading over a blank page; the back
+    page's reliability paragraph showed its <b> tags as text (both live since stage 41-42b).
+  - **Found, not fixed:** 01167's 不评级 reason and its screening line are in English; US reports show an empty
+    short-interest row ("做空股数（）"); a DeepSeek line can repeat a date; a no-target report has no forecast at all
+    (the README still promises a 3-year forecast).
+  - **Closing note, the review's findings:**
+    - D1 wrong price or date: fixed (stage 32). D2 Yahoo can stop both reports: fixed (33; A-share statements' backup
+      12-04). D3 results newer than the figures: fixed (32). D4 labels: fixed (32). D5 router: fixed (34). D6 newly
+      listed company: fixed (34); 北交所 research still has no daily bars (open, 34). D7 live test inputs deleted: fixed
+      (33: month-end snapshots kept). D8 rule 12: reworded (32). D9 plan too long: fixed (35).
+    - V1 discount rate: changed (39: published rate, never solved from prices). V2 rate set on other rules: changed (39).
+      V3 comparables for the largest: changed (38: one growth model with stated limits); the size lean remains (42, said
+      on the page). V4 type steps: changed (38: types only describe). V5 margins: changed (37). V6 old forecasts: fixed
+      (37). V7 disagreeing methods: changed (40-42b: market methods; 买入/卖出 need two families; the own P/E by profit
+      growth). V8 one number: changed (41: ranges). V9 never tested whole: partly (36 bench, 42 and 42b held-out); open:
+      no link to later returns shown, the first 12-month results come in November 2027.
+    - S1 CN Sell and its paper: explained, losses fixed, not called expected to lag (43). S2 history against paper:
+      explained in part (43); why one month and 12 differ is not. S3 ten names can't settle it: explained without a fix;
+      intervals now shown (45); open until years of live cohorts. S4 US score: explained, four faults fixed (44), said on
+      the US page (45). S5 the lead isn't picking: fixed in reporting (45: the basket first).
+  - **Stage review (Sonnet, once):** STAGE_REVIEW_PLACEHOLDER
+  - **Merge (your yes needed):** merging also copies this branch's data/history/expect.json (without it the report says
+    历史模拟尚未运行) and data/backtest/us_balance.csv.gz, snap_us.pkl, qvm_us.pkl and qvm_cn.pkl into main's data/.
+    At once: the 预期 table and words, the Sell wording, the 实盘记录 line, the research page fixes, and, from the next
+    daily build, the US score in the snapshot research compares with (stage 44's cash backing; the standing cards keep
+    their review's grades). At the month's first report (January): CN Sell's names (43) and US Buy and
+    Hold (44). A re-rate that day instead (as 2026-11-29) would move on 12-05's data: CN 2 Buy, 2 Hold, 3 Sell; US 3
+    Buy, 2 Hold; HK 3 Buy, 2 Hold, and Sell 1 out, 2 in (HK's is price drift alone).
 
 - **Stage 44: The US score (S4), 2026-12-05.** Nothing changes on WeChat until stages 43-45 are merged; then the US
   预期 lines at once (from the rerun below) and the US Buy and Hold names at the month's first report. The numbers:
@@ -1510,7 +1558,9 @@ momentum drive the score (fixed in stage 1 after the stage review).
       changes only for a fault or new evidence (rule 12). The page doesn't call the names expected to lag: 卖出 =
       规则排在大公司里最弱的 10 只，历史检验没有证明它们会跑输大盘 (page 1, the summary, each heading 规则排最弱（未证明会
       跑输）, the review's card), each market's note says why (report.SELL_NOTE), and the back page has the evidence. The
-      rating stays 卖出 and the list is still shown (rule 4).
+      rating stays 卖出 and the list is still shown (rule 4). Stage 45: report.SELL_NOTE is now
+      expectations.SELL_NOTE, folded into Sell's 预期 paragraph, and the US sentence rests on stage 44's frame (on it the
+      US's 10 names no longer lag in both halves: +13.5 then −1.0 against the field; no weakest tenth does).
   - **The financial sector's leverage (stage 17b; the lists check of 2026-11-15, F4).** Six US names outside the
     score's financials carry liabilities that are their product or their clients' money: Ares (71% of assets,
     consolidated funds), KKR (81%, Global Atlantic), Apollo (93%, Athene), Ameriprise (97%), Carlyle (77%), Equitable
@@ -1699,7 +1749,8 @@ momentum drive the score (fixed in stage 1 after the stage review).
   审核进行中 / 审核暂不可用; a clean review says what it read, stage 7: 近期公告、新闻和定期报告未见重大风险, or 近期公告和新闻…
   for a name whose latest report wasn't cut: a Sell name, or one still waiting for its report to be read) and the AI note (one sentence, words only). Stage 4: a soft concern shows the
   first one found, with 等 N 条 when there are more (a card has room for one; the rule and the findings are unchanged).
-- Each market section opens with its 预期 line: from the history run, the 20-name portfolio's average 12-month return
+- Replaced by "What to expect" below (stage 45); kept for the reasons. Before: each market section opened with its 预期
+  line: from the history run, the 20-name portfolio's average 12-month return
   over the index fund, the share of 12-month windows it beat the fund, its worst 12 months and each held year's own
   largest fall from a peak at month-end marks (the median year's and the worst year's, against the fund's over the same
   months; stage 7: before, the overlapping portfolio's over the whole history, which no single buyer holds; now on the
@@ -1726,17 +1777,16 @@ momentum drive the score (fixed in stage 1 after the stage review).
   one sentence for all three; then a five-line guide (the three ratings in plain words, relative to the market and
   without anyone's portfolio, and that a rated name changes only when it falls well past the cut (stage 17); the three
   lists, Sell as the expensive, poor-quality and distressed (stage 17); the grades in words; the review; no guarantee).
-- Market pages: the 预期 line in plain words; the money one board lot of every buy takes at equal amounts (stage 7:
+- Market pages: the 预期 verdict, table and note ("What to expect", stage 45); the money one board lot of every buy takes at equal amounts (stage 7:
   the dearest lot over its share of the money, 5%: on 2026-11-07 CN 89.6 万元 for 中际旭创's, US 2.85 万美元 for
   ASML's, HK 86.0 万港元 for 长飞光纤光缆's; arithmetic, worded as not advice); then each buy's card (rank, name, ticker,
   sector, price, one-lot cost, re-check date; the business line; the grades; 为什么买; 风险; the review's finding,
   "审核：近期公告、新闻和定期报告未见重大风险" on the risk line; the AI note), 新 on a name new since the last report; 审核剔除 and your vetoes; then Hold and Sell, each opening with
-  its 预期 line, as cards with the same fields (为什么持有, 为什么卖出; stage 5).
+  its 预期 paragraph, as cards with the same fields (为什么持有, 为什么卖出; stage 5).
   US cards are named by Eastmoney's Chinese short name (美光科技), with the English name beside it.
 - Back pages: how the score and the lists are built, the three ratings (stage 17: Sell's rule with its sources, why
   weak momentum doesn't count and (17d) why momentum's top fifth isn't rated Sell, and the buffer), the review rules, where the words come from, the 预期 details (the 10 and 5
-  name ranges, the overlapping portfolio's largest fall, the history's limits, families running against the research;
-  the neutral basket's split, here from stage 7, moved into the 预期 line itself in stage 17) and the published
+  name ranges, the overlapping portfolio's largest fall, families running against the research) and the published
   evidence.
 - The business line (verified 2026-11-01; all 200 names of the day found, CN 72, HK 62, US 66):
   - CN: Eastmoney's F10 company table RPT_F10_BASIC_ORGINFO, MAIN_BUSINESS (主营业务, often a short list of products:
@@ -1808,7 +1858,43 @@ momentum drive the score (fixed in stage 1 after the stage review).
   the A-shares delisted from 2018-12 from Baostock (prices and results as published) and the HK names that stopped
   trading that Eastmoney's HK tables keep (2023 on), priced from Tencent; US delisted names have no free price, so the
   US lists' bankruptcies are put back at Shumway's delisting returns from SEC's dead filers (expect.json `dead`). The
-  report says per market what its history holds (report.HELD).
+  report says per market what its history holds (expectations.HELD).
+
+### What to expect (stage 45; baskets.py, expectations.py)
+- **Each rating, the same comparisons** (baskets.py, used by the history run and by `track`):
+  - **Basket (对照组合):** the list's own sector places, every name the list could be drawn from, equal amounts within a
+    sector. Buy: every name that can be bought. Hold and Sell: the large companies (lists.biggest). A sector without such a
+    name is left out and the rest rescaled.
+  - **Broad group (大组):** the group the names come from by the live rules, without the buffer, at the same places. Buy:
+    each sector's top fifth by score among the names that can be bought. Hold: the large names in the score's middle fifth,
+    not screened and not taken by another rating. Sell: the weakest tenth, by the rule's own measure, of the large names
+    outside momentum's top fifth and the buys (stage 43's "weakest tenth").
+  - **Fund**, dividends reinvested.
+  - So basket → group is what the measure does, group → list what drawing the 10 or 20 names adds, basket → fund the
+    way of buying (S5), and no figure mixes two benchmarks. The list is read against its basket first.
+- **Figures:** each held year after one round trip of costs (the fund without); the mean difference over the monthly
+  formation dates, the share of them the list leads, and the typical name (the median at the weights) beside the mean.
+- **Interval:** 95%, circular block bootstrap (Politis and Romano 1992; 10,000 draws, fixed seed) in blocks of 24 months.
+  Neighbouring 12-month windows share up to 11 months, so their autocorrelation is about 1 − k/12 at lag k: blocks of 12
+  keep about two thirds of such a mean's variance and blocks of 24 about five sixths (the arithmetic of those weights).
+  The block was fixed from that arithmetic before any interval was computed. With 81-108 windows there are only 3.4-4.5
+  blocks, so the interval is still narrow (S3: about 8 independent years).
+- **Words:** an interval that includes zero is 还没有证明; wholly above or below, 历史上跑赢 / 跑输. Sell's verdict is
+  about lagging; Hold's about differing.
+- **The pages:** the market page opens with one verdict sentence for the three ratings (against the baskets, then Buy
+  against the fund with the basket's own share of it), a table (the verdict, the list against its basket and the fund,
+  each with the interval and the share ahead, the typical name, the broad group, the basket against the fund), and a note
+  with the years covered, what the history lacks, and the Buy list's worst year and falls. Hold and Sell keep one
+  paragraph under their headings (volatility and falls; Sell: its own return and the evidence, SELL_NOTE, which stage 43's
+  line was folded into). The US page also says the ranking has shown no skill in this history, while the score's rank
+  correlation with the next 12 months isn't above zero (0.02, interval −0.03 to +0.07): the published US value, momentum,
+  quality and low-volatility tilts earned about nothing or lost over 2018-2026 (stage 44). The result without the
+  largest winners stays off the page.
+- **`track`** prints each cohort's ratings against their baskets, groups and fund month by month, and the finished
+  12-month cohorts beside the history's figures with the same function; an interval needs 48 finished cohorts (two
+  blocks), until then nothing is proven. The page's 实盘记录 line reads each rating against its basket, then the fund.
+  The cohorts recorded before stage 45 get Hold's and Sell's baskets, not the groups (the groups follow the rules of
+  their day).
 
 ### Results review (stage 2; only when you ask for a report)
 The project's one AI step (2026-11-07, your words: "i can close claude code completely and still run the project,
@@ -3362,15 +3448,15 @@ skill turns out different. The quality to expect is DeepSeek's on a fixed bundle
 - **The history run's family check** (fifths within sectors, stage 7): a family running strongly against its published direction over the whole sample
   in a market sends me looking for a data or definition bug. If none is found, the family stays (the published evidence
   is far longer than ours), and the report says so.
-- **The history run's portfolio numbers:** they fill the report's 预期 line. They don't decide whether the report ships.
+- **The history run's portfolio numbers:** they fill the report's 预期 table (stage 45). They don't decide whether the report ships.
   Where they and the published study a rule follows disagree (a Sell list that leads the fund, a family against its
   published direction), the gap is explained before the rule is kept or changed: the study reproduced as it was built,
   then one thing changed at a time (rule 12). Unexplained, it is said and the rule isn't called proven.
 - **The fresh-eyes review** at the end of each stage (.claude/agents/stage-reviewer.md): catches what I missed, and
   spot-checks a few Buy, Hold and Sell names against their filings and news for common sense.
 - **The live scorecard** (`track`, stage 8): the first report of each month starts a cohort per market (its 20 Buy, 10
-  Hold and 10 Sell, equal amounts within each), held 12 months against the index fund with dividends and the 对照组合
-  (the same sector places, every name that can be bought); month-end values kept as observed (data/cohort_marks.csv).
+  Hold and 10 Sell, equal amounts within each), held 12 months against each rating's basket and broad group ("What to
+  expect") and the index fund with dividends; month-end values kept as observed (data/cohort_marks.csv).
   One line on each market page (实盘记录, figures that change once a month); `track` prints every cohort. It catches
   live data faults and builds the method's own record, where the history can't (forward E/P, revisions, EBIT/EV and the
   screen; today's listings only). It decides nothing on its own and never holds anything up.
@@ -3483,7 +3569,7 @@ How they run:
 | 42b The own history and the profit's growth; financials' types | V7, V9 | Opus 5.5, high | fixes what the held-out check found, then checks once more on fresh companies | yes, with 36-42 (done 2026-12-03) |
 | 43 Sell: explain the gap, then rebuild the rule | S1, S2, S3 | Opus 5.5, high | reproduces a study, then changes one thing at a time | no (done 2026-12-04) |
 | 44 The US score | S4 | Opus 5.5, high | looks for a fault before any method change | no (done 2026-12-05) |
-| 45 What to expect, on fair comparisons; the closing check | S3, S5 | Sonnet 5.5, high | specified figures, text and documents | yes, with 43-44 |
+| 45 What to expect, on fair comparisons; the closing check | S3, S5 | Sonnet 5.5, high | specified figures, text and documents | yes, with 43-44 (done 2026-12-06) |
 
 32. **Right price, dates and labels; rule 12** (D1, D3, D4, D8).
     (a) **Rule 12** in AGENTS.md becomes: "12. Usefulness first: a change is worth doing only if it changes what is
@@ -3899,6 +3985,7 @@ How they run:
     Done when: tests for the 预期 figures and `track`; both PDFs read page by page; the closing note is in Status; the
     closing steps; the question to merge stages 43-45 and whether to re-rate that day. It is the last stage, so there
     is no next card.
+    Done 2026-12-06: the Status entry "Stage 45" with the closing note; "What to expect"; BACKTEST.md section 45.
 
 ## Kept from the old build
 - The fetchers and cross-checks; the history tables; the SEC frames with dead companies; the point-in-time CN panel.

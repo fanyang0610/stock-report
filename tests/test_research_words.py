@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from stockreport import research
+from stockreport.render import html_to_pdf
 from stockreport.research import compare, report, texts, words
 
 DATA = Path(__file__).parent / "data" / "research_report"
@@ -171,8 +172,15 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
            "sections": {"doc": "贵州茅台2025年年度报告", "date": "2026-04-17", "note": None, "parts": ["business"]},
            "screen": screen | {"keys": None}, "review": {"findings": []}, "timings": {}}
     (home / "report.json").write_text(json.dumps(doc, ensure_ascii=False))
+    pages = []
+    monkeypatch.setattr(report, "html_to_pdf", lambda page, out: pages.append(page.read_text()) or html_to_pdf(page, out))
     pdf = report.render("cn", "600519")
     assert pdf.exists() and pdf.stat().st_size > 20_000
+    assert "<b>可靠性</b>" in pages[0] and "<h2>预测与估值</h2>" in pages[0]  # stage 45: the tags are tags, not text
+    (home / "valuation.json").write_text(json.dumps(v | {"target": None}, ensure_ascii=False))
+    report.render("cn", "600519")  # without a target nothing is forecast or valued: no empty page
+    assert "<h2>预测与估值</h2>" not in pages[1]
+    (home / "valuation.json").write_text(json.dumps(v, ensure_ascii=False))
     text = report.summary(f, v, doc)
     assert len(text.encode("utf-8")) <= 4000 and f"评级：{v['rating']}" in text and "品牌和现金流强" in text
     assert text.endswith("不构成投资建议。")  # the disclaimer is never the line cut (2026-12-04: 00700's text lost it)

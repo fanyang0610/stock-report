@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from stockreport import deliver, lists, review, track, verdicts
+from stockreport import deliver, expectations, lists, review, track, verdicts
 from stockreport.cleanup import size_of
 from stockreport.config import CONFIG, DATA, REPORTS
 from stockreport.fetch import profiles
@@ -27,30 +27,6 @@ log = logging.getLogger(__name__)
 
 MARKETS = {"cn": ("A股 CN", "CNY", "元", "沪深300ETF"), "us": ("美股 US", "USD", "美元", "标普500基金"),
            "hk": ("港股 HK", "HKD", "港元", "盈富基金")}
-EXPECT = DATA / "history" / "expect.json"  # written by the history run (backtest/qvm.py)
-EVIDENCE = {
-    "cn": "已发表研究：A 股的价值（尤其 E/P）、业绩超预期后的漂移和低波动长期有效（低波动：Blitz、Hanauer、van Vliet 2021），"
-          "中证红利低波按股息率和低波动选股；价格动量在 A 股 20 年不赚钱，所以 A 股的动量用业绩意外、利润和营收同比和分析师预测调整"
-          "（含 A 股、港股的亚洲 7 个市场里，多数市场股价随预测调整同向：S&P DJI 2017）。",
-    "us": "已发表研究：价值（含 EBIT/EV：Greenblatt、Gray-Carlisle）、质量（含净发行股份：quality-minus-junk 的派息一项）、动量（含利润和"
-          "营收同比）和分析师预测调整在美国有几十年记录（预测调整：Chan、Jegadeesh、Lakonishok 1996），但公开后超额收益平均缩水过半"
-          "（McLean-Pontiff 2016）。",
-    "hk": "已发表研究：港股价值和质量的证据较多，恒生港股通红利低波按股息率和低波动选股，价格动量的证据不一；含港股的亚洲 7 个市场里，"
-          "多数市场股价随分析师预测调整同向（S&P DJI 2017）。",
-}
-HELD = {  # what each market's history holds (stage 27; backtest/dead.py)
-    "cn": "历史含 2019 年以来退市的 A 股（价格和当时公布的财报来自 Baostock；仍上市公司的财务数字是后来修订过的版本）",
-    "hk": "历史含今天仍上市的港股和 2023 年以后退市、东方财富仍保留资料的港股，更早退市的不在里面",
-    "us": "历史只含今天仍上市的美股（没有免费数据保留退市美股的股价），大公司破产按已发表的退市损失另行估算",
-}
-SELL_NOTE = {  # stage 43 (docs/BACKTEST.md section 43): why the page doesn't call the Sell names expected to lag
-    "cn": "A 股卖出已按它引用的研究（Liu、Stambaugh、Yuan 2019）复查：按论文的做法在 2019 年以来的全部 A 股上重做，和作者公布的"
-          "结果走势一致，卖方一侧持有 1 个月确实跑输；但在市值前 400 的大公司里、持有 12 个月就不再跑输，名单的股票在历史模拟里"
-          "反而平均跑赢，主要靠少数大涨的股票。所以这里不说它们预计跑输。",
-    "us": "美股卖出已复查：按这条规则排在最弱的一组大公司，在前后两段历史里没有都跑输；名单的 10 只两段都跑输，但这来自排除涨势最强"
-          "的股票和名额规则，不是这组股票本身，证据不足，所以这里不说它们预计跑输。",
-    "hk": "港股卖出已复查：按这条规则排在最弱的一组大公司，在前后两段历史里没有都跑输，证据不足，所以这里不说它们预计跑输。",
-}  # stage 45 rewrites the 预期 lines; docs/reviews/REVIEW-2026-11-29.md S1-S3
 FIELD = {"cn": "A 股市值前 800 只", "us": "美股市值前 800 只", "hk": "流动性达标的港股"}  # the buys' field: the scored market
 GUIDE = [  # page 1: how to read it, in five lines
     "<b>三种评级</b>，像券商分析师给股票评级一样只看股票本身，不看任何人的持仓：<b>买入</b> = 预计跑赢大盘；<b>持有</b> = 评分居中，"
@@ -65,8 +41,9 @@ GUIDE = [  # page 1: how to read it, in five lines
     "时写<b>短板</b>，即和同行比最弱的一项。",
     "<b>审核</b>：DeepSeek 读每只股票近期的公告、最新定期报告的相关段落和新闻，引文由程序核对；有硬风险的买入和持有会被换掉，"
     "卖出名单上的只做标注。这是唯一用 AI 的一步，其余全部由程序完成。",
-    "<b>不是保证</b>：这类方法平均每年跑赢指数几个百分点，但约 4 成年份跑输。历史模拟含 A 股 2019 年以来退市的公司，港股只含部分、"
-    "美股不含退市公司（另按已发表的退市损失估算），结果仍偏乐观。所有数字来自程序和公开数据，不构成投资建议。",
+    "<b>不是保证</b>：已发表研究里这类组合长期平均跑赢指数、约 4 成年份跑输；本程序自己的历史模拟里证明到什么程度，见每个市场的预期表"
+    "（和同样行业、同样可选股票的对照组合比）。历史模拟含 A 股 2019 年以来退市的公司，港股只含部分、美股不含退市公司，结果仍偏乐观。"
+    "所有数字来自程序和公开数据，不构成投资建议。",
 ]
 METHOD = [  # the back pages
     ("怎么打分", "每只股票按三类打分，各占三分之一，每项都和同行业比（银行、保险、券商等金融股另算；同行不足 10 只的和全市场比）："
@@ -111,79 +88,11 @@ METHOD = [  # the back pages
     ("文字从哪里来", "所有数字都来自程序和公开数据。AI 点评只用文字，不含数字。公司业务：A 股、港股取自东方财富的公司资料（主营业务），"
      "美股取自雅虎财经的公司简介，审核时由 DeepSeek 写成一句中文（不含数字；没有时显示原句）。"),
 ]
-COMMON = ("公开的因子组合平均每年跑赢指数几个百分点，但约 4 成年份跑输（AAII 实盘组合 55% 的滚动年份跑赢）；"
+COMMON = ("已发表的因子组合平均每年跑赢指数几个百分点，但约 4 成年份跑输（AAII 实盘组合 55% 的滚动年份跑赢）；"
           "证据针对整个组合，只买其中几只结果更分散。任何名单都不保证收益。")
 SUFFIX = re.compile(r"(,?\s+(Inc\.?|Corp\.?|Corporation|Company|Co\.?|Ltd\.?|Limited|plc|PLC|N\.V\.|S\.A\.B\.? de C\.V\.?|"
                     r"S\.A\.?|AG|SE|Holdings?|Group|\(The\)|ADR)|-[A-C])+$")
 CJK = re.compile(r"[一-鿿]")
-
-
-def sold(market: str, e: dict, x: dict, more, fund: str) -> str:
-    """What the history says about the Sell list, given what it holds (HELD): CN and HK with their delisted names, the
-    US with the large companies' bankruptcies put back at Shumway's delisting returns (backtest/dead.py us_correction)."""
-    if market != "us":
-        return (f"{'即使加上退市的公司，' if e.get('dead_names') else ''}卖出在这段历史里平均"
-                f"{'仍跑赢' if x['excess'] >= 0 else '跑输'}{fund}；")
-    d = (e.get("dead") or {}).get("sell")
-    if not d:
-        return "历史里只有今天仍上市的公司，后来破产、退市的都不在里面，所以模拟里的卖出比实际好看；"
-    return (f"历史里只有今天仍上市的公司；大公司破产很少，按已发表的退市损失把它们放回去，卖出平均{more(d['Nasdaq']['excess'])}"
-            f"（最坏按全部亏光算{more(d['total loss']['excess'])}），所以这段模拟检验不了卖出；")
-
-
-def expect(market: str) -> dict:
-    """The 预期 lines in plain words (the Buy portfolio's; Hold's and Sell's, under their headings), the summary's
-    shorter ones (the buys'; then Hold's and Sell's, `rated`), and the details for the back pages (the history run's
-    numbers and the evidence)."""
-    fund = MARKETS[market][3]
-    runs = json.loads(EXPECT.read_text(encoding="utf-8")) if EXPECT.exists() else {}
-    if market not in runs:
-        none = "历史模拟尚未运行。"
-        return {"line": none, "short": none, "rated": "", "hold": none, "sell": none, "detail": [EVIDENCE[market]]}
-    e, n20 = runs[market], runs[market]["portfolios"]["20"]
-    more = lambda x: f"{'多' if x >= 0 else '少'}赚 {abs(x):.1%}"
-    fell = lambda r: (f"持有的一年里从高点的最大跌幅（按月末价格），一般 {-r['fall_median']:.0%}（{fund} {-r['fall_fund_median']:.0%}），"
-                      f"最差 {-r['fall_worst']:.0%}（{fund}同期 {-r['fall_worst_fund']:.0%}）")
-    nb = e.get("neutral")
-    vs = lambda x, who: f"和{who}差不多" if abs(x) < 0.0005 else f"比{who}{more(x)}"
-    split = (f"对照组合不挑股票，每个行业按同样的名额把所有可买的股票等额买入，平均就{vs(nb['excess'], fund)}，这是买法本身的"
-             f"作用；按评分挑出的 20 只又{vs(nb['picks'], '对照组合')}（{nb['picks_beat']:.0%} 的时候领先），这才是选股的作用。"
-             if nb else "")
-    lacks = "分析师预测和困境筛选" if market == "us" else "分析师预测、EBIT/EV 和困境筛选"  # US EBIT/EV from SEC filings (stage 44)
-    line = (f"按历史模拟（简化版方法：历史数据里没有{lacks}），过去每月建仓、持有一年的 {e['windows']} 个 12 "
-            f"个月里：平均比{fund}{more(n20['excess'])}，{n20['beat']:.0%} 跑赢。{split}最差的一个 12 个月 {n20['worst']:+.0%}（{fund}同期 "
-            f"{n20['worst_fund']:+.0%}）；{fell(n20)}。模拟偏乐观，不是保证。")
-    short = (f"历史模拟（简化版）：买入平均每年比{fund}{more(n20['excess'])}（{n20['beat']:.0%} 的时候跑赢" +
-             (f"；行业名额加等额买入{more(nb['excess']) if abs(nb['excess']) >= 0.0005 else '和基金差不多'}，选股本身"
-              f"{more(nb['picks'])}" if nb else "") +
-             f"），最差一年 {n20['worst']:+.0%}，基金同期 {n20['worst_fund']:+.0%}。")
-    hold = sell = "历史模拟尚未运行。"
-    rated = ""
-    if r := e.get("ratings"):
-        h, x = r["hold"], r["sell"]
-        hold = (f"历史模拟（简化版）里每月的持有 10 只拿 12 个月：平均比{fund}{more(h['excess'])}；股价波动是{fund}的 "
-                f"{h['vol'] / h['fund_vol']:.1f} 倍；{fell(h)}。10 只合起来每月的涨跌通常比大盘小，大盘涨得多时会落后。")
-        sell = (f"历史模拟（简化版）里每月的卖出 10 只拿 12 个月：{1 - x['beat']:.0%} 的时候跑输{fund}，平均{more(x['excess'])}"
-                f"（它们自己平均 {x['mean']:+.1%}，{fund} {x['fund_mean']:+.1%}）；波动是{fund}的 {x['vol'] / x['fund_vol']:.1f} 倍；"
-                f"{fell(x)}。跑输不等于下跌。{sold(market, e, x, more, fund)}"
-                + ("模拟的卖出和实际一样按扣非市盈率和异常换手选，样本只有七年。已发表研究的卖方一侧是全部 A 股、持有 1 个月；"
-                   if market == "cn" else "历史数据里没有财务困境概率，模拟的卖出只按价值和质量选，样本也只有七到十年。已发表研究"
-                   "多是全市场、含小公司；") + "按这里的用法（大公司、持有 12 个月）还没有证据显示这类股票跑输。")
-        rated = (f"持有{more(h['excess'])}、波动小于基金；卖出{more(x['excess'])}（{1 - x['beat']:.0%} 的时候跑输），"
-                 + ("模拟不含退市美股，检验不了。" if market == "us" else "这段模拟检验不了。"))
-    detail = [f"模拟回测：{e['first']} 至 {e['last']} 每月建仓的 {e['windows']} 个 12 个月，扣交易成本。只买 10 只 / 5 只：最差的 12 个月"
-              "相对基金 " + " / ".join(f"{e['portfolios'][n]['worst_excess']:+.0%}" for n in ("10", "5")) +
-              f"（20 只 {n20['worst_excess']:+.0%}），名单越短结果越分散。每月建仓、同时持有 12 批的组合，整段历史里从高点的最大跌幅 "
-              f"{-n20['drawdown']:.0%}（{fund} {-e['fund_drawdown']:.0%}）。",
-              HELD[market] + "，模拟结果仍偏乐观；模拟的 12 个月里没有分析师预测，" +
-              ("评分不含预期 E/P 和预测调整（EBIT/EV 按当时公布的 SEC 财报重建），也没有财务困境和应计利润筛选" if market == "us" else
-               "也没有 EBIT、有息负债和现金的历史，评分不含预期 E/P、预测调整和 EBIT/EV，也没有财务困境和应计利润筛选") +
-              ("；行业份额用今天的自由流通比例近似。" if market != "us" else "。")]
-    backwards = [f"{NAMES[f]}（前五分之一比后五分之一每 12 个月少 {-x:.1%}）"
-                 for f, x in ((f, e.get("families", {}).get(f"f_{f}", 0)) for f in NAMES) if x <= -0.0005]
-    if backwards:
-        detail.append(f"这段历史里{'、'.join(backwards)}与已发表研究的方向相反；已发表研究的样本长得多，方法不变。")
-    return {"line": line, "short": short, "rated": rated, "hold": hold, "sell": sell, "detail": detail + [EVIDENCE[market]]}
 
 
 SECTOR_ZH = {"Technology": "科技", "Consumer Discretionary": "可选消费", "Consumer Staples": "必需消费", "Industrials": "工业",
@@ -290,15 +199,15 @@ def live(market: str) -> str:
 
 
 def live_line(market: str, cohorts: pd.DataFrame, t: pd.DataFrame, gone: int, held: dict[str, float] | None = None) -> str:
-    """Each cohort's newest month-end mark: Buy against the fund and the 对照组合, Hold and Sell against the fund (the
-    average over the cohorts with both figures), and the names without a trade, kept at their last close, with their
+    """Each cohort's newest month-end mark, as the 预期 table compares them: each rating against its 对照组合 first, then
+    against the fund (the average over the cohorts with both figures), and the names without a trade, kept at their last close, with their
     share of each rating (`held`, track.standing; None: marks recorded before stage 28, which left them out); before
     the first mark, when it comes."""
     fund, mine = MARKETS[market][3], cohorts.loc[cohorts["market"] == market, "cohort"]
     if mine.empty:
         return ""
     if t.empty:
-        return (f"实盘记录：从 {mine.min()} 起，每月第一份报告的名单各持有 12 个月，按月末收盘价（含股息）和{fund}、对照组合比，"
+        return (f"实盘记录：从 {mine.min()} 起，每月第一份报告的名单各持有 12 个月，按月末收盘价（含股息）和对照组合、{fund}比，"
                 f"第一个月末之后有数字。")
 
     def vs(a: str, b: str, name: str, word: str = "领先", note: str = "") -> str:
@@ -310,16 +219,16 @@ def live_line(market: str, cohorts: pd.DataFrame, t: pd.DataFrame, gone: int, he
         return f"{name}{'多' if d.mean() >= 0 else '少'}赚 {abs(d.mean()):.1%}" + (f"（{why}）" if why else "")
 
     months = f"{t['months'].min():.1f}" + (f"-{t['months'].max():.1f}" if len(t) > 1 else "")
-    parts = [p for p in (vs("buy", "fund", f"买入比{fund}"), vs("buy", "basket", "比对照组合")) if p]
-    rest = [p for p in (vs("hold", "fund", f"持有比{fund}"),
-                        vs("sell", "fund", f"卖出比{fund}", "跑输", "卖出跑输才算判断对")) if p]
+    word = dict(buy="买入", hold="持有", sell="卖出")
+    said = lambda base, note: "，".join(p for p in (vs(g, base(g), word[g], *(("跑输", note) if g == "sell" else ()))
+                                                    for g in track.RATINGS) if p)
+    basket, index = said(track.BASKET.get, "卖出跑输才算判断对"), said(lambda g: "fund", "")
     text = (f"实盘记录（月末收盘价，含股息）：{len(t)} 批名单，已持有 {months} 个月"
-            + "".join(f"；{p}" for p in ["，".join(parts)] + rest if p) + "。")
+            + (f"；比对照组合：{basket}" if basket else "") + (f"；比{fund}：{index}" if index else "") + "。")
     shares = "、".join(f"{dict(buy='买入', hold='持有', sell='卖出')[g]} {x:.0%}" for g, x in (held or {}).items())
     kept = f"停牌或退市的 {gone} 只按最后收盘价计" + (f"（占{shares}）" if shares else "") + "。"
     out = "" if not gone else kept if held is not None else f"停牌或退市的 {gone} 只未计入。"  # marks before stage 28
-    return (text + out + ("各批平均。" if len(t) > 1 else "")) \
-        if parts or rest else ""
+    return (text + out + ("各批平均。" if len(t) > 1 else "")) if basket or index else ""
 
 
 def save_failed(today: date, market: str, failed: list[str], backups: list[str] | None = None) -> None:
@@ -377,8 +286,8 @@ def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list
             if r and r["rating"] in ("买入", "持有", "卖出") and r["rating"] != word:
                 p["research"] = f"个股报告（{r['date'][5:]}）：{r['rating']}，与本榜不同，原因见该报告"
     return {"code": market.upper(), "name": name, "short": name.split()[0], "currency": currency, "unit": unit, "day": day,
-            "expect": expect(market), "live": live(market), "field": FIELD[market], "big": lists.big_words(market),
-            "sell_words": lists.sell_words(market), "sell_note": SELL_NOTE[market],
+            "expect": expectations.expect(market, MARKETS[market][3]), "live": live(market), "field": FIELD[market], "big": lists.big_words(market),
+            "sell_words": lists.sell_words(market),
             "data_date": max((c["price_date"] for c in cards["buy"] if c["price_date"]), default=day),
             "recheck": cards["buy"][0]["recheck"] if cards["buy"] else "",
             "rated": next((c["rated"] for k in ("buy", "hold", "sell") for c in cards[k] if c.get("rated")), ""),

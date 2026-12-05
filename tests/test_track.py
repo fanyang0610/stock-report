@@ -104,19 +104,34 @@ def test_half_day_volume_zero_still_traded():
     assert track.traded(p, "2026-12-31") == {"A", "C"}
 
 
-def test_basket_weights():
-    """US: 20 places by free-float share (technology 60%, finance 30%, utilities 10%) give 12, 6 and 2; each sector's
-    money spread equally over its names that can be bought; the partnership can't be bought but counts in its sector's
-    value."""
+def snap() -> pd.DataFrame:
+    """36 names: 20 technology, 10 financial, 6 utilities (the last a partnership); the score falls with the code."""
     sectors = ["Technology"] * 20 + ["Finance"] * 10 + ["Utilities"] * 6
     value = [3.0] * 20 + [3.0] * 10 + [1.8] * 5 + [1.0]
-    snap = pd.DataFrame({"name": [f"N{i}" for i in range(35)] + ["Pipe Partners L.P."], "sector": sectors,
-                         "float_value": value, "financial": [False] * 20 + [True] * 10 + [False] * 6,
-                         "distress": float("nan"), "sta": float("nan")}, index=[f"C{i}" for i in range(36)])
-    w = track.basket(snap, "us")
-    assert "C35" not in w and w.sum() == pytest.approx(1.0)
-    assert w["C0"] == pytest.approx(12 / 20 / 20) and w["C20"] == pytest.approx(6 / 20 / 10)
-    assert w["C30"] == pytest.approx(2 / 20 / 5)
+    n = len(sectors)
+    return pd.DataFrame({"name": [f"N{i}" for i in range(35)] + ["Pipe Partners L.P."], "sector": sectors,
+                         "float_value": value, "mcap_rank": range(1, n + 1), "financial": [False] * 20 + [True] * 10 + [False] * 6,
+                         "distress": float("nan"), "sta": float("nan"), "score": [1 - i / n for i in range(n)],
+                         "vol_1y": [0.2 + i / 100 for i in range(n)], "f_value": [1 - i / n for i in range(n)],
+                         "f_quality": [1 - i / n for i in range(n)], "f_momentum": 0.5, "abturn": float("nan"),
+                         "c_ep": float("nan"), "c_ep8": float("nan")}, index=[f"C{i}" for i in range(n)])
+
+
+def test_a_cohorts_baskets_and_broad_groups():
+    """Each rating's basket: the list's sector places (here the buys 2 technology and 1 finance), every name the list
+    could be drawn from in equal amounts within its sector (the partnership can't be bought); the broad groups at the
+    same places: Buy's, each sector's top fifth by score; Sell's, the weakest tenth by its rule."""
+    picks = pd.DataFrame({"bucket": ["buy", "buy", "buy", "hold", "sell"], "ticker": ["C0", "C1", "C20", "C15", "C33"]})
+    got = track.comparisons(picks, "us", snap())
+    part = {g: x.set_index("code")["weight"] for g, x in got.groupby("group")}
+    assert set(part) == {"basket", "buy_group", "hold_basket", "hold_group", "sell_basket", "sell_group"}
+    assert part["basket"]["C0"] == pytest.approx(2 / 3 / 20) and part["basket"]["C20"] == pytest.approx(1 / 3 / 10)
+    assert "C30" not in part["basket"] and part["basket"].sum() == pytest.approx(1)  # no utilities among the buys
+    assert sorted(part["buy_group"].index) == ["C0", "C1", "C2", "C20", "C21", "C3"]  # a fifth of 20 and of 10
+    assert part["hold_basket"].index.str.startswith("C").all() and len(part["hold_basket"]) == 20  # Hold's one sector
+    assert part["hold_basket"]["C0"] == pytest.approx(1 / 20)
+    assert set(part["sell_group"].index) <= {"C30", "C31", "C32", "C33", "C34", "C35"}  # the weakest, at its places
+    assert "buy_group" not in set(track.comparisons(picks, "us", snap(), broad=False)["group"])
 
 
 def test_update_records_once_and_keeps_marks(tmp_path, monkeypatch):

@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from stockreport import deliver, lists, report, track, verdicts
+from stockreport import deliver, expectations, lists, report, track, verdicts
 from stockreport.render import text_summary
 from stockreport.render.testdata import test_report as fake_report
 from stockreport.score import score
@@ -25,7 +25,7 @@ def test_report_dry_run(tmp_path, monkeypatch):
                                (track, "PICKS_LOG", "picks.csv"), (track, "SENT_LOG", "sent.csv"),
                                (track, "COHORTS", "cohorts.csv.gz"), (track, "MARKS", "marks.csv"),
                                (report, "REPORTS", "reports"),
-                               (report, "EXPECT", "expect.json")):
+                               (expectations, "PATH", "expect.json")):
         monkeypatch.setattr(module, attr, tmp_path / path)
     monkeypatch.setattr(report, "date", type("Day", (date,), {"today": staticmethod(lambda: DAY)}))  # built on its day
     monkeypatch.setattr(verdicts, "periods", lambda m: pd.Series(dtype=str))
@@ -40,7 +40,15 @@ def test_report_dry_run(tmp_path, monkeypatch):
         for n in ("20", "10", "5")}, "ratings": {
         "hold": {"excess": -0.004, "beat": 0.48, "half": 0.06, "vol": 0.15, "fund_vol": 0.2, "drawdown": -0.2} | fell,
         "sell": {"excess": -0.04, "beat": 0.3, "mean": 0.02, "fund_mean": 0.06, "vol": 0.3, "fund_vol": 0.2, "drawdown": -0.5}
-        | fell}, "neutral": {"excess": 0.03, "picks": -0.005, "picks_beat": 0.4}}
+        | fell}, "rank_corr": figure(0.02, -0.03, 0.07, 0.6)}
+    # buy against its basket unproven, against the fund above zero; Hold's interval above zero; Sell's below
+    run["compare"] = {kind: {name: figure(0.005, -0.02, 0.03, 0.55) for name in (
+        "basket", "fund", "typical", "typical_fund", "group", "group_fund", "group_typical", "basket_fund")} for kind in
+        ("buy", "hold", "sell")}
+    run["compare"]["buy"]["fund"] = figure(0.025, 0.01, 0.04, 0.63)
+    run["compare"]["buy"]["basket_fund"] = figure(0.02, 0.0, 0.04, 0.6)
+    run["compare"]["hold"]["basket"] = figure(0.03, 0.01, 0.05, 0.7)
+    run["compare"]["sell"]["basket"] = figure(-0.04, -0.07, -0.01, 0.3)
     (tmp_path / "expect.json").write_text(json.dumps({"cn": run, "us": run}), encoding="utf-8")
 
     out = lists.build(scored, "cn", DAY)
@@ -75,8 +83,9 @@ def test_report_dry_run(tmp_path, monkeypatch):
     assert lines[1].startswith("评级：买入 = 预计跑赢大盘；持有 = 评分居中、不偏涨也不偏跌")  # the three ratings first
     assert "卖出 = 规则排在大公司里最弱的 10 只，历史上未证明会跑输" in lines[1]
     cn = summary.split("【A股】")[1].split("【美股】")[0]
-    assert "预期：历史模拟（简化版）：买入平均每年比沪深300ETF多赚 2.5%" in cn and "买入 20 只，每只等额，持有到 2027-10-24" in cn
-    assert "选股本身少赚 0.5%），最差一年 -18%，基金同期 -20%。持有少赚 0.4%、波动小于基金；卖出少赚 4.0%（70% 的时候跑输），这段模拟检验不了。" in cn
+    assert ("预期：历史模拟 2019-2026：买入比对照组合每年 +0.5%（还没有证明跑赢），比沪深300ETF +2.5%；最差一年 -18%（基金 -20%）。"
+            "持有比对照 +3.0%（历史上跑赢）；卖出 -4.0%（历史上跑输）。") in cn
+    assert "买入 20 只，每只等额，持有到 2027-10-24" in cn
     assert "注意：今日部分数据获取失败（prices）" in cn and "持有 10 只：" + "、".join(hold["name"]) in cn
     assert "卖出 10 只：" + "、".join(sell["name"]) in cn and cn.splitlines()[2].count("、") == 19  # the 20 buys by name
     hk = summary.split("【港股】")[1]
@@ -86,16 +95,22 @@ def test_report_dry_run(tmp_path, monkeypatch):
     assert html.count('class="card hold"') == 30 and html.count('class="card sell"') == 30
     cn_sells = html.split("市值前 400 只里市盈率高（亏损的按正常年份利润算）、近一个月交易比平时活跃的")[1].split("</section>")[0]
     assert "近一个月换手率是过去一年平均的" in cn_sells and "综合风险" not in cn_sells  # its parts, no failure line
-    assert report.SELL_NOTE["cn"] in cn_sells and all(html.count(n) == 1 for n in report.SELL_NOTE.values())  # stage 43
+    assert expectations.SELL_NOTE["cn"] in cn_sells  # stage 43's evidence, folded into Sell's 预期 line (stage 45)
+    assert all(html.count(n) == 1 for n in expectations.SELL_NOTE.values())
     assert "预计跑输大盘" not in html + summary and html.count("规则排最弱（未证明会跑输）") == 3  # no rule shown to lag (stage 43)
     assert "个股报告（10-20）：买入，与本榜不同，原因见该报告" in cn_sells and "重建期间" not in cn_sells  # stage 42b: no warning
     assert not any(w in html + summary for w in ("持仓检查", "持有建议", "复核", "继续持有", "回避"))
     assert html.index("今天要做什么") < html.index('class="card buy"') < html.index("附：方法、依据和审核规则")
     us = summary.split("【美股】")[1].split("【港股】")[0]
-    assert "预期：历史模拟（简化版）：买入平均每年比标普500基金多赚 2.5%" in us and f"{buys.iloc[0]['code']} " in us
+    assert "买入比对照组合每年 +0.5%" in us and "比标普500基金 +2.5%" in us and f"{buys.iloc[0]['code']} " in us
+    assert "评分在美股历史里没显示出选股能力" in us and "选股能力" not in cn  # the US page's finding (stage 44)
     assert "从美股市值前 800 只里选" in html
     assert "一般 12%（沪深300ETF 10%），最差 30%（沪深300ETF同期 28%）" in html  # each held year's own fall
-    assert "对照组合不挑股票" in html and "20 只又比对照组合少赚 0.5%" in html  # the neutral basket, in the 预期 line
+    page = html.split('class="expect"')[1]  # CN's 预期: the basket first, then the fund; the table's rows
+    assert ("买入 20 只多赚 0.5%，还没有证明跑赢；持有 10 只多赚 3.0%，历史上跑赢；卖出 10 只少赚 4.0%，历史上跑输。买入比沪深300ETF多赚 2.5%，"
+            "其中对照组合本身比沪深300ETF多赚 2.0%") in page
+    assert html.count('<table class="compare">') == 2 and "比沪深300ETF，平均每年" in page and "名单所在大组比对照组合" in page
+    assert "含 0 就写「还没有证明」" in page and "2019-01 至 2025-09 每月建仓" in page and "最后一批到 2026-09" in page
     need = buys["lot_cost"].max() / 0.05  # one lot of every buy at equal amounts: the dearest lot over its 5%
     assert f"买齐这 20 只约需 {need / 1e4:,.1f} 万元" in html
     assert not any(w in summary + html for w in ("建议配置", "指数基金", "标普500指数基金", "只买 20 只", "指数权重", "从标普500"))
@@ -153,13 +168,18 @@ def test_summary_fits():
         assert summary.splitlines()[-1].startswith("每家公司做什么") and "审核剔除：A股 " in summary
 
 
+def figure(mean, lo, hi, ahead):
+    return {"mean": mean, "lo": lo, "hi": hi, "ahead": ahead, "n": 81}
+
+
 def test_live_line_leaves_out_missing_figures():
     """A group without a value that month (every name unresolved) drops out of the line; nothing half-written."""
     cohorts = pd.DataFrame({"market": ["hk"], "cohort": ["2026-11-07"]})
     t = pd.DataFrame({"cohort": ["2026-11-07"], "start": ["2026-11-09"], "mark": ["2026-12-31"], "months": [1.7],
                       "buy": [0.03], "hold": [float("nan")], "sell": [-0.03], "basket": [0.01], "fund": [0.005]})
     line = report.live_line("hk", cohorts, t, 1, {"sell": 0.1})
-    assert "持有比" not in line and "、。" not in line and "比对照组合多赚 2.0%" in line
+    assert "持有多赚" not in line and "、。" not in line  # a rating without its figure is left out
+    assert "比对照组合：买入多赚 2.0%；比盈富基金：买入多赚 2.5%" in line  # the basket first, then the fund
     assert "停牌或退市的 1 只按最后收盘价计（占卖出 10%）。" in line
     assert report.live_line("hk", cohorts, t.assign(buy=float("nan"), sell=float("nan")), 0) == ""
     assert "第一个月末之后" in report.live_line("hk", cohorts, pd.DataFrame(), 0)
@@ -175,12 +195,8 @@ def test_the_buys_largest_cluster_is_one_computed_sentence():
     assert report.cluster(buys[3:] + [{"sector": "Energy", "short": "E"}], "cn") == "最集中的行业：金融 2 只（占市场自由流通市值的 10%，名额按这个分配）。"
 
 
-def test_sell_line_says_what_the_history_holds():
-    more = lambda x: f"{'多' if x >= 0 else '少'}赚 {abs(x):.1%}"
-    x = {"excess": 0.06}
-    assert report.sold("cn", {"dead_names": 12}, x, more, "沪深300ETF") == "即使加上退市的公司，卖出在这段历史里平均仍跑赢沪深300ETF；"
-    assert report.sold("hk", {}, {"excess": -0.01}, more, "盈富基金") == "卖出在这段历史里平均跑输盈富基金；"
+def test_us_sell_line_puts_the_bankruptcies_back():
     dead = {"sell": {"Nasdaq": {"excess": 0.003}, "total loss": {"excess": -0.001}}}
-    us = report.sold("us", {"dead": dead}, x, more, "标普500基金")
-    assert "卖出平均多赚 0.3%（最坏按全部亏光算少赚 0.1%）" in us and "检验不了" in us
-    assert "后来破产、退市的都不在里面" in report.sold("us", {}, x, more, "标普500基金")
+    said = expectations.dead_line({"dead": dead}, "标普500基金")
+    assert "卖出比标普500基金多赚 0.3%（最坏按全部亏光算比标普500基金少赚 0.1%）" in said
+    assert "后来破产、退市的都不在里面" in expectations.dead_line({}, "标普500基金")

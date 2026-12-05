@@ -44,7 +44,8 @@ market's level of risk. Not a defensive dividend fund, not a concentrated bet on
 
 **Honest expectations.** Published factor portfolios of this kind have beaten their index by a few percent a year on
 average and lost to it in roughly 4 years out of 10, and their edge shrank after publication (McLean and Pontiff,
-2016: about −58%). The report says this on page 1.
+2016: about −58%). The report says this on page 1, and its own history simulation mostly can't prove a difference
+yet (see "What to expect" below).
 
 Three principles shape every design choice:
 
@@ -66,11 +67,12 @@ Within about 30 seconds the bot replies with a short text summary and a PDF. For
 |---|---|---|
 | 买入 Buy | 20 | Expected to beat the market. Chosen from the whole liquid market, each sector's places in proportion to its share of the market, equal amounts, held 12 months. |
 | 持有 Hold | 10 | Expected to be roughly stable: mid-ranked, the steadiest prices among the largest names. |
-| 卖出 Sell | 10 | Expected to lag the market: expensive, low-quality or financially distressed large names (A-shares: low E/P and a trading surge, the A-share model's short side). |
+| 卖出 Sell | 10 | The rule's weakest large names: expensive, low-quality or financially distressed (A-shares: low E/P and a trading surge, the A-share model's short side). Our history doesn't show them to lag, so the report doesn't call them expected to. |
 
 Each stock gets a card: price, **value / quality / momentum grades (A–E)**, why it is on the list, the key risk, the
 cost of one board lot, what the AI review found in its recent filings and news, a short AI note, and a re-check date.
-Each market's section also says **what to expect** from each rating, from a history simulation and published research.
+Each market's section also says **what to expect** from each rating, from a history simulation and published research:
+the list against the same companies bought without picking, then against the index fund, with an interval.
 Ratings change at the month's first report; on other days only the prices update, and a pick with a newly found hard
 red flag is swapped for the next one in line.
 
@@ -90,8 +92,9 @@ An ambiguous name (平安) gets a numbered question back. Indexes, funds, crypto
 
 ### 3. A track record
 
-`track` scores every past list against its index fund month by month, and every research rating against what
-happened, so the method is judged on its live record, not only on a backtest.
+`track` scores every past list month by month the way the report's expectations do (against the same companies
+bought without picking, the broad group the names come from, and the index fund), and every research rating against
+what happened, so the method is judged on its live record, not only on a backtest.
 
 ## How it works
 
@@ -147,15 +150,20 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
   name keeps its place until it falls past 120% of the cut-off (the buffer rule MSCI and CSI indexes use), which keeps
   turnover low. Hold and Sell come from the 400 largest, at most 2 per sector. In A-shares Sell ranks, across the whole
   scored market, on E/P and abnormal turnover (the last month's share turnover over the last year's), the short side of Liu, Stambaugh and
-  Yuan's China four-factor model.
+  Yuan's China four-factor model. Our history has not shown any market's Sell names to lag.
 - **Results review.** The screening's one AI step. DeepSeek reads each listed name's recent non-routine filings, the
   relevant passages of its latest periodic report and recent headlines, and flags findings that must each quote a
   source. Code checks every quote verbatim. A hard red flag from a filing (fraud, insolvency, an agreed sale of the
   company…) swaps the pick for the next one; soft concerns are shown on the card.
-- **What to expect.** A history simulation per market over month ends from about 2018 to 2026, rerun after each
-  method change and never used to tune the method. As of v4.2 (2026-11-22) it shows the Buy list beating the index
-  fund by about +1.7% a year in CN, +2.3% in the US and +3.2% in HK, in 51–60% of years. These figures have a
-  survivorship bias the report names, so they are an indication, not a promise. Details in
+- **What to expect.** A history simulation per market over month ends from about 2016-2019 to 2026, rerun after each
+  method change and never used to tune the method. Each rating is compared first with its **basket** (the same sector
+  places, every name the list could have been drawn from, in equal amounts), then with the index fund, with the broad
+  group the names come from, the typical name and a 95% interval (blocks of 24 months); an interval that includes zero
+  is reported as not proven. As of 2026-12-05, a year, the Buy list against its basket and against the fund: CN +0.6%
+  and +3.5% (the fund lead is mostly the basket's), US −1.4% and −2.9% (the US ranking has shown no skill in our
+  history), HK +3.6% and +3.6%. Only HK's lead over its basket and CN's over the fund have intervals above zero; no
+  Hold or Sell list differs from its basket by more than chance would allow. The history has today's US listings only,
+  part of HK's delisted names, and no analyst forecasts, so these are indications, not promises. Details in
   [docs/BACKTEST.md](docs/BACKTEST.md).
 
 ### Research reports: valuation by type of company
@@ -194,7 +202,7 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
 | Tests | pytest on saved data samples: scoring and valuation math, parsers, one end-to-end dry run |
 | Releases | GitHub Actions: semantic version tags and release notes on every push to `main` |
 
-About 12,500 lines of app Python in `stockreport/`, plus the backtest harness in `backtest/`.
+About 17,000 lines of app Python in `stockreport/`, plus the backtest harness in `backtest/`.
 
 ## Data sources
 
@@ -285,7 +293,7 @@ uv run python -m stockreport listen                    # the listener: keyword r
 uv run python -m stockreport research CODE             # a research report -> reports/<date>/research_CODE.pdf
 uv run python -m stockreport research CODE --facts     # its fact sheet only -> data/research/<market>/<code>/facts.json
 uv run python -m stockreport research CODE --value     # its valuation, target and rating only -> valuation.json
-uv run python -m stockreport track                     # scorecard: past lists vs the index fund, and the research record
+uv run python -m stockreport track                     # scorecard: past lists vs their baskets and index funds, and the research record
 uv run python -m stockreport verdict [CODE veto|confirm --until DATE --reason "..."]   # your overrides (no args: list)
 uv run python -m stockreport cleanup [--dry-run]       # apply storage retention, show disk use
 uv run pytest                                          # tests
@@ -308,7 +316,8 @@ stockreport/            the app
   score.py              families, score, grades, card lines
   lists.py              Buy, Hold, Sell; the buffer and the monthly review calendar
   review.py             the results review (with passages.py, events.py, quotes.py, notes.py, verdicts.py)
-  report.py, render/    HTML -> PDF and the text summary
+  report.py, render/    HTML -> PDF and the text summary; expectations.py the "what to expect" words
+  baskets.py            each rating's basket, broad group and interval (shared by the history run and track)
   deliver.py            WeChat sending; listener.py answers messages
   research/             single-stock research: data and fact sheet, valuation (value.py, dcf.py, fade.py, market.py),
                         rating (rating.py, judge.py), words (words.py, texts.py), report, router, background queue
@@ -365,8 +374,9 @@ version is not used: the latest tag is the version.
 ## Limitations
 
 - **Free data has gaps.** A stock whose figures are missing or disagree between sources is dropped, not guessed.
-- **Survivorship.** The history simulation contains only companies listed today, so it flatters Buy and can't test
-  Sell; the report states this.
+- **Survivorship.** The history simulation has A-shares delisted since 2019 and some of HK's, but only today's US
+  listings (large bankruptcies are put back at published delisting returns for the US Sell figure); the report states
+  this, and the figures are still on the optimistic side.
 - **Single machine.** The scheduled setup is built for one Mac with one WeChat bot; it is not a hosted service.
 - **Not advice.** The ratings come from a published-factor method applied mechanically. They don't know your
   situation, and the report never advises how to split your money between stocks, funds and bonds.

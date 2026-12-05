@@ -43,7 +43,8 @@ def test_report(today: date | None = None) -> dict:
         markets.append({
             "code": code, "name": name, "short": name.split()[0], "currency": currency, "unit": unit, "field": "测试市场",
             "data_date": data_date, "recheck": "2099-01-01", "share": "5%", "stale": "", "review": "",
-            "expect": {"line": "测试数据：模拟回测数字为虚构。", "hold": "测试数据：持有的模拟数字为虚构。",
+            "expect": {"line": "测试数据：模拟回测数字为虚构。", "note": "测试数据。",
+                       "table": [("结论（和对照组合比）", ["虚构"] * 3)], "hold": "测试数据：持有的模拟数字为虚构。",
                        "sell": "测试数据：卖出的模拟数字为虚构。", "detail": ["测试数据。"],
                        "short": "测试数据：历史模拟（简化版）：买入平均每年比基金多赚 9.9%（99% 的时候跑赢，最差一年 -27%，基金同期 "
                                 "-20%）。", "rated": "持有少赚 0.5%、波动小于基金；卖出 63% 的时候跑输、平均少赚 4.4%。"},

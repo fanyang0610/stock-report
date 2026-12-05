@@ -6,10 +6,11 @@ v3 sell). data/sent.csv: the buys of each report sent to you, for the report's "
 
 Cohorts: the first report of each month (from START) starts one per market, read from data/picks.csv (the record of
 every report's three ratings; sent.csv holds only the buys, and only on the days you asked): its Buy, Hold and Sell
-names in equal amounts within each rating, the index fund with dividends (FUND), and a neutral basket (the day's sector
-places, as the buys get them, each sector's money spread equally over every name in it that can be bought; from the
-day's snapshot). They go to data/cohorts.csv.gz once the report's day is over, and are held 12 months from the first
-close after the lists' prices (on or after the report's day). At each month end and at 12 months each group's value is
+names in equal amounts within each rating, the index fund with dividends (FUND), and for each rating the 预期 lines'
+basket and broad group (baskets.py, from the day's snapshot: "basket" is the buys'; a cohort recorded before stage 45
+gets the baskets, not the groups, which follow the rules of their day). They go to data/cohorts.csv.gz once the
+report's day is over, and are held 12 months from the first close after the lists' prices (on or after the report's
+day). At each month end and at 12 months each group's value, and its typical name's, is
 written to data/cohort_marks.csv as observed and never recomputed, so the price files' rolling window can't erase it. A
 name without a trade that day (suspended, delisted) is unresolved: it stays in its group at its last close, as MSCI
 keeps a suspended constituent at its last price (stage 28; dropping it rescaled the rest, so a Sell name gone to zero
@@ -18,12 +19,13 @@ know it: the exchange's last close, which is the offer in a cash takeover or a p
 the 退市整理期's last day (the 通达信 packages carry those days). No free source gives a bankrupt's proceeds, so its last
 close stands, shown as unresolved. Both files are a few hundred KB a year, outside cleanup's folders."""
 
+import json
 import logging
 from datetime import date, timedelta
 
 import pandas as pd
 
-from stockreport import lists
+from stockreport import baskets, expectations, lists
 from stockreport.config import CONFIG, DATA
 
 log = logging.getLogger(__name__)
@@ -35,12 +37,14 @@ COHORTS = DATA / "cohorts.csv.gz"
 MARKS = DATA / "cohort_marks.csv"
 MEMBER = ["market", "cohort", "priced", "group", "code", "name", "weight"]  # cohort: the report's day
 MARK = ["market", "cohort", "start", "mark", "months", "group", "value", "names", "unresolved", "missing", "held",
-        "recorded"]  # held: the unresolved names' share of the group, at their last close
+        "typical", "recorded"]  # held: the unresolved names' share, at their last close; typical: the median name
 WAIT = 5  # trading days a mark with unresolved names waits, so a failed fetch's gap is filled first (Yahoo refetches 10 days)
 START = "2026-11-07"  # the first report of November built by the score as it stands (stage 6's inputs): docs/archive/STAGES-1-30.md, stage 8
 FUND = {"cn": "510300", "us": "SPY", "hk": "02800"}  # 沪深300ETF, SPDR S&P 500, 盈富基金: prices with dividends
-RATINGS = ["buy", "hold", "sell"]
-GROUPS = RATINGS + ["basket", "fund"]
+RATINGS = list(baskets.KINDS)
+BASKET = {"buy": "basket", "hold": "hold_basket", "sell": "sell_basket"}
+BROAD = {kind: f"{kind}_group" for kind in RATINGS}
+GROUPS = RATINGS + ["fund"] + list(BASKET.values()) + list(BROAD.values())
 
 
 def load() -> pd.DataFrame:
@@ -83,8 +87,10 @@ def load_cohorts() -> pd.DataFrame:
 
 
 def load_marks() -> pd.DataFrame:
-    return pd.read_csv(MARKS, dtype={"cohort": str, "start": str, "mark": str, "missing": str}) if MARKS.exists() \
-        else pd.DataFrame(columns=MARK)
+    if not MARKS.exists():
+        return pd.DataFrame(columns=MARK)
+    marks = pd.read_csv(MARKS, dtype={"cohort": str, "start": str, "mark": str, "missing": str})
+    return marks if "typical" in marks else marks.assign(typical=float("nan"))[MARK]  # marks from before stage 45
 
 
 def tracked(market: str, today: date, codes: list[str]) -> list[str]:
@@ -100,43 +106,67 @@ def first_reports(picks: pd.DataFrame) -> pd.DataFrame:
     return p.assign(month=p["date"].str[:7]).groupby(["market", "month"])["date"].min().reset_index()
 
 
-def basket(snap: pd.DataFrame, market: str) -> pd.Series:
-    """The neutral basket (backtest/qvm.neutral on one day): code -> weight. The buys' sector places (lists.slots on
-    the scored market's free-float value), each sector's money spread equally over its names that can be bought."""
-    field = snap[lists.buyable(snap, market)]
-    count = field["sector"].value_counts()
-    k = lists.slots(snap.groupby("sector")["float_value" if "float_value" in snap else "mcap"].sum(),
-                    CONFIG["lists"]["buys"], count)
-    w = field["sector"].map(k / k.sum() / count)
-    return w[w > 0]
+def comparisons(rows: pd.DataFrame, market: str, snap: pd.DataFrame, broad: bool = True) -> pd.DataFrame:
+    """The baskets and (`broad`) the broad groups of a cohort's ratings (`rows`: bucket, ticker) from the day's
+    snapshot (baskets.py, as the history run builds them): group, code, name, weight."""
+    names = {kind: pd.Index(rows.loc[rows["bucket"] == kind, "ticker"]) for kind in RATINGS}
+    taken = {"hold": names["buy"].union(names["sell"]), "sell": names["buy"]}
+    parts = []
+    for kind in RATINGS:
+        if not len(names[kind]):
+            continue
+        at = baskets.places(snap, names[kind])
+        sets = {BASKET[kind]: baskets.field(snap, kind, market)}
+        if broad:
+            sets[BROAD[kind]] = baskets.group(snap, kind, market, taken.get(kind, pd.Index([])))
+        for group, codes in sets.items():
+            w = baskets.weights(snap, codes, at)
+            parts.append(pd.DataFrame({"group": group, "code": w.index.astype(str), "name": "", "weight": w.to_numpy()}))
+    return pd.concat(parts) if parts else pd.DataFrame(columns=["group", "code", "name", "weight"])
+
+
+def day_rows(picks: pd.DataFrame, market: str, day: str) -> pd.DataFrame:
+    rows = picks[(picks["date"] == day) & (picks["market"] == market) & picks["bucket"].isin(RATINGS)]
+    return rows.drop_duplicates(["bucket", "ticker"])
 
 
 def members(picks: pd.DataFrame, market: str, day: str, snap: pd.DataFrame | None) -> pd.DataFrame:
-    """One cohort's rows (MEMBER): the day's Buy, Hold and Sell names, equal amounts within each; the fund; the basket
-    (none without the day's snapshot)."""
-    rows = picks[(picks["date"] == day) & (picks["market"] == market) & picks["bucket"].isin(RATINGS)]
-    rows = rows.drop_duplicates(["bucket", "ticker"])
+    """One cohort's rows (MEMBER): the day's Buy, Hold and Sell names, equal amounts within each; the fund; each
+    rating's basket and broad group (none without the day's snapshot)."""
+    rows = day_rows(picks, market, day)
     parts = [pd.DataFrame({"group": rows["bucket"], "code": rows["ticker"], "name": rows["name"],
                            "weight": 1 / rows.groupby("bucket")["ticker"].transform("size")}),
              pd.DataFrame({"group": ["fund"], "code": [FUND[market]], "name": [""], "weight": [1.0]})]
     if snap is not None:
-        w = basket(snap, market)
-        parts.append(pd.DataFrame({"group": "basket", "code": w.index.astype(str), "name": "", "weight": w.to_numpy()}))
+        parts.append(comparisons(rows, market, snap))
     return pd.concat(parts).assign(market=market, cohort=day, priced=rows["price_date"].max())[MEMBER]
 
 
+def snapshot(market: str, day: str) -> pd.DataFrame | None:
+    path = DATA / "snapshots" / day / f"{market}.csv.gz"
+    return pd.read_csv(path, dtype={"code": str}).set_index("code") if path.exists() else None
+
+
 def record(today: date) -> pd.DataFrame:
-    """Add the cohorts of the month-first reports whose day is over; returns every cohort's rows."""
+    """Add the cohorts of the month-first reports whose day is over, and the Hold and Sell baskets a cohort recorded
+    before stage 45 lacks; returns every cohort's rows."""
     have, picks = load_cohorts(), load()
     done, new = set(zip(have["market"], have["cohort"])), []
     for r in first_reports(picks).itertuples():
-        if r.date >= today.isoformat() or (r.market, r.date) in done:
+        if r.date >= today.isoformat():
             continue
-        path = DATA / "snapshots" / r.date / f"{r.market}.csv.gz"
-        snap = pd.read_csv(path, dtype={"code": str}).set_index("code") if path.exists() else None
-        if snap is None:
-            log.warning("cohort %s %s: no snapshot of the day, so no neutral basket", r.market.upper(), r.date)
-        new.append(members(picks, r.market, r.date, snap))
+        if (r.market, r.date) not in done:
+            snap = snapshot(r.market, r.date)
+            if snap is None:
+                log.warning("cohort %s %s: no snapshot of the day, so no baskets", r.market.upper(), r.date)
+            new.append(members(picks, r.market, r.date, snap))
+            continue
+        old = have[(have["market"] == r.market) & (have["cohort"] == r.date)]
+        if "hold_basket" not in set(old["group"]) and (snap := snapshot(r.market, r.date)) is not None:
+            add = comparisons(day_rows(picks, r.market, r.date), r.market, snap, broad=False)
+            add = add[~add["group"].isin(old["group"])]
+            if len(add):
+                new.append(add.assign(market=r.market, cohort=r.date, priced=old["priced"].iloc[0])[MEMBER])
     if new:
         have = pd.concat([have, *new])
         save(have, COHORTS, compression="gzip", float_format="%.8g")
@@ -181,16 +211,17 @@ def traded(prices: pd.DataFrame, day: str) -> set[str]:
     return set(p.loc[(p["volume"] > 0) | (p["close"] != p["prev_close"]), "code"])
 
 
-def value(g: pd.DataFrame, live: set[str], group: pd.DataFrame, first: str, day: str) -> tuple[float, int, list[str], float]:
+def value(g: pd.DataFrame, live: set[str], group: pd.DataFrame, first: str, day: str) -> tuple[float, int, list[str], float, float]:
     """(value of 1 put in at the first close, names that traded that day, the unresolved names, their share of the
-    group) on `day`: every name's growth to its last close on or before `day` (growth carries a day without a trade at
+    group, the typical name's value) on `day`: every name's growth to its last close on or before `day` (growth carries a day without a trade at
     the last close; a name never priced since its list's price stays at it), at its weight. Each unresolved name is
     kept as code=its growth to its last close, for the record."""
     w = group.set_index("code")["weight"]
     grown = pd.Series({c: g.at[day, c] / g.at[first, c] if c in g.columns else 1.0 for c in w.index})
     out = [c for c in w.index if c not in live or c not in g.columns]
     missing = [f"{c}={grown[c]:.4f}" if c in g.columns else c for c in out]
-    return float((grown * w).sum() / w.sum()), len(w) - len(out), missing, float(w[out].sum() / w.sum())
+    return (float((grown * w).sum() / w.sum()), len(w) - len(out), missing, float(w[out].sum() / w.sum()),
+            baskets.median(grown, w))
 
 
 def marks_for(cohort: pd.DataFrame, prices: pd.DataFrame, days: pd.Index, first: str, at: list[str]) -> list[dict]:
@@ -199,11 +230,11 @@ def marks_for(cohort: pd.DataFrame, prices: pd.DataFrame, days: pd.Index, first:
     for day in at:
         live = traded(prices, day)
         for name, group in cohort.groupby("group"):
-            v, n, missing, held = value(g, live, group, first, day)
+            v, n, missing, held, typical = value(g, live, group, first, day)
             out.append({"market": cohort["market"].iloc[0], "cohort": cohort["cohort"].iloc[0], "start": first,
                         "mark": day, "months": round((date.fromisoformat(day) - date.fromisoformat(first)).days / 30.44, 1),
                         "group": name, "value": v, "names": n, "unresolved": len(missing), "missing": " ".join(missing),
-                        "held": held})
+                        "held": held, "typical": typical})
     return out
 
 
@@ -220,18 +251,19 @@ def update(today: date, loaders: dict) -> pd.DataFrame:
     without a price then is suspended or gone. A mark taken after the cohort's first close has left the price file's
     window (385 days) can't be valued: logged, left out."""
     cohorts, marks = record(today), load_marks()
-    done, rows = set(zip(marks["market"], marks["cohort"], marks["mark"])), []
+    done, rows = set(zip(marks["market"], marks["cohort"], marks["mark"], marks["group"])), []
     for market, part in cohorts.groupby("market"):
         prices = loaders[market]()
         days = pd.Index(sorted(prices["date"].unique()))
         for key, cohort in part.groupby("cohort"):
             first = first_close(marks, days, market, cohort)
-            todo = [d for d in (due(days, first) if first else []) if (market, key, d) not in done]
+            lacks = {d: {g for g in set(cohort["group"]) if (market, key, d, g) not in done} for d in (due(days, first) if first else [])}
+            todo = [d for d, groups in lacks.items() if groups]
             if todo and first not in days:
                 log.warning("cohort %s %s: its first close %s is no longer in the prices", market.upper(), key, first)
             elif todo:
                 for day in todo:
-                    new = marks_for(cohort, prices, days, first, [day])
+                    new = marks_for(cohort[cohort["group"].isin(lacks[day])], prices, days, first, [day])
                     if (days > day).sum() >= WAIT or not any(r["unresolved"] for r in new):
                         rows += new
     if rows:
@@ -263,8 +295,51 @@ def loaders() -> dict:
     return {"cn": tdx.load_prices, "us": lambda: yahoo.load_prices("us"), "hk": lambda: yahoo.load_prices("hk")}
 
 
+def returns(marks: pd.DataFrame, kind: str) -> pd.DataFrame:
+    """One rating's marks as returns, by (cohort, mark): the list's, its basket's, its broad group's and the fund's, and
+    the typical names' (list_mid, basket_mid, group_mid), as baskets.compare reads them."""
+    parts = {"list": kind, "basket": BASKET[kind], "group": BROAD[kind], "fund": "fund"}
+    t = {}
+    for name, group in parts.items():
+        m = marks[marks["group"] == group].set_index(["cohort", "mark"])
+        t[name] = m["value"] - 1
+        if name != "fund":
+            t[f"{name}_mid"] = m["typical"] - 1
+    return pd.DataFrame(t).sort_index()
+
+
+def finished(marks: pd.DataFrame) -> pd.DataFrame:
+    """The marks that close a cohort's 12 months: each cohort's latest mark within a week of its first close's
+    anniversary."""
+    if marks.empty:
+        return marks
+    end = marks["start"].map(lambda d: lists.anniversary(date.fromisoformat(d)))
+    left = (end - marks["mark"].map(date.fromisoformat)).map(lambda x: x.days)
+    full = marks[left.between(0, 6)]
+    return full[full["mark"] == full.groupby("cohort")["mark"].transform("max")]
+
+
+def against_history(market: str, marks: pd.DataFrame) -> list[str]:
+    """The finished 12-month cohorts' comparisons beside the history's (data/history/expect.json), the 预期 figures."""
+    runs = json.loads(expectations.PATH.read_text(encoding="utf-8")) if expectations.PATH.exists() else {}
+    past = runs.get(market, {}).get("compare", {})
+    done = finished(marks[marks["market"] == market])
+    n = done["cohort"].nunique()
+    out = [f"{market.upper()} 12-month cohorts finished: {n}; an interval needs {2 * baskets.BLOCK} (until then: not proven)."]
+    said = lambda f: "-" if not f or f.get("mean") is None else \
+        f"{f['mean']:+.1%}" + ("" if f.get("lo") is None else f" [{f['lo']:+.1%}, {f['hi']:+.1%}]") + f", ahead {f['ahead']:.0%}"
+    for kind in RATINGS:
+        live = baskets.compare(returns(done, kind).droplevel("mark")) if n else {}
+        for key, name in (("basket", "list - basket"), ("fund", "list - fund"), ("typical", "typical - basket's"),
+                          ("group", "group - basket"), ("basket_fund", "basket - fund")):
+            h = past.get(kind, {}).get(key)
+            out.append(f"  {kind:4s} {name:20s} live {said(live.get(key)):34s} history {said(h)}")
+    return out
+
+
 def scorecard() -> int:
-    """Each cohort against the fund and the basket: its month-end marks, and its value at the newest close."""
+    """Each cohort's ratings against their baskets, broad groups and the fund: its month-end marks and its value at the
+    newest close; then the finished 12-month cohorts beside the history's figures."""
     from stockreport.research import record
     today, load_prices = date.today(), loaders()
     marks, cohorts = update(today, load_prices), load_cohorts()
@@ -272,11 +347,13 @@ def scorecard() -> int:
         print(f"No cohort yet: the first report of each month from {START} starts one (data/picks.csv).")
         print("\n" + record.show(today))
         return 1
-    pct = lambda x: "" if pd.isna(x) else f"{x:+.1%}"
+    pct = lambda x: "-" if pd.isna(x) else f"{x:+.1%}"  # a dash keeps the columns apart (groups before stage 45)
     print("Scorecard: the first report of each month, held 12 months from the first close after it; equal amounts "
-          "within each rating;\nfund = the index fund with dividends (510300 / SPY / 2800.HK); basket = the same sector "
-          "places, every name that can be bought.\nValues at month-end closes since the first close; unresolved = names "
-          "with no trade that day (suspended, delisted), kept at their last close, with their share of each rating.\n")
+          "within each rating.\nPer rating: the list, its basket (the same sector places, every name the list could be "
+          "drawn from), the broad group its\nnames come from, and the index fund with dividends (510300 / SPY / "
+          "2800.HK). typical = the median name less the basket's.\nValues at month-end closes since the first close, "
+          "before costs (the history's figures are after one round trip, the\nfund's not); unresolved = names with no "
+          "trade that day (suspended, delisted), kept at their last close.\n")
     for market in [m for m in FUND if m in set(cohorts["market"])]:
         part = cohorts[cohorts["market"] == market]
         prices = load_prices[market]()
@@ -286,22 +363,27 @@ def scorecard() -> int:
             first = first_close(marks, days, market, cohort)
             sizes = cohort.groupby("group").size().reindex(GROUPS, fill_value=0)
             print(f"{market.upper()} cohort {key} (lists priced {cohort['priced'].iloc[0]}; "
-                  + ", ".join(f"{g} {n}" for g, n in sizes.items()) + f"): first close {first or 'after ' + max(key, cohort['priced'].iloc[0]) + ', not in yet'}")
+                  + ", ".join(f"{g} {n}" for g, n in sizes.items() if n) + f"): first close {first or 'after ' + max(key, cohort['priced'].iloc[0]) + ', not in yet'}")
             if first in days and days[-1] > first:  # the newest close, shown but not kept
                 now = marks_for(cohort, prices, days, first, [days[-1]])
                 rows = pd.concat([rows, pd.DataFrame(now).assign(recorded="now")])
             if rows.empty:
                 print("  no close since the first one yet\n")
                 continue
-            t = rows.pivot_table(index=["mark", "months", "recorded"], columns="group", values="value").reindex(
-                columns=GROUPS).sub(1)
-            u = rows[rows["group"].isin(RATINGS) & (rows["unresolved"] > 0)].reindex(columns=list(dict.fromkeys([*rows.columns, "held"])))
-            u = u.assign(text=u["group"] + " " + u["unresolved"].astype(int).astype(str) + " ("
-                         + u["held"].map(lambda x: "?" if pd.isna(x) else f"{x:.0%}") + ")")
-            u = u.groupby("mark")["text"].agg(", ".join)
-            show = pd.DataFrame({g: t[g].map(pct) for g in GROUPS})
-            show["buy-fund"], show["buy-basket"] = (t["buy"] - t["fund"]).map(pct), (t["buy"] - t["basket"]).map(pct)
-            show["unresolved"] = u.reindex(t.index.get_level_values("mark")).fillna("").to_numpy()
-            print(show.reset_index().drop(columns="recorded").to_string(index=False) + "\n")
+            months = rows.drop_duplicates("mark", keep="last").set_index("mark")["months"]
+            for kind in RATINGS:
+                t = returns(rows.drop_duplicates(["mark", "group"], keep="last"), kind).droplevel("cohort")
+                show = pd.DataFrame({"months": months.reindex(t.index), kind: t["list"].map(pct),
+                                     "basket": t["basket"].map(pct), "group": t["group"].map(pct), "fund": t["fund"].map(pct),
+                                     "list-basket": (t["list"] - t["basket"]).map(pct),
+                                     "typical": (t["list_mid"] - t["basket_mid"]).map(pct),
+                                     "group-basket": (t["group"] - t["basket"]).map(pct),
+                                     "list-fund": (t["list"] - t["fund"]).map(pct)})
+                u = rows[(rows["group"] == kind) & (rows["unresolved"] > 0)].drop_duplicates("mark", keep="last").set_index("mark")
+                show["unresolved"] = [f"{int(u.at[d, 'unresolved'])} ({u.at[d, 'held']:.0%})" if d in u.index
+                                      and pd.notna(u.at[d, "held"]) else "" for d in t.index]
+                print(show.reset_index(names="mark").to_string(index=False))
+            print()
+        print("\n".join(against_history(market, marks)) + "\n")
     print(record.show(today))
     return 0

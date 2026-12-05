@@ -186,6 +186,12 @@ def anniversary(d: date, years: int = 1) -> date:
         return d.replace(year=d.year + years, day=28)
 
 
+def position(df: pd.DataFrame) -> pd.Series:
+    """Each name's place in the score's order as a share of the names (0: the best)."""
+    order = ranked(df)
+    return pd.Series(np.arange(len(order)) / max(len(order), 1), index=order.index).reindex(df.index)
+
+
 def holds(df: pd.DataFrame, n: int, out: pd.Index, current: pd.Index = NONE["hold"], market: str = "") -> pd.DataFrame:
     """The Hold candidates in order (PLAN.md, "Lists"): in Hold's and Sell's field (biggest()), those in the middle fifth
     of the market's score (`middle`: leaning neither to the top nor to the bottom), not screened (screened()) nor `out`
@@ -193,8 +199,7 @@ def holds(df: pd.DataFrame, n: int, out: pd.Index, current: pd.Index = NONE["hol
     returns, the lowest first; then the code), at most `per_sector` a sector; the first n are the list, the next `bench`
     its bench. A `current` Hold stays within the buffer: the band and the field widened by `buffer` (the middle fifth's
     20%: 36% to 64%; the field's count × 1.2), and its place among the capped order (buffered)."""
-    cfg, order = CONFIG["lists"], ranked(df)
-    at = pd.Series(np.arange(len(order)) / max(len(order), 1), index=order.index).reindex(df.index)
+    cfg, order, at = CONFIG["lists"], ranked(df), position(df)
     (lo, hi), b, cur = cfg["middle"], cfg["buffer"], df.index.isin(current)
     pad = b * (hi - lo)
     band = ((at >= lo) & (at < hi)) | (cur & (at >= lo - pad) & (at < hi + pad))
