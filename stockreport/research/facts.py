@@ -477,7 +477,8 @@ def consensus(market: str, g: dict, last_fy: int) -> dict:
            "analysts_yahoo": street.get("analysts"),  # the count behind Yahoo's target (rating.street_target)
            "ratings_yahoo": street.get("ratings"), "upgrades_6m": street.get("upgrades_6m"),
            "downgrades_6m": street.get("downgrades_6m"), "surprises": street.get("surprises"),
-           "next_earnings": street.get("next_earnings"), "actuals": c.get("actuals")}
+           "next_earnings": street.get("next_earnings"), "actuals": c.get("actuals"),
+           "estimates": {y: n for y, n in (c.get("estimates") or {}).items() if y in eps}}  # Nasdaq's count by year (stage 47)
     est = street.get("estimates") or {}
     e0, e1 = est.get("0y") or {}, est.get("+1y") or {}
     if e0.get("end"):  # Yahoo's revenue and EPS range by fiscal year; revenue only when +1y's end differs from 0y's

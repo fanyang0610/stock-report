@@ -6230,3 +6230,363 @@ The score's rank correlation with the next 12 months, each formation month with 
   uv run python -m backtest.qvm run cn|us|hk     # the comparisons, into data/history/expect.json
   uv run python -m backtest.sell candidates
 
+
+
+## 47. Stage 47: the DCF on the forecasts, profit to cash, one basis for the rate (2026-12-07; backtest/forecast.py, backtest/fresh.py, backtest/combine.py)
+Findings R1-R3 of docs/reviews/REVIEW-2026-12-06.md. The rules: PLAN.md "Forecast" and "Valuation and target price",
+both "Since stage 47". Commands: `uv run python -m backtest.forecast split|fade|margins|reinvest|members [--market M]`.
+
+### The untouched sample (drawn before any result ran; not opened)
+`uv run python -m backtest.fresh draw --seed 47` (data/backtest/bench/sample_fresh47.csv): 20 companies a market from
+the members' snapshot of 2026-12-06, none in the bench, stage 42's held-out companies or stage 42b's fresh sample, nor an
+issuer of one; the first 20 by sha256("47:<market>:<code>"). Seed 47. Its results stay unopened until stage 49's check.
+- CN: 002353, 601991, 688114, 300346, 600909, 688411, 600989, 600236, 002409, 600566, 688578, 600498, 002261, 000062,
+  000429, 300972, 002463, 600141, 600388, 601208
+- HK: 01316, 02096, 00867, 00189, 00027, 02696, 01658, 03306, 02590, 00772, 09868, 00836, 01359, 03931, 00917, 03393,
+  03900, 02157, 00152, 00179
+- US: SPG, ABEV, SNA, IFF, PEP, XOM, HLT, LPLA, LH, EL, ARES, TEAM, LAMR, ES, APP, SITM, JAZZ, SOFI, PSA, GD
+
+### (a) Every forecast year, and a year only the EPS forecast reaches (`split`)
+No free long-term growth estimate exists: Yahoo's earningsTrend has 0q, +1q, 0y and +1y only, and Nasdaq's and
+Eastmoney's pages stop at their years. So the US and HK forecast is Yahoo's two years of revenue and EPS, then Nasdaq's
+further EPS years with 3 estimates or more; CN's is Eastmoney's three of both. How should a year with an EPS forecast
+and no revenue forecast split into revenue and margin? Where Eastmoney gives three years of both (134 companies of the
+bench's frozen CN and HK sheets), each rule's third-year revenue growth against the analysts' own, from the first two
+years' revenue and all three years' EPS (log errors; fast growers: second-year revenue growth over 28%; margin moving:
+second-year EPS and revenue growth more than 10 points apart):
+
+| rule | companies | median |error| | 90th pct | median error | fast growers (17) median | fast mean | margin moving (43) median |
+|---|---|---|---|---|---|---|---|
+| net margin held: revenue grows as the profit does | 134 | 0.037 | 0.159 | 0.036 | 0.150 | 0.153 | 0.112 |
+| the year before's split of profit growth kept (revenue's share in 0-1) | 134 | 0.012 | 0.062 | -0.005 | 0.048 | 0.064 | 0.036 |
+| the year before's revenue growth | 134 | 0.011 | 0.052 | 0.004 | 0.052 | 0.078 | 0.021 |
+| the fade's step from the last revenue year (F1) | 134 | 0.009 | 0.045 | 0.000 | 0.022 | 0.051 | 0.012 |
+| the fade's step, no faster than the profit (chosen) | 134 | 0.009 | 0.033 | -0.002 | 0.022 | 0.032 | 0.012 |
+
+The first version (net margin held) was chosen before this measurement; the spot checks showed its fault (Amazon's
+FY2028 revenue +32% from its EPS, about 14% on the fade: its margin widens) and the five rules were then measured
+together. The chosen rule is the fade's own step, no faster than the profit: the same median as the fade alone and the
+smallest tails (the fade alone overshoots after an extreme year: Cambricon's 107% for the analysts' 64%, after 121%).
+A limit of the test: the analysts' third year is Eastmoney's, CN and HK companies only; Nasdaq's US years can't be
+tested this way (no US revenue consensus past Yahoo's second year).
+
+### (b) The fade against outcomes (`fade`)
+Stage 38's history, the first n years' realized growth taken as a perfect forecast (n = 3 CN, 2 US and HK, the
+consensus's reach), then each rule to year 10 (HK 7) against what the company did; failures kept at their last revenue.
+Median log error of the year-10 revenue, and revenue summed over all companies predicted over done (90% range):
+
+| market | group | companies | F1 (chosen) | F2 | comparables' mean | F1 summed | comparables summed |
+|---|---|---|---|---|---|---|---|
+| CN | all | 1162 | -0.13 | -0.07 | +0.47 | 3638 (97-10498) | 1.27 (1.18-1.38) |
+| CN | largest tenth | 116 | -0.17 | -0.17 | +0.13 | 1.02 (0.79-1.40) | 0.94 (0.83-1.08) |
+| CN | year n 20%+ over GDP | 285 | +0.79 | +1.13 | +0.56 | 8886 | 1.32 |
+| US | all | 950 | +0.07 | +0.10 | +0.36 | 26694 | 1.75 (1.32-2.25) |
+| US | largest tenth | 93 | +0.16 | +0.16 | +0.13 | 1.37 (1.08-1.83) | 1.03 (0.92-1.16) |
+| US | year n 20%+ over GDP | 205 | +0.93 | +1.40 | +0.64 | 45086 | 1.92 |
+| HK | all | 986 | +0.16 | +0.15 | +0.36 | 128 (9-296) | 1.09 (0.83-1.39) |
+| HK | largest tenth | 105 | +0.03 | +0.06 | +0.15 | 1.37 (1.15-1.66) | 1.05 (0.95-1.17) |
+| HK | year n 20%+ over GDP | 249 | +1.45 | +1.87 | +0.58 | 353 | 1.37 |
+
+F1 is closer at the median in every market and for every size; summed, a few explosive perfect-foresight starts (a
+realized year of +300%) dominate, which the limits on a path cap in the DCF and analysts' forecasts don't show. After a
+year 20% or more over GDP F1 overshoots more than the comparables do: a realized year is noisier than a forecast (the
+known weakness of stage 38's test), so this is where the limits and the comparable spread matter. F2 (Damodaran's
+growth held to year 5, then equal steps) is no better at the median and worse after fast years. Damodaran's three
+stages were read (Investment Valuation, ch. 12; his paper on valuing young companies): high growth, a transition and
+stable growth, the transition's length the analyst's call; equal steps over the years left to 10 is the simplest form.
+
+### (c) Margins after a gap (`margins`)
+Gaps of 6 points or more from the own 8-year median (10 years on: from the 5 years before, the only anchor with start
+years that far back), the median share kept, net of the market's drift (as reported in brackets):
+
+| market | side | 3 years | 5 years | 10 years | companies (5 years) |
+|---|---|---|---|---|---|
+| CN | above | 0.60 (0.37) | 0.48 (0.20) | 0.48 (0.15) | 813 |
+| CN | below | | 0.45 (0.69) | 0.47 (0.86) | 1695 |
+| US | above | | 0.45 (0.52) | 0.38 (0.47) | 235 |
+| US | below | | 0.10 | 0.09 | |
+| HK | above | | 0.60 (0.40) | (no 10-year windows) | 293 |
+| HK | below | | 0.54 | | |
+
+Stage 37's shares to year 5 match (CN above: 0.51 at 5), but its rate after year 5 (0.875 a year) leaves 0.26 at year
+10 where 0.48 was kept: what is left at year 5 stays. So the forecast holds year 5's share to year 10 (fade.HELD = 5).
+The entry's question, a gap that rose while revenue grew faster than the median company's (M1): CN 0.41 against 0.48
+for every gap at 5 years, the US 0.60 against 0.45, HK 0.54 against 0.60; with 20%+ growth CN 0.35. No consistent
+sign across markets, so growth sets nothing. The target stays the own 8-year median: the anchor these shares are
+measured on.
+
+### (d) Profit to cash (`reinvest`)
+US filers (SEC's annual figures, 2015-2026, the only table with capital spending): after revenue growth fell from 15%
+or more to 5% or less, capital spending over revenue in that year and the next eight against the year before's
+(medians, quartiles), and how far the sales-to-capital rule cut net reinvestment in the same year:
+
+| growth before | growth after | company-years | companies | capex share, year 0 over the year before | capex share, year 1 over the year before | capex share, year 2 over the year before | capex share, year 3 over the year before | capex share, year 4 over the year before | capex share, year 5 over the year before | capex share, year 6 over the year before | capex share, year 7 over the year before | capex share, year 8 over the year before | the rule's net reinvestment, year 0 over the year before |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 15%+ | 5% or less | 585 | 455 | 1.15 (0.90-1.46; n 574) | 1.15 (0.83-1.59; n 538) | 1.13 (0.74-1.67; n 494) | 1.07 (0.73-1.50; n 362) | 1.00 (0.64-1.40; n 235) | 1.04 (0.67-1.54; n 202) | 1.12 (0.67-1.67; n 150) | 1.00 (0.68-1.50; n 80) | 1.12 (0.70-1.53; n 25) | 0.12 |
+| 25%+ | 5% or less | 298 | 249 | 1.25 (0.92-1.64; n 290) | 1.26 (0.82-1.81; n 273) | 1.27 (0.79-1.92; n 254) | 1.15 (0.78-1.90; n 186) | 1.10 (0.66-1.51; n 119) | 1.03 (0.65-1.66; n 99) | 1.05 (0.65-1.75; n 74) | 1.00 (0.74-1.90; n 48) | 1.03 (0.70-1.53; n 17) | 0.06 |
+| 15%+ | 0% or less | 377 | 309 | 1.20 (0.91-1.63; n 369) | 1.18 (0.81-1.66; n 347) | 1.15 (0.71-1.75; n 320) | 1.09 (0.61-1.70; n 228) | 1.02 (0.57-1.54; n 144) | 1.05 (0.61-1.84; n 122) | 1.19 (0.66-1.72; n 88) | 1.18 (0.72-1.72; n 43) | 1.08 (0.72-1.57; n 14) | 0.08 |
+
+Capital spending doesn't follow a slowdown down: 1.00-1.15 times its share before it in each of the eight years
+measured, the later ones on fewer companies (150 at 6 years, 80 at 7, 25 at 8). The old rule released 88% of the reinvestment at once. The floor (value.released) is the company's
+own record, as the entry asks: its net investment over revenue in the last 3 years, falling by at most its largest
+one-year fall in a slowdown year of the last 5, held to year 10 (the stage review asked whether the evidence reaches
+that far: to year 7 on 80 or more companies, year 8 on 25). Its limits: the evidence is US capital spending, the floor
+net investment (acquisitions as booked, so a serial acquirer's purchases count, and a lumpy year counts through the
+3-year average: Lilly's 2023); CN and HK tables have no capital spending to test it on.
+
+**Lilly**, the check case, its 10-Q to 2026-09-30 (nine months, $m, 2026 / 2025): purchases of property and equipment
+8,437 / 5,294; acquired in-process R&D 7,541 / 2,381, expensed in the statement of operations (asset acquisitions; the
+cash line 7,548); acquisitions net of cash 10,692 / 549; depreciation and amortization 1,588 / 1,411; stock pay 562 /
+490; operating cash flow 27,420 / 13,588. In the forecast: IPR&D and R&D are inside operating profit (counted once);
+plants and businesses bought are invested capital, so they are in the record (net investment 11.1%, 15.9%, 37.9%, 20.9%,
+20.5% of revenue, 2021-2025), which starts the floor at 24.7% of revenue; its one slowdown year (2022) saw the share
+rise, so it never falls, and reinvestment is 25.4bn in year 1 (the rule's 13.9bn) and 55.2bn by year 10. Our annual
+table has no capital spending for Lilly in its fiscal years (the 10-Q has it): stage 48's data check.
+
+### (e) Each market's members, one change at a time (`members`)
+Value over price, value-weighted (the sum of values over the sum of market values), development and every other
+member valued by the rules a researched company is (market.py); the first row is the main checkout's saved table
+(read only), valued by the rules before this stage:
+
+| market | step | group | valued | value over price | median |
+|---|---|---|---|---|---|
+| us | before stage 47 (main checkout, 2026-12-06) | non-financial | 697 | 0.48 | 0.47 |
+| us | before stage 47 (main checkout, 2026-12-06) | financial | 79 | 0.90 | 0.95 |
+| us | forecast years and fade | non-financial | 696 | 0.65 | 0.53 |
+| us | forecast years and fade | financial | 79 | 0.90 | 0.95 |
+| us | + margins held from year 5 | non-financial | 696 | 0.68 | 0.54 |
+| us | + margins held from year 5 | financial | 79 | 0.90 | 0.95 |
+| us | + reinvestment (all of stage 47) | non-financial | 683 | 0.55 | 0.41 |
+| us | + reinvestment (all of stage 47) | financial | 79 | 0.90 | 0.95 |
+| us | rate: his lowest premium | non-financial | 687 | 0.66 | 0.48 |
+| us | rate: his lowest premium | financial | 79 | 1.05 | 1.13 |
+| us | rate: his highest premium | non-financial | 678 | 0.44 | 0.32 |
+| us | rate: his highest premium | financial | 79 | 0.76 | 0.81 |
+| cn | before stage 47 (main checkout, 2026-12-06) | non-financial | 704 | 1.15 | 0.88 |
+| cn | before stage 47 (main checkout, 2026-12-06) | financial | 72 | 2.35 | 2.02 |
+| cn | forecast years and fade | non-financial | 703 | 1.13 | 0.83 |
+| cn | forecast years and fade | financial | 72 | 2.35 | 2.02 |
+| cn | + margins held from year 5 | non-financial | 702 | 1.18 | 0.86 |
+| cn | + margins held from year 5 | financial | 72 | 2.35 | 2.02 |
+| cn | + reinvestment (all of stage 47) | non-financial | 683 | 0.89 | 0.56 |
+| cn | + reinvestment (all of stage 47) | financial | 72 | 2.35 | 2.02 |
+| cn | rate: his lowest premium | non-financial | 695 | 1.11 | 0.72 |
+| cn | rate: his lowest premium | financial | 72 | 2.95 | 2.52 |
+| cn | rate: his highest premium | non-financial | 679 | 0.68 | 0.43 |
+| cn | rate: his highest premium | financial | 72 | 1.81 | 1.56 |
+| hk | before stage 47 (main checkout, 2026-12-06) | non-financial | 338 | 1.85 | 1.54 |
+| hk | before stage 47 (main checkout, 2026-12-06) | financial | 33 | 2.90 | 2.87 |
+| hk | before stage 47 (main checkout, 2026-12-06) | non-financial, China-based | 262 | 2.06 | 1.87 |
+| hk | before stage 47 (main checkout, 2026-12-06) | non-financial, other | 76 | 0.82 | 0.80 |
+| hk | forecast years and fade | non-financial | 333 | 1.91 | 1.61 |
+| hk | forecast years and fade | financial | 33 | 2.90 | 2.87 |
+| hk | forecast years and fade | non-financial, China-based | 257 | 2.10 | 1.90 |
+| hk | forecast years and fade | non-financial, other | 76 | 0.97 | 0.76 |
+| hk | + margins held from year 5 | non-financial | 333 | 1.95 | 1.65 |
+| hk | + margins held from year 5 | financial | 33 | 2.90 | 2.87 |
+| hk | + margins held from year 5 | non-financial, China-based | 257 | 2.14 | 1.89 |
+| hk | + margins held from year 5 | non-financial, other | 76 | 0.99 | 0.73 |
+| hk | + reinvestment (all of stage 47) | non-financial | 329 | 1.56 | 1.25 |
+| hk | + reinvestment (all of stage 47) | financial | 33 | 2.90 | 2.87 |
+| hk | + reinvestment (all of stage 47) | non-financial, China-based | 254 | 1.73 | 1.43 |
+| hk | + reinvestment (all of stage 47) | non-financial, other | 75 | 0.73 | 0.47 |
+| hk | rate: his lowest premium | non-financial | 330 | 1.96 | 1.52 |
+| hk | rate: his lowest premium | financial | 33 | 3.62 | 3.57 |
+| hk | rate: his lowest premium | non-financial, China-based | 255 | 2.17 | 1.79 |
+| hk | rate: his lowest premium | non-financial, other | 75 | 0.87 | 0.54 |
+| hk | rate: his highest premium | non-financial | 329 | 1.20 | 0.95 |
+| hk | rate: his highest premium | financial | 33 | 2.25 | 2.22 |
+| hk | rate: his highest premium | non-financial, China-based | 254 | 1.32 | 1.08 |
+| hk | rate: his highest premium | non-financial, other | 75 | 0.59 | 0.38 |
+| hk | currency: CNY reporters at the HKD riskless rate | non-financial | 327 | 1.04 | 0.82 |
+| hk | currency: CNY reporters at the HKD riskless rate | financial | 33 | 1.96 | 1.90 |
+| hk | currency: CNY reporters at the HKD riskless rate | non-financial, China-based | 252 | 1.11 | 0.90 |
+| hk | currency: CNY reporters at the HKD riskless rate | non-financial, other | 75 | 0.73 | 0.47 |
+
+What moved it: the forecast years and the fade raised the US (0.48 to 0.65: each member's path now fades from its own
+forecast or trend instead of following its comparable companies' mean) and left CN and HK about where they were; holding
+the margin from year 5 added 2-4%; the reinvestment floor took 15-25% off (US 0.68 to 0.55, CN 1.18 to 0.89, HK 1.95 to
+1.56): companies keep investing after growth slows, as (d) shows. The rate at Damodaran's lowest and highest measure of
+the premium spans US 0.66-0.44, CN 1.11-0.68, HK 1.96-1.20. In Hong Kong the currency
+moves most: CNY reporters (its China-based members, mostly) valued at the HKD riskless rate, the currency they are
+priced in, instead of China's (with stable growth on it), take China-based non-financials from 1.73 to 1.11 of their
+price and its financials from 2.90 to 1.96; the others don't move. Damodaran's rule is the cash flows' currency's
+riskless rate (CNY's, about 2 points below HKD's), which the rules keep: this stage changes no rate. Whether a CNY
+reporter priced in Hong Kong is discounted at the rate of the currency its buyers hold is a method choice for stage
+49's intrinsic value, to be measured against outcomes there.
+
+**The gap left:** the US's non-financial members are worth 0.55 of their price by these rules, CN's 0.89, HK's 1.56
+(China-based 1.73, the others 0.73); financials 0.90, 2.35 and 2.90 (unchanged: valued on book and ROE). Not explained
+by any one step above, and not closed: the rate isn't solved from prices and the cash flows aren't tuned. What it may
+hold, untested: the US's largest companies valued well below their price (stage 39 found the 50 largest at 0.41-0.45
+against 0.58-0.63 for the rest), the members' forecasts from the daily tables (no revenue consensus for CN and US members,
+so the fade starts from their trend; no Nasdaq EPS years); in HK most of the China-based gap is the currency's rate
+(1.11 at HKD's, above). The outside check, Morningstar's published price over fair value for its
+coverage, wasn't read: its pages couldn't be opened here. Page 1 shows the market's figure beside the company's own.
+
+### (f) The bench, before and after
+Development companies (frozen tables of 2026-11-30; `uv run python -m backtest.bench values --label before47`, run
+from the commit before this stage, and `--label after47`): the main discounted method's 12-month value over price,
+absolute both times (before: the rating's `absolute`, the value before it was divided by its group's ratio), its median
+move in logs, the combined target over price and the ratings changed. Medians; thirds within each market.
+
+| market | n | DCF/price before | after | DCF moved (median log) | target/price before | target/price after | rating changed |
+|---|---|---|---|---|---|---|---|
+| cn | 42 | 1.23 | 0.54 | -0.35 | 1.15 | 1.15 | 2 |
+| hk | 41 | 2.19 | 1.05 | -0.35 | 1.17 | 1.10 | 1 |
+| us | 49 | 0.76 | 0.55 | 0.00 | 1.17 | 1.00 | 3 |
+
+| market | type | n | DCF/price before | after | DCF moved (median log) | target/price before | target/price after | rating changed |
+|---|---|---|---|---|---|---|---|---|
+| cn | bank | 2 | 3.34 | 3.34 | 0.00 | 1.33 | 1.33 | 1 |
+| cn | broker | 1 | 1.60 | 1.60 | 0.00 | 0.69 | 1.60 | 0 |
+| cn | cyclical | 6 | 1.89 | 1.59 | -0.21 | 1.34 | 1.34 | 0 |
+| cn | fast_grower | 8 | 0.54 | 0.35 | -0.66 | 1.01 | 1.01 | 0 |
+| cn | income | 1 | 1.25 | 0.54 | -0.84 | 1.00 | 1.00 | 0 |
+| cn | loss_making | 7 | 0.08 | 0.01 | -2.90 | 1.48 | 1.48 | 0 |
+| cn | ordinary | 15 | 1.21 | 0.92 | -0.49 | 1.12 | 1.12 | 0 |
+| cn | pre_revenue | 1 |  |  |  |  |  | 0 |
+| hk | bank | 1 | 3.16 | 3.16 | 0.00 | 1.16 |  | 0 |
+| hk | broker | 1 | 2.69 | 2.69 | 0.00 | 0.99 |  | 0 |
+| hk | cyclical | 2 | 3.59 | 3.16 | -0.10 | 1.43 | 1.43 | 0 |
+| hk | fast_grower | 7 | 1.62 | 0.59 | -0.83 | 1.13 | 1.15 | 0 |
+| hk | holding | 1 | 2.19 | 1.09 | -0.70 | 1.32 | 0.85 | 0 |
+| hk | insurer | 2 | 3.78 | 4.55 | 0.00 | 1.39 |  | 0 |
+| hk | loss_making | 11 |  | 0.83 |  |  |  | 0 |
+| hk | ordinary | 15 | 2.13 | 1.17 | -0.36 | 1.17 | 1.08 | 1 |
+| hk | pre_revenue | 1 |  |  |  |  |  | 0 |
+| us | bank | 3 | 1.08 | 1.10 | 0.00 | 1.04 | 0.96 | 1 |
+| us | cyclical | 2 | 0.88 | 0.83 | -0.07 | 1.35 | 0.97 | 0 |
+| us | fast_grower | 2 | 0.80 | 1.00 | 0.22 | 1.37 | 1.23 | 0 |
+| us | income | 5 | 0.75 | 0.33 | -0.05 | 1.49 | 0.93 | 0 |
+| us | insurer | 2 | 1.29 | 1.29 | 0.00 | 1.03 | 0.98 | 0 |
+| us | loss_making | 6 |  | 0.41 |  |  |  | 0 |
+| us | ordinary | 25 | 0.53 | 0.52 | -0.27 | 1.16 | 1.07 | 0 |
+| us | pre_revenue | 1 |  |  |  |  |  | 0 |
+| us | reit | 1 | 0.83 | 0.83 | 0.00 | 1.72 | 0.85 | 0 |
+
+| market | size third | n | DCF/price before | after | DCF moved (median log) | target/price before | target/price after | rating changed |
+|---|---|---|---|---|---|---|---|---|
+| cn | small | 14 | 1.75 | 0.67 | -0.66 | 1.22 | 1.22 | 0 |
+| cn | mid | 13 | 0.96 | 0.50 | -0.49 | 1.13 | 1.10 | 0 |
+| cn | large | 14 | 1.25 | 0.57 | -0.18 | 1.03 | 1.16 | 1 |
+| hk | small | 14 | 4.60 | 1.00 | -1.06 | 0.96 | 0.96 | 0 |
+| hk | mid | 13 | 1.75 | 0.83 | -0.36 | 1.13 | 1.13 | 1 |
+| hk | large | 14 | 2.48 | 2.18 | -0.35 | 1.21 | 1.11 | 0 |
+| us | small | 16 | 0.61 | 0.57 | 0.00 | 1.23 | 1.14 | 0 |
+| us | mid | 15 | 0.79 | 0.54 | 0.00 | 1.09 | 1.02 | 0 |
+| us | large | 16 | 0.74 | 0.56 | -0.04 | 1.08 | 0.96 | 1 |
+
+| market | growth third | n | DCF/price before | after | DCF moved (median log) | target/price before | target/price after | rating changed |
+|---|---|---|---|---|---|---|---|---|
+| cn | slow | 14 | 1.60 | 1.36 | -0.29 | 1.18 | 1.22 | 0 |
+| cn | mid | 13 | 1.48 | 0.92 | -0.24 | 1.16 | 1.12 | 1 |
+| cn | fast | 14 | 0.57 | 0.35 | -0.57 | 1.06 | 1.06 | 0 |
+| hk | slow | 14 | 2.16 | 1.10 | -0.48 | 1.02 | 1.02 | 0 |
+| hk | mid | 13 | 2.56 | 1.35 | -0.20 | 1.39 | 1.17 | 1 |
+| hk | fast | 13 | 1.93 | 0.83 | -0.46 | 1.08 | 1.15 | 0 |
+| us | slow | 15 | 0.62 | 0.35 | -0.10 | 1.21 | 1.00 | 0 |
+| us | mid | 14 | 0.83 | 0.60 | -0.04 | 1.17 | 1.12 | 1 |
+| us | fast | 14 | 0.74 | 0.53 | 0.00 | 1.08 | 0.98 | 0 |
+
+- **The DCF fell most in CN and HK** (median -0.35 in logs), most for fast growers (CN -0.66, HK -0.83) and small
+  companies: the comparable companies' mean, which (b) shows overshoots at the median (CN +0.47, HK +0.36), no longer
+  sets the path, and the reinvestment floor holds capital that the old rule released. The US median didn't move
+  (0.00): the fade from the forecast and the floor offset each other there, as the members' steps show (e).
+- **The targets barely moved, and 3 ratings changed** (CN 601838 持有 to 买入, US C 持有 to 卖出, HK 01797 卖出 to
+  持有), all through the combination: its discounted errors (combine.SPREADS, stage 42b's) were measured on values
+  divided by the group's ratio, so a value no longer divided keeps an error measured for another basis. 601838, a bank,
+  shows it: its excess-return value (3.35 of its price) used to be divided by CN financials' 2.35. The US targets fell
+  (1.17 to 1.00 of the price) for the same reason: the US DCF counts in two groups under the old errors, now at about
+  0.55 of the price. Stage 49 re-sets the combination (the errors measured again are below); stages 47-49 merge
+  together, so no report reads this state.
+- Spot checks (not in the tables): data/backtest/bench/values_after47.md.
+
+### The discounted method's group errors, measured again (`combine errors`, `spreads`)
+ln(value / price) of each development member's main discounted value, frozen tables of 2026-11-30, by market,
+form and group (stage 40's limits: ten companies, a median value over price within 0.80-1.25, a middle half no
+wider than 75% of the value). Stage 42b's (over the group's ratio, as the rating then read it), then stage 47's
+(the value itself):
+
+Stage 42b:
+
+| method | market | form | group | companies | q25 | median | q75 | sigma | value_over_price | half_range | allowed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| discounted | cn | financial | 1-50 | 26 | -0.43 | 0.00 | 0.28 | 0.52 | 1.00 | 0.39 | yes |
+| discounted | cn | financial | 51-200 | 16 | -1.48 | -1.06 | -0.62 | 0.63 | 0.35 | 1.25 | biased |
+| discounted | cn | other | 1-50 | 24 | -0.47 | -0.12 | 0.53 | 0.74 | 0.89 | 0.51 | yes |
+| discounted | cn | other | 51-200 | 86 | -0.93 | -0.08 | 0.37 | 0.96 | 0.92 | 0.92 | too wide |
+| discounted | cn | other | 201+ | 306 | -1.05 | -0.20 | 0.33 | 1.03 | 0.82 | 1.07 | too wide |
+| discounted | cn | other | loss | 37 | -3.43 | -1.95 | -0.77 | 1.97 | 0.14 | 14.31 | biased |
+| discounted | hk | financial | 1-50 | 20 | -0.33 | -0.10 | 0.08 | 0.31 | 0.91 | 0.24 | yes |
+| discounted | hk | other | 1-50 | 30 | -0.60 | -0.11 | 0.25 | 0.63 | 0.89 | 0.53 | yes |
+| discounted | hk | other | 51-200 | 92 | -0.52 | 0.06 | 0.61 | 0.83 | 1.07 | 0.57 | yes |
+| discounted | hk | other | 201+ | 72 | -0.88 | -0.26 | 0.32 | 0.89 | 0.77 | 0.84 | biased |
+| discounted | hk | other | loss | 33 | -1.95 | -1.20 | -0.58 | 1.02 | 0.30 | 2.63 | biased |
+| discounted | us | financial | 1-50 | 28 | -0.13 | 0.09 | 0.15 | 0.20 | 1.10 | 0.14 | yes |
+| discounted | us | financial | 51-200 | 21 | -0.17 | -0.01 | 0.26 | 0.32 | 0.99 | 0.21 | yes |
+| discounted | us | other | 1-50 | 31 | -0.78 | -0.29 | -0.05 | 0.54 | 0.75 | 0.57 | biased |
+| discounted | us | other | 51-200 | 97 | -0.37 | 0.03 | 0.53 | 0.67 | 1.03 | 0.43 | yes |
+| discounted | us | other | 201+ | 280 | -0.63 | -0.02 | 0.43 | 0.79 | 0.98 | 0.62 | yes |
+| discounted | us | other | loss | 37 | -1.36 | -0.35 | 0.55 | 1.41 | 0.70 | 1.66 | biased |
+
+Stage 47:
+
+| method | market | form | group | companies | q25 | median | q75 | sigma | value_over_price | half_range | allowed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| discounted | cn | financial | 1-50 | 26 | 0.42 | 0.84 | 1.12 | 0.52 | 2.33 | 0.17 | biased |
+| discounted | cn | financial | 51-200 | 16 | -0.63 | -0.22 | 0.22 | 0.63 | 0.81 | 0.54 | yes |
+| discounted | cn | other | 1-50 | 24 | -0.74 | -0.23 | 0.36 | 0.82 | 0.79 | 0.70 | biased |
+| discounted | cn | other | 51-200 | 81 | -1.26 | -0.24 | 0.15 | 1.05 | 0.79 | 1.33 | biased |
+| discounted | cn | other | 201+ | 301 | -1.61 | -0.53 | 0.16 | 1.31 | 0.59 | 2.08 | biased |
+| discounted | cn | other | loss | 30 | -3.80 | -1.81 | -1.11 | 2.00 | 0.16 | 20.93 | biased |
+| discounted | hk | financial | 1-50 | 20 | 0.62 | 0.87 | 1.16 | 0.41 | 2.39 | 0.11 | biased |
+| discounted | hk | other | 1-50 | 30 | -0.78 | 0.00 | 0.55 | 0.99 | 1.00 | 0.80 | too wide |
+| discounted | hk | other | 51-200 | 90 | -0.34 | 0.29 | 0.82 | 0.86 | 1.34 | 0.48 | biased |
+| discounted | hk | other | 201+ | 71 | -0.82 | -0.20 | 0.59 | 1.04 | 0.82 | 0.86 | too wide |
+| discounted | hk | other | loss | 31 | -3.08 | -1.18 | 0.27 | 2.48 | 0.31 | 10.48 | biased |
+| discounted | us | financial | 1-50 | 28 | -0.23 | -0.01 | 0.05 | 0.20 | 0.99 | 0.15 | yes |
+| discounted | us | financial | 51-200 | 21 | -0.27 | -0.11 | 0.17 | 0.32 | 0.90 | 0.23 | yes |
+| discounted | us | other | 1-50 | 31 | -1.63 | -0.89 | -0.51 | 0.83 | 0.41 | 1.72 | biased |
+| discounted | us | other | 51-200 | 95 | -1.42 | -0.74 | -0.09 | 0.98 | 0.48 | 1.52 | biased |
+| discounted | us | other | 201+ | 271 | -1.75 | -0.94 | -0.35 | 1.04 | 0.39 | 2.17 | biased |
+| discounted | us | other | loss | 35 | -2.41 | -0.97 | -0.30 | 1.57 | 0.38 | 4.92 | biased |
+
+The method passes in 3 groups (CN's financials 51-200, the US's financials 1-200) instead of 9: without the
+ratio every non-financial group carries its market's gap (the US's at 0.39-0.48 of the price). combine.SPREADS
+keeps stage 42b's until stage 49, which decides what the combination becomes (entry 49's first note); the
+constants for stage 47's are at the end of data/backtest/bench/stage47_spreads.md.
+
+### Spot checks (rebuilt 2026-12-07 from the worktree's sheets; ZTS on its frozen sheet)
+Each name's DCF value over its price (the main discounted method's, 12 months on), beside the US members' 0.55 (ZTS:
+0.58 on its frozen snapshot); with the floor off for comparison; the forecast years; growth in years 1, 4 and 10; the
+margin in years 1, 5 and 10; reinvestment in year 1 against the sales-to-capital rule's. All 持有 (NVO and ZTS by
+stage 46's alarm; NVDA, LLY, AMZN and TSM because no method's error passes in the US's 50 largest).
+
+| name | DCF / price | without the floor | forecast years | growth 1 / 4 / 10 | margin 1 / 5 / 10 | reinvestment year 1 (rule) |
+|---|---|---|---|---|---|---|
+| NVO | 1.26 | 1.31 | FY2026-27 Yahoo, FY2028 Nasdaq (3) | -5.9% / 1.9% / 3.2% | 39.3% / 41.9% / 42.3% | 30.6bn (3.0bn) DKK |
+| LLY | 0.21 | 0.36 | FY2026-27 Yahoo, FY2028 Nasdaq (3) | 19.0% / 11.8% / 4.1% | 50.4% / 36.0% / 36.0% | 25.4bn (13.9bn) |
+| NVDA | 1.65 | 1.74 | FY2027-28 Yahoo, FY2029-30 Nasdaq (10, 3) | 76.6% / 4.5% / 4.1% | 60.6% / 51.7% / 48.9% | 110.1bn (110.1bn) |
+| ZTS | 0.62 | | FY2026-27 Yahoo, FY2028 Nasdaq (7) | -1.8% / 1.7% / 4.1% | 34.7% / 35.4% / 35.4% | 0.46bn (0.08bn) |
+| AMZN | 0.38 | 0.52 | FY2026-27 Yahoo, FY2028-29 Nasdaq (9, 4) | 16.3% / 4.5% / 4.1% | 15.4% / 13.2% / 12.7% | 86.5bn (43.0bn) |
+| TSM | 0.81 | 1.03 | FY2026-27 Yahoo, FY2028 Nasdaq (3) | 43.0% / 19.2% / 4.8% | 57.5% / 47.2% / 47.1% | 1,465bn (1,465bn) TWD |
+
+- **NVDA and AMZN** reach the largest share of world output on file within the analysts' years (NVIDIA's FY2029
+  revenue $1.0tn, Amazon's $1.1tn by FY2028 on the fade), so from year 4 they grow with that line (4.5-4.8%); before
+  the limit fix they were cut back to it (-9.5% and -29.7% in year 4).
+- **LLY**: its value is a fifth of its price. Two rules make it: the margin's gap to its own 8-year median (25.2%)
+  keeps 45% by year 5 (54% to 36%), and the floor holds reinvestment at 24.7% of revenue (its record; its one slowdown
+  year raised the share) while growth fades to 4%, so free cash flow is 6.4bn in year 5 on 47bn of operating profit
+  after tax. The US evidence holds the floor through year 8 on fewer companies each year (d), and Lilly's record
+  (37.9% in 2023, its acquisitions) is stage 48's data check to confirm.
+- **NVO**: the floor binds in year 1 only (30.6bn against the rule's 3.0bn; its record falls 17 points of revenue in a
+  slowdown year, so it is released quickly); its value is 1.26 of its price, the alarm's base case keeps it 持有.
+- **TSM**: the floor holds its 19.5% of revenue (its record shows no fall in a slowdown year), 0.81 against 1.03
+  without it.
+
+### Sources
+Read: Damodaran, Investment Valuation, ch. 10 (reinvestment, sales to capital) and ch. 12 (the transition to stable
+growth); his paper on valuing young and growth companies; Lilly's 10-Q to 2026-09-30. Not opened: the simple Ginzu's
+spreadsheet (a download), Mauboussin's "Measuring the Moat" and Koller's Valuation (no free copy found), Morningstar's
+price over fair value (couldn't be opened).

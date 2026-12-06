@@ -7,7 +7,7 @@ Development companies only (no held-out company, no spot check, no outcome after
 error is ln(value / price) on the same date, in the groups the regression's are measured in (relative.size_group), the
 ten largest joined to the next forty (combine.size: a group of ten members, a third of them held out, never has ten):
 - discounted: each member's main discounted value over its price (market.values, the code that values a researched
-  company) over its group's (market.worth): the view against the market the rating reads, today;
+  company), today; until stage 47 over its group's (market.worth), the view against the market the rating then read;
 - closest P/E and EV/Sales: each member against its ten closest in its sector (and, in Hong Kong, its home), leaving it
   out, as relative.multiple prices a company, today;
 - own P/E and P/B: the median of its own month-end multiples over the 5 years before, on trailing profit and today's
@@ -51,10 +51,7 @@ def discounted(m: str, spots: set) -> pd.DataFrame:
     t = t[t["ratio"].notna()].set_index("code")
     keep = measured.development(m, t.index, spots)
     t = t[keep]
-    ratio = {key: (markets.worth(m, TODAY, key[0], key[1] if m == "hk" else None) or {}).get("ratio")
-             for key in {(bool(f), bool(h)) for f, h in zip(t["financial"], t["china"])}}
-    group = [ratio[(bool(f), bool(h))] for f, h in zip(t["financial"], t["china"])]
-    return pd.DataFrame({"method": "discounted", "e": np.log(np.maximum(t["ratio"].astype(float), FLOOR) / np.array(group, float)),
+    return pd.DataFrame({"method": "discounted", "e": np.log(np.maximum(t["ratio"].astype(float), FLOOR)),
                          "type": t["type"], "main": t["main"]}, index=t.index)
 
 
@@ -85,7 +82,7 @@ def closest(m: str, spots: set) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("code")
 
 
-LABEL = "stage42b"  # the tables this code writes (stage 41's: stage41_*)
+LABEL = "stage47"  # the tables this code writes (stage 41's: stage41_*, 42b's: stage42b_*)
 
 
 def window_ratios(m: str, p: pd.DataFrame) -> pd.Series:

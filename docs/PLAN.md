@@ -10,7 +10,7 @@
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
 - **Stages 46-54 (the fix plan from the method review of 2026-12-06): adopted 2026-12-06 and revised the same day
-  after a second review of the plan; stage 46 done 2026-12-06 (on its branch, not merged).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
+  after a second review of the plan; stage 46 done 2026-12-06, stage 47 2026-12-07 (on their branch, not merged).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
   R1-R12 on research valuation, S1-S6 on the screening). The stages, their models and efforts, and what the revision
   changed are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in each market. Stages 51-52 change the lists; until they are merged the lists stay Buy 20 / Hold 10 / Sell 10. Stage 46
   is a merge point; 47-49 are merged together, then 50-53, then 54.
@@ -25,6 +25,26 @@
   and HK have no released-quarter source in the build (the plan's rule: stop there). The rules and the evidence are in
   "Rating (code)", the record in "Track record". Open: the base case's place in the target is stage 49's; the HK and CN
   late-notice patterns are tested on titles only.
+
+- **Stage 47: the DCF on the forecasts, profit to cash, one basis for the rate (R1, R2, R3), 2026-12-07.** On the
+  branch with stage 46, not merged: stages 47-49 are merged together, so no report changes yet. The DCF now runs on
+  every forecast year (CN Eastmoney's three; US and HK Yahoo's two, then Nasdaq's EPS years: their revenue on the fade,
+  no faster than the profit), fades in equal steps to the stable rate by year 10, and holds year 5's share of a margin
+  gap to year 10. The comparable paths are centred on that path and set the range, the failures and the limits; a path
+  the analysts took past a limit grows with it, never cut back. Reinvestment never falls below the company's own record
+  (Lilly: 24.7% of revenue held, 25.4bn in year 1 against the old rule's 13.9bn). The market's value over price is
+  shown beside the company's on page 1 and divided into nothing. `research CODE --value` prints the years, the fade,
+  the margins and profit to cash. On the bench (development companies, frozen
+  2026-11-30) the DCF's median value over price fell from 1.23 to 0.54 in CN, 2.19 to 1.05 in HK and 0.76 to 0.55 in
+  the US (absolute both times), most for fast growers and small companies; 3 of 132 ratings moved, all through the
+  combination's errors measured for the old basis, which stage 49 re-sets.
+  Open: the members' gap, traced and written, isn't explained: US non-financials 0.55 of their price, CN 0.89, HK 1.56
+  (China-based 1.73, 1.11 at the HKD riskless rate: the currency's rate is stage 49's choice). combine.SPREADS still
+  holds the discounted errors measured on divided values; stage 47's (3 groups pass, not 9) wait for stage 49. The
+  untouched sample (seed 47, BACKTEST.md section 47) waits for stage 49's check. Lilly's annual capital spending is
+  missing from our table (stage 48's data check). The reinvestment floor moves values most (Lilly 0.21 of its price
+  with it, 0.36 without; members 15-25% lower): its evidence is US capital spending, held through year 8 on fewer
+  companies each year (25 at year 8), and untested in CN and HK.
 
 - **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** All are on main
   (43-45 merged 2026-12-06, with data/history/expect.json and the stage 43-44 backtest files; the files they replaced
@@ -2299,6 +2319,70 @@ listed (value.METHODS), which gives the fair value; the others are cross-checks 
 were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40, 50/50, a third each, and so on).
 
 #### Forecast (code)
+- **Since stage 47** (docs/reviews/REVIEW-2026-12-06.md, R1 and R2; research/forecasts.py, value.py, dcf.py, fade.py,
+  comparables.py; measured by backtest/forecast.py, BACKTEST.md section 47). Where an earlier rule in this section
+  differs, this one applies. `research CODE --value` prints each part (rating.forecast_lines).
+  - **Every forecast year** (forecasts.consensus_years, revenue_years, profit_years): by fiscal year from every year the
+    consensus has: CN Eastmoney's three years of revenue and EPS; US and HK Yahoo's two, then Nasdaq's further EPS years
+    with MIN_ANALYSTS (3) estimates or more. No free long-term growth estimate was found: Yahoo's earningsTrend has this
+    and next quarter and this and next fiscal year only, Nasdaq's and Eastmoney's pages stop at their years. Fiscal
+    years become 12-month windows by their months (forecasts.forward), from where the trailing figures end (stage 46's
+    released quarter included), so a fiscal year that covers only part of a window counts (NVIDIA: windows from
+    2026-11 over FY2027-FY2030). Stage 23's rules (operating income from the consensus profit, the trailing bridge) stay.
+  - **A year only the EPS forecast reaches:** its revenue goes on the fade below, never faster than its profit grows; its
+    EPS sets the margin. Measured on the analysts' own third revenue year (Eastmoney's, 134 CN and HK companies of the
+    bench; backtest/forecast.py `split`), the median and 90th percentile of the error in that year's growth (logs):
+    this rule 0.009 and 0.033; revenue growing as the profit does (net margin held, this stage's first version) 0.037
+    and 0.159 (Amazon's FY2028 revenue +32% where its margin widens); the fade alone 0.009 and 0.045 (after an extreme
+    year it overshoots: Cambricon's 107% for 64%); the year before's split of profit growth kept 0.012 and 0.062. Chosen
+    after the first spot checks, among the five measured together. Before stage 47 these years were dropped.
+  - **After the forecasts** (value.growth_path): growth falls in equal steps from the last forecast fiscal year's to the
+    stable rate by the tenth fiscal year from the trailing figures' end (F1), read off in the same windows: Damodaran's
+    three stages, high growth, a transition and stable growth (Investment Valuation, ch. 12, read). Without a forecast of
+    the year in progress, from the latest trend (a normal year's: its economy's growth) in the same steps. Measured on
+    stage 38's history with the first n years' realized growth as a perfect forecast (n = 3 CN, 2 US and HK;
+    backtest/forecast.py `fade`), the median log error of revenue at year 10 (HK 7): CN -0.13, US +0.07, HK +0.16,
+    against the comparable companies' mean +0.47, +0.36 and +0.36; for the largest tenth, revenue summed over predicted
+    1.02, 1.37 and 1.37 against 0.94, 1.03 and 1.05. F2 (the last year's growth held to year 5, then equal steps) is no
+    better at the median and far worse summed. F1 overshoots after a year 20% or more above GDP (median +0.79, +0.93
+    and +1.45, the comparables +0.56, +0.64 and +0.58), where a realized year is noisier than a forecast; the limits
+    below cap those paths.
+  - **The comparable paths** (comparables.filled, growth.group) no longer set the path: each is re-centred on the
+    company's own (its growth times 1 + the company's over 1 + their mean's), so their mean is the company's path and
+    their spread sets the bear and bull paths, the failures and the distribution the page gives. Their **limits** cap
+    every path (value.capped): the fastest growth of a company that large over those years, the largest share of world
+    output on file. A path the analysts' own years took past a limit grows from there no faster than the limit's line,
+    never cut back to it: Amazon, the record holder, forecast past its own record share, would have shrunk 30% in a
+    year, NVIDIA 9.5%.
+  - **Margins** (fade.kept): from the forecast margin, the gap to the own 8-year median shrinks by stage 37's shares
+    (by its size and how long it has lasted) to year 5, and the share left at year 5 is held to year 10 (fade.HELD).
+    Measured (backtest/forecast.py `margins`: gaps of 6 points or more, net of the market's drift), the median share
+    kept above the median at 5 and 10 years: CN 0.48 and 0.48, US 0.45 and 0.38 (0.47 as reported), HK 0.60 at 5 (its
+    windows end at 7); below it CN 0.45 and 0.47, US 0.10 and 0.09, HK 0.54 at 5. Stage 37's rate past year 5 would
+    have kept about a quarter of the gap by year 10 in CN, which the outcomes don't show. A gap that rose while revenue
+    grew faster than the median company's (M1, the entry's question) kept CN 0.41 against 0.48, the US 0.60 against
+    0.45, HK 0.54 against 0.60 at 5 years: no consistent sign, so growth sets nothing here. The target stays the own
+    8-year median, the young's mature peers' margin (stage 38's share) and a cyclical's normal year; an A+H line short
+    of 5 years reads its issuer's other line (rating.long_line). Damodaran's target margin was read; Mauboussin's
+    "Measuring the Moat" wasn't opened (no free copy found).
+  - **Profit to cash** (dcf.fcff, value.released): reinvestment is the larger of the sales-to-capital rule (next year's
+    revenue change over sales to capital) and a floor from the company's own record: its net investment (the change in
+    invested capital: capital spending less depreciation, working capital, acquisitions as booked) over revenue in its
+    last 3 years, falling each year by at most the largest one-year fall in that share in a year its growth slowed
+    within the last 5 (a slowdown year without a fall: none; no slowdown year: the largest fall in any year). Why
+    (backtest/forecast.py `reinvest`, US filers 2015-2026): after revenue growth fell from 15% or more to 5% or less
+    (585 company-years), capital spending over revenue stayed at 1.15, 1.15, 1.13, 1.07, 1.00, 1.04, 1.12, 1.00 and
+    1.12 times the year before's in that year and the next eight (medians; 80 companies at year 7, 25 at year 8), while
+    the sales-to-capital rule cut net reinvestment to 0.12 of it in the first. Its limits: US capital spending is the
+    evidence for a floor on net investment (acquisitions as booked count, a lumpy year through the 3-year average); CN
+    and HK have no capital spending to test it on. What else reaches the cash: R&D is expensed in operating profit, so counted once; in-process R&D
+    bought in an asset purchase is expensed there too; stock pay is a cost there, the consensus's adjusted EPS is taken
+    back to reported terms by stage 23's bridge, and dilution is in the share count. **Lilly** (its 10-Q to 2026-09-30,
+    read; nine months): property and equipment $8.44bn, acquired in-process R&D $7.54bn (expensed), acquisitions $10.69bn
+    net of cash, depreciation $1.59bn, stock pay $0.56bn. Its record (net investment 11.1%, 15.9%, 37.9%, 20.9% and 20.5%
+    of revenue, 2021-2025) starts the floor at 24.7%, which its one slowdown year (2022, when the share rose) never
+    lowers: its plants and its pipeline purchases go on at that share while growth fades. The page says how capacity and
+    the pipeline enter (compare.cash_notes); our annual table has no capital spending for Lilly (stage 48's data check).
 - Years 1-2: the consensus (revenue and EPS), the best free forecast at that horizon and known to run optimistic, its
   long-term growth more so (La Porta 1996; Chan, Karceski and Lakonishok 2003). With no consensus (small caps), the
   company's own trend faded toward the market's base rate. Stage 37 (below) chooses the fresh brokers and replaces the
@@ -2569,65 +2653,36 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     within 20 days of the filer's, with revenue and net income within the cross-check's large gap (5%); each fiscal year
     passes the same test. Both lines of a margin then come from one source. With none, there is no value: 不评级, with the
     reason. A company without an operating profit used to be typed a loss-maker, which it may not be.
-- Years 3-10: growth fades to the long-run rate, no higher than the risk-free rate (Damodaran); margins move from
-  today's toward the company's own 8-year median (mature) or the industry's (young or loss-making); reinvestment by its
-  sales-to-capital ratio. Since 2026-11-12 (your gap check, below): beyond the analysts' revenue forecasts, growth is
-  the base rate (the median 5-year revenue growth of the same size fifth in the latest complete window, the window
-  ending at the year base_rates already takes as the last full one: the largest fifth's CN 4.9% over 2019-2024, HK
-  4.3% and US 6.9% over 2020-2025; the US middle fifth 8.3%) plus a share of the last consensus year's excess over it,
-  to year 5, then falls to the long-run rate by year 10. Chan, Karceski and Lakonishok (2003) find profit growth no
-  more persistent than chance and sales growth persistent in part (about twice the chance runs, more for large firms);
-  of McKinsey's high-growth companies only 13% still grew 20% a year (real) ten years on (Cao, Jiang and Koller 2006).
-  Since stage 14 the share is measured year by year (fade.growth_shares; backtest/persistence.py; BACKTEST.md section
-  28): the slope, over the deciles' medians, of each following year's growth above the size fifth's median on one
-  year's excess (the consensus year is one year's rate), non-increasing (pool-adjacent-violators: the US's thin years
-  otherwise rise again): CN 0.25, 0.08, 0.08, 0.08, 0.05; US 0.30, 0.13, 0.13, 0.13, 0.13; HK 0.20, 0.08, 0.08, 0.06,
-  0.02 in the years after it. A one-year excess and a three-year one keep about the same share the next year (CN 0.25
-  and 0.23, US 0.30 and 0.21, HK 0.20 and 0.14), so the consensus year takes the one-year profile and a company
-  without a consensus, which starts from its 3-year trend, the three-year one (CN 0.23-0.05, US 0.21-0.14, HK
-  0.15-0.02). It replaces stage 13's single share (the 5-year rate after a 3-year excess: CN 0.09, HK 0.03, US 0.22,
-  flat to year 5), which understated the first year and, in the US, overstated the later ones. The drop after a
-  high-growth year stays: the history shows it (NVIDIA's 82% consensus year is followed by 30%, then 17%: the review
-  had proposed an even fade from the consensus year, which no measure here supports). Past the revenue consensus,
-  revenue grows that way from the last consensus year, not with the consensus profit (profit growth from a margin
-  recovery isn't revenue growth). The margin (stage 14's and 26's rates, replaced in stage 37, above): from the last consensus year's, the gap to an own
-  8-year median shrinks by the same share each year (Fama and French 2000's partial adjustment: profitability reverts
-  about 38% a year, faster below the mean), the share measured per market and side (fade.margin_keep: the median share
-  of a 3-point-or-larger gap to the 5 years' median before kept 3 years on, net of the market's drift, as an annual
-  rate). Kept a year above / below: CN 0.92 / 0.85, US 0.85 / 0.59, HK 0.88 / 0.85, so a gap keeps 64% / 44%, 44% /
-  7%, 54% / 44% by year 5. Net of the drift because each market's margins moved together over the decade (CN's
-  fell, US's rose): as measured, CN margins above their median kept 18% by year 5 and below 96%, US above ~100% and
-  below none, HK 28% and 83% (backtest/persistence.py prints both; the windows: 5 and 8 years, with and without the
-  year measured; 3 years is the horizon every market measures with 3 or more start years, the US and HK tables having
-  11 complete years). Survivors only: a company whose margin collapsed and that left the market is missing, so
-  persistence above the median and recovery below it are both overstated. Our rates are slower than Fama and
-  French's (their mean is fitted across firms; ours is the company's own median), except US margins below the
-  median, which recover as fast. Since stage 26 (the review's F4), a gap that has lasted keeps its own rate: when the
-  last 3 reported years are all 3 points or more on the side of the 8-year median the forecast starts from, the gap
-  shrinks by fade.lasting_keep (kept a year above / below: CN 0.916, unchanged / 0.913; US 0.973 / 0.692; HK 0.884,
-  unchanged / 0.886), on the sides where the measurement found lasting gaps keep more (docs/archive/STATUS-2026-11.md, stage 26, has the table).
-  The anchor stays the own 8-year median: Fama and French (2000) find reversion toward expected profitability, and a
-  gap that lasted has partly moved that level, which a slower fade toward the median expresses with no new input. An
-  A+H line with under 5 years of margins reads its issuer's other line (rating.long_line): its margins for the young
-  test and the median, its capital for sales to capital, its return on capital for the moat. Margins reached by year 5 as before: the young's mature-peer margin (Damodaran's
-  target margin for a company without its own); a cyclical's normal year since stage 18 ("As built", Cyclical; until
-  then its 10-year average margin by year 5 on the consensus revenue, with its excess growth carried on). PLAN.md's
-  earlier "US 0.28 after 3 years" (Amazon's valuation, 2026-11-12) came from a script not kept and isn't reproduced
-  (the review found 78-110% kept above the median): this measurement replaces it. The margin: a fast grower
-  keeps its own median when it has the 5 years any company needs for that and none was a loss (an established margin);
-  only a fast grower with a loss year takes mature peers', as the young do (2026-11-12: 比亚迪, with 10 profitable years
-  at 3.0-7.5%, took 8.5% from the auto sector's profitable members, mostly parts makers, as its 乘用车 industry has 7
-  members, under the 10-firm floor; the carmakers' own median is 3.7%. First written as 8 profitable years, the moat
-  clause's; Novo Nordisk, profitable at 34-44% for decades but with 7 years in SEC's data, then took 10.7%: 5 years, the
-  plan's minimum for a company's own history, is the consistent test). The latest window rather than every window pooled, because growth must be in today's nominal terms
-  to match today's discount rates (Damodaran's consistency of growth and the riskless rate in one currency): the
-  pooled China median (7.3%, 2009-2025) carries the 2010s' nominal growth into a CNY valuation discounted at a 1.6%
-  yield. Its limits: one cross-section, covering the covid years, of today's listings only (survivors).
+- Years 3-10 until stage 47 (the base rate plus a share of the last consensus year's excess, stages 13-14; the margin's
+  partial adjustment as written before stage 37; the fast grower's margin before stage 38): docs/archive/METHOD-BEFORE-47.md,
+  word for word. Still in force from it, as "Since stage 47" above says: the young's target margin from mature peers
+  (stage 38's share), a cyclical's normal year (stage 18), an A+H line short of 5 years reading its issuer's other line.
 - Base rates: how often companies of a similar size in the same market grew as fast as the forecast says, from our own
   8-17 years of annual history per market (Mauboussin and Callahan's base-rate idea; today's listings only, which the
   report says).
 
 #### Valuation and target price (code)
+- **Since stage 47: one basis for the rate** (R3; research/rating.py, compare.py, words.py; BACKTEST.md section 47).
+  The DCF's cash flows follow the analysts' forecasts ("Forecast", Since stage 47), as the implied premium assumes (it is
+  solved on the index's cash flows from analysts' estimates), so the market ratio leaves the value, the ranges, the
+  target and what the price needs; the reverse DCF solves on the price a buyer pays (rating.reverse). Stage 39 divided
+  by it because a stock priced like its market then came out at its price; but the ratio holds both what the market
+  pays and what our rules get wrong for every member, and dividing hid the second. Page 1 shows the market's value over
+  price (its members' values over their market values, value-weighted) beside the company's own ("大盘对照"), never
+  divided in (rating's `market_view`). The discounted method's group error (backtest/combine.py `discounted`) is now
+  ln(value / price): measured again for stage 49 (stage47_errors, stage47_spreads), while combine.SPREADS keeps stage
+  41-42b's errors, measured on divided values, until stage 49 replaces them; stages 47-49 are merged together.
+  - **The members' gap, traced one change at a time** (backtest/forecast.py `members`; BACKTEST.md section 47; value
+    over price, value-weighted, non-financials): the US 0.48 before this stage, 0.65 with the forecast years and the
+    fade, 0.68 with the margins held, 0.55 with the reinvestment floor; CN 1.15, 1.13, 1.18, 0.89; HK 1.85, 1.91, 1.95,
+    1.56 (China-based 2.06 to 1.73, the others 0.82 to 0.73). Damodaran's lowest and highest premium span US 0.66-0.44,
+    CN 1.11-0.68, HK 1.96-1.20. In Hong Kong the currency moves most: CNY reporters at the HKD riskless rate take
+    China-based non-financials to 1.11 and financials from 2.90 to 1.96; the rule stays the cash flows' currency's rate
+    (Damodaran's), and which one a CNY reporter priced in Hong Kong takes is stage 49's choice. Financials, valued on
+    book and ROE, didn't move (US 0.90, CN 2.35, HK 2.90). Not closed: the rate is never solved from prices and the cash
+    flows aren't tuned. What may hold the rest, untested: the US's largest companies (stage 39: the 50 largest at
+    0.41-0.45), and members' forecasts from the daily tables (no revenue consensus for CN and US members, no Nasdaq EPS
+    years). Morningstar's published price over fair value, the outside check, couldn't be opened.
 - DCF (FCFF, 10 years, the structure of Damodaran's "simple Ginzu"), discounted at a published rate ("Rating", "Since
   stage 39"): the reporting currency's riskless rate, Damodaran's current premium and the company's country risk for its
   equity, and its debt by its weight and cost. After the ten years, the return on new capital stays above its cost for
@@ -2923,7 +2978,8 @@ V8; research/combine.py; measured by backtest/combine.py, BACKTEST.md section 40
 cross-checks voting, and the 12-month target that moved today's price a third of the way to the main method's value.
 - **Each method's 12-month value** is what the next 12 months' figures support a year from now: a value today rolled
   forward at the cost of equity less the dividend yield (Morningstar's convention for its fair values). A discounted
-  value stands over its group's value over price (stage 39); a multiple and the regression are prices already. The own
+  value is its own since stage 47 (stages 39-46: over its group's value over price); a multiple and the regression are
+  prices already. The own
   history's P/E and P/B are now on the trailing profit and today's book, as their error is measured (bench.measures):
   a trailing multiple on next year's profit counts a grower's growth twice (entry 40's note). Their multiple is the
   median of the last 60 months', with at least 36 of them positive, as measured (bench.own_multiples); before, a
@@ -2946,8 +3002,8 @@ cross-checks voting, and the 12-month target that moved today's price a third of
   are too wide, every market's loss-makers biased, the US's 50 largest valued at 0.73 of their price against the
   group), and the closest P/E is biased for the US's 50 largest (0.795, just under 0.80); the own history's financials are biased (banks
   were cheap against their own past at those dates).
-- **Families:** methods that share an estimate are one source of evidence. Discounted (one rate, one forecast, one
-  market ratio: only the type's main discounted method counts, the one each member was measured on; the others are
+- **Families:** methods that share an estimate are one source of evidence. Discounted (one rate, one forecast; until
+  stage 47 one market ratio: only the type's main discounted method counts, the one each member was measured on; the others are
   shown), the market today (the closest companies' multiple and the regression: other companies' prices on the same
   day) and the own history. The reported figures every method reads (the trailing profit, the book) are facts, not
   estimates, so a P/E against peers and against its own past are two families. The EPS consensus is shared by the DCF's
@@ -3099,23 +3155,10 @@ whose cash flows are far away (V1).
     third of financials grew -1.3% a year and the smallest 7.4%, and CN's 7.1% and 3.8%, so size gives no one rule. Half
     the gap between the quartiles of their growth over GDP is the scenarios' range. The moat's hurdle (fade.hurdle) is the
     rate that values a company.
-- **A stock against its market** (market.worth, rating.against): the absolute value ÷ its group's value over price is
-  its value if the whole group sold at the value these rules give it, so a stock priced like its group comes out at its
-  price. Only discounted methods are divided: a multiple is a market price already. **The rating, the fair value, its
-  range and the target read this relative view.** The reports' job is to say whether a stock should beat its market's index
-  fund over the next year. The ratio holds both an expensive or cheap market and what our rules get wrong for
-  every member, and neither should turn every stock into a 买入 or a 卖出. A market's own value over price says
-  little about its next year. The cross-checks on multiples are relative too, so all methods speak of one thing. **The absolute view stays
-  beside it on page 1, in the text and for DeepSeek** (its value, the rate and its parts, the return the price implies),
-  with the ratio, what it rests on and which of the two the rating reads. Without a ratio the rating uses the absolute
-  value, said; where a multiple is the main method, neither applies, said.
-  - **What is compared with the rating's value is on its basis:** what the main method would need to reach a cross-check
-    or the street's target (brought back a year and multiplied by the ratio, rating.build). **What describes today's price
-    alone stays absolute, and its labels say so:** what the price needs, the return and the rates it implies, and the
-    sensitivity grid. The stage's review found the street's needs still absolute, so they contradicted the gap
-    they explained. On 2026-12-01 NVIDIA's value was 15% above the street's target, which "needed" revenue to grow 25.0% a year
-    against our 14.1% (10.5% on the same basis); Tencent's was 39% below it, with 3.4% against our 8.6% (now 17.2%). No
-    value, range, target or rating reads them.
+- **A stock against its market** (market.worth): since stage 47 the market's value over price is shown on page 1 beside
+  the company's own, and nothing is divided by it: not the value, the ranges, the target or what the price needs
+  ("Valuation and target price", Since stage 47). Stages 39-46's relative view, word for word:
+  docs/archive/METHOD-BEFORE-47.md. The groups it is read in:
   - **Financials** are compared with financials and the rest with the rest, as each is valued in its own form: banks,
     insurers and brokers on book and ROE, the rest on cash flows (on 2026-11-30: US 0.87 and 0.50, CN 2.32 and 1.13).
     **Hong Kong** is split again by home, because the home moves the ratio most: China-based (Damodaran's country is
@@ -4267,6 +4310,15 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     - This plan's "Forecast" and "Valuation and target price" are rewritten for what changed, with the measurements.
     - BACKTEST.md has the numbers.
     - The closing steps; stage 48's card.
+    Done 2026-12-07: the Status entry "Stage 47". (a) forecasts.consensus_years, profit_years (a year only the EPS
+    forecast reaches: revenue on the fade, no faster than the profit; measured by `backtest.forecast split`), facts'
+    estimate counts; (b) value.growth_path, value.capped, comparables.filled (the paths centred on the company's);
+    (c) fade.HELD; (d) value.released, dcf.fcff's floor, rating.forecast_lines, compare.cash_notes; (e) the ratio out
+    of rating.build (market_view on every path), compare.views, words; (f) backtest/forecast.py, combine.py
+    (stage47_errors, stage47_spreads), bench.py (estimates on frozen sheets; the main method's value as absolute).
+    Tests: test_research_valuation (window split, fade, EPS-only years, limits), test_research_margin (the plateau),
+    test_research_paths (centring), test_research_rates (the market view, what the price needs on the price),
+    test_research_growth. BACKTEST.md section 47 has the numbers, the seed and the untouched sample's members.
 
 48. **Multiples that know the outlook; the pharma data check** (R4, R5, R6, R12).
     (a) **The own P/E and P/B** priced the growth the company had then. Measure, where dated forecasts exist (CN
@@ -4315,6 +4367,12 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     - The closing steps; stage 49's card.
 
 49. **Intrinsic value and the 12-month target; every large company rated** (R7, R8, R9, S6).
+    - **First (stage 47's note):** combine.SPREADS still holds stages 41-42b's errors for the discounted method,
+      measured on values divided by the market ratio, which stage 47 removed. Stage 47 measured them again without it
+      (data/backtest/bench/stage47_errors.csv.gz and stage47_spreads.md; BACKTEST.md section 47): whatever of the
+      combination stays takes those. Also stage 47's: which riskless rate a CNY reporter priced in Hong Kong takes
+      (its cash flows' currency's, as now, or the HKD rate its buyers hold: China-based non-financials 1.73 of their
+      price against 1.11; BACKTEST.md section 47 (e)), measured against outcomes before it is chosen.
     (a) **Intrinsic value, independent of prices** (the second review's).
     - **What it is:** the present value of the cash the business can pay out per share, by its type's method:
       - operating companies: stage 47's DCF;

@@ -120,6 +120,6 @@ def test_page_one_leads_with_what_the_price_needs():
     # stage 42b: the warnings of stages 32-42b went; the measured reliability line is on the back page
     needs = {"reverse": {"needs": [{"multiple": 5.0, "margin": 0.3, "share": 0.02}]}}
     growth = compare.lead({"type": "fast_grower", "main": "dcf", "methods": {}} | needs)
-    assert len(growth) == 1 and growth[0].startswith("现价需要（按绝对估值）：10 年后营收")
+    assert len(growth) == 1 and growth[0].startswith("现价需要：10 年后营收")
     assert compare.lead({"type": "loss_making"}) == [] and compare.lead({"type": "ordinary", "main": "dcf"}) == []
     assert "美股 47%-72%" in compare.RELIABILITY

@@ -85,10 +85,9 @@ def test_a_short_history_gives_shorter_paths_on_three_start_years(monkeypatch):
     assert w["years"] == 7 and w["starts"] == (2016, 2018)
     assert np.isnan(w["growth"][:, 7:]).all() and not np.isnan(w["growth"][:, :7]).any()
     c = gr.group("hk", 100.0, 0.04)
-    assert len(c["central"]) == 7
-    path = value.carried([0.2], c, 0.01)  # the consensus year, the seven measured, then in equal steps to the stable rate
-    assert path[0] == 0.2 and path[1:8] == pytest.approx([AHEAD] * 7)
-    assert path[8:] == pytest.approx([AHEAD + (0.01 - AHEAD) / 2, 0.01])
+    assert len(c["central"]) == 7  # the paths' centre for the years measured
+    path, _ = value.growth_path({}, 100.0, 0.01, None, [0.2])  # stage 47: the consensus year, then the fade to the
+    assert path[0] == 0.2 and path[1:] == pytest.approx([0.2 + (0.01 - 0.2) * t / 9 for t in range(1, 10)])  # stable rate
 
 
 def test_weights_fall_with_distance_and_count_each_company_once():

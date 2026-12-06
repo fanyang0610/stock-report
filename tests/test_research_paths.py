@@ -21,11 +21,12 @@ PATH = {"growth": [0.1] * 10, "margin": [0.2] * 10, "target_margin": 0.2, "fixed
 
 
 def comparable(growth: list[list[float]], failed=None, **more) -> dict:
-    """growth.group's shape on these paths, each with the same weight (tests/test_research_growth.py has the weights)."""
+    """growth.group's shape on these paths, each with the same weight (tests/test_research_growth.py has the weights);
+    their mean at PATH's growth, so centring them on the company's path (comparables.filled) leaves them as they are."""
     n = len(growth)
     return {"market": "us", "growth": np.array(growth), "failed": np.array(failed or [False] * n), "weight": np.full(n, 1 / n),
             "firms": n, "windows": n, "effective": float(n), "thin": True, "smallest": 0.5, "largest": 2.0, "larger": 1, "years": 10,
-            "starts": (2010, 2015), "failed_share": 0.0, "limit": 9.0, "limited": 0.0} | more
+            "starts": (2010, 2015), "failed_share": 0.0, "limit": 9.0, "limited": 0.0, "central": [0.1] * 10} | more
 
 
 def part(c: dict, step: float = 0.0, share: float = 1.0, path: dict = PATH) -> dict:
@@ -53,9 +54,25 @@ def test_the_margin_spread_widens_the_range_and_consensus_years_stay_fixed():
     assert cp.spread(f, K, [part(c, 0.05)], [], 0.03, -0.01)["mean"] > b["mean"]  # the sensitivity grid's cost of capital
     # the paths start where the forecast ends: after two consensus years, a window's first year is the third
     row = np.array([0.31, 0.32, 0.33, 0.34, 0.35, 0.36, 0.37, 0.38, 0.39, 0.40])
-    assert cp.filled(row, [0.5, 0.4] + [0.1] * 8, 2) == pytest.approx([0.5, 0.4, *row[:8]])
+    c = {"central": [0.1] * 10}
+    assert cp.filled(row, [0.5, 0.4] + [0.1] * 8, 2, c) == pytest.approx([0.5, 0.4, *row[:8]])
     short = np.array([0.3] * 7 + [np.nan] * 3)
-    assert cp.filled(short, [0.5] + [0.1] * 9, 1) == pytest.approx([0.5] + [0.3] * 7 + [0.1] * 2)  # past its data: the company's own
+    assert cp.filled(short, [0.5] + [0.1] * 9, 1, c) == pytest.approx([0.5] + [0.3] * 7 + [0.1] * 2)  # past its data: the company's own
+
+
+def test_the_paths_are_centred_on_the_companys_forecast_and_held_to_the_limits():
+    # stage 47: two windows, flat and +20% a year (their mean revenue's growth by year is `central`); on a company whose
+    # own path fades from 30% (value.growth_path), each keeps its distance from the mean, so the mean of the two is the
+    # company's path; and no path passes the limits (the largest multiple of revenue by year)
+    rows = np.array([[0.0] * 10, [0.2] * 10])
+    mean = (1 + 1.2 ** np.arange(1, 11)) / 2
+    central = list(mean / np.concatenate([[1.0], mean[:-1]]) - 1)
+    base = [0.3 - 0.027 * t for t in range(10)]
+    c = {"central": central}
+    paths = [np.cumprod([1 + g for g in cp.filled(r, base, 0, c)]) for r in rows]
+    assert (paths[0] + paths[1]) / 2 == pytest.approx(np.cumprod([1 + g for g in base]))
+    held = cp.filled(rows[1], base, 0, c | {"most": [1.5] * 10})
+    assert np.cumprod([1 + g for g in held]).max() == pytest.approx(1.5)
 
 
 def test_a_turning_cyclical_is_the_two_values_by_their_shares():
@@ -78,7 +95,7 @@ def test_what_the_price_needs_and_who_got_there():
     g = mult ** (1 / 10) - 1
     price = value.dcf_value(f, K, PATH | {"growth": [g] * 10}, 2.0, [], g_term=0.03)[0]
     c = {"growth": np.array([[g + 0.02] * 10, [0.0] * 10, [g + 0.05] * 10, [g + 0.05] * 10]), "failed": np.array([False, False, False, True]),
-         "weight": np.full(4, 0.25)}
+         "weight": np.full(4, 0.25), "central": [0.1] * 10}  # their mean at the path's growth: as they are
     rows = cp.needs(f, K, d, price, c)
     assert rows[0]["margin"] == pytest.approx(0.2) and rows[0]["multiple"] == pytest.approx(mult, abs=1e-2)
     assert rows[0]["share"] == pytest.approx(0.5)  # two of four got there; the failed one doesn't count

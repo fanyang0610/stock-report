@@ -293,9 +293,13 @@ def inputs39() -> None:
 
 
 def upgraded(path) -> dict:
-    """A frozen fact sheet with stage 37's inputs (inputs37), as facts.build makes one now."""
+    """A frozen fact sheet with stage 37's inputs (inputs37) and stage 47's (each EPS year's number of estimates, from
+    the frozen consensus.json), as facts.build makes one now."""
     from stockreport.research import forecasts
-    f, extra = json.loads(path.read_text()), path.with_name("stage37.json")
+    f, extra, raw = json.loads(path.read_text()), path.with_name("stage37.json"), path.with_name("consensus.json")
+    if "estimates" not in f["consensus"] and raw.exists():
+        n = json.loads(raw.read_text()).get("estimates") or {}
+        f["consensus"]["estimates"] = {y: x for y, x in n.items() if y in (f["consensus"].get("eps") or {})}
     if f.get("progress") is not None or "freshness" in f["consensus"] or not extra.exists():
         return f
     x = json.loads(extra.read_text())
@@ -310,6 +314,12 @@ def upgraded(path) -> dict:
 
 
 # ---------------------------------------------------------------- (b) today's values
+
+def absolute(out: dict) -> float | None:
+    """The main discounted method's 12-month value: since stage 47 never set against the market (until then the
+    rating's `absolute` held it, beside the value divided by its group's ratio)."""
+    return ((out.get("methods") or {}).get(out.get("main")) or {}).get("target")
+
 
 def value_one(market: str, code: str) -> dict:
     """Today's code on one frozen company (run with the data root at FROZEN, no network): the value, the methods and
@@ -351,7 +361,7 @@ def value_one(market: str, code: str) -> dict:
            "currency": out["currency"], "growth": base["summary"].get("rev_cagr_3y"),
            "margin": (k.get("ebit") or np.nan) / base["valuation"]["ttm"]["revenue"] if base["valuation"]["ttm"].get("revenue") else np.nan,
            "methods": json.dumps({m: x.get("target") for m, x in (out.get("methods") or {}).items()}),
-           "absolute": (out.get("absolute") or {}).get("fair_value"), "wacc": k.get("wacc"),
+           "absolute": absolute(out), "wacc": k.get("wacc"),
            "market_ratio": (k.get("market") or {}).get("ratio"), "price_in_market": k.get("priced_in"),
            "views": json.dumps({name: x["view"] for name, x in (out.get("families") or {}).items()}),
            "low": out.get("bear"), "high": out.get("bull"), "confidence": out.get("confidence"), "state": out.get("state"),
@@ -380,8 +390,7 @@ def value_one(market: str, code: str) -> dict:
     try:
         moved = run(base)
         row["rate_up"] = moved["fair_value"] / fair - 1 if moved.get("fair_value") else None
-        row["rate_up_absolute"] = (moved["absolute"]["fair_value"] / row["absolute"] - 1
-                                   if row["absolute"] and (moved.get("absolute") or {}).get("fair_value") else None)
+        row["rate_up_absolute"] = absolute(moved) / row["absolute"] - 1 if row["absolute"] and absolute(moved) else None
         row["rate_up_market"] = ((kept["k"].get("market") or {}).get("ratio") or np.nan) / row["market_ratio"] - 1 \
             if row["market_ratio"] and kept["k"] else None
     finally:

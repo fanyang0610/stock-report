@@ -94,6 +94,8 @@ def test_kept_reads_between_sizes_then_the_general_rate():
     mid = fade.kept(f, (0.10 * 0.20) ** 0.5, 3, 1)[0]
     assert mid == pytest.approx(0.85)  # halfway in logs between 10 and 20 points: no step at a size line
     assert fade.kept(f | {"years": 0}, 0.20, 1, 2) == pytest.approx([0.8, 0.64])  # nothing measured: the general rate
+    # stage 47: what is left of a gap 5 years on is still there 10 years on (measured: backtest/forecast.py `margins`)
+    assert fade.kept(f, 0.20, 3, 10)[4:] == pytest.approx([0.8 ** 5] * 6)
 
 
 @pytest.mark.parametrize("margins,spell,share", [
@@ -105,7 +107,7 @@ def test_kept_reads_between_sizes_then_the_general_rate():
 def test_a_gap_fades_by_its_size_and_duration(margins, spell, share):
     p = value.paths(sheet(margins), K, "ordinary", CONS, 0.02)
     assert p["target_margin"] == pytest.approx(0.20) and p["margin_spell"] == spell and p["margin_gap"] == pytest.approx(0.1)
-    assert p["margin"][1:] == pytest.approx([0.2 + 0.1 * share * 0.8 ** t for t in range(9)])
+    assert p["margin"][1:] == pytest.approx([0.2 + 0.1 * share * 0.8 ** min(t, 4) for t in range(9)])  # held from year 5
 
 
 def test_the_gaps_size_is_read_after_tax():

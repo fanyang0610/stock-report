@@ -369,20 +369,16 @@ def test_a_market_price_is_rolled_a_year_and_never_divided(monkeypatch):
     assert (got["value_12m"], got["low_12m"], got["high_12m"]) == pytest.approx((53.5, 42.8, 85.6)) and got["value"] == 50.0
     monkeypatch.setattr(relative, "implied", lambda f, today, near=None: {"reason": "error"})
     assert rating.regression({}, TODAY, 1.07) == {"reason": "error"}
-    found = rating.against({"dcf": {"target": 60.0}, "evs_peers": {"value": 70.0, "target": 75.0}}, 0.5)
-    assert found["dcf"]["target"] == 120.0 and found["evs_peers"] == {"value": 70.0, "target": 75.0}
 
 
 def test_the_page_says_which_view_each_figure_is_on():
-    v = {"main": "dcf", "currency": "USD", "absolute": {"ratio": 0.5}, "inputs": {"market": {"ratio": 0.5}}}
-    assert compare.method_basis(v, "dcf") == "今日为绝对估值，12 个月价值已除以大盘倍数 0.50"
-    assert compare.method_basis(v, "pe_peers") == compare.method_basis(v, "pe_own") == "市场价格，不除以大盘倍数"
-    assert "除以" not in compare.method_basis({"inputs": {"market": None}, "absolute": {"ratio": None}}, "dcf")
-    assert "0.50" in compare.method_basis(v | {"absolute": {"ratio": None}}, "ddm")  # a multiple is the main method
+    v = {"main": "dcf", "currency": "USD", "inputs": {"market": {"ratio": 0.5}}}
+    assert compare.method_basis(v, "dcf") == compare.method_basis(v, "ddm") == "绝对估值，按公布的数字折现"  # stage 47: never divided
+    assert compare.method_basis(v, "pe_peers") == compare.method_basis(v, "pe_own") == "市场价格"
     x = {"value": 50.0, "low": 40.0, "high": 80.0, "value_12m": 53.5, "low_12m": 42.8, "high_12m": 85.6, "members": 640,
          "measured": 386, "market": "us", "financial": False, "snapshot": "2026-11-30"}
     figure, meaning = compare.regression(v | {"regression": x})
-    assert all(t in figure for t in ("50.00", "40.00", "80.00", "53.50", "640", "386", "不用分析师预测", "不除以大盘倍数"))
+    assert all(t in figure for t in ("50.00", "40.00", "80.00", "53.50", "640", "386", "不用分析师预测", "本来就是市场价格"))
     assert "不是对回报的预测" in meaning and "计入目标价" in meaning  # stage 41: one of the market family
     for reason in ("reit", "snapshot", "accounts", "members", "error"):
         assert "没有给出" in compare.regression(v | {"regression": {"reason": reason}})[0]

@@ -282,14 +282,19 @@ def spell(rows: pd.Series, target: float, side: str) -> int:
     return min(max(n, 1), SPELLS)
 
 
+HELD = 5  # years: the share of a margin gap kept 5 years on is the share kept 10 years on (stage 47, BACKTEST.md section 47)
+
+
 def kept(f: dict, gap: float, years_on_side: int, years: int) -> list[float]:
     """The share of a margin gap kept in each of the next `years` years (f: margin_fade's side): the groups' shares for
     its duration, between the size groups' median gaps in logs so no step opens at a size line; past the years measured
-    the general rate."""
+    the general rate, to year HELD; then held. Measured (backtest/forecast.py `margins`): a gap of 6 points or more kept
+    a median 0.48 of itself 5 years on and 0.48 10 years on in CN (below the median 0.45 and 0.47), the US 0.45 and 0.38
+    to 0.47 (below 0.10 and 0.09): what is left after 5 years is a moved level, not a gap still closing."""
     size = float(np.log(max(abs(gap), 1e-6)))
     at = [float(np.interp(size, np.log(f["sizes"]), [g[years_on_side - 1][h] for g in f["groups"]])) for h in range(f["years"])]
     last = at[-1] if at else 1.0
-    return [at[t] if t < len(at) else last * f["rate"] ** (t - len(at) + 1) for t in range(years)]
+    return [at[t] if t < len(at) else last * f["rate"] ** (min(t + 1, max(HELD, len(at))) - len(at)) for t in range(years)]
 
 
 def margin_keep(market: str) -> dict:

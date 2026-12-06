@@ -212,7 +212,8 @@ def group(market: str, revenue: float | None, growth: float | None, ahead: int =
     """The comparable windows for a company whose paths start `ahead` years from now, at `revenue` (the table's
     currency, that year's money; `usd`: in US dollars) and growing at `growth` that year (None: matched on size alone):
     their growth by year within the limits, their weights, and what the page says of them. `central`: the growth by
-    year of the mean revenue of those that didn't fail. None without revenue (or a rate for its currency)."""
+    year of the mean revenue of those that didn't fail (the paths are centred on the company's own forecast
+    around it: comparables.filled); `most`: the limits by year. None without revenue (or a rate for its currency)."""
     if not revenue or not np.isfinite(revenue) or revenue <= 0:
         return None
     w, e = windows(market), economy(AREA[market])
@@ -233,7 +234,7 @@ def group(market: str, revenue: float | None, growth: float | None, ahead: int =
             "larger": larger(market, size), "years": w["years"], "starts": w["starts"], "failed_share": float(weight[failed].sum()),
             "limit": float(most[used - 1]),
             "limited": float(weight[(grown[:, :used] > most[:used] * (1 + 1e-9)).any(axis=1) & lived].sum()),
-            "central": list(mean / np.concatenate([[1.0], mean[:-1]]) - 1)}
+            "central": list(mean / np.concatenate([[1.0], mean[:-1]]) - 1), "most": [float(x) for x in most]}
 
 
 BOOK_YEARS = 5  # the growth window of financials' books

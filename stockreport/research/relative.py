@@ -1,6 +1,7 @@
 """Market-based values beside the DCF (stage 40, PLAN.md "Valuation and target price"; measured by backtest/relative.py,
 BACKTEST.md section 39). Both say how the market prices companies like this one today. They are market prices already, so
-they are never divided by the group's value over price (rating.against), and neither is called a forecast.
+they were never divided by the group's value over price (stages 39-46 divided the discounted ones; since stage 47
+nothing is), and neither is called a forecast.
 - The regression (implied) reads accounts only, no analyst: what the members of its group would be worth with its
   accounts. It is refitted from each day's snapshot, with every line of the company itself left out. The idea is Bartram
   and Grinblatt's (JFE 2018, read in full; 2021 for 36 countries, with China and without Hong Kong): a company is worth what
