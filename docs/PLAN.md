@@ -9,11 +9,13 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
-- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** Stages 32-42b are
-  on main; stages 43-45 are on their branch and merge together (your yes pending). The review is
+- **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** All are on main
+  (43-45 merged 2026-12-06, with data/history/expect.json and the stage 43-44 backtest files; the files they replaced
+  are in data/backtest/before_stage45_merge_2026-12-06). The review is
   docs/reviews/REVIEW-2026-11-29.md; the stages are at the end of "Stages"; what each finding came to is in the closing
   note under "Stage 45" below.
-  Until 43-45 are merged, WeChat's 预期 lines are the old ones and CN's Sell rule is the one before stage 43.
+  The 预期 figures and words changed at the merge. The names rated 2026-12-01 stand (your choice, no re-rating at the
+  merge) until the first `run` of January 2027 re-rates them by itself (lists.standing).
 
 - **Stage 32: right price, dates and labels; rule 12 (D1, D3, D4, D8), 2026-11-29.** No valuation method, score or
   list rule changed.
