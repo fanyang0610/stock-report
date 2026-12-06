@@ -9,6 +9,12 @@
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
+- **Stages 46-54 (the fix plan from the method review of 2026-12-06): adopted 2026-12-06; none started.** The review
+  is docs/reviews/REVIEW-2026-12-06.md (findings R1-R12 on research valuation, S1-S6 on the screening); the stages,
+  their models and efforts are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in
+  each market. Stages 51-52 change the lists; until they are merged the lists stay Buy 20 / Hold 10 / Sell 10. Stage 46
+  is a merge point; 47-49 are merged together, then 50-53, then 54.
+
 - **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** All are on main
   (43-45 merged 2026-12-06, with data/history/expect.json and the stage 43-44 backtest files; the files they replaced
   are in data/backtest/before_stage45_merge_2026-12-06). The review is
@@ -4000,6 +4006,261 @@ How they run:
     closing steps; the question to merge stages 43-45 and whether to re-rate that day. It is the last stage, so there
     is no next card.
     Done 2026-12-06: the Status entry "Stage 45" with the closing note; "What to expect"; BACKTEST.md section 45.
+
+**Stages 46-54** (the method review of 2026-12-06, docs/reviews/REVIEW-2026-12-06.md, findings R1-R12 and S1-S6;
+adopted 2026-12-06, your words: "write your entire end to end fix plan up in stages in plan.md, and add what model and
+effort you would use for each stage ... each new stage is a card at the end of the previous stage with your suggested
+model and effort shown in the option"). Your count, the same day: 10 Buy, 10 Hold and 10 Sell in each market.
+
+How they run (as stages 32-45's "How they run" above, with these differences):
+- **Branches.** Each card's worktree is cut from main. Stage 46's first step is `git merge --ff-only main` (main has
+  this plan; nothing to do if the worktree already has it); every later stage's is `git merge --ff-only
+  refs/heads/<the previous stage's branch>`, as its brief names it. It then checks that this part and the previous
+  stage's Status entry are there, and stops and asks if they aren't. If main has moved, it merges main in and says so.
+- **What to read:** AGENTS.md, this part, the stage's own entry, the findings it names in the review, and the PLAN.md
+  sections it changes (find them by heading).
+- **Data:** copy `data/` and `reports/` from the main checkout (`cp -Rc`) and work on the copy. The main checkout runs
+  the daily build and the WeChat listener: never switch its branch or write into its `data/`, `reports/` or `logs/`.
+  `.env` only where a step needs DeepSeek (rule 10). Requests are paced and stop at the first 403.
+- **Method changes** follow rule 12. Each choice is written with its reason and source; a study that matters to a
+  choice is read at the source first, and one read only as an abstract or a search result is marked so. Candidates are
+  named before their results run. Novo Nordisk, Eli Lilly, NVIDIA, Zoetis and the names in S2-S4 are spot checks: no
+  rule, weight or constant is set on them.
+- **Remove what a change leaves unused:** code, constants, page text, and plan text that describes the old behaviour
+  (moved word for word to docs/archive/ where it is history).
+- **The end of a stage:** pytest passes; the stage review has run once on Sonnet (rule 8) and the session checks its
+  own fixes instead of a second review; Status has an entry; the work is committed (rule 13's trailer); then a report
+  of 10 lines or fewer: what changed, what WeChat shows now and what it will show later, and anything not done.
+- **The next stage's card comes last, after the commit:** `start_session` with initiation `own_initiative`, the title
+  "Stage N: <name> (<model>, <effort>)" (under 60 characters), `model` and `effort` from the table, `use_worktree` true,
+  and a complete brief: this stage's branch to fast-forward to, the next stage's entry and findings, what done looks
+  like, and this part, so each stage leaves the next one's card. You start it and can change the model or the effort.
+  A stage never starts the next one itself. If a stage can't be done as written, it stops and asks (rule 11) and leaves
+  no card. If it learns something a later stage needs, it edits that entry and says so.
+- **Going live:** WeChat runs main. A merge point asks in its closing question; merging, pushing, sending to WeChat, a
+  new dependency and a paid service each need your yes (rule 9).
+  - Stage 46 changes what research reports say now: a merge point.
+  - Stages 47-49 rebuild the research valuation and are merged together after 49, so a half-rebuilt valuation never
+    reaches you. Until then stage 46's alarm stands guard.
+  - Stages 50-53 change the screening's names, cards and 预期 lines and are merged together after 53, which says what
+    changes at once and what at the month's first report, and asks whether to re-rate that day.
+  - Stage 54 is its own merge point.
+- **Models:** Sonnet 5.5 (`claude-sonnet-5-5`) for specified fixes and plumbing. Opus 5.5 (`claude-opus-5-5`) at high
+  for method work whose measurements are specified; at xhigh where a design choice carries into everything after it
+  (47, 49, 51); at medium for the closing check, which reads results rather than designs them. Searches on Haiku,
+  reviews on Sonnet (rule 8).
+
+| Stage | Findings | Model, effort | Why | Merge |
+|---|---|---|---|---|
+| 46 Alarms, 暂定 on every path, the research record | R8, R10, R11 | Sonnet 5.5, high | specified fixes; they change what goes out now | yes |
+| 47 The DCF on the forecasts; one basis for the rate | R1, R2, R3 | Opus 5.5, xhigh | the root fault; every value and every later stage rests on it | no |
+| 48 Multiples that know the outlook | R4, R5, R6 | Opus 5.5, high | method changes with their measurements specified | no |
+| 49 Intrinsic value and the 12-month target; every large company rated | R7, R8, R9, S6 | Opus 5.5, xhigh | decides what a rating and a target mean; measures the constants again; the held-out check | yes, with 47-48 |
+| 50 The score's measures: sectors, balance sheets, cyclicals | R6, S3, S4 | Opus 5.5, high | measured fixes, one at a time, on the history | no |
+| 51 Buy: 10 per market, two ways in | S1, S2, S3, S5, S6 | Opus 5.5, xhigh | a new selection method; what you buy rests on it | no |
+| 52 Hold and Sell: 10 each, each with its case | S5 | Opus 5.5, high | new rules compared with the current ones on the history | no |
+| 53 The documents and the closing check | all | Opus 5.5, medium | reads the results for sense against filings and news | yes, with 50-52 |
+| 54 Pharma: drug franchises and the pipeline | R12 | Opus 5.5, high | new free sources and an industry model; starts with a data check | yes |
+
+46. **Alarms, 暂定 on every path, the research record** (R8, R10, R11).
+    (a) **The alarm.** A research report whose 12-month target or combined value is at least twice or at most half the
+    price, or more than 50% above or below a street consensus (signals.MIN_ANALYSTS or more analysts), has its
+    confidence set to 低, and a 买入 or 卖出 becomes 持有 with the reason, until stage 49 redefines the target and decides
+    whether the block stays. Page 1, the text and the log lead with the decomposition: next year's consensus EPS growth,
+    the dividend, and the P/E on next year's consensus now and at the target (Novo: 12× now, 29× at the target), and
+    which methods carry the gap. The thresholds are your words, and how often the 400 largest moved that much in 12
+    months in each market's history frames (US 2.2% up and 1.8% down, CN 4.6% and 2.9%, HK 4.6% and 4.7%; written
+    beside the rule). It applies to every rating, Holds included.
+    (b) **暂定 on every path:** judge.release runs before the rating branches (today rating.py:539 and :556 return
+    before :593), so a no-target 持有 and a one-family 持有 carry it too.
+    (c) **Late filings:** an NT 10-Q or NT 10-K (US), HK's announcement that results will be delayed, and CN's notice
+    that a periodic report can't be disclosed on time, from the filing's type or title (events.py), not its text. Until
+    the report is filed: no 买入, confidence 低, and page 1 says why. Read the evidence on late filers at the source
+    first (e.g. Alford, Jones and Zmijewski 1994) and write it beside the rule.
+    (d) **The research record** (track.py, data/research/log.csv): each logged report is scored at 3, 6 and 12 months:
+    the price against the target and against an unchanged price (the simple benchmark), each against the market's
+    fund; and the consensus year's revenue and EPS against the reported figures once they are filed. `track` prints it;
+    the report's back page says how many have matured and that nothing is proven until enough have.
+    Not changed: any valuation method, the lists.
+    Done when: tests on saved cases (NVO trips the alarm with its decomposition; NVIDIA's of 2026-12-06 is 暂定 with
+    the late filing named; a one-family case is 暂定; the record's scoring on a saved log); NVO, LLY and NVDA rebuilt in
+    the worktree with page 1 read; the closing steps; the merge question; stage 47's card.
+
+47. **The DCF on the forecasts; one basis for the rate** (R1, R2, R3).
+    (a) **Every forecast year:** build the forecast by fiscal year from every year the consensus has (CN Eastmoney's
+    three; US and HK Yahoo's two, and Nasdaq's where it reaches further; look for a free long-term growth estimate and
+    verify it before using it), then turn fiscal years into the 12-month windows by their months, so a second fiscal
+    year is never dropped because it covers only part of a window. Stage 23's rules (the margin from the EPS and revenue
+    forecasts, the trailing bridge) stay.
+    (b) **After the forecasts:** growth fades from the last forecast year's growth to the stable rate by year 10
+    (Damodaran's three stages; read the fade's shape at the source). Stage 38's comparable paths stop setting the path.
+    Their limits (the fastest growth any company that large achieved, the largest share of world output) still cap it,
+    and their spread sets the bear and bull paths. Measure on stage 38's data how the fade compares with what companies
+    did after the years a forecast could have covered, and write it.
+    (c) **Margins:** from the forecast margin towards a target the history supports. Measure first, on the history
+    tables (stages 14, 26 and 37's data): for companies whose margin rose well above their 8-year median while revenue
+    grew, where was it 3, 5 and 10 years later? Choose the target and the speed from that, with Damodaran's and
+    Mauboussin's ("Measuring the Moat") rules read at the source: the own 8-year median only where the history says
+    margins went back to it.
+    (d) **One basis for the rate:** the cash flows now follow the analysts' forecasts, as the implied premium assumes.
+    Then check each market's members, value-weighted, absolute value against price (market.py): Damodaran's implied
+    premium sets the index equal to the value of its consensus cash flows, so a large gap is a fault to trace, not a
+    ratio to divide by. Trace it one change at a time (forecast years, fade, margins, reinvestment, the rate, and for
+    HK the rate of China-based companies and the currency). Then the market ratio leaves the value, the ranges, the
+    target and what the price needs, which solves on the price a buyer pays. If a market's gap can't be explained, say
+    so; any market-relative value left is named as such on the page and compares a company with companies of similar
+    growth, never with the median company.
+    (e) **The bench:** values before and after for the development companies, by market, type, size and growth; the
+    discounted method's group errors measured again (backtest/combine.py `spreads`) for stage 49; spot checks (NVO,
+    LLY, NVDA, ZTS, AMZN, TSMC) with their paths and margins shown.
+    Not changed: the multiples, the combination and the rating table (stages 48-49), the lists.
+    Done when: `research CODE --value` prints every forecast year used and the fade; tests for the window split, the
+    fade, the margin rule and the reverse DCF on the real price; this plan's "Forecast" and "Valuation and target price"
+    rewritten for what changed, with the measurements; BACKTEST.md has the numbers; the closing steps; stage 48's card.
+
+48. **Multiples that know the outlook** (R4, R5, R6).
+    (a) **The own P/E and P/B** priced the growth the company had then. Measure, where dated forecasts exist (CN
+    brokers' archive; the US and HK only from the 2026 snapshots: say what can't be tested), whether their error is
+    explained by the gap between the forecast's growth and the growth over their window, beside stage 42b's fifths.
+    Decide from it: count them only where the forecast resembles the window, or show them as context and count them
+    nowhere (my recommendation if the measurement finds no link: their 12-month link didn't hold out anywhere,
+    BACKTEST.md section 41).
+    (b) **One-offs:** where the trailing revenue or profit runs above the full-year forecast by more than the
+    forecasts' own spread (Novo: DKK 333.7bn trailing, 311bn forecast), the trailing figure is flagged, the multiples
+    read the forecast year's profit, and page 1 says why. Check how often it fires on the bench and what it catches.
+    (c) **Type from forecast and past growth:** the fast-grower, ordinary and cyclical tests read the consensus's next
+    two years' revenue growth (at least MIN_ANALYSTS) beside the past three years, so a company whose growth has turned
+    isn't typed by its past. The rule is written with its reason; the bench shows who changes type.
+    (d) **Peers by industry:** the closest companies and the regression take Damodaran's industry first, then his
+    sector (already read for every company), not Nasdaq's labels: tobacco is never a drug maker's peer. The groups'
+    errors are measured again (relative.ERRORS, combine.SPREADS) for stage 49.
+    Done when: the measurements and decisions in this plan with their reasons; BACKTEST.md; tests for each rule; the
+    bench before and after with the companies that change and why; the closing steps; stage 49's card.
+
+49. **Intrinsic value and the 12-month target; every large company rated** (R7, R8, R9, S6).
+    (a) **Two numbers, one meaning each.** Intrinsic value: what the combined methods say the share is worth today (the
+    long-run fair value Morningstar's star table is applied to). The 12-month target: today's price earning the cost of
+    equity less the dividend, moved the part of the way to intrinsic value that the evidence supports in a year. Read
+    at the source how fast prices close a gap to fundamental value (Frankel and Lee 1998; Lee, Myers and Swaminathan
+    1999; Morningstar's studies of its fair values; Bradshaw, Brown and Huang 2013 on how often 12-month targets are
+    met), check it against our past panel (the slope of the 12-month return on ln(value / price) for the measures with
+    a history), and choose the fraction with its reason. Answer stage 41's point (REVIEW-2026-11-29, D4 and V8: two
+    numbers read as two valuations): the page names them 内在价值 and 12 个月目标价, says in one line what each means,
+    and the rating reads the intrinsic value.
+    (b) **The rating:** Morningstar's table on intrinsic value against the price, the uncertainty level from the range,
+    and the blocks as now (quality screen, checklist veto, uncovered dividend, stage 46's late filing). Stage 46's
+    alarm, now on intrinsic value and the target: decide whether its block stays or only the confidence and the
+    decomposition remain, and say why.
+    (c) **Confidence** from what makes a forecast visible: the number of analysts and how far their forecasts spread,
+    the years of history, the range's width, and whether the families agree, each named on page 1. Methods that read
+    the same prices don't count twice as agreement.
+    (d) **Every company with a trustworthy price, revenue and a forecast is rated** (LLY, NVDA, AMZN, TSMC: spot
+    checks). A method whose group error failed its limits widens the uncertainty level instead of switching off.
+    不评级 stays only for the reasons stage 42b kept (no trustworthy price, a non-standard audit opinion or a hard red
+    flag, no revenue, no method computed, missing data). Remove the code the size-group switch leaves unused.
+    (e) **Measured again:** the combination's constants (combine.SPREADS, relative.ERRORS, the families' weights) on the
+    development bench with stages 47-48's methods; then the held-out check, run once on the held-out and fresh
+    companies (stages 42 and 42b), with stage 42b (d)'s tables. A fault it finds is fixed here, and the check isn't
+    rerun to look better (rule 12).
+    (f) **The screening comparison:** the report explains a gap of a rating or more from the screening's view of the
+    company (compare.py), with what each side reads.
+    Done when: this plan's "Valuation and target price" and "Rating" rewritten for what changed; BACKTEST.md; tests
+    for the target, the rating, the confidence and a large company's rating; NVO, LLY, NVDA, ZTS and one company per
+    type and market rebuilt with page 1 read; the closing steps; the question to merge stages 47-49 into main; stage
+    50's card.
+
+50. **The score's measures: sectors, balance sheets, cyclicals** (R6, S3, S4). Each change alone, on the history and
+    on today's snapshot, in this order, with the names that move and why (rule 12):
+    (a) **US sectors:** Nasdaq's labels put Altria, BAT and Philip Morris under Health Care and Ciena among utilities.
+    Take the peer sector from SEC's SIC or Damodaran's industries (free, already read), whichever the check shows
+    places companies with their real peers. CN (申万) and HK stay unless the same check finds a fault.
+    (b) **EV/EBIT where the cash isn't the company's to spend:** consolidated banks, insurers and client money
+    (Ameriprise's 0.8; check Franklin's consolidated funds and whatever else the same test finds) are treated as
+    financials for EV, by a balance-sheet test or their SIC, with the rule written.
+    (c) **Tax regimes:** EV over after-tax operating profit (EBIT × (1 − the company's normal tax rate)) where peers pay
+    very different taxes (Equinor's 78%), if the history shows it ranks better than pre-tax EBIT within sectors. Read
+    first why Greenblatt and Gray and Carlisle chose pre-tax.
+    (d) **Cyclicals at a peak:** for companies research types cyclical (facts.kind_of, which types the members too), the
+    value family reads the normal year (the scaled 8-year profit the score already has, and EV over normal EBIT) in
+    place of the trailing and forward profit, so a peak isn't read as cheap. Measure the effect on cyclicals' later
+    returns in the history first.
+    Not changed: the lists' rules (stages 51-52).
+    Done when: each change's measurement and decision in this plan; BACKTEST.md; tests; the snapshot before and after;
+    the history rerun; the closing steps; stage 51's card.
+
+51. **Buy: 10 per market, two ways in** (S1, S2, S3, S5, S6).
+    (a) **Ten per market**, your count. A name earns its place by one of two cases and must pass every test of its
+    case (not a sum where one strength covers a failure):
+    - **护城河，价格合理 (a durable business at a fair price):** returns on capital above their cost in most of the last
+      8-10 years, high gross profitability, a margin that held, room to reinvest at those returns, a sound balance
+      sheet, and a price at or below stage 49's intrinsic value by its uncertainty's margin. No momentum test: a great
+      business often becomes cheap while its price is falling.
+    - **低估修复 (a mispriced company with a credible recovery):** cheap on normal earnings or on assets it can realize
+      (not a peak year: stage 50), the financial strength to wait (the distress screen; a Piotroski-type score), and a
+      sign the outlook is turning (forecasts revised up, an earnings surprise, or the price no longer falling): the
+      value-trap test Novo would have failed.
+    Sources, read at the source, each test with its reason: Morningstar's Wide Moat Focus index (moat, and price over
+    fair value), Mauboussin's "Measuring the Moat", Novy-Marx (2013), Asness, Frazzini and Pedersen ("Quality Minus
+    Junk": the price of quality), Frazzini, Kabiller and Pedersen ("Buffett's Alpha"), Asness, Moskowitz and Pedersen
+    (2013), Piotroski (2000; mostly small companies: say how far it carries to large ones).
+    (b) **Ranking:** both cases compete on stage 49's margin of safety against uncertainty, from the members' values
+    (market.py values every member from the daily tables). The keyword reply stays within 30 s: the lists are built by
+    the 06:30 run and the monthly review, never on request. Check the run's time.
+    (c) **No sector places and no equal-amount portfolio:** at most 3 names a sector, and a line naming shared bets (one
+    economic driver behind several names: Micron, TSMC and ASML on chip spending), as report.cluster does now. The
+    buffer (MSCI's 20%) and the monthly review calendar stay, sized for 10.
+    (d) **History:** the cases and the final rule measured as far as the data allow (the margin of safety needs dated
+    forecasts: CN's broker archive has them; for the US and HK only the 2026 snapshots do: say what can't be tested),
+    against the same baskets and fund as stage 45, candidates written before results, the earlier years to choose and
+    the later ones checked once, no tuning. If the new rule does worse than the old in a market, explain the gap before
+    deciding (rule 12). The 预期 lines for the new list.
+    (e) **Cards:** the case and its evidence (years above the cost of capital, or why it is cheap and what is turning),
+    what the price assumes (the reverse DCF on the real price), what the holder loses if it is wrong (the bear value),
+    and the result that would change the call. The research line agrees with the report or says why not (S6).
+    (f) AGENTS.md's Goal and rule 4 and this plan's "Goal" and "Lists" say 10 / 10 / 10 and the two cases.
+    Done when: the cases, the ranking and the history results in this plan; BACKTEST.md; tests; today's 10 per market
+    with each card read for sense; the history rerun into expect.json in the worktree; the closing steps; stage 52's
+    card.
+
+52. **Hold and Sell: 10 each, each with its case** (S5).
+    (a) **Hold:** large companies priced near their intrinsic value (the price inside its uncertainty band), each card
+    saying what the price assumes and what would change the rating. Compare on the history with the current rule (the
+    middle fifth, lowest volatility); keep the better-evidenced one, or combine them, with the reason.
+    (b) **Sell:** an affirmative case: a price above intrinsic value beyond its band, or impairment (distress, accruals,
+    dilution, forecasts falling). Compare with each market's stage-43 rule on the history; the page says what isn't
+    proven, as now. A Sell card never cites a fall in price (stage 22).
+    (c) The 预期 lines for both.
+    Done when: the rules and history results in this plan; BACKTEST.md; tests; today's lists with their cards read; the
+    closing steps; stage 53's card.
+
+53. **The documents and the closing check** (all).
+    (a) **Documents:** AGENTS.md, README.md and README.zh-CN.md with new sample pages, this plan's Status "Live", and
+    the reports' back pages match what the code does.
+    (b) **The closing check:** a full daily build with Yahoo working and one with every Yahoo request blocked; the
+    keyword reply within 30 s; research reports for NVO, LLY, NVDA, ZTS and a company of each type and market, read page
+    by page; each market's 10 Buys, Holds and Sells read against their latest filings and news for sense (a card whose
+    case doesn't hold up is a fault to trace, not a name to swap by hand); storage; pytest. Nothing is sent without
+    your yes.
+    (c) **The closing note** in Status: every finding (R1-R12, S1-S6) as fixed, changed, explained without a fix, or
+    open, with where.
+    Done when: the above; the question to merge stages 50-53 and whether to re-rate that day (what changes at once and
+    what at the month's first report); stage 54's card.
+
+54. **Pharma: drug franchises and the pipeline** (R12).
+    (a) **Data check first:** product sales by drug (US filers' XBRL product members; 20-F and annual reports for
+    foreign filers; CN 主营构成; HK), exclusivity and patent expiry (FDA's Orange Book and Purple Book, free), the
+    pipeline by phase (ClinicalTrials.gov's API), and success rates by phase and area (published: Wong, Siah and Lo
+    2019; BIO's reports). Write what is free and reliable in each market. Where product data aren't, the method is
+    limited to what is, and the page says so; if nothing usable is free, write that, stop and ask.
+    (b) **The model,** for drug makers with marketed products: each franchise's sales path from its own history and
+    the consensus, the loss of exclusivity at expiry with published erosion rates, the pipeline at risk-adjusted value
+    net of its costs, and new drugs taking old ones' sales. No hand-typed per-company assumption (rule 3).
+    (c) **What the price needs in business terms:** the sales, or the share of the class's combined forecast sales,
+    that the price requires, so Novo and Lilly are read on one market.
+    (d) It is one method in the combination, measured on the bench's drug makers like any other.
+    Done when: the data check's findings; the method and its measurements in this plan; BACKTEST.md; tests; NVO, LLY
+    and two CN and HK drug makers rebuilt with page 1 read; the closing steps; the merge question. It is the last
+    stage, so there is no next card.
 
 ## Kept from the old build
 - The fetchers and cross-checks; the history tables; the SEC frames with dead companies; the point-in-time CN panel.
