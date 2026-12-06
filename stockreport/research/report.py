@@ -31,6 +31,8 @@ NAMES_CN = {"dcf": "现金流折现（DCF）", "dcf_normal": "现金流折现（
 CONFIDENCE = {"高": "每一类方法单独看都给出同样的评级", "中": "两类以上方法计入，但不是每一类单独看都给出同样的评级",
               "低": "只有一类方法有实测误差，没有独立的方法印证", "低 unresolved": "各类方法看法相反",
               "低 no_method": "没有经过检验的估值方法，以现价为最好的估计", "低 too_wide": "各方法合起来的区间太宽，以现价为最好的估计"}
+ALARM_NOTE = "目标价离现价或市场一致目标价太远，不当作中心估计"
+LATE_NOTE = "定期报告未按期披露，报告提交前不给买入"
 TYPES = {"ordinary": "普通盈利企业", "fast_grower": "快速成长企业", "loss_making": "亏损但有收入", "pre_revenue": "尚无收入（未盈利生物科技等）",
          "bank": "银行", "insurer": "保险", "broker": "券商 / 资管", "cyclical": "周期性企业", "income": "高股息成熟企业 / 公用事业",
          "reit": "房地产信托（REIT）", "holding": "控股公司 / 多元集团"}
@@ -189,12 +191,13 @@ def context(f: dict, v: dict, doc: dict) -> dict:
                    "football": charts.football(v, NAMES_CN) if v.get("rows") else "",
                    "band": charts.band(val.get("own_series") or {}, "pb" if v.get("type") in ("bank", "insurer", "broker") else "pe",
                                        None)},
-        "rating_why": compare.rating_why(v),
-        "confidence_note": CONFIDENCE.get(f"{v.get('confidence')} {v.get('state')}", CONFIDENCE.get(v.get("confidence"), "")),
+        "rating_why": compare.rating_why(v), "target_name": compare.target_name(v),
+        "confidence_note": ALARM_NOTE if v.get("alarm") else LATE_NOTE if v.get("late") else CONFIDENCE.get(f"{v.get('confidence')} {v.get('state')}", CONFIDENCE.get(v.get("confidence"), "")),
         "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v) + f.get("data_notes", []), "price_date": compare.price_date(f),
         "bars_note": compare.bars_note(f), "long_margin": compare.long_margin, "closest": compare.closest, "cited": cited, "findings": finds, "sections": sec,
         "fmt": {"pct": pct, "money": money, "price": price, "times": times},
         "review_status": "已读" if doc.get("review") else "暂不可用", "reliability": compare.RELIABILITY,
+        "record": record.back_page(date.fromisoformat(doc["date"])),
     }
 
 
@@ -222,9 +225,9 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
     lines += ["注意：" + x for x in compare.lead(v) + f.get("data_notes", [])]
     day = compare.price_date(f)
     if v.get("target") is None:
-        lines.append(f"评级：{v['rating']}（{v.get('reason') or '无法估值'}），现价 {price(v['price'], q)}（{day}）")
+        lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}（{v.get('reason') or '无法估值'}），现价 {price(v['price'], q)}（{day}）")
     else:
-        lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}，置信度{v['confidence']}　12 个月目标价 {price(v['target'], q)}"
+        lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}，置信度{v['confidence']}　{compare.target_name(v)} {price(v['target'], q)}"
                      f"（区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}；现价 {price(v['price'], q)}，{day}，{pct(v['target'] / v['price'] - 1, True, 0)}），"
                      f"预期回报 {pct(v['expected_return'], True)}（含股息），大盘的要求回报 {pct(v['market_return'])}")
         # the reason in one line and the target's make-up; the full basis is page 1's (the live test of 2026-12-04: the basis

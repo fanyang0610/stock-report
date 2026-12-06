@@ -6,7 +6,7 @@ history, valuation, accounting checks, the skills' tests, peers, the screening's
 import logging
 import math
 import re
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 
 import pandas as pd
@@ -362,6 +362,34 @@ def results(market: str, g: dict, today: date) -> dict | None:
                          g["filings"], today)
 
 
+RELEASED = ("revenue", "op_income", "ni")  # what a release gives the trailing year (EPS follows the net profit)
+DOUBT = ("ocf", "capex", "da")  # the cash flows the missing filing leaves at the filed period
+
+
+def latest_results(market: str, code: str, g: dict, new: dict | None, today: date) -> dict | None:
+    """The trailing figures of a quarter released after the filed statements (stage 46 (c)), for a US 10-Q / 10-K filer:
+    Yahoo's trailing series (sources.trailing) has the released quarter before SEC's data does (NVIDIA's quarter to
+    2026-10: revenue $115.8bn in its 2026-11-17 release, in Yahoo's trailing twelve months of 2026-12-06). Taken only
+    when a release exists (judge.release), Yahoo's period is later than the filed one, and its own quarters add up to the
+    filed trailing revenue to the filed period within the cross-check's large gap (the same basis as SEC's). The trailing
+    revenue, operating profit and net profit are replaced; the balance sheet and the cash flows stay the filed period's.
+    {"date", "period", "filed", "figures", "doubt"} or None. HK has no such overlay and CN's 业绩快报 isn't read by the
+    build: both stay on their filed statements (PLAN.md, stage 46)."""
+    last = g.get("latest") or {}
+    if market != "us" or not new or not last.get("period") or not last.get("revenue"):
+        return None
+    t = optional(folder(market, code) / "trailing.json", days("daily"), lambda: sources.trailing(market, code), f"{code} Yahoo trailing figures")
+    if not t or t.get("currency") != "USD" or not t.get("period") or date.fromisoformat(t["period"]) <= date.fromisoformat(last["period"]) + timedelta(days=20) or any(t.get(k) is None for k in RELEASED):
+        return None
+    filed = date.fromisoformat(last["period"])
+    q = [(d, v) for d, v in sorted(t.get("quarters") or []) if date.fromisoformat(d) <= filed + timedelta(days=20)][-4:]
+    if len(q) < 4 or abs((date.fromisoformat(q[-1][0]) - filed).days) > 20 or \
+            abs(sum(v for _, v in q) / last["revenue"] - 1) > CONFIG["crosscheck"]["large"]:
+        return None
+    return {"date": new["date"], "period": t["period"], "filed": last["period"], "figures": list(RELEASED), "doubt": list(DOUBT),
+            "source": "Yahoo", "values": {k: t[k] for k in RELEASED}, "filed_values": {k: last.get(k) for k in RELEASED}}
+
+
 def official(market: str, row: dict | None, template: str | None = None) -> str | None:
     """The market's own class of a listing: "bank", "insurer", "broker", "reit", "other" (classed, none of these) or
     None (no class known). The US: SEC's SIC (60 depository institutions, 63 insurance carriers, which file under
@@ -509,6 +537,10 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         log.info("%s: results of %s after the statements' %s: statements, consensus and street refetched", code,
                  new["date"], new["period"])
         g = gather(market, code, today, renew=True)
+    g["released"] = latest_results(market, code, g, new, today)
+    if g["released"]:  # the released quarter's trailing figures; the balance sheet and cash flows stay the filed period's
+        g["latest"] = g["latest"] | g["released"]["values"] | {"revenue_prior": None, "ni_prior": None}  # no year-ago twelve
+        # months to this quarter: the growth reads the last fiscal year's instead of a 15-month span (value.latest_growth)
     st = g["statements"].sort_values("period").reset_index(drop=True)
     a = st[st["months"] == 12].tail(11).reset_index(drop=True)
     if a.empty:
@@ -638,6 +670,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
                  "peg": checks.div(pe_fwd, g_eps * 100) if g_eps and g_eps > 0 and pe_fwd else None,
                  "pe_digest_years": (0.0 if pe_fwd and pe_fwd <= 30 else math.log(pe_fwd / 30) / math.log(1 + g_eps)
                                      if pe_fwd and g_eps and g_eps > 0 else None)}  # a-stock-data: years to 30x
+    valuation["released"] = g["released"]  # stage 46 (c): which trailing figures come from a release
     if market != "us" and check.get("left_out"):
         valuation["ttm_note"] = ("the latest fiscal year's figures more than 5% off the annual report's are left out "
                                  "(Eastmoney's restated comparatives); trailing figures may mix restated quarters with the year as filed")

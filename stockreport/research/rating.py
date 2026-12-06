@@ -478,8 +478,13 @@ def build(market: str, code: str, today: date | None = None) -> dict:
                    for key in ("financial", "other")}  # between the forms, so the sector view is said, not hidden
     ratio = k["market"]["ratio"] if k["market"] else 1.0  # none: the absolute value is the only view, said
     status, reason = flags(f) if kind != "pre_revenue" else ("不评级", why)
+    filings = folder(market, f["code"]) / "filings.json"
+    filings = load(filings) if filings.exists() else []
     out = {"code": f["code"], "market": market, "name": f["name"], "built": stamp(), "price": v["price"],
-           "currency": v["quote_currency"], "type": kind, "type_reason": why, "inputs": k, "consensus": cons}
+           "currency": v["quote_currency"], "type": kind, "type_reason": why, "inputs": k, "consensus": cons,
+           "provisional": judge.release(f, filings, today),  # 暂定: results since the figures; on every path, whatever the rating
+           "late": judge.late(f, filings, today), "alarm": None, "released": v.get("released"),  # late: a periodic report announced late, not filed
+           "forecast_year": judge.forecast_year(f, cons)}  # the year the record scores against its filing
     found = {} if status == "不评级" else against(methods(f, k, kind, cons, today), ratio)
     turning, blend = (k.get("cycle_share") or 0.0) if kind == "cyclical" else 0.0, {}
     if turning and found:  # a cyclical turning into a growth company: the operating multiples join as its DCF's path does
@@ -589,12 +594,30 @@ def build(market: str, code: str, today: date | None = None) -> dict:
             sections = texts.sections(market, f["code"], today)
         except Exception as e:
             log.warning("%s sections for the tail scenario: %s", code, e)
-    filings = folder(market, f["code"]) / "filings.json"
-    out |= {"provisional": judge.release(f, load(filings) if filings.exists() else [], today),  # 暂定: results since
-            "rating": rating, "state": state, "confidence": c["confidence"], "first": c["first"], "families": families,
-            "uncertainty": u, "target": target12, "fair_value": target12, "bear": c["low"], "bull": c["high"],
-            "price_to_fair": (1 + k["market_return"]) / (1 + k["market_return"] + c["gap"]) if 1 + k["market_return"] + c["gap"] > 0 else None,
-            "fair_excess": c["gap"], "expected_return": expected, "excess_return": expected - k["market_return"],
+    mr, gap_, bear_, bull_ = k["market_return"], c["gap"], c["low"], c["high"]
+    confidence, before = c["confidence"], rating  # `before`: the rating before the guards; held is set only when they change it
+    out["alarm"] = judge.alarm(kind, target12, price, street, rows, v, cons, dividend)  # a target twice the price or more, or half
+    if out["alarm"]:  # or less (stage 46): the forecast is challenged, the multiple's part of the move is set aside
+        a, was = out["alarm"], rating
+        a["was"], confidence = was, "低"
+        if a["base"] is not None:  # the rating and the target follow the base case; the full target is the bull (bear) case
+            full, target12, state = target12, a["base"], "alarm"
+            rating, gap_ = judge.follow(a, was, price, dividend, mr, u, bool(acts["block"]))
+            bear_, bull_ = (min(bear_, target12), full) if full > price else (full, max(bull_, target12))
+            expected = (target12 - price + dividend) / price
+        else:  # no driver to carry forward (an asset holder): held, the target stands as the bull or bear case
+            rating = "持有"
+        log.warning("%s ALARM %s", code, judge.alarm_line(a))
+    after_alarm = rating
+    if out["late"]:  # the report that would confirm the figures isn't filed: no 买入
+        confidence = "低"
+        rating = "持有" if rating == "买入" else rating
+    held = None if rating == before else "alarm" if after_alarm != before else "late"
+    street_ours = target12 / street - 1 if street else None
+    out |= {"held": held, "rating": rating, "state": state, "confidence": confidence, "first": c["first"], "families": families,
+            "uncertainty": u, "target": target12, "fair_value": target12, "bear": bear_, "bull": bull_,
+            "price_to_fair": (1 + mr) / (1 + mr + gap_) if 1 + mr + gap_ > 0 else None,
+            "fair_excess": gap_, "expected_return": expected, "excess_return": expected - k["market_return"],
             "market_return": k["market_return"], "dividend_next": dividend, "reverse": rev, "sensitivity": sensitivity(f, k, found),
             "absolute": {"fair_value": absolute, "ratio": ratio if main and k["market"] else None, "gap": absolute_gap,
                          "view": None if absolute is None else judge.view(absolute_gap, u, k["market_return"])},
@@ -605,7 +628,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
                                                                      "street": needs.get("implied_growth_5y")} |
                                      {name: (x.get("needs") or {}).get("implied_growth_5y") for name, x in families.items()}),
             "forecast_growth_5y": ours,
-            "street": seen | {"ours_vs_street": target12 / street - 1 if street else None, "implied": needs},
+            "street": seen | {"ours_vs_street": street_ours, "implied": needs},
             "screening": {kk: f["screening"].get(kk) for kk in ("rating", "fifth", "score_rank", "universe", "in_universe", "reason")}}
     return finish(out)
 
@@ -645,6 +668,16 @@ def show(r: dict) -> str:
     if mk.get("ratio"):
         lines.append(f"  market: value over price {mk['ratio']:.2f} ({mk['valued']} of {mk['members']} members, {mk['covered']:.0%} of "
                      f"their value, snapshot {mk['snapshot']}); the rating sets the stock against it")
+    if r.get("provisional"):
+        lines.append(f"  provisional (暂定): results {r['provisional']['date']} ({r['provisional']['title'] or 'next earnings date'}) after the figures of {r['provisional']['period']}")
+    if r.get("released"):
+        x = r["released"]
+        lines.append(f"  latest results ({x['source']}, released {x['date']}, quarter to {x['period']}): trailing {', '.join(x['figures'])} "
+                     f"from the release; {', '.join(x['doubt'])} stay the filed {x['filed']}'s")
+    if r.get("late"):
+        lines.append(f"  LATE FILING: {r['late']['title']} ({r['late']['date']}), the report isn't filed: no 买入, confidence 低")
+    if r.get("alarm"):
+        lines.append(f"  ALARM{' (' + r['alarm']['was'] + ' changed to ' + r['rating'] + ')' if r.get('held') == 'alarm' else ''}: {judge.alarm_line(r['alarm'])}")
     if r.get("target") is None:
         return "\n".join(lines + [f"  {r.get('reason')}"])
     for x in sorted(r["rows"], key=lambda x: -x["weight"]):
@@ -688,8 +721,6 @@ def show(r: dict) -> str:
                  f"{12 - rm['months']} months (pace {rm['pace'] or 0:,.0f}, pattern {rm['pattern'] or 0:,.0f}): {'OLD' if rm['old'] else 'fits'}" if rm else ""))
     for x in c.get("revenue_rejected") or []:
         lines.append(f"  rejected: {x['source']}'s FY{x['year']} revenue {x['revenue']:,.0f} below the {x['reported']:,.0f} already reported")
-    if r.get("provisional"):
-        lines.append(f"  provisional (暂定): results {r['provisional']['date']} ({r['provisional']['title'] or 'next earnings date'}) after the figures of {r['provisional']['period']}")
     for x in r["acts"]["block"] + r["acts"]["widen"]:
         lines.append(f"  check: {x['check']}: {x['why']}")
     for x in r["tail"]:

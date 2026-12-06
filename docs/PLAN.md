@@ -10,10 +10,21 @@
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
 - **Stages 46-54 (the fix plan from the method review of 2026-12-06): adopted 2026-12-06 and revised the same day
-  after a second review of the plan; stage 46 started.** The review is docs/reviews/REVIEW-2026-12-06.md (findings
+  after a second review of the plan; stage 46 done 2026-12-06 (on its branch, not merged).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
   R1-R12 on research valuation, S1-S6 on the screening). The stages, their models and efforts, and what the revision
   changed are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in each market. Stages 51-52 change the lists; until they are merged the lists stay Buy 20 / Hold 10 / Sell 10. Stage 46
   is a merge point; 47-49 are merged together, then 50-53, then 54.
+
+- **Stage 46: alarms, 暂定 on every path, the latest results, late filings, the research record (R8, R10, R11),
+  2026-12-06.** No valuation method and no list changed. What a research report says now: a target twice the price or
+  more (or half or less) sets confidence 低 and leads page 1 with the decomposition, the base case and the street's figure,
+  and the rating follows the base case (Novo: 持有, was 买入 at +141%); every path carries 暂定; a late NT 10-Q (NVIDIA,
+  2026-12-04) or its HK and CN counterparts blocks a 买入 and says so; a US name's trailing revenue, operating profit and
+  net profit take a quarter released after the filing (NVIDIA's quarter to 2026-10) while the cash flows stay the filed
+  period's. `track` and the back page count how many reports have matured at 3, 6 and 12 months. Not done: CN's 业绩快报
+  and HK have no released-quarter source in the build (the plan's rule: stop there). The rules and the evidence are in
+  "Rating (code)", the record in "Track record". Open: the base case's place in the target is stage 49's; the HK and CN
+  late-notice patterns are tested on titles only.
 
 - **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** All are on main
   (43-45 merged 2026-12-06, with data/history/expect.json and the stage 43-44 backtest files; the files they replaced
@@ -3338,6 +3349,53 @@ the plan left open, each a published default:
 - Takeover, investigation and going-concern flags come from the results review's cache for names it has read (stage
   11 adds the research report's own review); a non-standard CN audit opinion from Eastmoney's opinion field.
 
+- **The guards of stage 46** (code: judge.alarm, judge.follow, judge.late, facts.latest_results, events.is_late).
+  - *The alarm.* A 12-month target at least twice or at most half the price (your words: a target that doubles or halves
+    the price in a year should trigger the alarm; of the 400 largest companies in each market's history frames, the
+    share that rose 100% or more / fell 50% or more in 12 months was US 2.2% / 1.8%, CN 4.6% / 2.9%, HK 4.6% / 4.7%) sets
+    confidence to 低, on every rating, and splits the move by type: profitable operating companies, next 12 months'
+    consensus EPS against the trailing EPS and the forward P/E now and at the target; banks and insurers, book growth
+    (trailing ROE less the payout) and P/B; loss-makers, consensus revenue growth and EV/sales; and the methods that
+    carry the gap. The base case is today's trailing multiple on the driver a year on (trailing P/E on the next 12 months'
+    consensus EPS; P/B on book a year on; EV/sales on the next 12 months' revenue), plus the dividend; the rating and the
+    target follow it through the same table (the level's discount and premium; a quality block still stops a 买入), and
+    the full target is the bull case (the bear case if the alarm was a fall). The base case only confirms or demotes: a
+    买入 or 卖出 the forecast itself carries stays; one that rested on the multiple's move becomes 持有; a 持有 stays 持有
+    (the full target's other gates, the price inside the range or the families in disagreement, are not the base case's
+    to lift: the alarm promotes nothing). The EPS growth is on the consensus's own trailing basis (cons.eps0: adjusted EPS). A base case that is itself twice or half the price stands, with
+    the alarm saying the forecast is the extreme part. No driver (an asset holder): 持有, the target kept as the bull or
+    bear case. `held` is set only when the rating changed. The street's consensus is shown beside ours and triggers
+    nothing (it can be slow to see an impairment; a threshold on it would be an invented rule). Stage 49 decides whether
+    the base case stays as the target's rule. Novo Nordisk on 2026-12-06: target 99.45 (2.4x the price), street 42.75;
+    EPS next 12 months -12% on the trailing (consensus basis), P/E 12.3x now and 29.6x at the target, the own-history P/E
+    carrying 69% of the gap; base case 36.42, 持有 (was 买入), confidence 低.
+  - *暂定 on every path.* judge.release runs at the top of rating.build, so a no-target 持有, a one-family 持有 and a
+    不评级 carry it.
+  - *Late periodic reports.* An NT 10-Q or NT 10-K (US; NT 20-F too), an HK announcement that results will be published
+    late, a CN notice that a periodic report can't be disclosed on time: read from the filing's type or title only
+    (events.LATE), never its text. Until a periodic report is filed on or after the notice (events.FILED; a results press
+    release isn't one), or the statements themselves are filed after it: no 买入, confidence 低, page 1 says why. Evidence
+    (read at the source): Bartov and Konchitchki (2017, Accounting Horizons 31(4), 2,115 first-time late filers; abstract
+    and introduction read) find -2.93% around NT 10-Q notices and -1.96% around NT 10-K notices, a larger fall for firms
+    that miss the grace period, weak operating performance, and returns that keep drifting down after the filing; 86% of
+    notices say the report will come inside the grace period (5 days for a 10-Q, 15 for a 10-K), which is why the rule
+    is not more than no 买入 and low confidence. Alford, Jones and Zmijewski (1994, JAE 17: 229-254, the same notices,
+    1978-85) is cited, not relied on: its abstract couldn't be read (the page was blocked). The HK and CN patterns have no
+    study read here and are saved-title patterns, not verified against a live late notice (CN's 000858 of 2026-04-29 is
+    the one real case in the cache).
+  - *The latest results* (US 10-Q / 10-K filers). When a release exists after the filed statements (judge.release) and
+    Yahoo's trailing series (sources.trailing) has a later period whose own four quarters to the filed period add up to
+    the filed trailing revenue within the cross-check's large gap, the trailing revenue, operating profit and net profit
+    (the EPS follows) take Yahoo's figures; the balance sheet and the cash flows (operating cash flow, capex,
+    depreciation) stay the filed period's (the year-ago revenue and profit are left empty, so the latest growth reads the
+    last fiscal year's, not a 15-month span; the consensus windows still start at the filed period's end, so the first
+    window overlaps the released quarter: a known gap, stage 47 builds the windows again), and page 1 says so and that the free cash flow and the reinvestment ratio are in
+    doubt. The check case: NVIDIA's quarter to 2026-10, revenue $115.8bn (Yahoo's trailing twelve months 361.8bn less the
+    filed 302.97bn, plus the quarter that dropped out, 57.0bn). 暂定 stays until the filing. Not done, and why: CN's 业绩快报
+    isn't read by the build today (Eastmoney's datacenter has it, but it is a new endpoint, so not "a source already
+    read"; stage 46 stops there, rule 11); HK has no trailing-figures overlay (its trailing year is built from the
+    statements table, and Yahoo's HK trailing series was not checked). Both keep their filed statements and 暂定.
+
 #### The analysis in words (DeepSeek, quote-checked)
 - Sources code gives it: the latest annual report's business, MD&A/outlook and risk sections, cut by their standard
   headings (CN CSRC format: 管理层讨论与分析, 核心竞争力, 未来发展展望, 可能面对的风险; US 10-K Items 1, 1A, 7; HK annual
@@ -3416,9 +3474,15 @@ comparisons and the forecast table, charts.py the SVG charts, report.py the repo
   its card (个股报告（11-05）：持有，与本榜不同，原因见该报告).
 
 #### Track record
-- Each research report is logged (date, price, target, rating, expected return); `track` adds a section: after 12
-  months, each rating's return against the index fund, and how often the target was reached. The LLM part can't be
-  backtested (it would know what happened next), so this forward record is the evidence, as for the screening.
+- Each research report is logged (data/research/log.csv: date, price, target, rating, expected return, whether the alarm,
+  a late filing or 暂定 applied, and the consensus year's EPS and revenue); `track` settles each row at 3, 6 and 12
+  months: each rating's return against the index fund (510300 / SPY / 2800.HK with dividends), whether the target's own
+  path (the expected return, in proportion to the months) was closer than an unchanged price, and at 12 months how often
+  the target was reached; and the consensus year's revenue and EPS against the reported ones once Yahoo's annual
+  statements have the year (the consensus' EPS is its own basis, often adjusted; the reported one is diluted EPS). The
+  LLM part can't be backtested (it would know what happened next), so this forward record is the evidence, as for the
+  screening. 17 reports were logged before stage 46 and none had matured at 12 months; nothing is proven until enough
+  have, and `track` and the back page say how many have.
 - The back page sets expectations: analysts' 12-month targets are met at the 12-month mark only about 4 times in 10
   (Bradshaw, Brown and Huang 2013); a rating is a structured view, not a promise.
 
@@ -4134,6 +4198,12 @@ How they run (as stages 32-45's "How they run" above, with these differences):
       - The record's scoring works on a saved log.
     - NVO, LLY and NVDA rebuilt in the worktree, with page 1 read.
     - The closing steps; the merge question; stage 47's card.
+    Done 2026-12-06: the Status entry "Stage 46". (a) judge.alarm, judge.follow, rating.build; (b) judge.release at the
+    top of rating.build; (c) facts.latest_results (US only; CN's 业绩快报 isn't read by the build and HK has no overlay:
+    stopped there as written); (d) events.is_late, events.is_report, judge.late; (e) record.py (3, 6 and 12 months, the
+    forecast year, back_page). Tests: tests/test_stage46.py and the one-family case of test_research_rates.py. Rebuilt
+    here: NVO (持有 from the base case 36.42, was 买入 at 99.45), NVDA (暂定, the late filing and the released quarter
+    named on page 1), LLY (no change: no target, no release).
 
 47. **The DCF on the forecasts, profit to cash, one basis for the rate** (R1, R2, R3).
     First, before any of this stage's results run: **the untouched sample** (the second review's).

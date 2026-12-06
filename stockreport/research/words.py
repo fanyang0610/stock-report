@@ -143,7 +143,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "implied_return": ("本股现价隐含的年回报（绝对估值）", pct(rev.get("implied_return"))),
         "rating_state": ("评级状态", {"unresolved": "方法分歧：各类方法看法相反", "one_family": "只有一类方法，没有独立印证", "no_method": "没有经过检验的估值方法，以现价为最好的估计",
                                      "too_wide": "区间太宽，以现价为最好的估计",
-                                     "inside": "现价在目标区间之内", "blocked": "未通过质量检查，不给买入", "resolved": "各类方法一致"}.get(v.get("state"))),
+                                     "inside": "现价在目标区间之内", "alarm": "目标价过远，评级按基准情形", "blocked": "未通过质量检查，不给买入", "resolved": "各类方法一致"}.get(v.get("state"))),
         "g": ("永续增长率", pct(k.get("g"))),
         "needs_multiple": ("现价需要的第 10 年营收（今天的倍数）" + needs_on, f"{nd['multiple']:.1f} 倍" if nd else None),
         "needs_margin": ("达到这一营收时对应的长期营业利润率", pct(nd["margin"]) if nd else None),

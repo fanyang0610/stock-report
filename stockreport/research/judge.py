@@ -25,10 +25,12 @@ cross-checks voting.
   (0 for a void VIE: the accounts don't separate what isn't run through it; a delisted ADR with an HK line converts
   into it) and the chance of it over the year at which the rating would fall a step."""
 
+import calendar
 import math
 import re
 from datetime import date, timedelta
 
+from stockreport import events
 from stockreport.research import forecasts, value
 from stockreport.research.checks import FINANCIAL
 
@@ -152,7 +154,7 @@ def lag(f: dict) -> dict | None:
     return {"year": y, "price_3m": ret, "revision_3m": now / before - 1, "gap": gap} if far else None
 
 
-NOT_RESULTS = re.compile(r"说明会|說明會|董事會|董事会|会议|會議|利润分配|利潤分配|股息|派息|年報|中期報告")  # an 'earnings'
+NOT_RESULTS = re.compile(r"说明会|說明會|董事會|董事会|会议|會議|利润分配|利潤分配|股息|派息|年報|中期報告|延期披露|推迟披露|无法按期|未能按期|延遲|押後")  # an 'earnings'
 # filing that isn't new results: a results meeting's notice, a board meeting's date, a dividend (events.py's earnings
 # patterns are broad), and HK's annual and interim report documents, which follow the period's results announcement
 # (腾讯's 2025 年報 of 04-09 after its 業績公佈 of 03-18; an HK quarterly report, 比亚迪's 季度報告, is the release itself)
@@ -174,6 +176,132 @@ def release(f: dict, filings: list[dict], today: date) -> dict | None:
     found += [(date.fromisoformat(d), None) for d in (f["consensus"].get("next_earnings") or []) if d]
     found = sorted(((d, t) for d, t in found if after < d <= today), key=lambda z: (z[0], z[1] is None))
     return {"date": found[0][0].isoformat(), "title": found[0][1], "period": x["period"]} if found else None
+
+
+# The alarm (stage 46). A 12-month target at least twice or at most half the price is no central estimate. The
+# threshold is the user's words (2026-12-06: a target that doubles or halves the price in a year should trigger the
+# alarm), and how rare such a move is: of the 400 largest companies in each market's history frames
+# (data/backtest/qvm_<market>.pkl, ret_12m, mcap_rank <= 400, measured 2026-12-06) the share that rose 100% or more /
+# fell 50% or more in the next 12 months was US 2.2% / 1.8%, CN 4.6% / 2.9%, HK 4.6% / 4.7% (HK has survivors only). A
+# central estimate should be extreme less often than outcomes are. The street's consensus is shown beside ours and
+# triggers nothing: it can be slow to see an impairment, and a threshold on it would be an invented rule.
+# The alarm challenges the forecast: the move is split into what the business does (the driver a year on) and what the
+# multiple is asked to do, and the base case carries the multiple unchanged. Stage 49 decides whether it stays.
+ALARM_PRICE = 2.0   # target / price at or above this, or at or below its inverse
+LOSS_KINDS = ("loss_making", "pre_revenue")
+
+
+def alarm(kind: str, target: float, price: float, street: float | None, rows: list[dict], val: dict, cons: dict,
+          dividend: float) -> dict | None:
+    """The alarm's findings, or None below the threshold. The decomposition by type, and the base case: today's
+    trailing multiple applied to the driver a year on.
+    - profitable operating companies: the trailing P/E on the next 12 months' consensus EPS; next year's EPS against the
+      trailing EPS is the business's part; the forward P/E now and at the target is the multiple's.
+    - banks and insurers: book value a year on (the trailing ROE less the payout); P/B now and at the target.
+    - loss-makers: the next 12 months' consensus revenue against the trailing revenue; EV/sales now and at the target.
+    - no such driver (an asset holder valued on its assets): no base case.
+    Also each method's share of the gap between target and price (its weight times its distance from the price, over
+    the target's)."""
+    ratio = target / price
+    if not (ratio >= ALARM_PRICE or ratio <= 1 / ALARM_PRICE):
+        return None
+    ttm, shares, rate = val["ttm"], val["shares"], val.get("fx_quote_to_report") or 1.0
+    ni, revenue = ttm.get("ni"), ttm.get("revenue")
+    gap, base, d = target - price, None, {}
+    if kind in FINANCIAL and (val.get("book_common") or 0) > 0 and ni is not None:
+        roe = ni / val["book_common"]
+        payout = min(val["div_yield"] * val["market_cap_report"] / ni, 1.0) if ni > 0 and val.get("div_yield") else 0.0
+        growth = roe - payout
+        d = {"driver": "book", "growth": growth, "roe": roe, "payout": payout, "now": val.get("pb"),
+             "at_target": val["pb"] * ratio if val.get("pb") else None}
+        base = price * (1 + growth)
+    elif kind not in LOSS_KINDS and (ni or 0) > 0 and (cons.get("ntm_eps") or 0) > 0:
+        eps = cons.get("eps0") or ni / shares  # the consensus's own trailing basis (adjusted EPS: stock pay, amortization)
+        growth = cons["ntm_eps"] / eps - 1
+        d = {"driver": "earnings", "growth": growth, "now": val.get("pe_ttm"), "forward_now": val.get("pe_fwd"),
+             "forward_at_target": val["pe_fwd"] * ratio if val.get("pe_fwd") else None,
+             "at_target": val["pe_ttm"] * ratio if val.get("pe_ttm") else None}
+        base = price * (1 + growth)
+    elif (revenue or 0) > 0 and (cons.get("ntm_revenue") or 0) > 0 and val.get("ev") and val["ev"] > 0:
+        growth = cons["ntm_revenue"] / revenue - 1
+        ev_target = val["ev"] + gap * shares * rate
+        d = {"driver": "sales", "growth": growth, "now": val["ev"] / revenue, "at_target": ev_target / revenue}
+        base = price + val["ev"] * growth / (shares * rate)
+    share = {r["method"]: r["weight"] * (r["target"] - price) / gap for r in rows if r["weight"] > 0}
+    return {"target_over_price": ratio, "street": street, "ours_vs_street": target / street - 1 if street else None,
+            "dividend_yield": dividend / price, "full": target, "role": "bull" if ratio > 1 else "bear",
+            "base": base if base is None or base > 0 else 0.0, "base_extreme": base is not None and not (1 / ALARM_PRICE < base / price < ALARM_PRICE),
+            "methods": sorted(share.items(), key=lambda kv: -abs(kv[1])), **d}
+
+
+def follow(a: dict, was: str, price: float, dividend: float, market_return: float, u: dict, blocked: bool) -> tuple[str, float]:
+    """The rating after the alarm, and the base case's gap. The base case goes through the rating table (view: the same
+    level's discount and premium, the checks' blocks still acting on a 买入) and can only confirm or demote the rating
+    the full target gave: a 买入 or 卖出 the forecast itself carries stays, one that rested on the multiple's move
+    becomes 持有, and a 持有 stays 持有 (the full target's other gates, the price inside the range or the families in
+    disagreement, are not the base case's to lift; the alarm challenges the forecast, it promotes nothing)."""
+    gap_ = gap(a["base"], price, dividend, market_return)
+    seen = view(gap_, u, market_return)
+    seen = "持有" if seen == "买入" and blocked else seen
+    return (was if seen == was else "持有"), gap_
+
+
+def alarm_line(a: dict) -> str:
+    """The alarm's decomposition on one line, for the log and `research --value`."""
+    pct = lambda x: "-" if x is None else f"{x:+.0%}"
+    x = lambda v: "-" if v is None else f"{v:.1f}x"
+    what = {"earnings": f"next-12-month EPS vs trailing {pct(a.get('growth'))}; P/E trailing {x(a.get('now'))}, forward {x(a.get('forward_now'))} "
+                        f"now and {x(a.get('forward_at_target'))} at the target",
+            "book": f"book growth {pct(a.get('growth'))} (ROE {pct(a.get('roe'))} less payout {pct(a.get('payout'))}); P/B {x(a.get('now'))} now "
+                    f"and {x(a.get('at_target'))} at the target",
+            "sales": f"next-12-month revenue vs trailing {pct(a.get('growth'))}; EV/sales {x(a.get('now'))} now and {x(a.get('at_target'))} at the target",
+            None: "no driver to carry forward"}[a.get("driver")]
+    return (f"target {a['target_over_price']:.2f}x the price (street {pct(a['ours_vs_street'])}); {what}; dividend {a['dividend_yield']:.1%}; "
+            f"base case {'-' if a['base'] is None else f'{a['base']:.2f}'}; the gap by method: "
+            + ", ".join(f"{m} {s:.0%}" for m, s in a["methods"] if abs(s) >= 0.05))
+
+
+def late(f: dict, filings: list[dict], today: date) -> dict | None:
+    """A periodic report announced as late and not filed yet (stage 46), read from a filing's type or title
+    (events.is_late), never its text: the notice's date and title. Filed since: a periodic report dated on or after the
+    notice (events.is_report), or the fact sheet's own statements filed on or after it. Until then the figures are the
+    last period's and the company can't be read on its latest results: no 买入, confidence 低.
+    The evidence: companies that file a notice of late filing (Form 12b-25) are weaker. Bartov and Konchitchki (2017,
+    Accounting Horizons 31(4): 2,115 first-time late filers; read at its abstract and introduction) find returns of
+    -2.93% around NT 10-Q notices and -1.96% around NT 10-K notices, a larger fall for firms that then miss the grace
+    period, weak operating performance, and abnormal returns that keep drifting down after the filing: the delay signals
+    poor performance not fully in the price at the announcement. 86% of their notices say the report will come inside
+    the grace period (5 days for a 10-Q, 15 for a 10-K), which is why the rule is no more than 'not 买入, low
+    confidence'. Alford, Jones and Zmijewski (1994, Journal of Accounting and Economics 17: 229-254, 'Extensions and
+    violations of the statutory SEC form 10-K filing requirements', 1978-85) is the earlier study of the same notices;
+    its abstract couldn't be read here (the page was blocked), so it is cited and not relied on. The HK and CN
+    notices have no study read here: the same rule is applied to them for the same reason, a periodic report that
+    isn't out."""
+    market, rows = f["market"], filings or []
+    notices = [r for r in rows if events.is_late(market, r.get("title"))]
+    if not notices:
+        return None
+    n = max(notices, key=lambda r: r["date"])
+    filed = (f.get("latest") or {}).get("notice")
+    if isinstance(filed, str) and filed >= n["date"]:
+        return None
+    if any(r["date"] >= n["date"] and events.is_report(market, r.get("title")) for r in rows):
+        return None
+    return {"date": n["date"], "title": n["title"], "days": (today - date.fromisoformat(n["date"])).days}
+
+
+def forecast_year(f: dict, cons: dict) -> dict | None:
+    """The first fiscal year the fact sheet has no reported figures for and the consensus covers (fiscal years are named
+    by the year they end in, as Nasdaq and Eastmoney name them): its consensus EPS and revenue and their currencies, for
+    the research record to score against the filed figures (record.py). The revenue is None where no source has it."""
+    c, last = f["consensus"], int((f["history"] or [{"period": "0"}])[-1]["period"][:4])
+    eps = {int(y): e for y, e in (c.get("eps") or c.get("eps_yahoo") or {}).items() if e is not None}
+    revenue = {int(y): r for y, r in (cons.get("revenue_years") or {}).items() if r is not None}
+    year = next((y for y in sorted(eps) if y > last), None)  # revenue where a source has it for the year (CN's: none)
+    month = int((f["history"] or [{"period": "0000-12"}])[-1]["period"][5:7])
+    return None if year is None else {
+        "year": year, "end": date(year, month, calendar.monthrange(year, month)[1]).isoformat(), "eps": eps[year], "eps_currency": c.get("currency") if c.get("eps") else f["valuation"]["report_currency"],
+        "revenue": revenue.get(year), "revenue_currency": f["valuation"]["report_currency"]}  # revenue_years is in the report currency already
 
 
 def exposed(f: dict) -> bool:

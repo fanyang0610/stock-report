@@ -73,3 +73,29 @@ def match(market: str, text: str) -> str:
             return kind
     return "other"
 
+
+
+# Late periodic reports (stage 46, PLAN.md "Alarms"), read from a filing's title only, never its text. US: Form 12b-25,
+# whose title is "NT 10-Q: ..." (fetch/filings.us_title). HK: the issuer's announcement that its results will be
+# published late (延遲刊發 ... 業績 / 年報). CN: the notice that a periodic report can't be disclosed on time (延期 /
+# 无法按期 / 未能按期 ... 披露 ... 报告).
+LATE = {"us": r"^NT (10-[KQ]|20-F)\b",
+        "hk": r"(延遲|押後|延期)(刊發|刊登|公佈|公布|發佈|披露)[^，。]{0,30}(業績|年報|年度報告|中期報告|季度報告|財務報表|賬目|帳目)|"
+              r"(業績|年報|年度報告|中期報告|季度報告)[^，。]{0,20}(延遲|押後|延期)(刊發|刊登|公佈|公布|發佈|披露)",
+        "cn": r"(延期|推迟|无法|未能|不能)(按期|如期|及时|在法定期限内)?(披露|公布|发布)[^，。]{0,14}(报告|年报)"}
+# What ends the delay: the periodic report itself (US: the form; CN: the report's own title; HK: the results announcement
+# or the report). Results press releases (an 8-K item 2.02) and forecasts (业绩预告) don't: the 10-Q is what's missing.
+FILED = {"us": r"^(10-[KQ]|20-F|40-F)(/A)?\b",
+         "hk": r"業績公佈|業績公告|全年業績|中期業績|年報|年度報告|中期報告|季度報告|財務報表",
+         "cn": r"(年度|半年度|季度|一季度|三季度|年)报告(（[^）]*）)?$"}
+
+
+def is_late(market: str, title: str) -> bool:
+    """The filing says a periodic report will be filed late."""
+    return bool(re.search(LATE[market], title or ""))
+
+
+def is_report(market: str, title: str) -> bool:
+    """The filing is a periodic report (or, in HK, its results announcement), not a notice of lateness or a forecast."""
+    title = title or ""
+    return bool(re.search(FILED[market], title)) and not is_late(market, title) and not re.search(r"盈利預告|盈利警告|预告|說明會|说明会|摘要", title)

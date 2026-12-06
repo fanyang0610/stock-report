@@ -383,6 +383,7 @@ def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ra
     f = json.loads((Path(__file__).parent / "data/research_report/600519/facts.json").read_text())
     f |= {"built": DAY.isoformat(), "consensus": f["consensus"] | {"target_mean": 1700.0, "analysts": 42}}
     (tmp_path / "facts.json").write_text(json.dumps(f))
+    (tmp_path / "filings.json").write_text(json.dumps([{"date": "2026-11-20", "kind": "earnings", "title": "2026年度业绩快报"}]))  # results since
     price, coe, dividend, solved, needed = f["valuation"]["price"], 0.065, 50.0, [], []
     k = {"cost_equity": coe, "market_return": coe, "base_growth": 0.04, "comparables": {"main": None, "today": None},
          "ebit": 0.6 * f["valuation"]["ttm"]["revenue"]}
@@ -407,6 +408,7 @@ def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ra
     for name, got in {"implied": 0.07, "sensitivity": {}, "base_rates": {}}.items():
         monkeypatch.setattr(rating, name, lambda *a, got=got: got)
     monkeypatch.setattr(rating, "finish", lambda out: out)
+    monkeypatch.setattr(rating.judge, "alarm", lambda *a: None)  # the made-up values here are far from the price (tests/test_stage46.py)
     monkeypatch.setattr(rating.relative, "group_of", lambda f, today: "201+")
     monkeypatch.setattr(rating.combine, "measured", lambda m, *a: (-0.1, 0.0, 0.1, 50))  # every method measured alike
     monkeypatch.setattr(rating.relative, "implied", lambda f, today, near=None: {"reason": "error"})
@@ -414,6 +416,7 @@ def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ra
     solved.clear(), needed.clear()
     monkeypatch.setattr(rating.relative, "implied", lambda f, today, near=None: {"value": 1e6, "low": 9e5, "high": 2e6})
     v, by = rating.build("cn", "600519", DAY), ratio or 1.0
+    assert v["provisional"]["date"] == "2026-11-20" and without["provisional"]["date"] == "2026-11-20"
     roll = 1 + coe - dividend / price  # the regression is a market price: rolled a year, never over the ratio,
     assert v["regression"]["value_12m"] == pytest.approx(1e6 * roll)
     assert v["target"] > without["target"]  # and it takes part in the target, in the market family
@@ -438,10 +441,12 @@ def test_each_figure_of_a_valuation_is_on_its_own_view(monkeypatch, tmp_path, ra
         one = rating.build("cn", "600519", DAY)
         assert (one["rating"], one["state"], one["confidence"]) == ("持有", "one_family", "低") and one.get("target") is None
         assert "给不出目标价" in one["reason"] and one["rows"] and one["street"]["target"] == 1700.0
+        assert one["provisional"]["date"] == "2026-11-20"  # 暂定 on this path too (stage 46: it ran after the return before)
         monkeypatch.setattr(rating.combine, "measured", lambda m, *a: None)  # stage 42b: no method measured for it: the
         none = rating.build("cn", "600519", DAY)  # price is the best estimate, 持有 with low confidence, no target
         assert (none["rating"], none["state"], none["confidence"]) == ("持有", "no_method", "低") and none.get("target") is None
-        assert "以现价为最好的估计" in none["reason"] and compare.lead(none) == [x for x in [compare.price_needs(none)] if x]
+        assert "以现价为最好的估计" in none["reason"] and compare.lead(none) == [x for x in [compare.provisional(none["provisional"], False), compare.price_needs(none)] if x]
+        assert none["provisional"]["date"] == "2026-11-20"
 
 
 def test_the_analysts_comparison_is_on_the_ratings_basis():

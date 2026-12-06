@@ -1,0 +1,64 @@
+{
+ "valuation": {
+  "price": 41.23,
+  "shares": 4414845124.0,
+  "fx_quote_to_report": 6.9018,
+  "market_cap_report": 1256293688107.4204,
+  "ev": 1370297688107.4204,
+  "book_common": 217802000000.0,
+  "pb": 5.7680539577571395,
+  "pe_ttm": 11.100256130728155,
+  "pe_fwd": 12.270833333333332,
+  "div_yield": 0.044967256851806935,
+  "dps_12m": 1.8539999999999999,
+  "ttm": {
+   "ni": 113177000000.0,
+   "revenue": 333650000000.0
+  }
+ },
+ "cons": {
+  "ntm_eps": 23.716447190476188,
+  "ntm_revenue": 314324599398.739
+ },
+ "rows": [
+  {
+   "method": "dcf",
+   "family": "discounted",
+   "weight": 0.09997555919252686,
+   "target": 111.17670387357751
+  },
+  {
+   "method": "pe_own",
+   "family": "own",
+   "weight": 0.48173826856601276,
+   "target": 124.22029975312266
+  },
+  {
+   "method": "pe_peers",
+   "family": "market",
+   "weight": 0.3132807223634174,
+   "target": 57.45991924057103
+  },
+  {
+   "method": "evs_peers",
+   "family": "market",
+   "weight": 0.0,
+   "target": 33.55772739754823
+  },
+  {
+   "method": "regression",
+   "family": "market",
+   "weight": 0.10500544987804299,
+   "target": 99.93102957055889
+  }
+ ],
+ "uncertainty": {
+  "level": "medium",
+  "discount": 0.3,
+  "premium": 0.35
+ },
+ "target": 99.45101298622556,
+ "dividend": 1.5571843528195004,
+ "market_return": 0.08081367916999199,
+ "street": 42.75
+}

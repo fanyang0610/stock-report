@@ -239,6 +239,15 @@ def rating_why(v: dict) -> str | None:
         return v.get("reason")
     if not u:
         return None
+    late = "；另外最新的定期报告未按期披露（见页首），不给买入" if v.get("late") else ""
+    if v.get("alarm"):
+        a, side = v["alarm"], "牛市" if v["alarm"]["role"] == "bull" else "熊市"
+        if a["base"] is None:
+            return f"目标价是现价的 {a['target_over_price']:.1f} 倍，不当作中心估计，又没有经营指标可以推一年，所以持有；完整目标价当作{side}情形" + late
+        return (f"完整目标价 {price(a['full'], q)} 是现价的 {a['target_over_price']:.1f} 倍，不当作中心估计：评级按基准情形"
+                f"（今天的倍数不变，经营指标推一年）{price(v['target'], q)}，所以{v['rating']}；完整目标价是{side}情形" + late)
+    if v.get("held") == "late":
+        return "按估值是买入，但最新的定期报告未按期披露（见页首），报告提交之前不给买入，所以持有"
     if s == "inside":
         return f"现价 {price(v['price'], q)} 在目标区间 {price(v['bear'], q)} 至 {price(v['bull'], q)} 之内，所以持有"
     if s == "blocked":
@@ -282,8 +291,10 @@ def weights(v: dict) -> str:
 def combination(v: dict) -> list[str]:
     """How the target was put together: the families and their weights, the methods left out and why, the state."""
     q = v["currency"]
-    out = [f"12 个月目标价 {price(v['target'], q)}，区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}：各方法一年后的价值"
-           f"按实测误差加权（误差越小权重越大，同一类方法共享一份权重）——{weights(v)}"]
+    out = ([f"完整目标价 {price(v['alarm']['full'], q)}（{'牛' if v['alarm']['role'] == 'bull' else '熊'}市情形，评级和目标价按基准情形）：各方法一年后的价值"
+            f"按实测误差加权（误差越小权重越大，同一类方法共享一份权重）——{weights(v)}"] if v.get("alarm") else
+           [f"12 个月目标价 {price(v['target'], q)}，区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}：各方法一年后的价值"
+            f"按实测误差加权（误差越小权重越大，同一类方法共享一份权重）——{weights(v)}"])
     moved = [r for r in v.get("rows") or [] if r["weight"] > 0 and r.get("uncorrected") and abs(r["target"] / r["uncorrected"] - 1) >= 0.02]
     if moved:  # its median error in companies like it taken out, so its value sits inside its own range
         out.append("偏差校正：每种方法先扣掉它在同类公司上实测的系统性偏差（误差的中位数），再加权——" + "，".join(
@@ -382,7 +393,7 @@ def basis(f: dict, v: dict, index: str) -> list[str]:
     main, u = v["main"], v["uncertainty"]
     out = combination(v)  # the target first: its weights, the methods left out, the families' disagreement
     out += [x for x in (None if needs_first(v) else price_needs(v), path_value(v)) if x]  # lead() has it there
-    out += [provisional(v["provisional"])] if v.get("provisional") else []
+    out += [provisional(v["provisional"], bool(v.get("released")))] if v.get("provisional") else []
     if value.labelled(f) and v["type"] != "pre_revenue":  # the label alone says nothing: the accounts type it
         out.append("名称带 -B/-U 标记（尚未盈利的生物科技）：已有收入，按财务数字分类估值；在研管线本身没有估值，免费数据估不了")
     out += views(v, index)
@@ -414,7 +425,68 @@ GROWTH = ("fast_grower", "loss_making")
 def lead(v: dict) -> list[str]:
     """Page 1's first lines: for fast growers and loss-makers, what today's price needs (the warnings of stages 32-42b
     went with stage 42b's checks: the reliability line is on the back page, RELIABILITY)."""
-    return [x for x in (price_needs(v) if needs_first(v) else None,) if x]
+    prov = provisional(v["provisional"], bool(v.get("released"))) if v.get("provisional") and v.get("target") is None else None  # with a target: basis()
+    return [x for x in (late_line(v), alarm_line(v), released_line(v), prov, price_needs(v) if needs_first(v) else None) if x]
+
+
+def alarm_line(v: dict) -> str | None:
+    """Page 1's alarm (stage 46, judge.alarm): the target is twice the price or more, or half or less. The move is split
+    by type into the business's part and the multiple's, then the base case (today's multiple, the driver a year on),
+    which the rating and target follow, and the methods that carry the gap. The street's consensus is shown, not a
+    trigger."""
+    a = v.get("alarm")
+    if not a:
+        return None
+    q, r = v["currency"], a["target_over_price"]
+    out = [f"目标价警报：各估值方法合起来的 12 个月目标价 {price(a['full'], q)}，{f'是现价的 {r:.1f} 倍' if r > 1 else f'只有现价的 {r:.2f} 倍'}"
+           f"（最大的 400 家公司一年内涨一倍或跌一半的，各约 2%-5%）"
+           + (f"；市场一致目标价 {price(a['street'], q)}，完整目标价比它{'高' if a['ours_vs_street'] > 0 else '低'} {pct(abs(a['ours_vs_street']), digits=0)}" if a.get("street") else "")]
+    out.append({
+        "earnings": f"拆开看：未来 12 个月一致预期每股收益比过去 12 个月 {pct(a.get('growth'), True)}，股息率 {pct(a['dividend_yield'])}；"
+                    f"按未来 12 个月一致预期，现价市盈率 {times(a.get('forward_now'))}，到目标价时 {times(a.get('forward_at_target'))}",
+        "book": f"拆开看：账面价值一年后增长 {pct(a.get('growth'), True)}（净资产收益率 {pct(a.get('roe'))} 减去分红率 {pct(a.get('payout'), digits=0)}），"
+                f"股息率 {pct(a['dividend_yield'])}；市净率现在 {times(a.get('now'))}，到目标价时 {times(a.get('at_target'))}",
+        "sales": f"拆开看：未来 12 个月一致预期营收比过去 12 个月 {pct(a.get('growth'), True)}，股息率 {pct(a['dividend_yield'])}；"
+                 f"企业价值 / 营收现在 {times(a.get('now'))}，到目标价时 {times(a.get('at_target'))}",
+        None: "没有可以向前推一年的经营指标（按资产估值的公司）"}[a.get("driver")])
+    side = "牛市" if a["role"] == "bull" else "熊市"
+    if a["base"] is None:
+        out.append(f"评级持有，置信度低；完整目标价当作{side}情形")
+    else:
+        was = f"（目标价全部成立时是{a['was']}）" if a["was"] != v["rating"] else ""
+        out.append(f"基准情形（今天的倍数不变，经营指标推一年，加股息）：{price(a['base'], q)}，评级和目标价按它，评级{v['rating']}{was}，置信度低；"
+                   f"完整目标价 {price(a['full'], q)} 是{side}情形"
+                   + ("；基准情形本身也在现价的一半以下或两倍以上：预测本身就是极端的，不只是倍数的问题" if a["base_extreme"] else ""))
+    carry = "、".join(f"{NAME.get(m, m)} {pct(x, digits=0)}" for m, x in a["methods"] if abs(x) >= 0.05)
+    return "。".join(out) + f"。目标价与现价的差距来自：{carry}"
+
+
+def released_line(v: dict) -> str | None:
+    """Page 1's latest-results line (stage 46 (c), facts.latest_results): which trailing figures come from a release
+    and which cash flows the missing filing leaves in doubt."""
+    x = v.get("released")
+    if not x:
+        return None
+    names = {"revenue": "营收", "op_income": "营业利润", "ni": "净利润（每股收益随之）", "ocf": "经营现金流", "capex": "资本开支", "da": "折旧摊销"}
+    return (f"最新业绩：{x['date']} 发布了截至 {x['period']} 的季度业绩，过去 12 个月的{'、'.join(names[k] for k in x['figures'])}已按发布的数字"
+            f"（{x['source']} 的滚动 12 个月数据）计算；资产负债表和现金流量仍是截至 {x['filed']} 的已提交报告，"
+            f"{'、'.join(names[k] for k in x['doubt'])}不含最新一季，自由现金流和再投资比例因此存疑；报告提交前评级暂定")
+
+
+def target_name(v: dict) -> str:
+    """What the headline price is: the 12-month target, or, where the alarm found no driver to carry forward, the full
+    target as the bull or bear case (the rating is 持有)."""
+    a = v.get("alarm")
+    return ("牛市情形价（完整目标价）" if a["role"] == "bull" else "熊市情形价（完整目标价）") if a and a["base"] is None else "12 个月目标价"
+
+
+def late_line(v: dict) -> str | None:
+    """Page 1's late-filing line (stage 46, judge.late): the periodic report is announced late and not filed yet."""
+    x = v.get("late")
+    if not x:
+        return None
+    return (f"定期报告未按期披露：{x['date']} 公告“{x['title']}”，报告至今未提交。提交之前不给买入，置信度低；"
+            "迟交的公司业绩通常更差，公告后股价还会继续走弱（Bartov 和 Konchitchki 2017），但多数公司会在宽限期内补交（他们的样本里 86% 的公告这样说），所以只是不给买入")
 
 
 def needs_first(v: dict) -> bool:
@@ -505,10 +577,11 @@ def path_value(v: dict) -> str | None:
     return line + f"。{HISTORY[p['market']]}；同一家公司的几个起点互相重叠，不是独立样本"
 
 
-def provisional(p: dict) -> str:
+def provisional(p: dict, read: bool = True) -> str:
     """Results released after the fact sheet's figures (judge.release): the rating is provisional (暂定)."""
     what = f"{p['date']} 发布了新的业绩（{p['title']}）" if p.get("title") else f"下次财报日 {p['date']} 已过"
-    return f"评级暂定：{what}，本报告的财务数据截至 {p['period']}，早于这次发布；新的定期报告读入后评级会更新"
+    return (f"评级暂定：{what}，本报告的财务数据截至 {p['period']}，早于这次发布；新的定期报告读入后评级会更新"
+            + ("" if read else "；这一季的数字没有读入（构建用到的数据源里没有），估值仍用已提交报告的数字"))
 
 
 def explain(a: dict, f: dict) -> str:
