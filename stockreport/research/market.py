@@ -1,7 +1,8 @@
 """What a market is worth under a company's own rules (stage 39; PLAN.md "Rating"): every member of the day's snapshot is
 valued by the code that values a researched company (rating.setup and rating.methods), and the market's value over
 price is the sum of their values over the sum of their market values. There is no second, simpler set of rules, and
-the discount rate is never solved from prices: a stock is compared with its market in the value (rating.against).
+the discount rate is never solved from prices. Since stage 47 the market's figure is shown beside a stock's own value
+over price (rating's market_view), never divided into its value (stages 39-46 did: rating.against).
 - A member's fact sheet (member) comes from the daily build's tables, so valuing a market takes no request. A US member's
   fiscal years and balance sheet are its own statements as a research report reads them (us.parse_statements, kept by
   the weekly SEC step: sec.STATEMENTS), through the report's own function (sheet.history). The others, and a US filer

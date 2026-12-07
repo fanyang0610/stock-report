@@ -318,10 +318,10 @@ def test_forecast_paths_follow_the_consensus_then_fade():
     p = value.paths(f, k, "ordinary", {"eps": [1.1, 1.21], "revenue": [110.0, 121.0], "eps0": 1.0}, 0.02)
     assert p["growth"][:2] == pytest.approx([0.1, 0.1]) and p["growth"][9] == pytest.approx(0.02)  # without a group: to g
     assert p["growth"][2] == pytest.approx(0.1 - 0.08 / 8) and p["margin"][:2] == pytest.approx([0.15, 0.15])
-    assert p["margin"][2:] == pytest.approx([0.2 - 0.05 * 0.6 ** t for t in range(1, 9)])
+    assert p["margin"][2:] == pytest.approx([0.2 - 0.05 * 0.6 ** min(t, 5) for t in range(1, 9)])  # held from year 5
     rich = f | {"valuation": {"ttm": {"revenue": 100.0, "ni": 20.0, "pretax": 30.0}}}
     high = value.paths(rich, k | {"ebit": 30.0}, "ordinary", {"eps": [2.2], "revenue": [110.0], "eps0": 2.0}, 0.02)
-    assert high["margin"][9] == pytest.approx(0.2 + 0.1 * 0.9 ** 9)  # 10 points above it keep 90% a year
+    assert high["margin"][9] == pytest.approx(0.2 + 0.1 * 0.9 ** 5)  # 10 points above it keep 90% a year, held from year 5
     young = value.paths(f, k | {"ebit": -15.0}, "ordinary", {"eps": [], "revenue": []}, 0.02)  # a trailing loss, whatever its name
     assert young["target_margin"] == 0.1 and young["margin"][4:] == pytest.approx([0.1] * 6)  # industry's, by year 5
 
@@ -336,7 +336,8 @@ def test_consensus_margins_on_the_consensus_basis():
     k = {"ebit": 15.0, "shares": 10.0, "ind_margin": 0.1, "tax_effective": 1 / 3} | KEEP
     cons = {"eps": [1.375, 2.5], "revenue": [110.0, None], "eps0": 1.25, "basis_gap": 2.5}
     p = value.paths(f, k, "ordinary", cons, 0.02, {"central": [0.05] * 10})
-    assert p["consensus_years"] == 1 and p["margin"][0] == pytest.approx(16.875 / 110) and p["growth"][1] == 0.05
+    assert p["consensus_years"] == 1 and p["margin"][0] == pytest.approx(16.875 / 110)
+    assert p["growth"][1] == pytest.approx(0.1 - 0.08 / 9)  # stage 47: the fade, not the comparable companies' mean
     assert p["eps_check"] == [pytest.approx(0.15)]  # the EPS-growth figure, kept as a check
 
 
@@ -357,18 +358,66 @@ def test_trailing_eps_on_the_consensus_basis(monkeypatch):
     assert forecasts.month_end("2026-02") == date(2026, 2, 28)
 
 
-def test_growth_beyond_the_consensus_is_the_comparable_companies():
-    # one revenue consensus year (+20%), profit +30% then +25%: from year 2 revenue grows as the comparable companies'
-    # mean (stage 38), not with profit; its years are theirs from their first; the margin as before
-    f = {"valuation": {"ttm": {"revenue": 100.0, "ni": 10.0, "pretax": 15.0}}, "summary": {}, "history": [{"ebit_margin": 0.2}] * 8}
+def test_growth_beyond_the_consensus_fades_and_the_limits_cap_it():
+    # one revenue consensus year (+20%), profit +30% then +25%: from year 2 revenue growth falls in equal steps from the
+    # last forecast's to g by year 10 (stage 47), not with profit and not the comparable companies' mean; their limits
+    # still cap it; the margin as before
+    f = {"valuation": {"ttm": {"revenue": 100.0, "ni": 10.0, "pretax": 15.0}}, "summary": {}, "history": [{"ebit_margin": 0.2}] * 8,
+         "latest": {"revenue": 100.0, "revenue_prior": 90.0}}
     k = {"ebit": 15.0, "shares": 10.0, "ind_margin": 0.1, "tax_effective": 1 / 3} | KEEP
     c = {"central": [0.09, 0.08, 0.07, 0.06, 0.05, 0.05, 0.04, 0.04, 0.03, 0.03]}
-    p = value.paths(f, k, "ordinary", {"eps": [1.3, 1.625], "revenue": [120.0, None], "eps0": 1.0}, 0.02, c)
-    assert p["growth"] == pytest.approx([0.2] + c["central"][:9])
+    cons = {"eps": [1.3, 1.625], "revenue": [120.0, None], "eps0": 1.0}
+    p = value.paths(f, k, "ordinary", cons, 0.02, c)
+    assert p["growth"] == pytest.approx([0.2] + [0.2 - 0.02 * t for t in range(1, 10)])
     m1 = 15 * 1.3 / 120  # operating income grows with profit in the consensus year, then its gap below the median shrinks
     assert p["margin"][:2] == pytest.approx([m1, 0.2 + (m1 - 0.2) * 0.6])
-    none = value.paths(f, k, "ordinary", {"eps": [], "revenue": []}, 0.02, c)  # no consensus: theirs from year 1, and
-    assert none["growth"] == pytest.approx(c["central"]) and none["margin"][0] == pytest.approx(0.15)  # the trailing margin
+    held = value.paths(f, k, "ordinary", cons, 0.02, c | {"most": [1.1] * 10})  # at most 1.1 times year 1's revenue
+    assert held["growth"][:3] == pytest.approx([0.2, 0.1, 0.0])
+    none = value.paths(f, k, "ordinary", {"eps": [], "revenue": []}, 0.02, c)  # no consensus: from the latest trend (+11.1%)
+    assert none["growth"] == pytest.approx([1 / 9 + (0.02 - 1 / 9) * t / 10 for t in range(1, 11)]) and none["margin"][0] == pytest.approx(0.15)
+
+
+def test_years_with_only_an_eps_forecast_put_revenue_on_the_fade_no_faster_than_the_profit():
+    # two revenue years (+20% in the second), then Nasdaq's EPS: the fade's equal steps from 20% to 4% by year 10 give
+    # 18% and 16%; the profit grows 60% (the fade's 18% stands: a widening margin) then 10% (revenue too); a year with
+    # fewer than MIN_ANALYSTS estimates ends them (backtest/forecast.py `split`)
+    c = {"source": "Nasdaq", "estimates": {"2028": 5, "2029": 4, "2030": 2}}
+    eps = {"2026": 1.0, "2027": 1.5, "2028": 2.4, "2029": 2.64, "2030": 3.0}
+    rev, src = {"2026": 100.0, "2027": 120.0}, {"2026": "Yahoo", "2027": "Yahoo"}
+    forecasts.profit_years(c, eps, rev, src, 0.2, 2026, 0.04)
+    assert rev["2028"] == pytest.approx(120 * 1.18) and rev["2029"] == pytest.approx(120 * 1.18 * 1.10) and "2030" not in rev
+    assert src["2029"] == "Nasdaq EPS (4 estimates); revenue on the fade, no faster than the profit"
+    unset = dict(rev={"2026": 100.0, "2027": 120.0}, src={})
+    forecasts.profit_years(c, eps, unset["rev"], unset["src"], 0.2, 2026, None)  # no stable rate (relative.py's k): none
+    assert set(unset["rev"]) == {"2026", "2027"}
+
+
+def test_a_path_already_past_a_limit_grows_with_its_line_and_isnt_cut_back():
+    line = [0.9 * 1.05 ** t for t in range(4)]  # the analysts' windows end above the line, which grows 5% a year
+    assert value.capped([0.3] * 10, 6, line)[6:] == pytest.approx([0.05] * 4)
+    assert value.capped([0.5] * 10, 7, [1.1, 1.2, 1.3])[7:] == pytest.approx([0.1, 1.2 / 1.1 - 1, 1.3 / 1.2 - 1])  # below: held to it
+
+
+def test_a_slowdown_releases_capital_only_as_far_as_the_record_shows():
+    # net investment over revenue 30%, 25%, 10%, 8%, 20% (2021-2025); growth slowed in 2022 and 2024, when the share
+    # fell 5 and 2 points; the 15-point fall of 2023 came while growth rose, so it doesn't count (stage 47 (d))
+    revenue = [100, 120, 140, 150, 170, 175, 200]
+    equity = [100, 110, 152, 189.5, 206.5, 220.5, 260.5]
+    f = {"valuation": {"balance": {}}, "history": [{"period": f"{2019 + i}-12-31", "revenue": r, "equity": e}
+                                                   for i, (r, e) in enumerate(zip(revenue, equity))]}
+    x = value.released(f)
+    assert x["shares"] == pytest.approx([0.30, 0.25, 0.10, 0.08, 0.20]) and x["years"] == [2021, 2022, 2023, 2024, 2025]
+    assert x["drop"] == pytest.approx(0.05) and x["slowdowns"] == 2 and x["start"] == pytest.approx(71 / 545)
+    assert value.released(f | {"history": f["history"][:5]}) is None  # under 5 years of changes: the rule alone
+    # in the forecast the share falls by at most that a year from the record; the rule takes over above it
+    flat = dcf.fcff(100.0, [0.0] * 10, [0.2] * 10, [0.25] * 10, [1.0] * 10, [0.1] * 10, 0.0, 0.1, [], 0.25, floor=(0.2, 0.05))
+    assert flat["reinvestment"] == pytest.approx([15, 10, 5] + [0] * 7) and flat["rule"] == pytest.approx([0] * 10)
+    grown = dcf.fcff(100.0, [0.3] * 10, [0.2] * 10, [0.25] * 10, [1.0] * 10, [0.1] * 10, 0.0, 0.1, [], 0.25, floor=(0.2, 0.05))
+    share = [r / v for r, v in zip(grown["reinvestment"], grown["revenue"])]  # 30% growth needs more than the record: the
+    assert grown["reinvestment"][:9] == grown["rule"][:9] and share[9] == pytest.approx(share[8] - 0.05)  # rule's, until
+    # growth stops after year 10 (g_term 0): the share then falls by the record's 5 points, not to 0 at once
+    none = dcf.fcff(100.0, [0.0] * 10, [0.2] * 10, [0.25] * 10, [1.0] * 10, [0.1] * 10, 0.0, 0.1, [], 0.25)
+    assert none["reinvestment"] == none["rule"]
 
 
 def test_established_margins_stay():
@@ -407,7 +456,7 @@ def test_margin_gap_kept_net_of_the_market_drift():
     assert fade.margin_kept(m, 5, False, 3, "above", net=False)["median"] == pytest.approx(0.3)
 
 
-def test_a_cyclical_normalized_on_its_capital():
+def test_a_cyclical_normalized_on_its_capital(monkeypatch):
     # 10 years: the return on operating capital (equity + debt - cash - stakes) alternates 10% and 30% (average 20%) at
     # margins of 10% and 30% (average 20%); today's capital 500 (equity 400 + debt 200 - cash 50 - stakes 50): normal
     # operating profit 20% x 500 = 100 on a normal revenue of 100 / 20% = 500, whatever the trailing revenue (1000 at a
@@ -415,20 +464,21 @@ def test_a_cyclical_normalized_on_its_capital():
     h = [{"ebit_margin": m, "revenue": 100.0, "equity": 80.0, "debt": 30.0, "cash": 10.0, "nonop": 0.0,  # capital 100
           "period": f"{2016 + i}-12-31"} for i, m in enumerate((0.1, 0.3) * 5)]
     f = {"history": h, "valuation": {"book_common": 400.0, "ttm": {"revenue": 1000.0, "ni": 300.0, "pretax": 300.0},
-         "balance": {"period": "2025-12-31"}}, "summary": {}, "latest": {"period": "2025-12-31"}}
+         "balance": {"period": "2025-12-31"}}, "summary": {}, "latest": {"period": "2025-12-31"}, "market": "hk"}
+    monkeypatch.setattr(value.growth_model, "economy", lambda area: {"ahead": 0.05})
     k = {"debt": 200.0, "cash": 50.0, "nonop": 50.0, "ebit": 300.0, "shares": 100.0, "ind_margin": 0.1,
          } | KEEP
     nm = value.normal(f, k)
     assert nm["roc"] == pytest.approx(0.2) and nm["capital"] == 500 and nm["ebit"] == pytest.approx(100)
     assert nm["margin"] == pytest.approx(0.2) and nm["revenue"] == pytest.approx(500)
-    # the consensus years are earned as forecast (+20% then +10% on 1000 at 30% and 35%), and the normal year grows as the
-    # comparable companies did, from its first year and matched on size alone: none of their excess is carried on
+    # the consensus years are earned as forecast (+20% then +10% on 1000 at 30% and 35%), and the normal year grows as
+    # its economy (5%: value.ahead), fading to g by year 10 (stage 47): none of the cycle's growth is carried on
     cons = {"eps": [1.2 * 3, 1.32 * 3.5], "revenue": [1200.0, 1320.0], "eps0": 3.0}
     assert value.handover(f, k, "cyclical", cons) == (pytest.approx(500), None, 0)
     p = value.paths(f, k, "cyclical", cons, 0.02, {"central": [0.05] * 7})
     assert p["earned"] == [pytest.approx((1200, 360)), pytest.approx((1320, 1320 * 0.35))]
     assert p["revenue0"] == pytest.approx(500) and p["sales_to_capital"] == pytest.approx(1.0)
-    assert p["growth"] == pytest.approx([0.05] * 7 + [0.04, 0.03, 0.02])  # past their 7 years (HK), in equal steps to g
+    assert p["growth"] == pytest.approx([0.05 - 0.003 * t for t in range(1, 11)])  # the group doesn't set it
     assert p["margin"] == pytest.approx([0.2] * 10)
     # a US filer's equity from a later 10-Q, its cash and debt from the 10-K: the 10-K's equity too (one balance sheet)
     later = f | {"latest": {"period": "2026-06-30"}, "history": h[:-1] + [h[-1] | {"equity": 300.0}]}

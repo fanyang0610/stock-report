@@ -7,13 +7,16 @@ the year's forecast still fits what the company has reported, and the twelve-mon
   Nasdaq's and Yahoo's are averages without any, which the page says.
 - Old: no dated broker since the results, or a remaining part of the fiscal year (the forecast less what is reported)
   outside what companies did (REMAINING). It is marked, never replaced by a guess.
-- Windows: a fiscal year's months follow the reported part of this one, not an even spread."""
+- Windows: a fiscal year's months follow the reported part of this one, not an even spread. The windows start where
+  the trailing figures end (a quarter released after the filing: stage 46's overlay) and run as far as both the
+  revenue and the profit forecasts cover (stage 47): every fiscal year counts, a second one no longer dropped because it
+  covers part of a window. The fiscal years themselves go to value.paths, which carries them past the forecasts."""
 
 import math
 from datetime import date, timedelta
 
 from stockreport.fetch import yahoo
-from stockreport.research import checks
+from stockreport.research import checks, dcf
 from stockreport.signals import MIN_ANALYSTS
 
 MAX_AGE = 180  # days: I/B/E/S's staleness limit
@@ -159,12 +162,18 @@ def forward(by_year: dict, fy_month: int, start: date, offset: int, shape: list[
     return total if months == 12 else None
 
 
+def trailing_end(f: dict) -> str:
+    """The trailing figures' end: a quarter released after the filed statements where its figures replaced the filed
+    ones (stage 46, facts.latest_results), else the statements' latest period."""
+    return ((f.get("valuation") or {}).get("released") or {}).get("period") or f["latest"]["period"]
+
+
 def eps_rows(f: dict) -> list[tuple[str, float]]:
     """The consensus source's reported quarters (its own basis) up to the trailing figures' end, within 20 days."""
     c = f["consensus"]
     rows = ([(r["quarter"], r["eps"]) for r in c.get("actuals") or []] if c["source"] == "Nasdaq" else
             [(r["quarter"], r.get("actual")) for r in c.get("surprises") or [] if r.get("quarter")])
-    end = date.fromisoformat(f["latest"]["period"])
+    end = date.fromisoformat(trailing_end(f))
     return sorted(r for r in rows if (month_end(r[0]) - end).days <= 20)
 
 
@@ -197,7 +206,7 @@ def trailing_eps(f: dict, k: dict) -> tuple[float | None, str]:
     reported = v["ttm"]["ni"] / k["shares"] if v["ttm"].get("ni") is not None else None
     if c["source"].startswith("Eastmoney"):
         return reported, "reported (归母净利润 per share, the consensus's own basis)"
-    end = date.fromisoformat(f["latest"]["period"])
+    end = date.fromisoformat(trailing_end(f))
     rows = eps_rows(f)[-4:]
     if len(rows) == 4 and all(e is not None for _, e in rows) and abs((month_end(rows[-1][0]) - end).days) <= 20 \
             and 250 <= (month_end(rows[-1][0]) - month_end(rows[0][0])).days <= 290:
@@ -231,9 +240,55 @@ def revenue_years(f: dict, k: dict, fy_month: int) -> tuple[dict, dict, list[dic
     return rev, src, rejected
 
 
+def profit_years(c: dict, eps: dict, rev: dict, src: dict, g0: float | None, first: int, stable: float | None) -> None:
+    """The years past the revenue forecasts that only the EPS forecast reaches (Nasdaq's third and fourth), each with
+    MIN_ANALYSTS estimates or more: their revenue goes on the fade (value.growth_path's equal steps from the last
+    revenue forecast's growth `g0` to the `stable` rate by the tenth fiscal year), never faster than their profit grows
+    where it is a profit in both years; their EPS sets the margin. Measured on the analysts' own third revenue year
+    (Eastmoney's, CN and HK; backtest/forecast.py `split`): the median error of its growth 0.009 and the 90th
+    percentile 0.033, against 0.037 and 0.159 for revenue growing as the profit does (net margin held: a margin
+    forecast to widen read as growth, Amazon's 32% for about 14%), and 0.009 and 0.045 for the fade alone (Cambricon's
+    107% for 64%, after a year of 121%). Before stage 47 these years were dropped (stage 23: NVIDIA's second year put
+    50% more profit on base-rate revenue, a 79% margin); here the revenue is the fade's, never the base rates'. In place
+    on `rev` and `src`."""
+    count, run, y = c.get("estimates") or {}, [], first
+    while str(y) in rev:
+        run.append(y)
+        y += 1
+    if g0 is None or stable is None or not run:
+        return
+    last, n = run[-1], len(run)
+    for y in range(last + 1, last + dcf.YEARS):
+        e, p = eps.get(str(y)), eps.get(str(y - 1))
+        if e is None or (count.get(str(y)) or 0) < MIN_ANALYSTS:
+            break
+        g = g0 + (stable - g0) * min((y - last) / max(dcf.YEARS - n, 1), 1.0)
+        if (p or 0) > 0 and e > 0:
+            g = min(g, e / p - 1)
+        rev[str(y)] = rev[str(y - 1)] * (1 + g)
+        src[str(y)] = f"{c['source']} EPS ({count[str(y)]:.0f} estimates); revenue on the fade, no faster than the profit"
+
+
+def label(day: date, fy_month: int) -> int:
+    """The fiscal year a month falls in, named by the year it ends in."""
+    return day.year if day.month <= fy_month else day.year + 1
+
+
+def last_growth(f: dict, rev: dict, fy_month: int) -> float | None:
+    """The last forecast fiscal year's revenue growth: over the year before's forecast, or with one year over the last
+    reported fiscal year's revenue (value.paths fades from it)."""
+    ys = sorted(rev)
+    if len(ys) >= 2 and rev[ys[-2]] > 0:
+        return rev[ys[-1]] / rev[ys[-2]] - 1
+    last = (f.get("history") or [{}])[-1]
+    if ys and last.get("revenue") and last.get("period") and label(fiscal(last["period"]), fy_month) == int(ys[-1]) - 1:
+        return rev[ys[-1]] / last["revenue"] - 1
+    return None
+
+
 def consensus_years(f: dict, k: dict, today: date) -> dict:
-    """The consensus in the reporting currency: EPS and revenue (revenue_years) over the two 12-month windows after
-    the trailing figures end (PLAN.md: years 1-2; their growth is then a true 12 months'), the next 12 months from
+    """The consensus in the reporting currency: EPS and revenue (revenue_years, profit_years) over every 12-month window
+    after the trailing figures end that both cover (their growth is then a true 12 months'), the next 12 months from
     today (the multiples' base), and the analysts' low and high EPS for the first year with a profit. Within a fiscal
     year revenue follows `split`. Profit has its own pattern: where its reported part is on the forecast's basis
     (eps_so_far) and between nothing and the year's forecast, its share of it, in the later years too (one pattern in
@@ -244,6 +299,9 @@ def consensus_years(f: dict, k: dict, today: date) -> dict:
     c, fx, fy_month = f["consensus"], yahoo.load_fx(), fiscal(f["summary"]["fy_latest"]).month
     eps = {y: convert(fx, e, c["currency"], k["currency"]) for y, e in c["eps"].items() if e is not None}
     rev, rev_source, rejected = revenue_years(f, k, fy_month)
+    end = fiscal(trailing_end(f))
+    base = date(end.year + end.month // 12, end.month % 12 + 1, 1)
+    profit_years(c, eps, rev, rev_source, last_growth(f, rev, fy_month), label(base, fy_month), k.get("g"))
     at = progress_year(f, fy_month)
     year, x = at or (None, None)
     rest = remaining(f["market"], x, rev.get(year)) if x else None
@@ -251,8 +309,6 @@ def consensus_years(f: dict, k: dict, today: date) -> dict:
     done = eps_so_far(f, k, year, x) if x and 0 < x["months"] < 12 else None
     own = done is not None and (eps.get(year) or 0) > 0 and 0 < done[2] < eps[year]
     profit, done = (by_month(done[2] / eps[year], x["months"]), None) if own else (shape, done)
-    end = fiscal(f["latest"]["period"])
-    base = date(end.year + end.month // 12, end.month % 12 + 1, 1)
     eps0, basis = trailing_eps(f, k)
     ni0 = f["valuation"]["ttm"].get("ni")
     gap = eps0 * k["shares"] - ni0 if eps0 is not None and ni0 is not None and not basis.startswith("reported") else 0.0
@@ -261,8 +317,10 @@ def consensus_years(f: dict, k: dict, today: date) -> dict:
     out = {"eps": [], "revenue": [], "from": base.isoformat(), "ntm_eps": of_eps(today, 0), "ntm_revenue": of_rev(today, 0),
            "eps0": eps0, "eps0_basis": basis, "basis_gap": gap, "revenue_source": rev_source, "revenue_rejected": rejected, "revenue_years": rev,
            "freshness": c.get("freshness"), "remaining": rest and rest | {"year": year}, "split": how,
-           "split_profit": "own" if own else "reported" if done else "revenue", "reported_months": x["months"] if x else None}
-    for i in range(2):
+           "split_profit": "own" if own else "reported" if done else "revenue", "reported_months": x["months"] if x else None,
+           "fiscal": {"month": fy_month, "shape": shape, "first": label(base, fy_month), "growth": last_growth(f, rev, fy_month)},
+           "eps_years": eps, "estimates": c.get("estimates") or {}}
+    for i in range(dcf.YEARS):  # a window without revenue keeps its EPS (financials'; value.consensus_growth stops there)
         e = of_eps(base, 12 * i)
         if e is None:
             break

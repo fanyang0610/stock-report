@@ -6,6 +6,7 @@ stage's ("after42b"). The values runner imports whichever checkout is first on P
 companies the same way (bench.values_child's loop):
 
     uv run python -m backtest.fresh draw                     # once: data/backtest/bench/sample_fresh42b.csv
+    uv run python -m backtest.fresh draw --seed 47           # stage 47's untouched sample, unopened until stage 49
     STOCKREPORT_DATA=<checkout>/data/backtest/bench/frozen PYTHONPATH=<checkout> uv run python <this file> values --label L
     STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.fresh table|members
 
@@ -28,26 +29,35 @@ OUT = bench.BENCH / "fresh42b"
 LABELS = ("before36", "before42b", "after42b")
 
 
-def draw() -> pd.DataFrame:
-    """Today's scored members held out as companies (bench.held_company), with no line in bench.sample and no issuer of
-    one, the first PER_MARKET of each market by sha256("42b:<market>:<code>")."""
-    s = bench.sample()
+DRAWS = {"42b": "2026-12-03", "47": "2026-12-06"}  # seed: the day of the members' snapshot it draws from
+
+
+def draw(seed: str = "42b") -> pd.DataFrame:
+    """Today's scored members held out as companies (bench.held_company), with no line in bench.sample or an earlier
+    draw and no issuer of one, the first PER_MARKET of each market by sha256("<seed>:<market>:<code>"). From stage 47's
+    draw on, a company with a research report on file (data/research/<market>/<code>, anyone's request) is left out too:
+    it has been looked at (PLAN.md entry 47)."""
+    day, earlier = DRAWS[seed], list(DRAWS)[:list(DRAWS).index(seed)]
+    s = pd.concat([bench.sample()] + [pd.read_csv(bench.BENCH / f"sample_fresh{e}.csv", dtype={"code": str}) for e in earlier])
     org = bench.issuers()
     taken = set(zip(s["market"], s["code"]))
+    if seed != "42b":
+        taken |= {(p.parent.name, p.name) for m in ("cn", "hk", "us") if (bench.DATA / "research" / m).exists()
+                  for p in (bench.DATA / "research" / m).iterdir() if p.is_dir()}
     orgs = {org[k] for k in taken if k in org}
     rows = []
     for m in ("cn", "hk", "us"):
-        snap = pd.read_csv(bench.DATA / "snapshots" / DAY / f"{m}.csv.gz", dtype={"code": str})
+        snap = pd.read_csv(bench.DATA / "snapshots" / day / f"{m}.csv.gz", dtype={"code": str})
         snap = snap[snap["score"].notna()].set_index("code")
         ok = [c for c in snap.index if (m, c) not in taken and org.get((m, c)) not in orgs and bench.held_company(m, c)]
-        ok = sorted(ok, key=lambda c: hashlib.sha256(f"42b:{m}:{c}".encode()).hexdigest())[:PER_MARKET]
+        ok = sorted(ok, key=lambda c: hashlib.sha256(f"{seed}:{m}:{c}".encode()).hexdigest())[:PER_MARKET]
         x = snap.loc[ok]
         rows.append(pd.DataFrame({"market": m, "code": ok, "name": x["name"].values, "group": "fresh", "bucket": "fresh",
                                   "sector": x["sector"].values if "sector" in x else None, "mcap": x["mcap"].values,
                                   "rev_growth": x["rev_growth"].values, "margin": (x["np_ttm"] / x["revenue_ttm"]).values,
                                   "weight": np.nan, "spot": False, "split": "held"}))
     out = pd.concat(rows, ignore_index=True)
-    out.to_csv(bench.BENCH / "sample_fresh42b.csv", index=False)
+    out.to_csv(bench.BENCH / f"sample_fresh{seed}.csv", index=False)
     return out
 
 
@@ -135,7 +145,8 @@ def members() -> str:
 def main(argv: list[str]) -> None:
     cmd = argv[0]
     if cmd == "draw":
-        print(draw()[["market", "code", "name"]].to_string())
+        seed = argv[argv.index("--seed") + 1] if "--seed" in argv else "42b"
+        print(draw(seed)[["market", "code", "name", "sector", "mcap"]].to_string())
     elif cmd == "values":
         values(argv[argv.index("--label") + 1])
     elif cmd == "table":

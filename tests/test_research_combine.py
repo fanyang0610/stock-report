@@ -42,7 +42,7 @@ def test_families_that_disagree_give_a_hold_with_low_confidence(measured):
     assert c["families"]["discounted"]["side"] == "卖出" and c["families"]["market"]["side"] == "买入"
     v = {"currency": "USD", "target": c["value"], "bear": c["low"], "bull": c["high"], "rows": rows, "families": c["families"],
          "state": c["state"], "main": "dcf"}
-    assert any("看法相反" in x and "折现估值（相对大盘）看低于现价" in x for x in compare.combination(v))
+    assert any("看法相反" in x and "折现估值看低于现价" in x for x in compare.combination(v))
 
 
 def test_one_family_alone_never_buys_or_sells(measured):
@@ -176,14 +176,13 @@ def test_each_new_figure_says_its_view_and_date():
             {"method": "pe_peers", "family": "market", "target": 90.0, "low": None, "high": None, "weight": 0.0, "why": "group"}]
     v = {"currency": "USD", "target": 142.5, "bear": 120.0, "bull": 165.0, "rows": rows, "families": {}, "state": "resolved"}
     line = compare.combination(v)
-    assert "折现估值（相对大盘） 25%" in line[0] and "自身历史倍数 75%" in line[0] and "未计入：最接近公司的市盈率" in line[1]
-    assert compare.method_basis(v, "regression") == "市场价格，不除以大盘倍数"
-    assert compare.method_basis(v | {"absolute": {"ratio": 0.8}}, "dcf").startswith("今日为绝对估值，12 个月价值已除以大盘倍数 0.80")
+    assert "折现估值 25%" in line[0] and "自身历史倍数 75%" in line[0] and "未计入：最接近公司的市盈率" in line[1]
+    assert compare.method_basis(v, "regression") == "市场价格" and compare.method_basis(v, "dcf") == "绝对估值，按公布的数字折现"
     home = Path(__file__).parent / "data/research_report/600519"
     f, val = (json.loads((home / n).read_text()) for n in ("facts.json", "valuation.json"))
     keys = words.keys(f, val, {})
-    assert "相对大盘" in keys["target"][0] and "一年后" in keys["target"][0] and keys["price"][0].startswith("现价（20")
-    assert "一年后" in keys["target_range"][0] and "不和大盘对照" in keys["absolute_value"][0] and keys["confidence"][1] == "高"
+    assert "相对大盘" not in keys["target"][0] and "一年后" in keys["target"][0] and keys["price"][0].startswith("现价（20")
+    assert "一年后" in keys["target_range"][0] and "own_ratio" not in keys and keys["confidence"][1] == "高"  # a valuation saved before stage 47
     assert "fair_value" not in keys and "target_vs_street" not in keys
 
 
@@ -251,10 +250,9 @@ def test_page_one_says_why_the_rating_is_what_it_is():
     assert compare.rating_why(v | {"target": None, "reason": "没有经过检验的估值方法"}) == "没有经过检验的估值方法"
 
 
-def test_the_price_needs_are_on_the_ratings_basis():
-    v = {"reverse": {"ratio": 0.47, "needs": [{"multiple": 1.4, "margin": 0.31, "share": 0.6}]}, "methods": {}}
-    assert compare.price_needs(v).startswith("现价需要（和大盘对照后，现价先乘以大盘倍数 0.47）")
-    assert compare.price_needs(v | {"reverse": v["reverse"] | {"ratio": None}}).startswith("现价需要（按绝对估值）")
+def test_the_price_needs_are_on_the_price_a_buyer_pays():
+    v = {"reverse": {"needs": [{"multiple": 1.4, "margin": 0.31, "share": 0.6}]}, "methods": {}}
+    assert compare.price_needs(v).startswith("现价需要：10 年后营收达到今天的 1.4 倍")  # stage 47: no market ratio
 
 
 def test_the_football_fields_labels_end_inside_the_frame():

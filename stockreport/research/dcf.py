@@ -32,7 +32,7 @@ def steps(start: float, end: float) -> list[float]:
 
 def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[float], sales_to_capital: list[float],
          cost: list[float], g_term: float, wacc_term: float, ronic: list[float], tax_term: float, nol: float = 0.0,
-         earned: list[tuple[float, float]] | None = None) -> dict:
+         earned: list[tuple[float, float]] | None = None, floor: tuple[float, float] | None = None) -> dict:
     """Value of the operating assets: ten years of free cash flow to the firm, then the stable period growing at
     g_term (terminal). Reinvestment is next year's revenue change over the sales-to-capital ratio (one year's lag,
     Ginzu's default); in the stable period it is g / the return on new capital of NOPAT: `ronic` for the years excess
@@ -40,7 +40,9 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
     until used. `earned`: the first years' (revenue, operating income) as forecast, while the paths describe a normal
     year (a cyclical's consensus years: their income above or below normal is residual income, Damodaran's
     normalization; the reinvestment and the later years follow the normal path, so a price-driven peak takes no
-    capital it won't keep)."""
+    capital it won't keep). `floor` (start, drop): the reinvestment's share of revenue falls by at most `drop` a year
+    from `start` (stage 47: a slowdown releases capital only as far as the company's own record shows; value.released);
+    `rule`: the sales-to-capital rule's reinvestment beside it."""
     rev = [revenue0]
     for g in growth:
         rev.append(rev[-1] * (1 + g))
@@ -51,7 +53,11 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
         nopat.append(e if e <= 0 or e < left else e - (e - left) * t)
         left = left - e if e < 0 else max(left - e, 0)
     nxt = rev[2:] + [rev_term]
-    reinvest = [(nxt[t] - rev[t + 1]) / sales_to_capital[t] for t in range(YEARS)]
+    rule = [(nxt[t] - rev[t + 1]) / sales_to_capital[t] for t in range(YEARS)]
+    reinvest, prev = list(rule), floor[0] if floor else None
+    for t in range(YEARS if floor else 0):
+        reinvest[t] = max(rule[t], (prev - floor[1]) * rev[t + 1])
+        prev = reinvest[t] / rev[t + 1] if rev[t + 1] > 0 else prev
     shown = rev[1:]
     for t, (r, e) in enumerate(earned or []):
         shown[t], ebit[t], nopat[t] = r, e, e if e <= 0 else e * (1 - tax[t])
@@ -62,7 +68,7 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
         disc.append(factor)
     tv = terminal(rev_term * margin[-1] * (1 - tax_term), g_term, wacc_term, ronic)
     pv = sum(f * d for f, d in zip(flows, disc))
-    return {"revenue": shown, "ebit": ebit, "nopat": nopat, "reinvestment": reinvest, "fcff": flows, "discount": disc,
+    return {"revenue": shown, "ebit": ebit, "nopat": nopat, "reinvestment": reinvest, "rule": rule, "fcff": flows, "discount": disc,
             "terminal_value": tv, "pv_terminal": tv * disc[-1], "pv_flows": pv, "operating": pv + tv * disc[-1]}
 
 

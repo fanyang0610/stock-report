@@ -106,9 +106,6 @@ def street(facts: dict, val: dict) -> list[str]:
     need, rev, kind = st.get("implied") or {}, val.get("reverse") or {}, val["type"]
     out = ["差距：我们的 12 个月目标价 {target}，市场一致目标价 {street_target}，我们相对市场 {ours_vs_street}"]
     counted = any(r["method"] == val.get("main") and r["weight"] > 0 for r in val.get("rows") or [])
-    if counted and (val.get("absolute") or {}).get("ratio"):  # every figure the street's target "needs" is on this basis
-        out.append("大盘对照：我们的折现估值是绝对估值 {absolute_value} 除以大盘倍数 {market_ratio}，卖方目标价没有这一步；"
-                   "下面市场目标价需要的数字，都按我们和大盘对照后的估值来算")
     out.append("方法：我们的目标价是各估值方法按实测误差加权的结果（{weights}），卖方通常以一种方法为主"
                + ("" if counted else "；本股的目标价没有计入折现估值，所以不用它来说明和市场目标价的差距"))
     d = (val.get("methods") or {}).get("dcf") or (val.get("methods") or {}).get("dcf_normal")
@@ -129,7 +126,7 @@ def street(facts: dict, val: dict) -> list[str]:
             (c.get("basis_gap_yahoo") or 0) > 0.2 or (facts["summary"].get("sbc_to_revenue") or 0) > 0.1):
         out.append("口径：市场常用经调整（非 GAAP）利润，不计股权激励（占营收 {sbc_to_revenue}），我们把它算作成本")
     if rev.get("implied_dividend_growth_5y") is not None and kind in ("income", "reit"):
-        out.append(f"股息：{needs_basis(val)}，现价对应未来 5 年股息每年增长 " + "{implied_div_growth}，我们按一致预期的盈利和 5 年派息率")
+        out.append("股息：现价对应未来 5 年股息每年增长 {implied_div_growth}，我们按一致预期的盈利和 5 年派息率")
     out.append("市场一致目标价普遍偏乐观：12 个月到期时，卖方目标价能达到的只有{target_hit_rate}（Bradshaw、Brown 和 Huang，2013）")
     return out
 
@@ -155,6 +152,9 @@ def forecast_notes(cons: dict) -> list[str]:
     if rest and rest["old"]:
         out.append(f"营收预测和已披露的数字对不上，可能偏旧，也可能口径不同：{rest['year']} 财年的预测减去已披露的 {rest['months']} 个月，剩下 {12 - rest['months']} 个月的营收与最近一季的水平和"
                    "去年同期的规律都对不上（历史上约九成的公司年度在这个范围内）。仍用这个预测，没有用其他数字代替。")
+    if cons.get("from"):  # stage 47: the forecast fiscal years, then the fade
+        out.append("现金流折现用一致预期的每一个财年（营收和利润都有预测的财年；只有利润预测、且至少 3 位分析师给出的远期财年，营收按利润的增速、净利率不变），"
+                   "之后营收增速从最后一个预测财年的增速逐年等步降到长期增速（第 10 个财年），再按月份折成从最新财报之后起算的 12 个月。")
     if cons.get("eps") and cons.get("split"):
         why = "" if cons["split"] != "even" else "（没有本财年已披露的数字）" if not cons.get("reported_months") else "（缺少可用的营收预测或去年同期数字）"
         out.append("12 个月预测按财年拆分：营收按" + SPLIT[cons["split"]] + why + {"own": "；利润按已披露的利润占全年预测的比例（以后各年相同）", "reported": "；利润先扣除已披露的部分，其余按营收的比例"}.get(
@@ -177,7 +177,7 @@ def forecast(facts: dict, val: dict) -> dict:
         yr = d["years"]
         rows += [("营业收入", yr["revenue"][:3], "money"), ("营业利润（EBIT）", yr["ebit"][:3], "money"),
                  ("税后经营利润", yr["nopat"][:3], "money"), ("公司自由现金流", yr["fcff"][:3], "money")]
-        if len(eps) >= 2 and yr["nopat"][1] > 0:
+        if len(eps) == 2 and yr["nopat"][1] > 0:
             eps = eps[:2] + [eps[1] * yr["nopat"][2] / yr["nopat"][1]]
     er = m.get("excess_return")
     if er and shares:
@@ -186,10 +186,11 @@ def forecast(facts: dict, val: dict) -> dict:
             book *= 1 + g
             bvps.append(book / shares)
         rows += [("ROE", er["roe"][:3], "pct"), ("每股净资产", bvps, "per")]
-        if len(eps) >= 2:
+        if len(eps) == 2:
             eps = eps[:2] + [er["roe"][2] * bvps[1]]
     if eps:
-        rows.append(("每股收益（第 1-2 年为一致预期）", eps[:3], "per"))
+        n = min(len(cons.get("eps") or []), 3)
+        rows.append((f"每股收益（第 1-{n} 年为一致预期）" if n > 1 else "每股收益（第 1 年为一致预期）" if n else "每股收益", eps[:3], "per"))
     dd = m.get("ddm")
     if dd:
         rows.append(("每股股息", [dd["dividend"] * k.get("fx", 1) * (1 + dd["growth_5y"]) ** i for i in range(3)], "per"))
@@ -198,7 +199,21 @@ def forecast(facts: dict, val: dict) -> dict:
     return {"columns": cols, "rows": rows, "currency": k.get("currency"), "unit": CUR.get(k.get("currency"), ""),
             "consensus": fy, "consensus_currency": c.get("currency"), "source": c.get("source"),
             "analysts": fr["fresh"] if fr.get("status") in ("fresh", "few") else c.get("analysts"),
-            "margin_source": margin_words((d or {}).get("path", {})), "notes": forecast_notes(cons)}
+            "margin_source": margin_words((d or {}).get("path", {})), "notes": forecast_notes(cons) + cash_notes(d)}
+
+
+def cash_notes(d: dict | None) -> list[str]:
+    """From profit to cash (stage 47 (d)): how capacity and the pipeline enter the forecast, and how far a slowdown
+    releases capital (value.released)."""
+    if not d:
+        return []
+    x = (d.get("path") or {}).get("released")
+    rule = (f"营收放缓时投入按公司自己过去 5 年的记录才减少：再投资占营收的比例从近 3 年的 {pct(x['start'])} 起，每年最多降 {pct(x['drop'])}"
+            f"（{'它在增速放缓的年份里降得最多的一年' if x['slowdowns'] else '过去 5 年没有放缓的年份，取它降得最多的一年'}）") if x else \
+        "公司的投入资本记录不足 5 年，再投资只按销售/资本比"
+    return [f"从利润到现金：厂房和设备、营运资本、收购的业务都计入投入资本，再投资 = 下一年营收的增加 ÷ 销售/资本比（{d['sales_to_capital']:.2f}）；{rule}。"
+            "研发、一次买下的在研项目（买下时即费用化）和股权激励都已在营业利润里扣除（按财报口径，一致预期按最近 12 个月的口径差还原），"
+            "所以不重复计算，也不再扣一次股权激励的摊薄。"]
 
 
 def needs(x: dict, main: str, shares: dict) -> str:
@@ -266,7 +281,7 @@ def rating_why(v: dict) -> str | None:
     return f"现价是目标价（扣除一年大盘回报）的 {r:.2f} 倍：买入要在 {buy:.2f} 倍以下、卖出要在 {sell:.2f} 倍以上（价值区间{width}），所以持有"
 
 
-FAMILY = combine.FAMILY_NAMES | {"discounted": combine.FAMILY_NAMES["discounted"] + "（相对大盘）"}
+FAMILY = combine.FAMILY_NAMES
 WHY = {"group": "这一组公司（市场、金融或非金融、规模、盈亏）的误差没有测过，或者太宽、有系统性偏差", "shared": "和主要的折现方法用同一套折现率和预测，不重复计算",
        "margin": "营业利润率太低，市盈率不适用", "margin_high": "营业利润率够高，按市盈率估值，不用营收倍数",
        "type": "这一类型现在不用它",
@@ -320,29 +335,27 @@ def combination(v: dict) -> list[str]:
 
 
 def views(v: dict, index: str) -> list[str]:
-    """The two views of the value (stage 39): as it is, at a rate made only of published figures, and against the
-    market's own value over price; then which one the rating reads and why."""
+    """The value at a rate made only of published figures (stage 39), and beside it, never divided in (stage 47), the
+    market's own value over price under the same rules against the company's."""
     k, q, main = v["inputs"], v["currency"], v["main"]
     judged = f"目标价相对大盘的超额回报 {pct(v['fair_excess'], True)}，{threshold(v)}"
     if main not in ABSOLUTE:
-        return [f"没有可用的折现方法：目标价全部来自市场价格（同类公司今天的价格、自身历史倍数），本来就是相对市场的，不再除以大盘倍数；{judged}"]
-    mk, p, gp, own = k.get("market") or {}, k["premium"], k.get("groups") or {}, (v.get("absolute") or {}).get("fair_value")
+        return [f"没有可用的折现方法：目标价全部来自市场价格（同类公司今天的价格、自身历史倍数）；{judged}"]
+    mk, p, gp = k.get("market") or {}, k["premium"], k.get("groups") or {}
+    own = (v.get("market_view") or {}).get("company")
     r = (v.get("reverse") or {}).get("implied_return")
     span = f"，他同时给出的五种算法在 {pct(p['low'], digits=2)} 到 {pct(p['high'], digits=2)} 之间" if p.get("low") is not None else ""
-    out = [f"{METHOD[main]}的绝对估值（一年后）{price(own, q)}：按要求回报 {pct(k['cost_equity'])} 折现，它是无风险利率 {pct(k['rf'], digits=2)}，加 Damodaran "
+    out = [f"{METHOD[main]}（一年后）{price((v.get('methods') or {}).get(main, {}).get('target'), q)}：按要求回报 {pct(k['cost_equity'])} 折现，它是无风险利率 {pct(k['rf'], digits=2)}，加 Damodaran "
            f"{p['date']} 公布的成熟市场股权风险溢价 {pct(p['erp'], digits=2)}{span}，再加国别风险 {pct(k['crp'], digits=2)}，不从股价倒推；"
-           f"现价隐含年回报 {pct(r) if r is not None else '低于 1%'}"]
+           f"现价隐含年回报 {pct(r) if r is not None else '低于 1%'}；{judged}"]
     if not mk.get("ratio"):
-        return out + [f"大盘的总价值没能算出，现金流折现直接用绝对估值计入：{judged}"]
+        return out
     home = {True: "内地", False: "非内地"}.get(mk.get("china"), "")
     place = MARKET.get(k.get("priced_in"), index)
     group = place + home + {True: "金融股", False: "非金融公司"}.get(mk.get("financial"), "成分股")
-    w = sum(r["weight"] for r in v.get("rows") or [] if r["method"] == main)
-    counted = f"在目标价里占 {pct(w, digits=0)}" if w > 0 else "本股未计入目标价（见上）"
     out.append(f"大盘对照：用同一套规则给{group}逐只估值，总价值是总市值的 {mk['ratio']:.2f} 倍（{mk['valued']} 只，占这一组市值的 "
-               f"{pct(mk['covered'], digits=0)}，{mk['snapshot']} 的数据）。{METHOD[main]}按相对大盘的价值 {price((v.get('methods') or {}).get(main, {}).get('target'), q)}"
-               f"（绝对估值 ÷ {mk['ratio']:.2f}）计，{counted}：目标是跑赢指数基金，而整个市场偏贵或偏便宜、或规则对所有公司共同的偏差，不该让所有股票一起变成买入或卖出。"
-               f"{judged}")
+               f"{pct(mk['covered'], digits=0)}，{mk['snapshot']} 的数据）" + (f"；本股今天的估值是现价的 {own:.2f} 倍" if own is not None else "")
+               + "。这个倍数只作对照，不再除进估值：它不是 1，说明这套规则和市场的定价整体有差距（原因见方法说明），本股的结论要和这个差距一起看")
     if mk.get("financial") is not None and gp.get("financial") and gp.get("other"):
         out.append(f"分组比较：{place}{home}金融股的总价值是总市值的 {gp['financial']:.2f} 倍，{home}其他公司 {gp['other']:.2f} 倍。两组的差距"
                    f"来自市场定价，也来自估值方法（金融股按账面估值），所以本股只和{group}比，不判断哪一组更便宜")
@@ -350,12 +363,9 @@ def views(v: dict, index: str) -> list[str]:
 
 
 def method_basis(v: dict, m: str) -> str:
-    """Which view a method's figures are on (stages 39 and 40): a discounted value stands against the market a year on,
-    a multiple is a market price and is never divided."""
-    ratio = (v.get("absolute") or {}).get("ratio") or ((v.get("inputs") or {}).get("market") or {}).get("ratio")
-    if m in ABSOLUTE:
-        return f"今日为绝对估值，12 个月价值已除以大盘倍数 {ratio:.2f}" if ratio else "绝对估值，没有大盘倍数可对照"
-    return "市场价格，不除以大盘倍数"
+    """Which view a method's figures are on: a discounted value is absolute (stage 47: never divided by the market's
+    value over price), a multiple is a market price."""
+    return "绝对估值，按公布的数字折现" if m in ABSOLUTE else "市场价格"
 
 
 NONE = {"reit": "REIT 的利润含物业重估，不用这个方法", "snapshot": "当天没有可用的市场数据", "accounts": "缺少它要用的账面数字或行业",
@@ -374,7 +384,7 @@ def regression(v: dict) -> list[str]:
     return [f"按账面数字看市场怎么定价（回归）：账面数字相同的{place}，市场今天会给 {price(x['value'], q)}，同组公司（规模、盈亏相近）的股价有一半"
             f"落在 {price(x['low'], q)} 到 {price(x['high'], q)} 之间；一年后约 {price(x['value_12m'], q)}（{price(x['low_12m'], q)} 到 "
             f"{price(x['high_12m'], q)}），按要求回报减股息滚动。口径：用{accounts}解释 {x['members']} 家公司的市值（{x['snapshot']}），本公司各地上市的"
-            f"股票都不参与计算，不用分析师预测；它本来就是市场价格，不除以大盘倍数。范围来自 {x['measured']} 家公司的实测误差。",
+            f"股票都不参与计算，不用分析师预测；它本来就是市场价格。范围来自 {x['measured']} 家公司的实测误差。",
             "它和最接近公司的倍数同属“同类公司今天的价格”一类，按实测误差计入目标价（权重见估值方法表）。它说明市场怎么给类似的公司定价，"
             "不是对回报的预测：用过去的数据检验，它和股价的差距没有预测出之后的回报。"]
 
@@ -514,17 +524,9 @@ def bars_note(f: dict) -> str:
     return f"截至 {day}" if q and day < q["date"] else ""
 
 
-def needs_basis(v: dict) -> str:
-    """Which view the price's own reverse figures are on: against the market, as the rating reads the DCF (the price times
-    the market's value over price: rating.build), or the absolute one where no market ratio could be worked out."""
-    r = (v.get("reverse") or {}).get("ratio")
-    return f"和大盘对照后，现价先乘以大盘倍数 {r:.2f}" if r else "按绝对估值"
-
-
 def price_needs(v: dict) -> str | None:
-    """What today's price needs (comparables.needs), on the rating's own basis (needs_basis; the live test of 2026-12-04:
-    on the absolute view, with the US market worth 0.47 of its price, Apple at a target near its price "needed" 5 times
-    its revenue): year 10's revenue at the forecast's long-run margin and at twice it, each with the share of comparable
+    """What the price a buyer pays needs (comparables.needs; stage 47: no longer the price times the market's value over
+    price): year 10's revenue at the forecast's long-run margin and at twice it, each with the share of comparable
     companies that reached that revenue."""
     rows = [x for x in (v.get("reverse") or {}).get("needs") or [] if x.get("multiple") is not None]
     if not rows:
@@ -534,7 +536,7 @@ def price_needs(v: dict) -> str | None:
     def one(x: dict) -> str:
         return f"{x['multiple']:.1f} 倍、长期营业利润率 {pct(x['margin'])}" + \
             (f"（同类公司里做到这一营收的占 {pct(x['share'])}）" if x.get("share") is not None else "")
-    return f"现价需要（{needs_basis(v)}）：10 年后营收达到{base}的 " + one(rows[0]) + ("；或 " + one(rows[-1]) if len(rows) > 1 else "")
+    return f"现价需要：10 年后营收达到{base}的 " + one(rows[0]) + ("；或 " + one(rows[-1]) if len(rows) > 1 else "")
 
 
 HISTORY = {"us": "美国的历史含后来退市的公司；换了申报编号的公司（如 2015 年的 Google）看起来像被收购，没有计入",
@@ -560,8 +562,8 @@ def path_value(v: dict) -> str | None:
     d = v["methods"][v["main"]]
     q, scale, years = v["currency"], d["target"] / p["mean"], f"{p['starts'][0]}-{p['starts'][1]}"
     tail = f"（第 {p['years'] + 1} 年起按本模型递减）" if p["years"] < 10 else ""
-    line = (f"{METHOD[v['main']]}的期望价值（相对大盘，一年后）{price(d['target'], q)}：历史上规模和增速最接近的 {p['firms']} 家公司（{years} 年起步，越接近权重越大）"
-            f"后来真实走过的 {p['years']} 年营收路径{tail}，按可能性平均；中间一半的路径值 {price(mid[0], q)} 至 {price(mid[1], q)}，"
+    line = (f"{METHOD[v['main']]}的期望价值（一年后）{price(d['target'], q)}：以公司自己的预测路径为中心，历史上规模和增速最接近的 {p['firms']} 家公司（{years} 年起步，越接近权重越大）"
+            f"后来真实走过的 {p['years']} 年营收路径{tail}给出上下的分布和中途失败的可能，按可能性平均；中间一半的路径值 {price(mid[0], q)} 至 {price(mid[1], q)}，"
             f"中位数 {price(p['median'] * scale, q)}" + (f"，最好的 10% 路径占平均值的 {pct(p['top_part'], digits=0)}" if p["top_part"] is not None else ""))
     if d["target"] > mid[1]:
         line += "，少数大赢家把平均值拉到了中间一半之上"

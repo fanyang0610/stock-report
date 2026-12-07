@@ -1,6 +1,8 @@
 """A company's value over the revenue paths comparable companies actually took (research/growth.py), for every type
 valued by a DCF (stage 38; stage 25 did it for fast growers and loss-makers, on size and growth bands). PLAN.md
-"Valuation and target price".
+"Valuation and target price". Since stage 47 the paths are centred on the company's own forecast (the consensus years,
+then the fade: value.growth_path): each comparable window keeps how far it grew above or below the windows' mean, so
+they set the spread (the bear and bull cases) and the chance of failure, not the path.
 - The value is the mean over the paths. A share is worth its expected cash flows, and present values add up, so every
   outcome counts by its chance: the median drops what the few large winners add, and a trimmed mean drops outcomes
   that happen. On the history (backtest/growth.py `average`) the mean revenue of comparable companies comes out at their
@@ -21,10 +23,17 @@ DISTRESS = 0.25  # the sale's proceeds as a share of book operating assets: Damo
 SHOWN = ("market", "firms", "windows", "effective", "thin", "smallest", "largest", "larger", "years", "starts", "failed_share", "limit", "limited")
 
 
-def filled(row: np.ndarray, base: list[float], fixed: int) -> list[float]:
-    """A window's growth on the company's path: its own first `fixed` years (the consensus's), then the window's from
-    its first (it starts where those end: growth.group), then the company's own past the window's data."""
-    return [base[t] if t < fixed or np.isnan(row[t - fixed]) else float(row[t - fixed]) for t in range(dcf.YEARS)]
+def filled(row: np.ndarray, base: list[float], fixed: int, c: dict) -> list[float]:
+    """A window's growth on the company's path: its own first `fixed` years (the consensus's), then from where those end
+    (growth.group) the company's own growth moved by the window's over the windows' mean that year (c["central"]), so the
+    mean of the paths that live is the company's path; held to the limits (value.capped); past the window's data, the
+    company's own."""
+    out = list(base[:fixed])
+    for t in range(fixed, dcf.YEARS):
+        j = t - fixed
+        ok = j < len(row) and not np.isnan(row[j])
+        out.append(float((1 + row[j]) * (1 + base[t]) / (1 + c["central"][j]) - 1) if ok else base[t])
+    return value.capped(out, fixed, c.get("most"))
 
 
 def distress(f: dict, k: dict) -> float:
@@ -41,7 +50,7 @@ def outcomes(f: dict, k: dict, p: dict, ronic: list[float], g: float, cost_shift
 
     def worth(row, shift):
         margin = [x + shift * min(i + 1, value.CONVERGENCE) / value.CONVERGENCE for i, x in enumerate(path["margin"])]
-        return max(value.dcf_value(f, k, path | {"growth": filled(row, path["growth"], fixed), "margin": margin}, p["s2c"], ronic, cost_shift, g)[0], 0.0)
+        return max(value.dcf_value(f, k, path | {"growth": filled(row, path["growth"], fixed, c), "margin": margin}, p["s2c"], ronic, cost_shift, g)[0], 0.0)
     x = np.array([[floor if bad else worth(row, m) for row, bad in zip(c["growth"], c["failed"])] for m in shifts]).ravel()
     return x, np.tile(c["weight"] / len(shifts), len(shifts))
 
@@ -75,7 +84,7 @@ def spread(f: dict, k: dict, parts: list[dict], ronic: list[float], g: float, co
 def multiples(c: dict, base: list[float], fixed: int = 0) -> np.ndarray:
     """Each window's revenue in year 10 over today's (a failed one's counts as 0), its first `fixed` years the
     consensus's; past the window's data, the company's own growth."""
-    grown = np.array([np.prod([1 + g for g in filled(r, base, fixed)]) for r in c["growth"]])
+    grown = np.array([np.prod([1 + g for g in filled(r, base, fixed, c)]) for r in c["growth"]])
     return np.where(c["failed"], 0.0, grown)
 
 
