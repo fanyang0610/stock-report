@@ -8,13 +8,15 @@ nothing is), and neither is called a forecast.
   companies with the same accounts are worth. Four choices differ from theirs, each measured: logs (value over total
   assets on the accounts over assets; in levels 9% of US companies come out at zero or less), no size term and no
   constant amount (two equal companies are worth twice one; the review's size term made its largest companies cheap),
-  the market's own sector, and in Hong Kong the home, as stage 39's groups. Kept: least squares, and each account over
+  a level for Damodaran's industry where it has LEAST members, else for his sector (stage 48; the market's own sector
+  until then), and in Hong Kong the home, as stage 39's groups. Kept: least squares, and each account over
   assets held to the members' 5th and 95th percentile. Financials: price over book on the return on book. A REIT has none
   (they leave SIC 60-69 out; its profit carries revaluations).
 - It is given only to a group whose error was measured and allows it (ERRORS): the limit is a group, never a name.
-- A forward multiple (closest): the median of the CLOSEST companies in its sector of the market that prices it (and, in
-  Hong Kong, its home), by business, growth, margin and size, on one basis for both sides: next 12 months' where both have
-  forecasts, else trailing. Liu, Nissim and Thomas (2002): forward earnings price companies best, and the same industry
+- A forward multiple (closest): the median of the CLOSEST companies of the market that prices it (and, in Hong Kong, its
+  home) in Damodaran's industry where CLOSEST of them have the multiple, else in his sector (stage 48: the market's own
+  labels file tobacco under health care, so Altria and Philip Morris were among Novo Nordisk's ten), by growth, margin
+  and size, on one basis for both sides: next 12 months' where both have forecasts, else trailing. Liu, Nissim and Thomas (2002): forward earnings price companies best, and the same industry
   beats the whole market; Cooper and Lambertides (2023): 10 companies close in growth do as well as the whole industry."""
 
 import math
@@ -104,7 +106,7 @@ def gaps(s: pd.DataFrame, financial: bool, codes=None) -> pd.Series:
     each from a fit without it."""
     x, base = explain(accounts(s), financial)
     y, home = -np.log(base), s["home"].reindex(x.index)
-    sector = None if financial else s["sector"].reindex(x.index)
+    sector = None if financial else level(s).reindex(x.index)
     out = {}
     for c in x.index if codes is None else x.index.intersection(codes):
         rest = x.index != c
@@ -112,6 +114,14 @@ def gaps(s: pd.DataFrame, financial: bool, codes=None) -> pd.Series:
         if m := fit(x[rest], y[rest], at(sector, rest), home[rest]):
             out[c] = float(predict(m, x[~rest], at(sector, ~rest), home[~rest]).iloc[0] - y[c])
     return pd.Series(out, dtype=float)
+
+
+def level(s: pd.DataFrame) -> pd.Series:
+    """Each member's level in the regression (stage 48): Damodaran's industry where LEAST members share it, else his
+    sector; a member he doesn't classify shares one level ("none") with the others he doesn't (fit gives a level only to
+    a label of LEAST members)."""
+    industry, sector = s["his_industry"].fillna("none"), s["his_sector"].fillna("none")
+    return industry.where(industry.map(industry.value_counts()) >= LEAST, sector)
 
 
 def size_group(rank: int, loss: bool) -> str:
@@ -179,22 +189,23 @@ def others(f: dict, today: date) -> tuple[str, pd.DataFrame]:
 
 
 def place(f: dict, s: pd.DataFrame, market: str, today: date) -> tuple[str | None, str | None]:
-    """Its (industry, sector) as the pricing market's members are classed: its own line's there (Alibaba's Hong Kong
-    line, for its US one), else its peer group's; for a stock listed elsewhere without one (a China-based issuer listed
-    only in the US), those of the members in his (Damodaran's) industry."""
+    """Its Damodaran industry and sector (stage 48): its own line's among the pricing market's members (Alibaba's Hong
+    Kong line, for its US one), else its fact sheet's, else for a company he doesn't classify (Novo Nordisk) the most
+    common of his among the members of its own market's peer group (the market's labels say only where to look)."""
     mine = members(market, today)
-    mine = mine[mine.index.isin(lines(f, market))]
+    mine = mine[mine.index.isin(lines(f, market)) & mine["his_sector"].notna()]
     if len(mine):
-        return tuple(mine.iloc[0][["industry", "sector"]])
-    group, dam = f.get("peers") or {}, f.get("damodaran") or {}
-    if market == f["market"]:
-        near = s[s[group["by"]] == group["group"]] if group.get("by") in s else s.iloc[:0]
-    else:
-        near = s[s["his_industry"] == dam["industry"]] if dam.get("industry") else s.iloc[:0]
+        return tuple(mine.iloc[0][["his_industry", "his_sector"]])
+    dam = f.get("damodaran") or {}
+    if dam.get("sector"):
+        return dam.get("industry"), dam["sector"]
+    group = f.get("peers") or {}
+    near = s[s[group["by"]] == group["group"]] if market == f["market"] and group.get("by") in s else s.iloc[:0]
+    near = near[near["his_sector"].notna()]
     if near.empty:
         return None, None
-    industry = None if group.get("by") == "sector" and market == f["market"] else near["industry"].mode().iloc[0]
-    return industry, near["sector"].mode().iloc[0]
+    industry = near["his_industry"].mode().iloc[0]
+    return industry, near.loc[near["his_industry"] == industry, "his_sector"].iloc[0]
 
 
 def amounts(f: dict) -> dict:
@@ -250,11 +261,13 @@ def implied(f: dict, today: date, near: float | None = None) -> dict:
     x, base = explain(pd.DataFrame(own, index=[f["code"]]), financial)
     if near is not None and "lossmaking" in x:
         x["lossmaking"] = float(near)
-    sector = None if financial else place(f, s, market, today)[1]
+    industry, sector = place(f, s, market, today)
+    labels = level(same)
+    sector = None if financial else industry if industry in set(labels) and industry != sector else sector
     if x.empty or (not financial and sector is None):
         return out | {"reason": "accounts"}
     fx, fbase = explain(accounts(same), financial)
-    m = fit(fx, -np.log(fbase), None if financial else same["sector"].reindex(fx.index), same["home"].reindex(fx.index))
+    m = fit(fx, -np.log(fbase), None if financial else labels.reindex(fx.index), same["home"].reindex(fx.index))
     if m is None:
         return out | {"reason": "members"}
     one = lambda t: pd.Series([t], index=x.index)
@@ -294,6 +307,13 @@ def closest(g: pd.DataFrame, me: dict, n: int = peers.CLOSEST) -> pd.DataFrame:
         return g.iloc[:0]
     d = (g["industry"] != me.get("industry")) * peers.OTHER_INDUSTRY ** 2 + sum(peers.gaps(g[c], me[c]) ** 2 for c in use)
     return g.loc[d.sort_values(kind="stable").index[:n]]
+
+
+def first_industry(g: pd.DataFrame, industry: str | None) -> pd.DataFrame:
+    """The pool the closest are taken from: its industry's members where CLOSEST of them are there, else its sector's
+    (stage 48: Damodaran's industry first, then his sector)."""
+    own = g[g["industry"] == industry]
+    return own if len(own) >= peers.CLOSEST else g
 
 
 def measures(s: pd.DataFrame, market: str, kind: str, forward: bool, revenue: pd.Series | None = None) -> pd.DataFrame:
@@ -348,7 +368,7 @@ def multiple(f: dict, k: dict, cons: dict, kind: str, today: date) -> dict | Non
     if s.empty:
         return None
     industry, sector = place(f, s, market, today)
-    s = s[(s["kind"] == "general") & (s["sector"] == sector)]
+    s = s[(s["kind"] == "general") & (s["his_sector"] == sector)].assign(industry=lambda d: d["his_industry"])
     home = value.group_of(f)[1]
     known = cons.get("ntm_eps") if kind == "pe" else cons.get("ntm_revenue")
     if kind == "pe" and known is not None and known <= 0:
@@ -358,7 +378,7 @@ def multiple(f: dict, k: dict, cons: dict, kind: str, today: date) -> dict | Non
         pool = yields(s, market, kind, forward, revenue)
         me = {"industry": industry} | own_measures(f, k, cons, market, kind, forward, today, revenue)
         for g, at_home in ((pool[pool["home"] == bool(home)], home), (pool, None)) if home is not None else ((pool, None),):
-            near = closest(g, me)
+            near = closest(first_industry(g, industry), me)
             if len(near):
                 low, mid, high = (float((1 / near["yield"]).quantile(p)) for p in (0.25, 0.5, 0.75))
                 return {"multiple": mid, "forward": forward, "count": len(near), "names": list(near["name"]), "low": low,

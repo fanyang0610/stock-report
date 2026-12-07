@@ -10,7 +10,7 @@
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
 - **Stages 46-54 (the fix plan from the method review of 2026-12-06): adopted 2026-12-06 and revised the same day
-  after a second review of the plan; stage 46 done and merged into main 2026-12-06, stage 47 done 2026-12-07 (on its branch, not merged).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
+  after a second review of the plan; stage 46 done and merged into main 2026-12-06, stages 47 and 48 done 2026-12-07 (on their branch, not merged).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
   R1-R12 on research valuation, S1-S6 on the screening). The stages, their models and efforts, and what the revision
   changed are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in each market. Stages 51-52 change the lists; until they are merged the lists stay Buy 20 / Hold 10 / Sell 10. Stage 46
   is a merge point; 47-49 are merged together, then 50-53, then 54.
@@ -45,6 +45,31 @@
   missing from our table (stage 48's data check). The reinvestment floor moves values most (Lilly 0.21 of its price
   with it, 0.36 without; members 15-25% lower): its evidence is US capital spending, held through year 8 on fewer
   companies each year (25 at year 8), and untested in CN and HK.
+
+- **Stage 48: multiples that know the outlook, one-offs, types and peers; the pharma data check (R4, R5, R6, R12),
+  2026-12-07.** On the branch with stages 46-47, not merged (47-49 are merged together): no report changes yet.
+  (a) The own P/E's error is explained by the gap between the consensus's growth and its window's beyond stage 42b's
+  fifths in CN only (within them rank -0.25, every fifth the same sign; the US -0.18, HK -0.09; the own P/B none), by
+  the rule named before the run: CN counts it in the gap's middle fifths (value over price 1.18, 1.11, 0.90), the US
+  and HK, and the own P/B everywhere, show it as context. What can't be tested: returns after a dated forecast (the first
+  is 2026-04), and the US's and HK's link through time. (b) A trailing year above the year's forecast by more than the
+  forecasts' spread is investigated from what the filings tag (CN's 非经常性损益, US gains and stake marks, the quarters'
+  pattern, the currency); a found item is restated and named on page 1 (Amazon, from SEC's data: $63.9bn of stakes
+  marked up, its trailing profit $134.8bn to $86.8bn), an unexplained gap lowers the trailing methods' low end (Novo:
+  its DKK 18bn quarter to 2026-03 can't be told from a season in Yahoo's five quarters). On the bench few are explained: revenue triggers are mostly
+  definitions, profit triggers real one-offs no free tag reads in HK. (c) The type reads the lower of the past's and
+  the consensus's growth: 10 of 157 bench companies change type, 9 fast growers to ordinary (Novo, BYD in both
+  markets, Cathay Pacific ...). (d) The closest companies and the regression take Damodaran's industry, then his sector: Novo's ten are
+  drug makers, not tobacco; the closest P/E's error fell in the US (0.26 to 0.22), EV/Sales' rose in HK (0.59 to 0.68).
+  (e) Free and reliable for drug makers: yearly sales by drug in US and 20-F XBRL, US exclusivity (Orange and Purple
+  Books), the pipeline by phase (ClinicalTrials.gov), published success rates; not: realized prices, non-US expiry, CN's
+  trial registry ("Data sources", "Drug makers"). Lilly's capex was under a tag we didn't read: read now ($7.84bn in
+  2025). On the bench 88 of 157 values move, mostly through the peers; 4 ratings move (卖出 to 持有: 002851, 002371, C,
+  JPM). Novo on its live sheet: its full target 83 is twice its price, so stage 46's alarm makes it 持有 on the base
+  case (36.4), confidence 低; that target rests 60% on its peers' P/E while its consensus falls (stage 49's question).
+  Open: the trigger's spread is 0-3% for 9 of the 13 unexplained US names, so revenue defined another way widens
+  their trailing methods' range by its gap (2-11%); utilities' capex
+  tags; the errors measured again for stage 49 (entry 49's note).
 
 - **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** All are on main
   (43-45 merged 2026-12-06, with data/history/expect.json and the stage 43-44 backtest files; the files they replaced
@@ -2242,7 +2267,7 @@ and the target price are code's: DeepSeek is told them and can't change them.
 #### Which playbook: the company's type (code, from data; Damodaran's playbook by life cycle and business)
 | Type | Spotted by | Valuation | Stressed |
 |---|---|---|---|
-| Operating business: ordinary, fast grower (3-year revenue growth of 20% a year or more) or loss-making (a trailing operating loss, or one year's profit that isn't yet a business, value.one_off) | default; one playbook since stage 38, the three names only describe it on the page | the mean of the DCF over comparable companies' actual revenue paths (since stage 25 for the last two, stage 38 for all); cross-check: P/E against its own history and its peers with a trailing operating profit, EV/Sales against peers without | returns on capital, cash conversion; cash runway, path to profit; what the price needs and the base rate |
+| Operating business: ordinary, fast grower (3-year revenue growth of 20% a year or more, and since stage 48 the consensus's next two years' too) or loss-making (a trailing operating loss, or one year's profit that isn't yet a business, value.one_off) | default; one playbook since stage 38, the three names only describe it on the page | the mean of the DCF over comparable companies' actual revenue paths (since stage 25 for the last two, stage 38 for all); cross-check: P/E against its own history and its peers with a trailing operating profit, EV/Sales against peers without | returns on capital, cash conversion; cash runway, path to profit; what the price needs and the base rate |
 | Pre-revenue (biotech) | no revenue, or operating costs over twice the revenue, in a normal year when the trailing one is a one-off (stage 25; the "-B" / "-U" label alone no longer: stage 24) | 不评级: a pipeline can't be valued from free data | cash runway, dilution |
 | Bank | industry | excess-return model on book equity; cross-check: P/B against its history | NIM, bad loans, provisions, capital |
 | Insurer | industry; since stage 21 also an insurance carrier Damodaran files under Financials or not at all (below) | the same excess-return model (embedded value isn't reliably free; said so); cross-check: P/B against its history | solvency, combined ratio, investment yield |
@@ -2301,7 +2326,15 @@ so it was never cyclical): US 2 of 21 (NVIDIA 43% a year on those tables, AMD 30
 and China's solar makers, which Damodaran files under Semiconductor and whose revenue is also a price: a limit,
 stated); with 6-9 years of revenue, the two halves of them, annualized between their centres (a young chip maker
 isn't a mature business either: 寒武纪 55% a year, 海光 74%), and with fewer the company stays cyclical; fast grower: 3-year revenue growth of 20% a year or more (Lynch's fast growers
-grow 20-25% a year, "One Up on Wall Street"); income: Damodaran's Utilities, or a 5-year payout of 60% or more (well
+grow 20-25% a year, "One Up on Wall Street"); since stage 48 (finding R12) the fast-grower, cyclical-growth and
+cyclical-loss tests read the lower of the past's growth and the consensus's next two years' revenue growth (signals.
+MIN_ANALYSTS or more analysts; value.typing_growth, forecast_growth), the past alone without the consensus. A type names
+a rate the company keeps up (Lynch: a fast grower that slows becomes another kind of company), and only the record and
+the outlook together show one: a turned outlook (Novo Nordisk: 20% a year over 3 years, the consensus 1% a year) and a
+past spike the analysts don't carry forward stop the name, while an upturn not yet in the record waits for it, as the
+DCF reads the forecasts year by year whatever the type (stage 47) and the type only names the company and chooses a
+cyclical's normalization. On the bench 10 of the 157 companies valued change type, 9 from fast grower to ordinary
+(BACKTEST.md section 48); income: Damodaran's Utilities, or a 5-year payout of 60% or more (well
 above the CSI 300's and S&P 500's ~35-40%: a company that pays out most of its profit) with 5-year revenue growth
 below the market's median company's over the latest 5-year window of our history tables (CN 6.7% in 2020-2025); else
 ordinary. The 60% is also a judgement of "most of its profit". Since stage 21 an A+H issuer's lines take one type
@@ -2662,6 +2695,37 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
   report says).
 
 #### Valuation and target price (code)
+- **Since stage 48: a trailing year above the year's forecast is investigated, never assumed a one-off** (finding R5;
+  research/oneoff.py; BACKTEST.md section 48).
+  - *The trigger:* the trailing revenue or profit above the consensus for the fiscal year under way by more than the
+    forecasts' own spread: Yahoo's high EPS over its mean for that year (the only spread the free sources give; revenue
+    takes the same share). Novo Nordisk: DKK 333.7bn trailing against 311bn, a spread of 4.9%.
+  - *What code reads, in order:* a forecast in another currency than the report (compared at today's rate, and said);
+    CN's 非经常性损益 (the trailing profit less the trailing 扣非 profit); the gains a US 10-Q or 10-K tags (sales of
+    assets and businesses, listed stakes marked to market, unlisted ones written up: us.UNUSUAL), net, after the marginal
+    tax rate (restructuring and
+    impairments are named only: they lower the profit, so they can't explain one above the forecast); the quarters'
+    pattern: a quarter of the last four above the median of the others by more than the spread, where the same quarter
+    a year before is listed and wasn't (else it is the season, or can't be told from one: Yahoo's five quarters test
+    only the latest; CN's statements give eight), is the item, at the trailing gross margin after tax (a rebate
+    reversal or a licence fee has no cost, so this leaves part of such an item in the profit rather than take out more
+    than the quarter shows).
+  - *What follows:* where an item is found, the trailing revenue, operating and net profit are restated without it (the
+    reported ones kept; the items are apart, so a gain and a quarter both come off the profit) and page 1 names it (一次性项目核查); where none is found, page 1 shows the gap, and the methods on
+    trailing figures (the own P/E, the regression, a closest multiple on trailing figures; not the own P/B: the book
+    moves little with one year) take it in their range:
+    their low end falls by the gap. The forecasts and the DCF, which read the forecasts, are untouched.
+  - *On the bench* (development and spot companies, frozen 2026-11-30): CN 1 restated (招商银行's 非经常性损益), 24 none,
+    26 without a spread (Yahoo has no year for most CN names); Hong Kong 6 unexplained, 24 none, 17 without; the US 13
+    unexplained, 1 currency, 34 none, 11 without. Revenue triggers are mostly revenue defined another way by the
+    analysts (Blackstone, Dominion, S&P Global: 2-11% above, on spreads of 1-5%); profit triggers are mostly real one-offs
+    the frozen sheets can't explain: Zoom's tax benefit (+144%; no tag read), Amazon's Anthropic stake (+60%; the frozen
+    sheets predate the tags: run on SEC's data through us.latest, the $63.9bn of stakes marked up over the year to
+    2026-09 restate its trailing profit from $134.8bn to $86.8bn), 三生制药's licence fee (+224%) and 长和's disposals (+52%) (Hong Kong has no tagged source). Novo Nordisk on
+    its live sheet: its quarter to 2026-03-31 is DKK 18.0bn over the others' median (the rebate reversal), but Yahoo's
+    five quarters don't list the quarter a year before, so it can't be told from a season and isn't restated (the stage
+    review's finding: a first version restated it); its gap (revenue +7%, profit +11%, spread 4.9%, the forecast in
+    USD) is shown and widens the trailing methods' range.
 - **Since stage 47: one basis for the rate** (R3; research/rating.py, compare.py, words.py; BACKTEST.md section 47).
   The DCF's cash flows follow the analysts' forecasts ("Forecast", Since stage 47), as the implied premium assumes (it is
   solved on the index's cash flows from analysts' estimates), so the market ratio leaves the value, the ranges, the
@@ -2742,8 +2806,13 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
       the smaller companies look cheap: companies beyond the 200th come out 0.34 (US), 0.38 (CN) and 0.58 (Hong Kong) too high
       in logs in the published form today, and 0.06, 0.07 and 0.09 in this one. The review's prototype had a size term, which is why its largest companies were far too low:
       without it the ten largest's bias goes from -0.99 to -0.15 in the US, -1.15 to +0.20 in CN and -1.11 to -0.44 in Hong
-      Kong (3-4 companies each). (3) **The market's own sectors** (Liu, Nissim and Thomas: the same industry beats the whole market):
-      an error of 0.40, 0.43 and 0.40 today in the US, CN and Hong Kong, against 0.44, 0.50 and 0.45 without them. (4) **The home in Hong
+      Kong (3-4 companies each). (3) **Damodaran's industries** (Liu, Nissim and Thomas: the same industry beats the whole market):
+      until stage 48 the market's own sectors (an error of 0.40, 0.43 and 0.40 today in the US, CN and Hong Kong, against 0.44,
+      0.50 and 0.45 without them); since stage 48 (finding R6) a level for his industry where it has 10 members or more, else
+      for his sector, and one for the members he doesn't class (relative.level). The median error moved from 0.40, 0.45 and 0.39
+      today (US, CN, HK non-financials) to 0.40, 0.43 and 0.44, and on past dates from 0.42, 0.41 and 0.53 to 0.41, 0.40 and
+      0.54 (BACKTEST.md section 48): one classification for every market, close to the markets' own (stage 40 found the two
+      about equal, stage40_classes.md), with Hong Kong a little worse today; its groups' limits are measured again for stage 49. (4) **The home in Hong
       Kong**, as stage 39's groups. Theil-Sen (the paper's second estimator) and the 1st and 99th percentiles (Hou and others') move the median error by 0.02 or
       less, so the paper's least squares and 5th and 95th stay. Gross profit helps the US on past dates and hurts CN today, and a fifth of past US
       companies don't report it; dividends aren't in CN's and Hong Kong's past frames (in the paper they made the signal worse).
@@ -2778,16 +2847,21 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
   - **The closest companies' multiple** (relative.multiple) replaces the industry's (value.peer_medians is gone), as the
     same cross-check, or a stand-in main method when a DCF is worth 0. An operating business's multiple is P/E with a
     trailing operating profit and EV/Sales without, as before (entry 41 decides the step at a profit of 0).
-    - *Which companies:* the 10 nearest in the same sector of the market that prices it (and, in Hong Kong, of its home; the other home
-      joins only when its own has fewer than 10), by business (its industry; another counts as 20 percentile points), growth, margin and size, as percentile
+    - *Which companies:* the 10 nearest of the market that prices it (and, in Hong Kong, of its home; the other home
+      joins only when its own has fewer than 10) in Damodaran's industry where 10 of them have the multiple, else in his sector
+      (since stage 48, finding R6: the market's own sectors filed Altria and Philip Morris under health care beside Novo
+      Nordisk; relative.first_industry), by business (his industry; another counts as 20 percentile points), growth, margin and size, as percentile
       gaps squared (stage 37's distance). Growth is the consensus EPS's a year, over the forecast years the daily table has (3; Hong
       Kong's 2) on both sides (EV/Sales: the revenue's), else the last year's; a company in the daily table is measured by its own row there, as the
       others are (the first version took the company's growth from its fact sheet, another definition: the stage review); the margin the operating one (EV/Sales: the gross one); the
       size sales, because a market value would choose the peers by the price being tested. The company's own lines are left out, a
       measure it lacks isn't counted and a peer without one that is counted is left out. Fewer than 10: no multiple
-      (two CN checks the old rule gave, on 6 and 2 usable companies, are gone). A US line of a China-based issuer takes its own
-      Hong Kong line's sector, else that of the members in Damodaran's industry: he classes none of the 11 such companies in the US
-      list, and without the first Alibaba had no check. Pinduoduo, listed only in the US, still has none.
+      (two CN checks the old rule gave, on 6 and 2 usable companies, are gone). Its industry and sector are its own line's
+      among the pricing market's members (a US line of a China-based issuer: its Hong Kong line's; he classes none of the 11
+      such companies in the US list), else its fact sheet's, else, for a company he doesn't class (Novo Nordisk), the most
+      common of his among the members of its own market's peer group (relative.place). On the development rows the
+      closest P/E's median error moved from 0.26 to 0.22 in the US and stayed at 0.30 in CN and Hong Kong; EV/Sales' from
+      0.38 to 0.39 (US), 0.38 to 0.39 (CN) and 0.59 to 0.68 (Hong Kong), today (BACKTEST.md section 48).
     - *Sources:* Liu, Nissim and Thomas (JAR 2002, its text and tables but for the end of appendix B read): forward earnings price companies best (half
       within 16% of the price), sales worst, EV worse than price for sales, and the same industry beats the whole market. Cooper and Lambertides (2023, read in full but for two of their regression tables' figures): 10 companies in the industry with the
       closest growth do as well as all of it, fewer have more very large errors, and five do as well when their growth is within a
@@ -2894,38 +2968,38 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     that year. The 3 times is code's reading.
 
 #### Rating (code)
-**Since stage 42b: the own P/E is read by its profit's growth; financials' types follow one rule** (findings V7 and V9,
+**Since stage 42b, revised in stage 48: the own P/E is read by its outlook; financials' types follow one rule** (findings V7 and V9,
 found by stage 42; research/combine.py, facts.py, market.py; measured by backtest/combine.py `own_growth` and
 backtest/relative.py `groups`, BACKTEST.md section 42).
-- **The own P/E's error is measured by the profit's growth, not by size.** Stage 42 found its error (ln of its value over
-  the price) growing with the profit's growth over the years before, on development and held-out rows alike: the past
-  multiple priced growth that is now in the profit, so the method counts it twice. What the published own-history
-  methods offer: a growth-adjusted multiple (PEG), a forward profit at the forward multiple's history, or measuring the
-  multiple against the fundamental that moves it. Damodaran's slides on earnings multiples (read in full) say a PEG
-  doesn't neutralize growth (the link is not linear; "pricing malpractice" to assume it does) and that a multiple can't
-  be compared without knowing how it moves with its fundamentals; a forward multiple's history needs dated forecasts,
-  which start in 2026 here (not measurable). So, as stage 40 did for the regression's growth fifths, the error is
-  measured by the fundamental: the profit now over the median of the positive trailing profits in the 60 months its
-  median P/E is taken from (at least 36; combine.window_ratio), the same months the multiple reads. On the development
-  rows it explains the error better than the 5-year growth stage 42 measured (rank +0.55, +0.56, +0.66 in CN, HK and the
-  US, against +0.55, +0.49, +0.49) and exists for every row with an own P/E (a loss five years before gives no growth
-  rate). Each market's fifths (CUTS: 0.99/1.17/1.40/1.78 CN, 0.82/1.04/1.25/1.63 HK, 0.95/1.11/1.32/1.74 US, both forms)
-  replace the size groups for the own P/E, with the limits as before. The fastest fifth fails in every market (1.55-1.74
-  times the price on development), the slowest in HK and the US (0.63-0.72), HK's fourth (1.38), US and HK financials'
-  third and fourth; what counts: CN 1-4, HK 2-3, the US 2-4, HK and US financials 1-2. Within a fifth the size groups
-  barely differ and the middle halves are narrower than the size groups' (half-range: a median of 0.17 against 0.24),
-  so the size groups go for this method. A research report reads the fifth from its fiscal years: each of the last 60
-  month ends takes the year then public (90 days after its end, as sheet.own_multiples), the trailing profit over their
-  median (rating.own_growth); the measurement read the snapshots' trailing profits, so a report's ratio moves in yearly
-  steps where the measurement's moved by quarter: on the frozen sheets the two put a company in the same fifth 57-70% of
-  the time and within one 86-94% (21 of the 27 fastest by the measurement are fastest in the report); the live
-  snapshots, kept from 2026-10, will give the measured ratio itself once 60 months exist. A fifth that doesn't count shows the own P/E with the reason (增长:
-  "现在的利润和它过去 5 年的利润相比变化太大……"). The own P/B is unchanged: its error moves a third as much with the book's
-  growth (rank +0.09 to +0.21), within its groups' middle halves; slicing it by fifths would fail HK's groups on HK's
-  2020-22 de-rating, not on growth. Spot checks (not rules): NVIDIA, Amazon, Eli Lilly, Microsoft, Salesforce and
-  TSMC are in the fastest fifth (ratios 1.96-6.48), so their own P/E no longer counts; NVIDIA, Amazon, Eli Lilly and
-  TSMC have no other measured method (the US's 50 largest: entry 41's note), so they are 持有 without a target (below). Novo Nordisk (1.35) is in the fourth fifth: its P/E fell from 37 to 11 with its price, not with its
-  profit, which no growth measure catches; it stays 买入 on its own P/E and the closest companies'.
+- **The own P/E's error is read by the outlook (stage 48; the rule of stage 42b, by the profit's growth alone, is in
+  docs/archive/METHOD-BEFORE-48.md).** Stage 42b measured the error (ln of the 5-year median P/E over today's) by the
+  profit now over the median profit of the months the median reads (the window ratio): the past multiple priced growth
+  that is now in the profit. Finding R4 (REVIEW-2026-12-06): it priced the growth the company had then, so what matters
+  is whether the growth ahead resembles it. Stage 48 measured the gap between the two (backtest/outlook.py `own`;
+  BACKTEST.md section 48): the consensus's growth, ln(the second forecast year's EPS / the trailing EPS) a year to that
+  year's end (signals.MIN_ANALYSTS or more estimates), less the window's, ln(window ratio) / 2.5 (its median sits about
+  30 months back). Rows: CN's development companies at each month end from 2026-04 to 2026-09 (the brokers' archive's
+  dated forecasts) and the frozen 2026-11-30; the US's and Hong Kong's at 2026-11-30 only (no dated forecasts before
+  2026-10). The gap explains the error (rank -0.51 CN, -0.56 US, -0.53 HK; the window ratio alone +0.53, +0.68, +0.73);
+  the question was whether it explains it **beyond stage 42b's fifths**. The rule, named before the measurement ran:
+  count the own P/E by the gap's fifths in a market only where, within the window's fifths, the gap's rank correlation
+  with the error has one sign in at least 4 of 5 fifths and is at least 0.2 in size pooled, and a gap fifth passes stage
+  40's limits; else show it as context and count it nowhere. CN passes (every fifth negative, pooled -0.25); the US
+  doesn't (-0.18, 4 of 5) nor Hong Kong (-0.09, 3 of 5), and the own P/B's error has no link anywhere (pooled -0.15 to
+  -0.01). So:
+  - CN: the own P/E counts in the gap's fifths 2-4 for non-financials (bounds -0.017, 0.089, 0.212, 0.412: the
+    forecast near its window's growth; median value over price 1.18, 1.11, 0.90) and the 2nd for financials. The
+    slowest fifth is biased (1.40: a past the analysts don't carry forward still looks cheap on its own history) and the
+    fastest too (0.62, half-range 0.76). A company without MIN_ANALYSTS forecasts isn't counted (its gap can't be read).
+  - The US and Hong Kong (the own P/E) and every market (the own P/B): shown as context with the reason (只作参考),
+    counted nowhere. Their 12-month link didn't hold out anywhere either (BACKTEST.md section 41). This takes the own
+    P/B out of banks', insurers', brokers' and holdings' ranges: their target rests on the excess-return model (C and
+    JPM, 卖出 on their own P/B against it, are now 持有).
+  - What can't be tested: whether a gap-conditioned own P/E predicts returns (no outcome exists after a dated forecast:
+    the earliest is 2026-04), and the US's and HK's link through time (one date). The measurement says only that the gap
+    removes the own P/E's bias where it passes.
+  - A research report reads its gap the measurement's way (rating.own_outlook): the forecast from its line's row in the
+    pricing market's snapshot, the window from its fact sheet (stage 42b's yearly steps).
 - **One rule types a listing, for its report and for its market's members** (facts.kind_of, which market.form calls):
   a bank or an insurer is what the market's own class says where it has one (the US: SEC's SIC, 60 depository
   institutions and 63 insurance carriers; HK: the industry type's 金融-银行 and 金融-保险; CN: the statements' template,
@@ -2958,8 +3032,8 @@ backtest/relative.py `groups`, BACKTEST.md section 42).
   non-standard audit opinion or a hard red flag, no revenue to value, no method computed, missing data. On the
   development bench 不评级 falls from 20 to 4 (27 to 5 with the spot checks: NVIDIA, Amazon, Eli Lilly, TSMC, Palantir,
   Micron, Snowflake ...); no 买入 or 卖出 changes.
-- **An own history on today's basis:** a sheet's own P/E and P/B count only where its last month's P/B is within a
-  factor of 2 of today's (rating.own_basis): the book moves little in a few months, so a larger gap says the history's
+- **An own history on today's basis:** a sheet's own P/E and P/B are shown (and the P/E counted, in CN since stage 48)
+  only where its last month's P/B is within a factor of 2 of today's (rating.own_basis): the book moves little in a few months, so a larger gap says the history's
   share count or book isn't today's (Credicorp's fiscal years carry 15 million shares against 79 million listed). The
   measurement read the snapshots' own multiples, not the sheets', so no constant changes.
 - **The street's "needs"** (what our discounted method would need to reach the street's target, and the market-ratio
@@ -4365,6 +4439,12 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     - The bench before and after, with the companies that change and why.
     - The data check's findings are written.
     - The closing steps; stage 49's card.
+    Done 2026-12-07: the Status entry "Stage 48". (a) the own P/E counts in CN by its outlook's gap (combine.GAP_CUTS,
+    outlook, gap_fifth; rating.own_outlook), the US's and HK's and every own P/B are context (combine.CONTEXT); (b)
+    research/oneoff.py, us.UNUSUAL, compare.one_off_line; (c) value.forecast_growth, typing_growth in kind_of and
+    cycle_share; (d) relative.level, place, first_industry, the closest by his industry; (e) "Data sources", "Drug
+    makers", and Lilly's capex tag (fetch/sec.py). Measurements: backtest/outlook.py; BACKTEST.md section 48; tests:
+    tests/test_stage48.py, test_research_combine.py, test_research_relative.py.
 
 49. **Intrinsic value and the 12-month target; every large company rated** (R7, R8, R9, S6).
     - **First (stage 47's note):** combine.SPREADS still holds stages 41-42b's errors for the discounted method,
@@ -4373,6 +4453,18 @@ How they run (as stages 32-45's "How they run" above, with these differences):
       combination stays takes those. Also stage 47's: which riskless rate a CNY reporter priced in Hong Kong takes
       (its cash flows' currency's, as now, or the HKD rate its buyers hold: China-based non-financials 1.73 of their
       price against 1.11; BACKTEST.md section 47 (e)), measured against outcomes before it is chosen.
+    - **Stage 48's note:** the errors measured again with Damodaran's industries, not installed (rule: stage 49 sets
+      the combination's errors): the regression's (data/backtest/bench/stage48_groups.md, stage48_regression_errors.csv.gz)
+      and the closest companies' and discounted method's (stage48_errors.csv.gz, stage48_spreads.md; that file's pe_own
+      rows are stage 42b's window fifths measured again, superseded: the own P/E's CN constants by its outlook's gap are
+      installed). Now that the own P/B counts nowhere, banks', insurers', brokers' and holdings' targets rest on the
+      excess-return model alone (C and JPM moved from 卖出 to 持有 on the bench). Novo Nordisk on its live sheet: a full
+      target of 83 against 41.23 (2.0x: the alarm makes it 持有 on the base case, 36.4), 60% on its closest drug
+      makers' forward P/E (Amgen, Vertex, Regeneron, AbbVie ...), whose consensus grows while Novo's falls (-6% a
+      year): what (a) below decides
+      (multiples beside the appraisal, not averaged in); a spot check, not a rule. What drug makers' pages can say from
+      free data: "Data sources", "Drug makers" (a franchise's share of sales; US expiry years). One-offs Hong Kong's
+      sheets can't explain (no tagged source) and untagged tax benefits (Zoom) stay in the trailing methods' range.
     (a) **Intrinsic value, independent of prices** (the second review's).
     - **What it is:** the present value of the cash the business can pay out per share, by its type's method:
       - operating companies: stage 47's DCF;
@@ -4578,6 +4670,12 @@ How they run (as stages 32-45's "How they run" above, with these differences):
 54. **Pharma: drug franchises and the pipeline** (R12).
     (a) **On stage 48's data check:** what it found free and reliable decides this stage's scope. Where product data
     aren't, the method is limited to what is, and the page says so. If nothing usable is free, stop and ask.
+    Stage 48's findings ("Data sources", "Drug makers"): yearly sales by drug for US 10-K and 20-F filers in XBRL (the
+    segment parser must keep two dimensions: Lilly's product x geography, Novo's product x segment x geography); US
+    exclusivity and patents (Orange Book zip, Purple Book CSV); the pipeline by phase (ClinicalTrials.gov's API, lead
+    sponsor only, trials grouped by molecule); the published success rates (Wong, Siah and Lo 2019; BIO 2021). Not free
+    or not reliable: realized price and volume (text only), non-US expiry dates, CN's trial registry, quarterly sales by
+    drug for 20-F filers; CN's 主营构成 by drug only where the company gives it (BeiGene yes, Hengrui no).
     (b) **The model,** for drug makers with marketed products:
     - each franchise's sales path, from its own history and the consensus, read as volume and realized price where
       disclosed;
@@ -4775,6 +4873,50 @@ above).
   - Measured 2026-10-18: 13.8 MB in all (hk_results 4.8, cn_annual 3.4, cn_valuation 2.6, us_monthly 1.2, hk_monthly 0.9, us_annual 0.6, cn_forecasts 0.4, consensus snapshots 0.06), plus 0.3 MB for 扣非 EPS and ROE in the weekly results tables; growth ~6 MB a year, mostly consensus snapshots and monthly prices. The first build with Phase 7 backfills them once (CN ~10 min; US ~13 min, SEC companyfacts read again for every company plus 1,100 monthly series; HK ~11 min). After that a weekday build adds under 1 s (业绩预告) and a Sunday ~15 s (new months, and re-asking Yahoo for the ~40 HK symbols it has no data for).
 
 ## Data sources (free; verify each endpoint while building)
+
+### Drug makers: what is free and reliable (stage 48's check, 2026-12-07; for stages 49 and 54)
+Probed with one paced request per source; no model was built. What each market gives:
+- **Sales by drug.** US filers: the 10-K's XBRL tags revenue by drug on srt:ProductOrServiceAxis crossed with geography
+  (Eli Lilly's 2025 10-K: 84 facts, Mounjaro US $13.65bn, 3 years each); our segment parser (research/segments.py)
+  keeps one dimension only, so it reads Lilly's product line as two items (product and collaboration revenue). Foreign
+  filers: Novo Nordisk's 20-F tags revenue by drug x segment x geography in ifrs-full (504 facts: Ozempic US DKK
+  88.5bn, all DKK 127.1bn in 2025); its quarterly 6-Ks carry no XBRL (text and PDF). Reliable (audited, tagged), free,
+  yearly; quarterly only for 10-Q filers. CN: 主营构成 by product is the company's own choice: BeiGene (688235/06160)
+  by drug (百悦泽 72.6% in H1 2026), Hengrui (600276) only goods against licence income (许可收入 9.2%, itself a
+  one-off source); per-drug sales otherwise only in annual-report text. HK: no XBRL; tables in the annual report PDF
+  for some (BeiGene's), none parsed for 三生制药 (01530).
+- **Realized price and volume.** Not tagged anywhere: Lilly's 10-K gives the revenue change split into price, volume
+  and currency in its MD&A table, Novo its sales growth by product at constant currency in text. Free, but in text:
+  reading it needs a parser for each company's table.
+- **Exclusivity and patents.** FDA's Orange Book: a monthly zip of products, patents and exclusivity (EOBZIP, 1.1 MB,
+  free, no key) for NDA drugs (small molecules and the peptides filed as NDAs: semaglutide, tirzepatide). The Purple
+  Book: a monthly CSV of licensed biologics with their exclusivity dates (purplebooksearch.fda.gov's downloads page);
+  its patent lists are partial (only those the 2021 law requires). US only: EU and China expiry dates aren't in one free
+  table (the companies' annual reports list their key patents' years in text).
+- **The pipeline.** ClinicalTrials.gov's API v2: free, JSON, no key, paced. Eli Lilly: 381 active or recruiting studies
+  naming it, 238 as lead sponsor (the rest investigators'), 106 phase 3, 103 phase 2, 84 phase 1; interventions by
+  generic name or code (tirzepatide 29, orforglipron 17). A molecule's highest phase needs its trials grouped by name,
+  and codes change at naming. China's registry (CDE, chinadrugtrials.org.cn) answers with a bot challenge: not usable
+  (and getting past it isn't allowed); CN-only trials are partly on ClinicalTrials.gov.
+- **Success rates.** Wong, Siah and Lo (Biostatistics 2019; 2000-2015, 41,040 industry development paths): 13.8% of
+  programs from phase 1 reach approval (phase 1 to 2 66.4%, 2 to 3 58.3%, 3 to approval 59.0%); by area oncology 3.4%,
+  CNS 15.0%, metabolic and endocrine 19.6%, cardiovascular 25.5%, infectious disease 25.2%, vaccines 33.4%. BIO,
+  Informa and QLS (2021; 2011-2020, 12,728 phase transitions): 7.9% from phase 1 (phase I 52.0%, II 28.9%, III 57.8%,
+  filing 90.6%), hematology 23.9% to urology 3.6%, oncology 5.3%, rare diseases 17.0%. Published tables, typed once as
+  constants with their source (not per company).
+- **What it means.** Stage 54 can rest on: US and 20-F filers' yearly sales by drug (once the segment parser keeps two
+  dimensions), US exclusivity and patent dates, the pipeline by phase from ClinicalTrials.gov, and the published success
+  rates. Not free or not reliable: quarterly sales by drug for 20-F filers, realized prices (text), non-US expiry dates,
+  CN's trials, and HK's sales by drug except where a report table is parsed. Stage 49 can say of drug makers only what
+  these support: a franchise's share of sales and its US expiry year.
+- **Eli Lilly's investment record (stage 47's open point).** Its capital spending is tagged
+  PaymentsToAcquireOtherPropertyPlantAndEquipment, which sec.TAXONOMIES didn't read, so the annual table had none:
+  $1.85bn, $3.45bn, $5.06bn and $7.84bn in 2022-2025, $8.44bn in the nine months to 2026-09 (the 10-Q's figure,
+  confirmed). Read since stage 48, after the oil-and-gas tag (EOG: $6.1bn of $6.6bn; its other $0.5bn is the same
+  "other" tag, left out rather than counted as the whole). 14 of the bench's 98 US sheets had no capex in their last 3
+  years: banks and IFRS filers have none to read; Consolidated Edison, NextEra and Dominion tag theirs under their own
+  names (not read: open). The frozen bench reads the old tables; a sheet built since stage 48 reads the new one.
+
 - **Yahoo's inputs and their backups (stage 33, D2).** Yahoo's 403s stopped the US and HK lists on 5 of 13 days
   (2026-11-16..28), each blocked call taking ~60 s. A 403 is now remembered (data/yahoo_blocked.json): every later
   Yahoo call, in the run and in the listener, fails at once until `fetch.yahoo_retry_hours` (3) have passed, when one

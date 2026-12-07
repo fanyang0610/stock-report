@@ -70,6 +70,18 @@ EXTRA_INSTANT = {
     "inv_other": (["OtherLongTermInvestments", "EquitySecuritiesFvNiNoncurrent"], []),
 }
 INVEST_PARTS = ("inv_equity", "inv_securities", "inv_private", "inv_other")
+UNUSUAL = {  # the items a 10-Q/10-K tags apart (stage 48, oneoff.py), trailing twelve months, pre-tax: a gain raises the
+    # profit (as filed: a loss is negative), a charge lowers it. Each list is one item, its tags merged (the first that has
+    # a period: some are parts of others); the items are apart, so the gains add up (oneoff.GAINS)
+    "gains": ["GainLossOnSaleOfPropertyPlantEquipment", "GainLossOnDispositionOfAssets", "GainLossOnDispositionOfAssets1",
+              "DisposalGroupNotDiscontinuedOperationGainLossOnDisposal", "GainLossOnSaleOfBusiness", "GainsLossesOnSalesOfAssets"],
+    "marks": ["EquitySecuritiesFvNiGainLoss"],  # listed stakes marked to market
+    "marks_private": ["EquitySecuritiesWithoutReadilyDeterminableFairValueUpwardPriceAdjustmentAnnualAmount"],  # unlisted
+    # stakes written up on a priced round (Amazon's in Anthropic: $63bn over the year to 2026-09)
+    "restructuring": ["RestructuringCharges", "RestructuringCosts"],
+    "impairments": ["GoodwillImpairmentLoss", "ImpairmentOfIntangibleAssetsExcludingGoodwill", "AssetImpairmentCharges",
+                    "ImpairmentOfLongLivedAssetsHeldForUse"],
+}
 
 
 def parse_statements(code: str, payload: dict) -> pd.DataFrame:
@@ -138,6 +150,8 @@ def latest(code: str, payload: dict, today: date) -> dict:
         ("pretax", EXTRA["pretax"][0]), ("interest", EXTRA["interest"][0]), ("da", EXTRA["da"][0]),
         ("capex", sec.TAXONOMIES["us-gaap"][0]["capex"]), ("op_income", sec.TAXONOMIES["us-gaap"][0]["op_income"]))}
     get = lambda names: sec.values(gaap, names)
+    unusual = {k: sec.ttm(get(names), f["period"]) for k, names in UNUSUAL.items()}  # stage 48 (oneoff.py)
+    extra["unusual"] = {k: v for k, v in unusual.items() if v}
     so_far = sec.year_to_date(sec.revenue(get, sec.DURATION["revenue"], sec.CHECKS["us-gaap"]), f["period"])
     progress = so_far and {"period": f["period"], "ni": None} | so_far  # the consensus's basis is the source's quarters
     return {"period": f["period"], "months": 12, "basis": "TTM", "progress": progress, "notice": f.get("notice_date"), "equity": f.get("equity"),

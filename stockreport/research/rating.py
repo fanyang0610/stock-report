@@ -30,7 +30,7 @@ import pandas as pd
 from stockreport import review
 from stockreport.signals import MIN_ANALYSTS
 from stockreport.fetch import yahoo
-from stockreport.research import combine, comparables, dcf, fade, folder, forecasts, growth, judge, load, peers, pct, relative, save, sheet, stamp, texts, value
+from stockreport.research import combine, comparables, dcf, fade, folder, forecasts, growth, judge, load, oneoff, peers, pct, relative, save, sheet, stamp, texts, value
 from stockreport.research import market as markets
 from stockreport.research.checks import FINANCIAL, cagr
 
@@ -327,6 +327,17 @@ def own_growth(f: dict, today: date) -> float | None:
     return combine.window_ratio((f["valuation"]["ttm"] or {}).get("ni"), profits)
 
 
+def own_outlook(f: dict, today: date) -> dict:
+    """Stage 48: the consensus's growth beside the growth over its own P/E's window (combine.outlook), the forecast read
+    from its line's row in the pricing market's snapshot, as the measurement read every member's; the window's from its
+    fact sheet (own_growth). Its fifth of the gap (combine.gap_fifth) is the own P/E's group."""
+    market, ratio = value.priced_in(f), own_growth(f, today)
+    s = relative.members(market, today)
+    mine = s[s.index.isin(relative.lines(f, market))] if len(s) else s
+    got = combine.outlook(mine.iloc[0].to_dict() if len(mine) else {}, ratio)
+    return got | {"ratio": ratio, "fifth": combine.gap_fifth(market, got["gap"])}
+
+
 def typed(f: dict) -> tuple[str, str]:
     """The type (value.kind_of) on the fact sheet's figures and its market's norm, the last 5-year window's median
     growth (fade.base_rates), and why."""
@@ -464,6 +475,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     f = load(path) if path.exists() else None
     if not f or f["built"][:10] != today.isoformat() or (f.get("quote") or {}).get("problem"):  # a price problem: try again
         f = fact_sheet.build(market, code, today)
+    f = oneoff.restate(f)  # stage 48: a trailing year above the year's forecast, investigated
     (k, kind, why, cons), v = setup(f, today), f["valuation"]
     priced, (fin, home) = value.priced_in(f), value.group_of(f)
     k["market"] = markets.worth(priced, today, fin, home)  # the market's own value over price: page 1 shows it beside
@@ -477,7 +489,8 @@ def build(market: str, code: str, today: date | None = None) -> dict:
            "provisional": judge.release(f, filings, today),  # 暂定: results since the figures; on every path, whatever the rating
            "late": judge.late(f, filings, today), "alarm": None, "released": v.get("released"),  # late: a periodic report announced late, not filed
            "forecast_year": judge.forecast_year(f, cons),  # the year the record scores against its filing
-           "cash_flows": {key: v["ttm"].get(key) for key in ("ocf", "capex", "da")}}  # the trailing year's: profit to cash
+           "cash_flows": {key: v["ttm"].get(key) for key in ("ocf", "capex", "da")},  # the trailing year's: profit to cash
+           "one_off": f.get("one_off")}
     found = {} if status == "不评级" else methods(f, k, kind, cons, today)
     turning, blend = (k.get("cycle_share") or 0.0) if kind == "cyclical" else 0.0, {}
     if turning and found:  # a cyclical turning into a growth company: the operating multiples join as its DCF's path does
@@ -518,13 +531,14 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     margins = {"operating": margin, "pe_own": lower(over(profit)), "pe_peers": lower(over(ahead))}
     group, fin = relative.group_of(f, today), value.group_of(f)[0]
     groups = {group: 1.0} if group == "loss" or not near else {group: 1 - near, "loss": near}  # near 0: as a loss-maker too
-    grown = own_growth(f, today)
-    fifths = {"pe_own": combine.fifth(priced, grown)}
+    seen = own_outlook(f, today)
+    fifths = {"pe_own": seen["fifth"]}
     rows = combine.rows(values, priced, fin, groups, margins, main, (bear, bull) if main else None, blend, fifths)
+    oneoff.widen(rows, f.get("one_off"), {m: bool((found.get(m) or {}).get("forward")) for m in ("pe_peers", "evs_peers")})
     acts = judge.checks(f, kind)
     c = combine.rate(rows, price, dividend, k["market_return"], bool(acts["widen"]))
     out |= {"main": main, "methods": found, "rows": rows, "group": group, "groups": groups, "margin": margin, "regression": reg,
-            "own_growth": {"ratio": grown, "fifth": fifths["pe_own"]},
+            "own_outlook": seen,
             "fcfe_payout": fcfe_payout, "acts": acts, "scenarios": cases, "scenario_bear": bear, "scenario_bull": bull}
     own = found[main]["value"] / price if main and (found.get(main) or {}).get("value") is not None else None  # page 1:
     # its value over price beside its market's (members valued by the same rules, market.py), on every path

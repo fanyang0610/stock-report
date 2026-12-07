@@ -6590,3 +6590,226 @@ Read: Damodaran, Investment Valuation, ch. 10 (reinvestment, sales to capital) a
 growth); his paper on valuing young and growth companies; Lilly's 10-Q to 2026-09-30. Not opened: the simple Ginzu's
 spreadsheet (a download), Mauboussin's "Measuring the Moat" and Koller's Valuation (no free copy found), Morningstar's
 price over fair value (couldn't be opened).
+
+
+## 48. Stage 48: multiples that know the outlook, one-offs, types and peers; the pharma data check (2026-12-07; backtest/outlook.py, backtest/combine.py, backtest/relative.py, backtest/bench.py)
+
+Commands (data root the frozen bench):
+
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.outlook own       # (a)
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.outlook oneoffs   # (b)
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine errors     # (d), for stage 49
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine spreads
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.relative groups
+    uv run python -m backtest.bench values --label before48   # stage 47's code (merge 223d8fd), then this stage's: after48
+
+### (a) The own P/E and P/B against the outlook
+
+e = ln(5-year median multiple / today's); gap = the consensus's EPS growth a year (to the second forecast year's end,
+MIN_ANALYSTS or more) less the window's growth, ln(window ratio) / 2.5. Rows: CN's development companies at the month
+ends 2026-04..09 (the brokers' archive) and 2026-11-30; the US and HK at 2026-11-30 only. The rule, written before the
+run (the session's shared note): the gap counts in a market only if, within stage 42b's window fifths, its rank with the
+error has one sign in at least 4 of 5 fifths and is at least 0.2 in size pooled, and a gap fifth passes stage 40's
+limits. CN passes; the US (-0.18) and HK (3 of 5) don't; the own P/B has no link. Files: stage48_own.csv.gz, stage48_own.md.
+
+| method | market | rows | companies | with a forecast | rank (window ratio, error) | rank (forecast growth, error) | rank (gap, error) | rank (gap, error) within the fifths |
+|---|---|---|---|---|---|---|---|---|
+| pe_own | cn | 2137 | 349 | 968 | 0.53 | -0.34 | -0.51 | -0.25 |
+| pe_own | us | 392 | 392 | 372 | 0.68 | -0.33 | -0.56 | -0.18 |
+| pe_own | hk | 137 | 137 | 107 | 0.73 | -0.17 | -0.53 | -0.09 |
+| pb_own | cn | 2456 | 402 | 968 | -0.30 | -0.23 | 0.15 | -0.09 |
+| pb_own | us | 408 | 408 | 343 | -0.12 | 0.03 | 0.04 | -0.01 |
+| pb_own | hk | 168 | 168 | 107 | -0.19 | 0.05 | 0.08 | -0.15 |
+
+Within stage 42b's fifths:
+
+| method | market | fifth | rows | rank (gap, error) | median error |
+|---|---|---|---|---|---|
+| pe_own | cn | 1 | 252 | -0.65 | -0.23 |
+| pe_own | cn | 2 | 187 | -0.37 | 0.00 |
+| pe_own | cn | 3 | 165 | -0.10 | 0.12 |
+| pe_own | cn | 4 | 159 | -0.43 | 0.25 |
+| pe_own | cn | 5 | 205 | -0.39 | 0.26 |
+| pe_own | us | 1 | 76 | -0.65 | -0.45 |
+| pe_own | us | 2 | 57 | -0.24 | -0.07 |
+| pe_own | us | 3 | 82 | 0.10 | -0.03 |
+| pe_own | us | 4 | 96 | -0.13 | 0.08 |
+| pe_own | us | 5 | 61 | -0.38 | 0.49 |
+| pe_own | hk | 1 | 22 | -0.44 | -0.35 |
+| pe_own | hk | 2 | 17 | -0.20 | 0.05 |
+| pe_own | hk | 3 | 25 | 0.30 | -0.03 |
+| pe_own | hk | 4 | 16 | 0.15 | 0.18 |
+| pe_own | hk | 5 | 27 | -0.28 | 0.70 |
+| pb_own | cn | 1 | 252 | -0.21 | 0.23 |
+| pb_own | cn | 2 | 187 | -0.31 | 0.09 |
+| pb_own | cn | 3 | 165 | -0.06 | 0.05 |
+| pb_own | cn | 4 | 159 | -0.26 | 0.10 |
+| pb_own | cn | 5 | 205 | -0.19 | -0.18 |
+| pb_own | us | 1 | 72 | 0.04 | 0.00 |
+| pb_own | us | 2 | 51 | -0.04 | 0.03 |
+| pb_own | us | 3 | 73 | 0.04 | -0.07 |
+| pb_own | us | 4 | 92 | 0.04 | -0.07 |
+| pb_own | us | 5 | 55 | -0.28 | -0.05 |
+| pb_own | hk | 1 | 22 | 0.01 | 0.31 |
+| pb_own | hk | 2 | 17 | -0.11 | 0.38 |
+| pb_own | hk | 3 | 25 | 0.40 | -0.06 |
+| pb_own | hk | 4 | 16 | 0.21 | 0.01 |
+| pb_own | hk | 5 | 27 | -0.23 | 0.09 |
+
+The own P/E by fifth of the gap (today's rows set the bounds, every date's rows the errors; companies counted once in the limits):
+
+| method | market | form | gap fifth | gap from | gap to | companies | rows | q25 | median | q75 | value_over_price | half_range | allowed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| pe_own | cn | other | 1 |  | -0.02 | 56 | 168 | 0.14 | 0.33 | 0.62 | 1.40 | 0.17 | biased |
+| pe_own | cn | other | 2 | -0.02 | 0.09 | 79 | 198 | -0.04 | 0.16 | 0.35 | 1.18 | 0.17 | yes |
+| pe_own | cn | other | 3 | 0.09 | 0.21 | 89 | 196 | -0.12 | 0.11 | 0.29 | 1.11 | 0.19 | yes |
+| pe_own | cn | other | 4 | 0.21 | 0.41 | 79 | 171 | -0.37 | -0.11 | 0.21 | 0.90 | 0.32 | yes |
+| pe_own | cn | other | 5 | 0.41 |  | 71 | 149 | -0.99 | -0.48 | -0.15 | 0.62 | 0.76 | biased |
+| pe_own | cn | financial | 1 |  | -0.02 | 16 | 48 | 0.11 | 0.25 | 0.45 | 1.29 | 0.13 | biased |
+| pe_own | cn | financial | 2 | -0.02 | 0.09 | 17 | 30 | -0.16 | -0.04 | 0.08 | 0.96 | 0.12 | yes |
+| pe_own | cn | financial | 3 | 0.09 | 0.21 | 3 | 4 | 0.04 | 0.14 | 0.28 | 1.15 | 0.10 | fewer than 10 |
+| pe_own | cn | financial | 4 | 0.21 | 0.41 | 4 | 4 | -0.16 | -0.00 | 0.12 | 1.00 | 0.15 | fewer than 10 |
+| pe_own | us | other | 1 |  | -0.08 | 63 | 63 | 0.05 | 0.30 | 0.61 | 1.34 | 0.20 | biased |
+| pe_own | us | other | 2 | -0.08 | 0.01 | 58 | 58 | -0.06 | 0.05 | 0.32 | 1.05 | 0.17 | yes |
+| pe_own | us | other | 3 | 0.01 | 0.13 | 66 | 66 | -0.17 | -0.02 | 0.19 | 0.98 | 0.18 | yes |
+| pe_own | us | other | 4 | 0.13 | 0.31 | 68 | 68 | -0.20 | -0.07 | 0.12 | 0.93 | 0.16 | yes |
+| pe_own | us | other | 5 | 0.31 |  | 70 | 70 | -0.86 | -0.42 | -0.06 | 0.66 | 0.65 | biased |
+| pe_own | us | financial | 1 |  | -0.08 | 12 | 12 | -0.12 | 0.17 | 0.50 | 1.18 | 0.26 | yes |
+| pe_own | us | financial | 2 | -0.08 | 0.01 | 16 | 16 | -0.12 | -0.05 | 0.04 | 0.95 | 0.08 | yes |
+| pe_own | us | financial | 3 | 0.01 | 0.13 | 8 | 8 | -0.21 | -0.08 | -0.02 | 0.93 | 0.11 | fewer than 10 |
+| pe_own | us | financial | 4 | 0.13 | 0.31 | 6 | 6 | -0.16 | 0.01 | 0.22 | 1.01 | 0.18 | fewer than 10 |
+| pe_own | us | financial | 5 | 0.31 |  | 5 | 5 | -0.64 | -0.32 | -0.32 | 0.72 | 0.26 | fewer than 10 |
+| pe_own | hk | other | 1 |  | -0.17 | 19 | 19 | 0.38 | 0.76 | 0.98 | 2.14 | 0.15 | biased |
+| pe_own | hk | other | 2 | -0.17 | -0.00 | 14 | 14 | 0.11 | 0.31 | 0.48 | 1.36 | 0.14 | biased |
+| pe_own | hk | other | 3 | -0.00 | 0.10 | 21 | 21 | -0.08 | 0.05 | 0.50 | 1.05 | 0.24 | yes |
+| pe_own | hk | other | 4 | 0.10 | 0.31 | 19 | 19 | -0.22 | 0.11 | 0.33 | 1.12 | 0.27 | yes |
+| pe_own | hk | other | 5 | 0.31 |  | 21 | 21 | -0.60 | -0.29 | -0.00 | 0.75 | 0.41 | biased |
+| pe_own | hk | financial | 1 |  | -0.17 | 3 | 3 | 0.26 | 0.46 | 0.82 | 1.58 | 0.16 | fewer than 10 |
+| pe_own | hk | financial | 2 | -0.17 | -0.00 | 7 | 7 | -0.41 | -0.40 | -0.16 | 0.67 | 0.16 | fewer than 10 |
+| pe_own | hk | financial | 4 | 0.10 | 0.31 | 2 | 2 | -0.24 | -0.19 | -0.14 | 0.83 | 0.06 | fewer than 10 |
+| pe_own | hk | financial | 5 | 0.31 |  | 1 | 1 | -0.36 | -0.36 | -0.36 | 0.70 | 0.00 | fewer than 10 |
+
+Installed: combine.GAP_CUTS (CN) and SPREADS["pe_own"] for CN's passing fifths; combine.CONTEXT for the rest. Not
+testable: returns after a dated forecast (none exist yet), and the US's and HK's link through time (one date).
+
+### (b) One-offs: how often each case fires (frozen sheets, development and spot companies)
+
+| market | currency | no forecast or spread | none | restated | unexplained |
+|---|---|---|---|---|---|
+| cn | 0 | 26 | 24 | 1 | 0 |
+| hk | 0 | 17 | 24 | 0 | 6 |
+| us | 1 | 11 | 34 | 0 | 13 |
+
+| market | code | name | spot | case | fired | revenue gap | profit gap | spread | found | currencies |
+|---|---|---|---|---|---|---|---|---|---|---|
+| cn | 600036 | 招商银行 | True | restated | profit | -0.00 | 0.02 | 0.01 | 非经常性损益 2.2e+08 |  |
+| us | BX | Blackstone Inc. | False | unexplained | revenue | 0.09 | -0.20 | 0.03 |  |  |
+| us | D | DOMINION ENERGY, INC | False | unexplained | revenue | 0.05 | -0.16 | 0.02 |  |  |
+| us | PHM | PULTEGROUP INC/MI/ | False | unexplained | revenue, profit | 0.03 | 0.05 | 0.01 |  |  |
+| us | SJM | J M SMUCKER Co | False | unexplained | revenue | 0.02 | -0.80 | 0.01 |  |  |
+| us | SPGI | S&P Global Inc. | False | unexplained | revenue | 0.11 | -0.04 | 0.05 |  |  |
+| us | ZTS | Zoetis Inc. | False | unexplained | revenue | 0.02 | -0.02 | 0.02 |  |  |
+| us | ZM | Zoom Communications, Inc. | False | unexplained | profit | -0.01 | 1.44 | 0.02 |  |  |
+| us | SOBO | South Bow Corp | False | unexplained | profit | 0.00 | 0.19 | 0.05 |  |  |
+| us | AGM | FEDERAL AGRICULTURAL MORTGAGE CORP | False | unexplained | profit | -0.03 | 0.09 | 0.00 |  |  |
+| us | HRTG | Heritage Insurance Holdings, Inc. | False | unexplained | profit | 0.00 | 0.20 | 0.03 |  |  |
+| us | AMZN | AMAZON COM INC | True | unexplained | profit | -0.04 | 0.60 | 0.02 |  |  |
+| us | NVO | NOVO NORDISK A S | True | currency | revenue, profit | 0.07 | 0.11 | 0.05 |  | USD |
+| us | O | REALTY INCOME CORP | True | unexplained | revenue | 0.06 | -0.68 | 0.05 |  |  |
+| us | PLTR | Palantir Technologies Inc. | True | unexplained | profit | -0.15 | 0.12 | 0.03 |  |  |
+| hk | 00293 | 国泰航空 | False | unexplained | profit | -0.05 | 0.38 | 0.19 |  |  |
+| hk | 02611 | 国泰海通 | False | unexplained | revenue | 0.52 | 0.00 | 0.09 |  |  |
+| hk | 01530 | 三生制药 | False | unexplained | revenue, profit | 0.92 | 2.24 | 0.10 |  |  |
+| hk | 00001 | 长和 | False | unexplained | profit | -0.01 | 0.52 | 0.09 |  |  |
+| hk | 03328 | 交通银行 | False | unexplained | profit | -0.01 | 0.05 | 0.01 |  |  |
+| hk | 03968 | 招商银行 | True | unexplained | profit | -0.02 | 0.02 | 0.01 |  |  |
+
+Frozen sheets carry no US tags (us.UNUSUAL is new), so the US's explained cases can't show here (the stage review's
+point). End to end on SEC's data instead: Amazon's companyfacts through us.latest give stakes marked up of $0.7bn
+(listed) and $63.3bn (unlisted) over the year to 2026-09; on its frozen sheet the investigation fires on profit (+60%
+over the forecast, spread 2%), finds them, and restates its trailing profit from $134.8bn to $86.8bn. Novo Nordisk's
+frozen sheet has no quarters (case: currency); its live sheet has five, and its quarter to 2026-03-31 (DKK 18.0bn over
+the others' median) has no year-before quarter listed, so it isn't restated (a first version did; the review found that
+with five quarters a season can't be ruled out). The bench's counts are the same under the stricter rule.
+
+### (c) Who changes type (the lower of the past's and the consensus's growth)
+
+| market | code | change |
+|---|---|---|
+| cn | 600029 | type fast_grower->ordinary; |
+| cn | 000999 | type fast_grower->ordinary; |
+| cn | 002594 | type fast_grower->ordinary; |
+| cn | 605499 | type fast_grower->ordinary; |
+| us | NVO | type fast_grower->ordinary; |
+| hk | 02865 | type loss_making->cyclical; |
+| hk | 00293 | type fast_grower->ordinary; |
+| hk | 09901 | type fast_grower->ordinary; |
+| hk | 01530 | type fast_grower->ordinary; |
+| hk | 01211 | type fast_grower->ordinary; |
+
+### (d) Peers by Damodaran's industry, then his sector
+
+Median |ln(value / price)|, non-financial development rows, stage 47 against stage 48 (same companies and dates):
+
+| method | market | rows | stage 47 | stage 48 | median 47 | median 48 |
+|---|---|---|---|---|---|---|
+| closest P/E | cn | 356 | 0.30 | 0.30 | 0.02 | 0.02 |
+| closest P/E | hk | 150 | 0.31 | 0.30 | 0.02 | -0.01 |
+| closest P/E | us | 323 | 0.26 | 0.22 | -0.02 | 0.00 |
+| EV/Sales | cn | 399 | 0.38 | 0.39 | 0.02 | 0.02 |
+| EV/Sales | hk | 181 | 0.59 | 0.68 | 0.02 | 0.00 |
+| EV/Sales | us | 339 | 0.38 | 0.39 | -0.05 | 0.03 |
+
+The regression (median |error|, 90th percentile), the market's sectors (42b) against his industries (48):
+
+| market | when | rows | 42b | 48 | p90 42b | p90 48 |
+|---|---|---|---|---|---|---|
+| cn | past | 2211 | 0.41 | 0.40 | 1.03 | 1.07 |
+| cn | today | 468 | 0.45 | 0.43 | 1.08 | 1.14 |
+| hk | past | 1272 | 0.53 | 0.54 | 1.33 | 1.37 |
+| hk | today | 237 | 0.39 | 0.44 | 1.31 | 1.27 |
+| us | past | 1814 | 0.42 | 0.41 | 1.10 | 1.09 |
+| us | today | 444 | 0.40 | 0.40 | 1.09 | 1.04 |
+
+The groups' limits measured again, not installed (stage 49): stage48_groups.md, stage48_regression_errors.csv.gz,
+stage48_errors.csv.gz, stage48_spreads.md. Of 157 companies, Novo Nordisk's closest ten went from a sector with Altria
+and Philip Morris to drug makers (Amgen, Vertex, Regeneron, AbbVie, Alnylam, Neurocrine, United Therapeutics, Exelixis,
+Biogen, Incyte; live sheet).
+
+### The bench before and after (values_before48, values_after48; 157 companies valued, frozen 2026-11-30)
+
+88 values or ratings move. Causes (a company can have several): the regression's level 75, the closest EV/Sales 58,
+the closest P/E 56, the own P/E no longer counted 17 (US and HK; 1 newly counted in CN), a one-off flag 13, a type
+10, the own P/B no longer counted 5. Ratings: 4 move, all 卖出 to 持有 (002851: its own P/E no longer counted, outside the
+gap's middle fifths, and its peers; 002371: its peers; C and JPM: the own P/B). The largest moves:
+
+| market | code | type | value before | value after | change | rating | why |
+|---|---|---|---|---|---|---|---|
+| hk | 06666 | ordinary | 0.85 | 1.68 | 0.99 | 持有 | pe_peers (industry peers); evs_peers (industry peers); regression (industry level) |
+| cn | 600105 | ordinary | 25.26 | 44.59 | 0.77 | 持有 | own P/E now counted; pe_peers (industry peers); evs_peers (industry peers); regression (industry level) |
+| us | NVO | ordinary | 36.35 | 60.89 | 0.67 | 持有 | type fast_grower->ordinary; own P/E no longer counted; pe_peers (industry peers); evs_peers (industry peers); regression (industry level); one-off: currency |
+| cn | 605077 | fast_grower | 13.21 | 21.43 | 0.62 | 持有 | own P/E no longer counted; pe_peers (industry peers); evs_peers (industry peers); regression (industry level) |
+| us | SONY | ordinary | 25.55 | 37.24 | 0.46 | 持有 | pe_peers (industry peers); evs_peers (industry peers) |
+| cn | 600517 | ordinary | 5.05 | 7.24 | 0.43 | 持有 | pe_peers (industry peers); evs_peers (industry peers); regression (industry level) |
+| cn | 603260 | cyclical | 30.72 | 43.56 | 0.42 | 持有 | regression (industry level) |
+| us | VOD | ordinary | 14.51 | 20.45 | 0.41 | 持有 | pe_peers (industry peers); evs_peers (industry peers) |
+| cn | 000958 | fast_grower | 3.08 | 4.29 | 0.39 | 持有 | pe_peers (industry peers); evs_peers (industry peers); regression (industry level) |
+| cn | 002371 | fast_grower | 370.79 | 498.06 | 0.34 | 卖出->持有 | pe_peers (industry peers); evs_peers (industry peers); regression (industry level) |
+| us | HRTG | insurer | 30.88 | 40.93 | 0.33 | 持有 | own P/B dropped; one-off: unexplained |
+| cn | 002064 | cyclical | 18.14 | 12.31 | -0.32 | 持有 | regression (industry level) |
+| us | MCD | ordinary | 317.88 | 224.88 | -0.29 | 持有 | own P/E no longer counted; pe_peers (industry peers); evs_peers (industry peers); regression (industry level) |
+| us | ZTS | ordinary | 78.89 | 101.73 | 0.29 | 持有 | own P/E no longer counted; pe_peers (industry peers); evs_peers (industry peers); regression (industry level); one-off: unexplained |
+| cn | 002851 | ordinary | 38.94 | 49.71 | 0.28 | 卖出->持有 | own P/E no longer counted; pe_peers (industry peers); evs_peers (industry peers); regression (industry level) |
+
+Spot checks (live sheets, not rules): Novo Nordisk ordinary (was a fast grower), full target 83.0 against 41.23 (2.0x),
+so stage 46's alarm makes it 持有 on its base case (36.4), confidence 低 (main's last report, 2026-12-06, before the
+alarm: 买入 at 99.5); Eli Lilly and NVIDIA fast growers, 持有 without a measured method, as before;
+Zoetis on the bench 101.7 against 82.45 (was 78.9), 持有 (its live sheet couldn't be rebuilt: SEC needs .env's agent).
+
+### (e) The pharma data check
+
+Findings in PLAN.md, "Data sources", "Drug makers". Probes: SEC companyfacts and the 10-K / 20-F instances of Eli Lilly
+and Novo Nordisk; FDA's Orange Book zip (HTTP 200, 1.1 MB) and the Purple Book's downloads page; ClinicalTrials.gov API
+v2 (Lilly: 381 studies, 238 as lead); China's CDE registry (HTTP 202 with a bot challenge); Wong, Siah and Lo (2019,
+PMC copy) and BIO, Informa and QLS (2021, its PDF). Lilly's capex: $1.85bn, $3.45bn, $5.06bn, $7.84bn (2022-2025) under
+PaymentsToAcquireOtherPropertyPlantAndEquipment, now read; 14 of 98 US bench sheets had none in their last 3 years.

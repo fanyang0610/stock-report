@@ -17,7 +17,7 @@ Each driver is a sentence with fact keys ({wacc}); words.py fills them in and De
 
 import math
 
-from stockreport.research import CUR, combine, growth, pct, price, times, value
+from stockreport.research import CUR, combine, growth, money, pct, price, times, value
 from stockreport.research.rating import ABSOLUTE
 
 VIEW = {"买入": 1, "偏多": 1, "持有": 0, "中性": 0, "卖出": -1, "偏空": -1}
@@ -285,7 +285,8 @@ FAMILY = combine.FAMILY_NAMES
 WHY = {"group": "这一组公司（市场、金融或非金融、规模、盈亏）的误差没有测过，或者太宽、有系统性偏差", "shared": "和主要的折现方法用同一套折现率和预测，不重复计算",
        "margin": "营业利润率太低，市盈率不适用", "margin_high": "营业利润率够高，按市盈率估值，不用营收倍数",
        "type": "这一类型现在不用它",
-       "growth": "现在的利润和它过去 5 年的利润相比变化太大，这一档公司按自身历史市盈率估值，实测有系统性偏差"}
+       "growth": "分析师预测的增长和它过去 5 年市盈率所对应的增长差得太远（或没有足够的预测可比），这一档公司按自身历史市盈率估值，实测有系统性偏差",
+       "context": "只作参考：自身历史倍数反映的是当年的增长，实测和今后的预期联系不上，不计入目标价"}
 STATE = {"unresolved": "各类方法看法相反：{sides}。分歧不靠平均消除，评级持有，置信度低",
          "one_family": "只有一类方法（{family}）有实测误差，没有独立的方法印证，评级持有，置信度低",
          "inside": "现价在目标区间之内，评级持有",
@@ -436,7 +437,7 @@ def lead(v: dict) -> list[str]:
     """Page 1's first lines: for fast growers and loss-makers, what today's price needs (the warnings of stages 32-42b
     went with stage 42b's checks: the reliability line is on the back page, RELIABILITY)."""
     prov = provisional(v["provisional"], bool(v.get("released"))) if v.get("provisional") and v.get("target") is None else None  # with a target: basis()
-    return [x for x in (late_line(v), alarm_line(v), released_line(v), prov, price_needs(v) if needs_first(v) else None) if x]
+    return [x for x in (late_line(v), alarm_line(v), released_line(v), one_off_line(v), prov, price_needs(v) if needs_first(v) else None) if x]
 
 
 def alarm_line(v: dict) -> str | None:
@@ -481,6 +482,27 @@ def released_line(v: dict) -> str | None:
     return (f"最新业绩：{x['date']} 发布了截至 {x['period']} 的季度业绩，过去 12 个月的{'、'.join(names[k] for k in x['figures'])}已按发布的数字"
             f"（{x['source']} 的滚动 12 个月数据）计算；资产负债表和现金流量仍是截至 {x['filed']} 的已提交报告，"
             f"{'、'.join(names[k] for k in x['doubt'])}不含最新一季，自由现金流和再投资比例因此存疑；报告提交前评级暂定")
+
+
+def one_off_line(v: dict) -> str | None:
+    """Page 1's one-off line (stage 48, oneoff.py): the trailing figures above the year's forecast by more than the
+    forecasts' spread, and what the filings showed: the item and the restated figures, or the gap left in the range."""
+    x = v.get("one_off")
+    if not x or x.get("case") in (None, "none"):
+        return None
+    names = {"revenue": "营收", "profit": "利润"}
+    cur = x["report"]
+    gap = "、".join(f"{names[k]}高 {pct(x[k], digits=0)}" for k in x["fired"])
+    head = (f"一次性项目核查：过去 12 个月比 {x['year']} 财年一致预期{gap}，超过分析师预测本身的分歧（{pct(x['spread'], digits=0)}）")
+    items = {"非经常性损益": "非经常性损益", "gains": "出售资产和股权投资的收益", "quarter out of pattern": "季度数字异常",
+             "restructuring": "重组费用", "impairments": "减值"}
+    if x["case"] == "restated":
+        what = "；".join(f"{items[i['item']]} {money(i['amount'], cur)}" + (f"（{i['quarter']} 当季营收比其他季度中位数高出的部分）" if i.get("quarter") else "")
+                        for i in x["found"] if not i.get("named_only"))
+        now = "、".join(f"{ {'revenue': '营收', 'ni': '净利润', 'op_income': '营业利润'}[k] } {money(val, cur)}" for k, val in x["restated"].items())
+        return f"{head}。公告里找到：{what}；估值用剔除后的过去 12 个月数字（{now}）"
+    why = f"；预测以 {'、'.join(x['currencies'])} 计、财报以 {cur} 计，按今天的汇率比较，差距可能来自汇率" if x["currencies"] else ""
+    return f"{head}。公告里没有找到对应的一次性项目{why}：用过去 12 个月数字的估值方法把这个差距放进区间的下沿"
 
 
 def target_name(v: dict) -> str:

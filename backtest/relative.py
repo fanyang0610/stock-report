@@ -29,7 +29,7 @@ from stockreport.research.checks import FINANCIAL
 
 TODAY, MARKETS = date.fromisoformat(bench.FREEZE), ("us", "cn", "hk")
 HISTORY = bench.ROOT / "data" / "backtest"
-LABEL = "stage42b"  # the tables `groups` writes (stage 40's: stage40_errors.csv.gz, stage40_groups.md)
+LABEL = "stage48"  # the tables `groups` writes (42b's: stage42b_*) (stage 40's: stage40_errors.csv.gz, stage40_groups.md)
 NARROW = (1 - judge.LEVELS[0][1], 1 + judge.LEVELS[0][2])  # Morningstar's narrowest band: value over price 0.80-1.25
 WIDEST = judge.LEVELS[-1][1]  # its widest: half the range over the value
 
@@ -104,6 +104,7 @@ def past_frame(m: str, s: pd.DataFrame, d: str) -> pd.DataFrame:
     word = lambda x: x if isinstance(x, str) else None
     rows = [r | ({"cik": c} if m == "us" and "cik" not in r else {}) for r, c in zip(s.to_dict("records"), at["cik"])]
     return s.assign(total_assets=total_assets(m, s, d), sector=sector.astype(str), home=home if m == "hk" else False,
+                    his_industry=his, his_sector=at["sector"],
                     kind=[market.form(m, {"industry": word(i) or "", "sector": word(x)}, r)
                           for i, x, r in zip(his, at["sector"], rows)])
 

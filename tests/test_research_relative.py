@@ -24,7 +24,7 @@ def market(n=240, seed=1, **change):
                       "name": [f"N{i}" for i in range(n)], "snap_date": "2026-11-30", "fwd_growth": 0.1, "gross_margin": 0.4,
                       "revenue_ttm": 0.8 * assets, "ebit": 1.2 * profit * assets, "eps_ntm": 0.5, "eps_e1": 1.0, "eps_e2": 1.1, "eps_e3": 1.3,
                       "ev": mcap * 1.1,
-                      "his_industry": "H"}, index=[f"C{i}" for i in range(n)])
+                      "his_industry": np.where(np.arange(n) % 4 < 2, "I", "J"), "his_sector": np.where(np.arange(n) % 2, "A", "B")}, index=[f"C{i}" for i in range(n)])
     return s.assign(**change)
 
 
@@ -200,11 +200,11 @@ def test_an_unmeasured_group_or_too_few_members_have_no_value(members):
 def test_no_line_of_the_company_is_in_its_own_value(members):
     # a China-based issuer's US line is compared with Hong Kong's members, without its own Hong Kong line
     members["hk"] = market()
-    f = company(market="us", damodaran={"country": "China", "industry": "H"}, other_listings=[{"market": "hk", "code": "C7"}])
+    f = company(market="us", damodaran={"country": "China", "industry": "H", "sector": "A"}, other_listings=[{"market": "hk", "code": "C7"}])
     where, s = relative.others(f, TODAY)
     assert where == "hk" and "C7" not in s.index and len(s) == 239
-    only = f | {"other_listings": []}  # listed only in the US: by his industry
-    assert relative.place(only, s, "hk", TODAY) == (s["industry"].mode().iloc[0], s["sector"].mode().iloc[0])
+    only = f | {"other_listings": []}  # listed only in the US: his own industry and sector
+    assert relative.place(only, s, "hk", TODAY) == ("H", "A")
     assert "C7" in relative.others(company(), TODAY)[1].index  # the US's own C7 is another company
 
 
@@ -212,7 +212,7 @@ def test_a_us_line_is_classed_as_the_companys_hong_kong_one(members):
     members["hk"] = market()
     f = company(damodaran={"country": "China"}, other_listings=[{"market": "hk", "code": "C7"}])  # he doesn't class it
     where, s = relative.others(f, TODAY)
-    assert relative.place(f, s, where, TODAY) == tuple(members["hk"].loc["C7", ["industry", "sector"]])
+    assert relative.place(f, s, where, TODAY) == tuple(members["hk"].loc["C7", ["his_industry", "his_sector"]])
     assert relative.place(f | {"other_listings": []}, s, where, TODAY) == (None, None)
 
 

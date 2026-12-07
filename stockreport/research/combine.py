@@ -41,9 +41,12 @@ for the company's group (findings V7 and V8).
   families agree is decided by the methods measured for at least COVER of its groups, so a family of 0.1% weight
   doesn't decide either."""
 
+import calendar
 import math
+from datetime import date
 
 from stockreport.research import judge, relative
+from stockreport.signals import MIN_ANALYSTS
 
 FAMILY = {"dcf": "discounted", "dcf_normal": "discounted", "excess_return": "discounted", "pb_roe": "discounted",
           "ddm": "discounted", "pe_peers": "market", "evs_peers": "market", "regression": "market",
@@ -68,18 +71,10 @@ SPREADS = {
         "hk|0": {"51-200": (-0.53, 0.04, 0.53, 91)},
         "us|0": {"51-200": (-0.53, -0.18, 0.25, 94), "201+": (-0.25, 0.08, 0.44, 276)},
     },
-    "pb_own": {
-        "cn|0": {"1-50": (-0.09, 0.1, 0.37, 20), "51-200": (-0.33, 0.0, 0.25, 58), "201+": (0.01, 0.16, 0.36, 145), "loss": (-0.37, -0.17, 0.03, 15)},
-        "hk|0": {"1-50": (-0.17, 0.22, 0.39, 32), "51-200": (-0.08, 0.22, 0.46, 105), "loss": (-0.23, 0.1, 0.47, 36)},
-        "us|0": {"1-50": (-0.38, -0.17, -0.0, 30), "51-200": (-0.24, -0.07, 0.08, 95), "201+": (-0.19, -0.0, 0.19, 181), "loss": (-0.24, -0.01, 0.14, 31)},
-        "us|1": {"1-50": (-0.05, 0.04, 0.24, 24), "51-200": (-0.07, 0.12, 0.22, 20)},
-    },
-    "pe_own": {  # by the fifth of its profit now over its window's (CUTS), not by size: stage 42b
-        "cn|0": {"1": (-0.48, -0.15, -0.04, 45), "2": (-0.12, 0.06, 0.2, 38), "3": (-0.03, 0.16, 0.3, 40), "4": (-0.05, 0.1, 0.36, 41)},
-        "hk|0": {"2": (-0.04, 0.18, 0.37, 64), "3": (0.04, 0.22, 0.48, 58)},
-        "hk|1": {"1": (-0.38, -0.18, 0.05, 10), "2": (0.12, 0.22, 0.34, 12)},
-        "us|0": {"2": (-0.19, -0.03, 0.08, 107), "3": (-0.17, 0.0, 0.14, 100), "4": (-0.07, 0.14, 0.34, 112)},
-        "us|1": {"1": (-0.32, -0.16, 0.12, 15), "2": (-0.06, 0.02, 0.27, 20)},
+    "pe_own": {  # CN only, by the fifth of its outlook's gap (GAP_CUTS), not by size: stage 48 (stage 42b's were by
+        # the profit's growth over its window alone)
+        "cn|0": {"2": (-0.04, 0.16, 0.35, 79), "3": (-0.12, 0.11, 0.29, 89), "4": (-0.37, -0.11, 0.21, 79)},
+        "cn|1": {"2": (-0.16, -0.04, 0.08, 17)},
     },
     "pe_peers": {
         "cn|0": {"1-50": (-0.29, 0.02, 0.36, 24), "51-200": (-0.3, 0.02, 0.19, 82), "201+": (-0.34, 0.02, 0.27, 272)},
@@ -88,11 +83,17 @@ SPREADS = {
     },
 }
 # The own P/E's error grows with the profit's growth over the months its median is taken from (stage 42, rank +0.5): the
-# past multiple priced growth that is now in the profit. Its error is measured by the fifth of the profit now over the
-# median of the positive trailing profits in those months (WINDOW, at least LEAST of them; backtest/combine.py `own_growth`):
-# the bounds between the fifths on the development rows of each market, both forms, the slowest first.
-CUTS = {"cn": (0.99, 1.17, 1.4, 1.78), "hk": (0.82, 1.04, 1.25, 1.63), "us": (0.95, 1.11, 1.32, 1.74)}
+# past multiple priced growth that is now in the profit (stage 42b). Stage 48 measured it against the gap between the
+# consensus's growth and that window's (backtest/outlook.py `own`; BACKTEST.md section 48): the gap's fifths explain it
+# beyond stage 42b's in CN (within them rank -0.25, every fifth the same sign) but not in the US (-0.18) or Hong Kong
+# (-0.09), and the own P/B's error has no link with it (rank -0.01 to +0.15). So the own P/E counts only in CN, in the
+# middle fifths of the gap (the forecast resembles the window) that pass stage 40's limits; elsewhere, and the own P/B
+# everywhere, they are shown as context and counted nowhere (CONTEXT), as their 12-month link didn't hold out anywhere
+# (BACKTEST.md section 41). The bounds between the gap's fifths: CN's development rows of 2026-11-30.
+GAP_CUTS = {"cn": (-0.017, 0.089, 0.212, 0.412)}
 WINDOW, LEAST = 60, 36  # months, as the own multiples' median (rating.LEAST)
+PAST_YEARS = 2.5  # the window's median profit sits about 30 months before its date: the window's growth is a year over that
+CONTEXT = {"pe_own": {"us", "hk"}, "pb_own": {"cn", "us", "hk"}}  # shown beside the target, counted nowhere (stage 48)
 TAPER = {"cn": 0.05, "hk": 0.06, "us": 0.09}  # the operating margin from which a P/E takes its full weight: the top of the
 # lowest fifth, where the closest P/E's error is EV/Sales' and above which it is lower (backtest/combine.py `margins`)
 
@@ -116,16 +117,45 @@ def window_ratio(now: float | None, profits: list) -> float | None:
     return now / (pos[mid] if len(pos) % 2 else (pos[mid - 1] + pos[mid]) / 2)
 
 
-def fifth(market: str, ratio: float | None) -> int | None:
-    """Its fifth of CUTS (1 the slowest growth)."""
-    return None if ratio is None or market not in CUTS else 1 + sum(ratio > c for c in CUTS[market])
+def fiscal_end(e1_year, offset: int) -> date | None:
+    """The fiscal year end of the forecast `offset` years after the snapshot's first (`e1_year`: a year, a December end,
+    in CN's tables; YYYY-MM in the US's and Hong Kong's)."""
+    text = str(e1_year or "")
+    if not text or text == "nan":
+        return None
+    year, month = (int(float(text)), 12) if "-" not in text else (int(text[:4]), int(text[5:7]))
+    return date(year + offset, month, calendar.monthrange(year + offset, month)[1])
+
+
+def outlook(row: dict, ratio: float | None) -> dict:
+    """The gap between the consensus's growth and the growth over its own P/E's window, from a snapshot row as the
+    measurement read it: the forecast, ln(the second forecast year's consensus EPS / the trailing EPS) a year over the
+    years from the trailing period's end to that fiscal year's end (signals.MIN_ANALYSTS or more estimates, both above
+    0); the window's, ln(window_ratio) / PAST_YEARS. Nones where either can't be read."""
+    out = {"forecast": None, "window": math.log(ratio) / PAST_YEARS if ratio else None, "gap": None}
+    end, period = fiscal_end(row.get("e1_year"), 1), str(row.get("period") or "")[:10]
+    ttm, e2 = row.get("eps_ttm"), row.get("eps_e2")
+    if end is None or len(period) < 10 or not (row.get("analysts") or 0) >= MIN_ANALYSTS or not (ttm or 0) > 0 or not (e2 or 0) > 0:
+        return out
+    years = (end - date.fromisoformat(period)).days / 365.25
+    if years > 0.5:
+        out["forecast"] = math.log(e2 / ttm) / years
+        out["gap"] = out["forecast"] - out["window"] if out["window"] is not None else None
+    return out
+
+
+def gap_fifth(market: str, gap: float | None) -> int | None:
+    """Its fifth of GAP_CUTS (1: the forecast furthest below its window's growth)."""
+    return None if gap is None or market not in GAP_CUTS else 1 + sum(gap > c for c in GAP_CUTS[market])
 
 
 def measured(method: str, market: str, financial: bool, group: str | None, fifth: int | None = None) -> tuple | None:
     if method == "regression":
         return relative.ERRORS.get((market, financial), {}).get(group)
     key = "discounted" if FAMILY.get(method) == "discounted" else method
-    if method == "pe_own":  # its profit's fifth, where it has a profit (the loss group stays a group)
+    if market in CONTEXT.get(method, ()):
+        return None
+    if method == "pe_own":  # its outlook's fifth, where it has a profit (the loss group stays a group)
         group = group if group == "loss" else str(fifth) if fifth else None
     return SPREADS.get(key, {}).get(f"{market}|{int(financial)}", {}).get(size(group))
 
@@ -152,8 +182,8 @@ def rows(values: dict[str, float], market: str, financial: bool, groups: dict[st
          blend: dict[str, float] | None = None, fifths: dict[str, int | None] | None = None) -> list[dict]:
     """Each method's 12-month value, range, family and weight (0: shown, not counted, with why). `groups`: the groups its
     errors are read in with their shares (its size group and the loss group, loss_share): each group's inverse variance
-    and range, in proportion to its share, from the groups where the method was measured; the own P/E's, its profit's
-    fifth (`fifths`) in place of the size group. `margins`: the operating margin ("operating") and, for a P/E, the
+    and range, in proportion to its share, from the groups where the method was measured; the own P/E's, its outlook's
+    fifth (`fifths`, gap_fifth) in place of the size group. `margins`: the operating margin ("operating") and, for a P/E, the
     margin it reads where that is lower."""
     out, fifths = [], fifths or {}
     for m, target in values.items():
@@ -165,8 +195,9 @@ def rows(values: dict[str, float], market: str, financial: bool, groups: dict[st
         mid = sum(w * x * math.exp(-e[1]) for w, e in es) / at if es else x  # its median bias out: inside its own range
         if m == discounted and cases:
             low, high = (min(low, cases[0]), max(high, cases[1])) if es else cases
-        why = None if es else "growth" if fifths.get(m) else "group"  # its error wasn't measured for companies like this
-        # one, or failed the limits (the own P/E: for its profit's fifth)
+        why = None if es else "context" if market in CONTEXT.get(m, ()) else "growth" if m in fifths else "group"  # shown
+        # as context; its error wasn't measured for companies like this one, or failed the limits (the own P/E: for its
+        # outlook's fifth, or no forecast to compare)
         if fam == "discounted" and m != discounted:
             why = "shared"  # the same rate, forecasts and market ratio as the main discounted method
         elif es and part <= 0:

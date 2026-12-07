@@ -46,6 +46,7 @@ from stockreport.research import damodaran, dcf, fade, growth as growth_model, s
 from stockreport.research import forecasts
 from stockreport.research.forecasts import convert
 from stockreport.research.checks import FINANCIAL
+from stockreport.signals import MIN_ANALYSTS
 
 RATE_OF = {"CNY": "cn", "USD": "us", "HKD": "hk"}
 ISSUER = {"CNY": "China", "USD": "United States", "HKD": "Hong Kong", "EUR": "Germany", "AUD": "Australia",  # the
@@ -218,6 +219,37 @@ def line_rows(f: dict, k: dict, key: str, n: int) -> pd.Series:
     return pd.Series(line[key][-n:] if line else [h.get(key) for h in f["history"]][-n:], dtype=float)
 
 
+def forecast_growth(f: dict) -> float | None:
+    """The consensus's revenue growth a year over the next two fiscal years after the last reported one
+    (forecasts.revenue_years: the EPS panel's brokers', else Yahoo's, else Equibles'), with signals.MIN_ANALYSTS or more
+    analysts behind the consensus; None without both years or the analysts."""
+    c, h = f.get("consensus") or {}, [x for x in f.get("history") or [] if x.get("revenue")]
+    if not (c.get("analysts") or 0) >= MIN_ANALYSTS or not h or not f.get("summary", {}).get("fy_latest"):
+        return None
+    end = forecasts.fiscal(f["summary"]["fy_latest"])
+    try:
+        rev, _, _ = forecasts.revenue_years(f, {"currency": f["valuation"]["report_currency"]}, end.month)
+    except (KeyError, TypeError):
+        return None
+    r0, r2 = h[-1]["revenue"], rev.get(str(end.year + 2))
+    return (r2 / r0) ** 0.5 - 1 if r0 > 0 and (r2 or 0) > 0 else None
+
+
+def typing_growth(past: float | None, f: dict) -> tuple[float | None, str]:
+    """The growth the type's tests read (stage 48): the lower of the past's and the consensus's next two years'
+    (forecast_growth), and how it reads. A type names a rate the company keeps up (Lynch's fast growers grow 20-25% a
+    year, and a fast grower that slows becomes another kind of company: "One Up on Wall Street", ch. 7); only the
+    record and the outlook together show a rate kept up. The lower one means a turned outlook (Novo Nordisk: 20% a year
+    over 3 years, the consensus -3% a year) and a past spike the analysts don't carry forward stop the name, while an
+    upturn not yet in the record waits for it: the DCF reads the forecasts year by year whatever the type (stage 47),
+    the type only names the company and chooses a cyclical's normalization. Without the consensus (fewer than
+    MIN_ANALYSTS), the past alone, as before."""
+    ahead = forecast_growth(f)
+    if ahead is None or past is None:
+        return past, ""
+    return min(past, ahead), f" (the consensus's next two years: {ahead:.0%} a year)"
+
+
 def kind_of(f: dict, k: dict, norm: float | None) -> tuple[str, str]:
     """The type and why (PLAN.md's type table; the tests' sources are cited at the constants)."""
     kind, s, t, dam = f["kind"], f["summary"], f["valuation"]["ttm"], f["damodaran"] or {}
@@ -237,23 +269,26 @@ def kind_of(f: dict, k: dict, norm: float | None) -> tuple[str, str]:
             return "pre_revenue", "one year's deal after losses in every year on record; in a normal year operating costs are over twice the revenue"
         return "loss_making", "a trailing profit after losses in every year on record, on revenue that wasn't growing: one year's deal, not yet a business"
     if ebit is None or ebit <= 0:  # a cyclical at its trough: the normal year is the cycle's average margin, if positive
-        if cycle and m.mean() > 0 and (commodity or (cycle_growth(f) or 0.0) < FULL):
+        if cycle and m.mean() > 0 and (commodity or (typing_growth(cycle_growth(f), f)[0] or 0.0) < FULL):
             return "cyclical", (f"a cyclical industry and a margin that fell below half its median (low {m.min():.0%}, median "
                                 f"{m.median():.0%}); the trailing year is a loss, its normal year the 10-year average margin")
         return "loss_making", "an operating loss over the last twelve months"
     if dam.get("industry") == "Diversified":
         return "holding", "Damodaran's industry: diversified holding"
     if cycle:
-        g = cycle_growth(f)
+        g, ahead = typing_growth(cycle_growth(f), f)
         if commodity or g is None or g < FULL:  # from FAST, valued in part as the growing business it is turning into
             return "cyclical", f"a cyclical industry and a margin that fell below half its median (low {m.min():.0%}, median {m.median():.0%})"
-        growing = f"a cyclical industry, but revenue up {g:.0%} a year across the cycle (a growth firm, not a mature cyclical); "
+        growing = f"a cyclical industry, but revenue up {cycle_growth(f):.0%} a year across the cycle{ahead} (a growth firm, not a mature cyclical); "
     payout = payout_5y(f)  # before growth: a dividend payer's economics differ, and a fast grower is only a name (stage 38)
     if dam.get("sector") == "Utilities" or (payout and payout >= 0.6 and norm is not None and (s.get("rev_cagr_5y") or 0) < norm):
         return "income", (f"utility" if dam.get("sector") == "Utilities" else
                           f"5-year payout {payout:.0%} and revenue growth below the market's median ({norm:.1%})")
-    if (s.get("rev_cagr_3y") or 0) >= FAST:
-        return "fast_grower", growing + f"revenue up {s['rev_cagr_3y']:.0%} a year over 3 years (Lynch's fast growers: 20-25%)"
+    g, ahead = typing_growth(s.get("rev_cagr_3y"), f)
+    if (g or 0) >= FAST:
+        return "fast_grower", growing + f"revenue up {s['rev_cagr_3y']:.0%} a year over 3 years{ahead} (Lynch's fast growers: 20-25%)"
+    if ahead and (s.get("rev_cagr_3y") or 0) >= FAST:
+        return "ordinary", f"revenue up {s['rev_cagr_3y']:.0%} a year over 3 years, but not ahead{ahead}: a profitable business without a special type"
     return "ordinary", "a profitable business without a special type"
 
 
@@ -311,7 +346,7 @@ def cycle_share(f: dict) -> float:
     `growing` of its revenue growth across the cycle, so nothing steps where kind_of stops normalizing it (FULL).
     Damodaran normalizes "cyclical firms in mature businesses" (ch. 22). 0 for a commodity producer, whose revenue is its
     price."""
-    return 0.0 if (f["damodaran"] or {}).get("sector") in CYCLICAL_SECTORS else growing(cycle_growth(f))
+    return 0.0 if (f["damodaran"] or {}).get("sector") in CYCLICAL_SECTORS else growing(typing_growth(cycle_growth(f), f)[0])
 
 
 def payout_5y(f: dict) -> float | None:

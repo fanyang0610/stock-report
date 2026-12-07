@@ -30,6 +30,16 @@ from stockreport.research import combine, relative
 
 TODAY = rules.TODAY
 MARKETS = rules.MARKETS
+# Stage 42b's bounds between the fifths of the profit now over its window's median (combine.window_ratio), on the
+# development rows of each market, both forms, the slowest first: the own P/E's groups until stage 48 (gap fifths since).
+CUTS = {"cn": (0.99, 1.17, 1.4, 1.78), "hk": (0.82, 1.04, 1.25, 1.63), "us": (0.95, 1.11, 1.32, 1.74)}
+
+
+def fifth(market: str, ratio: float | None) -> int | None:
+    """Its fifth of CUTS (1 the slowest growth)."""
+    return None if ratio is None or market not in CUTS else 1 + sum(ratio > c for c in CUTS[market])
+
+
 FLOOR = 0.01  # a discounted value of 0 (the debt above the operations' worth) counts as 1% of the price: far below
 
 
@@ -59,6 +69,8 @@ def closest(m: str, spots: set) -> pd.DataFrame:
     """The closest companies' P/E (an operating profit) and EV/Sales (every company) for each development member, itself
     left out: forward where it and the pool have the forecasts, else trailing, the same home first in Hong Kong."""
     s = measured.of_form(relative.members(m, TODAY), False)
+    s = s[s["his_sector"].notna()].assign(industry=lambda d: d["his_industry"], sector=lambda d: d["his_sector"])  # stage 48:
+    # Damodaran's industry first, then his sector, as relative.multiple pools (the members he doesn't class aren't peers)
     rows = []
     for kind in ("pe", "evs"):
         fwd = relative.yields(s, m, kind, True, relative.ahead(m, TODAY) if kind == "evs" else None)
@@ -72,9 +84,9 @@ def closest(m: str, spots: set) -> pd.DataFrame:
                     continue
                 me, rest = t.loc[c], t.drop(index=c)
                 pool = rest[rest["sector"] == me["sector"]]
-                near = relative.closest(pool[pool["home"] == me["home"]], me.to_dict())
+                near = relative.closest(relative.first_industry(pool[pool["home"] == me["home"]], me["industry"]), me.to_dict())
                 if not len(near) and m == "hk":
-                    near = relative.closest(pool, me.to_dict())
+                    near = relative.closest(relative.first_industry(pool, me["industry"]), me.to_dict())
                 if len(near):
                     rows.append({"code": c, "method": f"{kind}_peers", "forward": forward,
                                  "e": float(np.log(me["yield"] * (1 / near["yield"]).median()))})
@@ -82,7 +94,7 @@ def closest(m: str, spots: set) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("code")
 
 
-LABEL = "stage47"  # the tables this code writes (stage 41's: stage41_*, 42b's: stage42b_*)
+LABEL = "stage48"  # the tables this code writes (stage 41's: stage41_*, 42b's: stage42b_*, 47's: stage47_*)
 
 
 def window_ratios(m: str, p: pd.DataFrame) -> pd.Series:
@@ -116,7 +128,7 @@ def own(m: str) -> pd.DataFrame:
         grp = g.reindex(list(zip(x["code"], x["date"].str[:7]))).to_numpy()
         size = pd.Series(grp, index=x.index)
         if method == "pe_own":
-            grp = [None if pd.isna(r) else str(combine.fifth(m, r)) for r in x["ratio"]]
+            grp = [None if pd.isna(r) else str(fifth(m, r)) for r in x["ratio"]]
         rows.append(pd.DataFrame({"code": x["code"], "date": x["date"], "method": method, "e": np.log(x[method]),
                                   "financial": x["financial"].astype(bool), "group": grp, "size": size, "ratio": x["ratio"]}))
     return pd.concat(rows)

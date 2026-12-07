@@ -65,7 +65,10 @@ TAXONOMIES = {
                  "ni": DURATION["np"], "ni_common": ["NetIncomeLossAvailableToCommonStockholdersBasic"],
                  "ni_cont": ["IncomeLossFromContinuingOperations",
                              "IncomeLossFromContinuingOperationsIncludingPortionAttributableToNoncontrollingInterest"],
-                 "ocf": DURATION["ocf"], "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+                 "ocf": DURATION["ocf"], "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
+                           "PaymentsToAcquireOilAndGasPropertyAndEquipment",  # an E&P's drilling (EOG: $6.1bn of $6.6bn)
+                           "PaymentsToAcquireOtherPropertyPlantAndEquipment"],  # Eli Lilly's only one (stage 48); last, as
+                 # it is part of the total where another is tagged (EOG's other $0.5bn)
                  "div": ["PaymentsOfDividendsCommonStock", "PaymentsOfDividends"],
                  "dil_shares": ["WeightedAverageNumberOfDilutedSharesOutstanding"]},
                 {"equity": INSTANT["equity"] + ["PartnersCapital", ("PartnersCapitalIncludingPortionAttributableToNoncontrollingInterest",

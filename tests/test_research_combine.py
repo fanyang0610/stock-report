@@ -186,20 +186,30 @@ def test_each_new_figure_says_its_view_and_date():
     assert "fair_value" not in keys and "target_vs_street" not in keys
 
 
-def test_the_own_pe_is_read_by_its_profits_growth():
-    # stage 42b: the own P/E's error is measured by the fifth of the profit now over its window's median profit
+def test_the_own_pe_is_read_by_its_outlook():
+    # stage 48: the own P/E counts only in CN, in the fifths of the gap between the consensus's growth and its window's
+    # that passed the limits; the US's and Hong Kong's own P/E and every own P/B are context, counted nowhere
     assert combine.window_ratio(150.0, [100.0] * 40 + [None] * 20) == pytest.approx(1.5)
     assert combine.window_ratio(150.0, [100.0] * 20 + [-5.0] * 40) is None  # under 36 months of a profit: no median
     assert combine.window_ratio(-1.0, [100.0] * 60) is None
-    assert [combine.fifth("us", r) for r in (0.5, 0.95, 1.0, 1.5, 2.0)] == [1, 1, 2, 4, 5]  # CUTS 0.95, 1.11, 1.32, 1.74
-    one = lambda fifth: combine.rows({"pe_own": 200.0}, "us", False, {"201+": 1.0}, {"operating": 0.3}, None, None, None,
-                                     {"pe_own": fifth})[0]
-    fast, middle, none = one(5), one(3), one(None)
-    assert fast["weight"] == 0 and fast["why"] == "growth"  # the fastest fifth: 1.59 times its price on development
-    assert none["why"] == "group"  # no ratio (a short history): not measured
-    q25, _, q75, _ = combine.SPREADS["pe_own"]["us|0"]["3"]
+    row = {"e1_year": 2026, "period": "2026-09-30", "analysts": 5, "eps_ttm": 1.0, "eps_e2": 1.21}
+    seen = combine.outlook(row, 1.5)  # FY2027 ends 15 months after the trailing period: ln(1.21) / 1.25 a year
+    assert seen["forecast"] == pytest.approx(math.log(1.21) / (457 / 365.25))
+    assert seen["window"] == pytest.approx(math.log(1.5) / 2.5) and seen["gap"] == pytest.approx(seen["forecast"] - seen["window"])
+    assert combine.outlook(row | {"analysts": 2}, 1.5)["gap"] is None  # fewer than MIN_ANALYSTS: no forecast to compare
+    assert combine.outlook(row | {"e1_year": "2027-01", "period": "2026-07-26"}, 1.5)["forecast"] == pytest.approx(
+        math.log(1.21) / ((date(2028, 1, 31) - date(2026, 7, 26)).days / 365.25))  # a January year end (NVIDIA's)
+    assert [combine.gap_fifth("cn", g) for g in (-0.5, 0.0, 0.1, 0.3, 0.5)] == [1, 2, 3, 4, 5]
+    assert combine.gap_fifth("us", 0.1) is None
+    one = lambda market, fifth, method="pe_own": combine.rows({method: 200.0}, market, False, {"201+": 1.0}, {"operating": 0.3},
+                                                              None, None, None, {"pe_own": fifth})[0]
+    turned, middle, none = one("cn", 1), one("cn", 3), one("cn", None)
+    assert turned["weight"] == 0 and turned["why"] == "growth"  # the forecast far below its window's growth: biased
+    assert none["why"] == "growth"  # no forecast to compare: not counted
+    q25, _, q75, _ = combine.SPREADS["pe_own"]["cn|0"]["3"]
     assert middle["weight"] == 1 and middle["low"] == pytest.approx(200 * math.exp(-q75)) and middle["high"] == pytest.approx(200 * math.exp(-q25))
-    assert "growth" in compare.WHY
+    assert one("us", 3)["why"] == one("hk", 3)["why"] == one("cn", 3, "pb_own")["why"] == "context"
+    assert one("us", 3)["weight"] == 0 and "context" in compare.WHY and "growth" in compare.WHY
 
 
 def test_the_own_growth_reads_the_fiscal_years_then_public():
