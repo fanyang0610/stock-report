@@ -1,7 +1,9 @@
-"""Stage 41: each method's error in its group, the evidence behind the combination's weights (BACKTEST.md section 40).
+"""Stage 41: each method's error in its group (BACKTEST.md section 40): until stage 49 the evidence behind the
+combination's weights; since, the margin's taper (`margins`) and the intrinsic value's error against its market
+(`relative`, combine.IV_ERRORS), the multiples being shown beside the value and counted in nothing.
 Run with the data root at the bench's frozen inputs, spelled in full:
 
-    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine errors|spreads|own_growth|margins|steps
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine errors|own_growth|margins|steps|relative
 
 Development companies only (no held-out company, no spot check, no outcome after bench.OUTCOME_END). Each method's
 error is ln(value / price) on the same date, in the groups the regression's are measured in (relative.size_group), the
@@ -17,8 +19,11 @@ ten largest joined to the next forty (combine.size: a group of ten members, a th
 A group is kept under stage 40's limits (backtest/relative.py `allowed`): ten companies, a median value over price within
 Morningstar's narrowest band and a middle half no wider than its widest."""
 
+import calendar
 import json
+import math
 import sys
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -27,6 +32,7 @@ from backtest import bench, rules
 from backtest import relative as measured
 from stockreport.research import market as markets
 from stockreport.research import combine, relative
+from stockreport.signals import MIN_ANALYSTS
 
 TODAY = rules.TODAY
 MARKETS = rules.MARKETS
@@ -38,6 +44,48 @@ CUTS = {"cn": (0.99, 1.17, 1.4, 1.78), "hk": (0.82, 1.04, 1.25, 1.63), "us": (0.
 def fifth(market: str, ratio: float | None) -> int | None:
     """Its fifth of CUTS (1 the slowest growth)."""
     return None if ratio is None or market not in CUTS else 1 + sum(ratio > c for c in CUTS[market])
+
+
+# The own P/E's window (stages 42b and 48: measurement helpers since stage 49, when the own P/E became context only):
+WINDOW, LEAST = 60, 36  # months, as the own multiples' median
+PAST_YEARS = 2.5  # the window's median profit sits about 30 months before its date: the window's growth is a year over that
+
+
+def window_ratio(now: float | None, profits: list) -> float | None:
+    """The profit now over the median of the positive profits in its window (at least LEAST of them), else None."""
+    pos = [x for x in profits if x is not None and x == x and x > 0]
+    if now is None or not now == now or now <= 0 or len(pos) < LEAST:
+        return None
+    pos.sort()
+    mid = len(pos) // 2
+    return now / (pos[mid] if len(pos) % 2 else (pos[mid - 1] + pos[mid]) / 2)
+
+
+def fiscal_end(e1_year, offset: int) -> date | None:
+    """The fiscal year end of the forecast `offset` years after the snapshot's first (`e1_year`: a year, a December end,
+    in CN's tables; YYYY-MM in the US's and Hong Kong's)."""
+    text = str(e1_year or "")
+    if not text or text == "nan":
+        return None
+    year, month = (int(float(text)), 12) if "-" not in text else (int(text[:4]), int(text[5:7]))
+    return date(year + offset, month, calendar.monthrange(year + offset, month)[1])
+
+
+def outlook(row: dict, ratio: float | None) -> dict:
+    """The gap between the consensus's growth and the growth over its own P/E's window, from a snapshot row: the
+    forecast, ln(the second forecast year's consensus EPS / the trailing EPS) a year over the years from the trailing
+    period's end to that fiscal year's end (signals.MIN_ANALYSTS or more estimates, both above 0); the window's,
+    ln(window_ratio) / PAST_YEARS. Nones where either can't be read."""
+    out = {"forecast": None, "window": math.log(ratio) / PAST_YEARS if ratio else None, "gap": None}
+    end, period = fiscal_end(row.get("e1_year"), 1), str(row.get("period") or "")[:10]
+    ttm, e2 = row.get("eps_ttm"), row.get("eps_e2")
+    if end is None or len(period) < 10 or not (row.get("analysts") or 0) >= MIN_ANALYSTS or not (ttm or 0) > 0 or not (e2 or 0) > 0:
+        return out
+    years = (end - date.fromisoformat(period)).days / 365.25
+    if years > 0.5:
+        out["forecast"] = math.log(e2 / ttm) / years
+        out["gap"] = out["forecast"] - out["window"] if out["window"] is not None else None
+    return out
 
 
 FLOOR = 0.01  # a discounted value of 0 (the debt above the operations' worth) counts as 1% of the price: far below
@@ -106,9 +154,9 @@ def window_ratios(m: str, p: pd.DataFrame) -> pd.Series:
     key, out = {k[:7]: k for k in snaps}, []
     for d, y in p.groupby("date"):
         at = pd.Period(d[:7], "M")
-        months = [snaps[key[str(at - i)]]["snap"]["np_ttm"] for i in range(combine.WINDOW) if str(at - i) in key]
+        months = [snaps[key[str(at - i)]]["snap"]["np_ttm"] for i in range(WINDOW) if str(at - i) in key]
         e = pd.concat(months, axis=1).reindex(y["code"])
-        out.append(pd.Series([combine.window_ratio(r.iloc[0], list(r)) for _, r in e.iterrows()], index=y.index))
+        out.append(pd.Series([window_ratio(r.iloc[0], list(r)) for _, r in e.iterrows()], index=y.index))
     return pd.concat(out).reindex(p.index) if out else pd.Series(np.nan, index=p.index)
 
 
@@ -146,36 +194,11 @@ def errors() -> pd.DataFrame:
     return t
 
 
-def spreads() -> str:
-    """Each method's quartiles of ln(value / price) by market, form and group, the limits each group passes, and the
-    constants (stockreport/research/combine.py SPREADS) for the groups that pass."""
-    t = pd.read_csv(bench.BENCH / f"{LABEL}_errors.csv.gz", dtype={"code": str, "group": str}).dropna(subset=["group", "e"])
-    t["group"] = t["group"].map(combine.size)
-    rows, constants = [], {}
-    order = combine.SIZES + [str(i) for i in range(1, 6)]
-    for (method, m, fin, g), x in t.groupby(["method", "market", "financial", "group"]):
-        q = x["e"].quantile([0.25, 0.5, 0.75]).to_numpy()
-        n = x["code"].nunique()
-        s = measured.spread(x["e"])
-        ok = ("fewer than 10" if n < 10 else "biased" if not measured.NARROW[0] <= s["value_over_price"] <= measured.NARROW[1]
-              else "too wide" if s["half_range"] > measured.WIDEST else "yes")
-        rows.append({"method": method, "market": m, "form": "financial" if fin else "other", "group": g, "companies": n,
-                     "q25": q[0], "median": q[1], "q75": q[2], "sigma": (q[2] - q[0]) / 1.349, "value_over_price": s["value_over_price"],
-                     "half_range": s["half_range"], "allowed": ok})
-        if ok == "yes":
-            constants.setdefault(method, {}).setdefault(f"{m}|{int(fin)}", {})[g] = [round(float(v), 2) for v in q] + [n]
-    r = pd.DataFrame(rows)
-    r = r.sort_values(["method", "market", "form", "group"], key=lambda c: c.map(order.index) if c.name == "group" else c)
-    text = bench.md(r) + "\n\nSPREADS = " + json.dumps(constants, sort_keys=True)
-    (bench.BENCH / f"{LABEL}_spreads.md").write_text(text)
-    return text
-
-
 def own_growth() -> str:
     """Stage 42b: the own P/E's error by the fifth of its profit now over its window's median profit (the bounds CUTS:
     the fifths of these development rows in each market, both forms), and its size groups beside, on the same rows."""
     t = pd.read_csv(bench.BENCH / f"{LABEL}_errors.csv.gz", dtype={"code": str, "group": str})
-    t = t[t["method"] == "pe_own"].assign(size=lambda d: d["size"].map(combine.size))
+    t = t[t["method"] == "pe_own"].assign(size=lambda d: d["size"].map(size))
     cuts = {m: [round(float(v), 2) for v in x["ratio"].dropna().quantile([0.2, 0.4, 0.6, 0.8])] for m, x in t.groupby("market")}
     rank = lambda a, b: a.rank().corr(b.rank())
     links = bench.md(pd.DataFrame([{"market": m, "rows": len(x), "companies": x["code"].nunique(), "with a ratio": x["ratio"].notna().sum(),
@@ -189,7 +212,7 @@ def own_growth() -> str:
             ok = ("fewer than 10" if n < 10 else "biased" if not measured.NARROW[0] <= s["value_over_price"] <= measured.NARROW[1]
                   else "too wide" if s["half_range"] > measured.WIDEST else "yes")
             rows.append({"by": "profit fifth" if by == "group" else "size", "market": m, "form": "financial" if fin else "other",
-                         "group": combine.size(g), "companies": n, "rows": len(x), "q25": q[0], "median": q[1], "q75": q[2],
+                         "group": size(g), "companies": n, "rows": len(x), "q25": q[0], "median": q[1], "q75": q[2],
                          "value_over_price": s["value_over_price"], "half_range": s["half_range"], "allowed": ok})
     text = f"CUTS = {cuts}\n\n{links}\n\n" + bench.md(pd.DataFrame(rows))
     (bench.BENCH / f"{LABEL}_own_growth.md").write_text(text)
@@ -228,7 +251,7 @@ def steps() -> str:
     v = pd.read_csv(bench.BENCH / "values_after41.csv", dtype={"code": str})
     v = v[(v["split"] == "dev") & ~v["spot"].astype(bool) & v["error"].isna()]
     upgraded, share, growth = bench.upgraded, combine.loss_share, value.cycle_growth
-    binary = lambda market, profit, revenue: 1.0 if profit is None or profit < 0 else 0.0
+    binary = lambda market, profit, revenue, kind=None: 1.0 if profit is None or profit < 0 else 0.0
 
     def at(m: str, c: str, profit: float | None = None, smooth: bool = True, g: float | None = None) -> dict:
         def sheet(path):
@@ -273,11 +296,49 @@ def steps() -> str:
     return text
 
 
+def relative_errors() -> str:
+    """Stage 49: the intrinsic value's error against its market, ln((value / price) / the centre the rating reads: the
+    value-weighted median of the value over price of its members valued by the same main method, in Hong Kong its home,
+    and its error group, combine.group, thinner groups falling back as market.worth does), for the development members in
+    each market, main method and group (the loss group included), with stage 40's limits. A group that fails them
+    widens the uncertainty one level (combine.IV_ERRORS); nothing switches off. The first run read the form's centre
+    alone, the second the form's group (BACKTEST.md section 49)."""
+    spots, rows, constants = measured.spot(), [], {}
+    for m in MARKETS:
+        t = markets.values(m, TODAY)
+        t = t[t["ratio"].notna()].set_index("code")
+        t = t[measured.development(m, t.index, spots)].dropna(subset=["group"])
+        base = {(fin, home, g, mn): (markets.worth(m, TODAY, fin, home, g, mn) or {}).get("centre")
+                for fin, home, g, mn in {(bool(f), bool(h), g, mn) for f, h, g, mn in zip(t["financial"], t["china"], t["group"], t["main"])}}
+        t["e"] = [np.log(max(float(r), FLOOR) / base[(bool(f), bool(h), g, mn)])
+                  for r, f, h, g, mn in zip(t["ratio"], t["financial"], t["china"], t["group"], t["main"])]
+        for (fin, mn, g), x in t.groupby(["financial", "main", "group"]):
+            q, s = x["e"].quantile([0.25, 0.5, 0.75]).to_numpy(), measured.spread(x["e"])
+            ok = ("fewer than 10" if len(x) < 10 else "biased" if not measured.NARROW[0] <= s["value_over_price"] <= measured.NARROW[1]
+                  else "too wide" if s["half_range"] > measured.WIDEST else "yes")
+            rows.append({"market": m, "form": "financial" if fin else "other", "method": mn, "group": g, "companies": len(x), "q25": q[0],
+                         "median": q[1], "q75": q[2], "value_over_price": s["value_over_price"], "half_range": s["half_range"], "allowed": ok})
+            constants.setdefault(f"{m}|{mn}", {})[g] = ok == "yes"
+    r = pd.DataFrame(rows)
+    text = bench.md(r) + "\n\nIV_ERRORS (passes stage 40's limits) = " + json.dumps(constants, sort_keys=True)
+    (bench.BENCH / "stage49_iv_errors.md").write_text(text)
+    return text
+
+
+SIZES = ["1-50", "51-200", "201+", "loss"]
+
+
+def size(group: str | None) -> str | None:
+    """The regression's group (relative.size_group) as the other methods are measured: the ten largest of a form with
+    the next forty, since ten members, a third of them held out, never make the ten companies a group needs."""
+    return "1-50" if group in ("1-10", "11-50") else group
+
+
 def main(argv: list[str]) -> None:
     bench.check_hooks()  # the data root is FROZEN, spelled as bench spells it
     rules.offline()
-    print({"errors": lambda: f"{len(errors())} rows", "spreads": spreads, "margins": margins, "steps": steps,
-           "own_growth": own_growth}[argv[0]]())
+    print({"errors": lambda: f"{len(errors())} rows", "margins": margins, "steps": steps,
+           "own_growth": own_growth, "relative": relative_errors}[argv[0]]())
 
 
 if __name__ == "__main__":

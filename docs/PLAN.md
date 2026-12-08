@@ -10,7 +10,8 @@
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
 - **Stages 46-54 (the fix plan from the method review of 2026-12-06): adopted 2026-12-06 and revised the same day
-  after a second review of the plan; stage 46 done and merged into main 2026-12-06, stages 47 and 48 done 2026-12-07 (on their branch, not merged).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
+  after a second review of the plan; stage 46 done and merged into main 2026-12-06, stages 47, 48 and 49 done 2026-12-07 (on their branch, not
+  merged).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
   R1-R12 on research valuation, S1-S6 on the screening). The stages, their models and efforts, and what the revision
   changed are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in each market. Stages 51-52 change the lists; until they are merged the lists stay Buy 20 / Hold 10 / Sell 10. Stage 46
   is a merge point; 47-49 are merged together, then 50-53, then 54.
@@ -70,6 +71,34 @@
   Open: the trigger's spread is 0-3% for 9 of the 13 unexplained US names, so revenue defined another way widens
   their trailing methods' range by its gap (2-11%); utilities' capex
   tags; the errors measured again for stage 49 (entry 49's note).
+
+- **Stage 49: intrinsic value and the 12-month target; every large company rated (R7, R8, R9, S6), 2026-12-07.** On
+  the branch with stages 46-48, not merged (47-49 are merged together): no report changes yet, and the lists don't
+  change (stage 51 reads the members' table this stage keeps). What a research report says now: 内在价值 is the type's
+  discounted method's value today and reads no price; the multiples are shown beside it and averaged into nothing, and a
+  large gap names the assumption in dispute (the long-run margin, growth, the multiple, the dividend, ROE). 12 个月目标价
+  is stage 46's base case at today's multiple: on our panel prices close no measurable share of the gap to a value that
+  reads no price within a year (M1, Frankel and Lee's value, 4-6 dates a market), so the multiple stays and the page
+  says so. The rating reads the value against its group: value over price, over the value-weighted median of its
+  market's members valued by the same main method in its size group (or the loss group), through Morningstar's table,
+  one level wider for each red flag and where that group's error failed stage 40's limits; nothing switches off. Two
+  checks on the year held: under stage 46's alarm (twice or half) a 买入 or 卖出 stands only where the base case carries
+  it through the table; elsewhere only where the base case's return, with the dividend, isn't on the other side of the
+  market's required return. Confidence reads four items (analysts, history, range, agreement; the multiples count
+  once). The bench (132 development companies, frozen 2026-11-30): 3 买入, 120 持有, 1 卖出, 5 不评级 (before: 1, 123,
+  1, 4), 39 held on the alarm and 4 by the year's check, 93 of 124 at 低; the names that move and why are in
+  BACKTEST.md section 49. Novo, Lilly and NVIDIA 持有 on the alarm, Zoetis 持有, Amazon 持有 (卖出 by the value, its
+  year +39%), TSMC 买入. The untouched sample (seed 47), CN and HK only (the US needs SEC_USER_AGENT): its result fixed
+  in advance is the first run's (the second amendment's code: 7 买入, 8 卖出, 25 持有 of 40, as the bench's CN and HK on
+  the same code, 38% against 41% at 买入 or 卖出); every later change was prompted by the bench, the spot pages or the
+  stage review, none by it, and the final rule's ratings have no clean out-of-sample test yet. Faults fixed on the way:
+  the financials' base case (book grew at the ROE less the payout ratio: Ping An's fell 40% a year), the P/E shown
+  beside it, the drug line for ADRs, REITs in the loss group, DeepSeek's lost state words, a typed range on page 1.
+  Members rated 买入 on the bench's day: 56 of 794 CN, 23 of 380 HK, 42 of 780 US (stage 51's note). Open: a DCF near
+  0 at indebted acquirers and utilities (goodwill in their sales to capital: a DCF stage's question), ADRs Damodaran
+  lists only at home, the alarm on about half the companies, the consensus's optimism in the year's check (it holds a
+  卖出 more often than a 买入), and whether the value against its group predicts the year (the research record will
+  tell).
 
 - **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** All are on main
   (43-45 merged 2026-12-06, with data/history/expect.json and the stage 43-44 backtest files; the files they replaced
@@ -2695,6 +2724,36 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
   report says).
 
 #### Valuation and target price (code)
+- **Since stage 49: two numbers, each with what it means** (findings R7, R8 and S6; research/rating.py appraise and
+  build, judge.base, compare.appraisal; BACKTEST.md section 49).
+  - *内在价值 (intrinsic value):* what the company can pay its holders, discounted at the required return, read from no
+    price: the type's main discounted method (judge.main_order, the first of value.METHODS' discounted ones found: the
+    DCF on the forecasts for operating companies, the normal-year DCF for cyclicals, the excess-return model for banks and
+    insurers, the book model for brokers, the dividend model for income stocks and REITs unless their dividends are far
+    from their FCFE). A value of 0 stands (the debt above the operations' worth). Its range (bear and bull): its own
+    scenarios, one input moved at a time and combined as independent effects (judge.scenarios: the analysts' low and high,
+    the moat off and on, the comparable paths' quartiles or the margin's and growth's). Page 1 shows it with its range and,
+    beside it, the same against its group's centre, which the rating reads ("Rating", Since stage 49).
+  - *The multiples beside it, never averaged in:* the closest companies' P/E and EV/Sales (with their peers' middle half),
+    the regression, the own P/E and P/B. Weights set by closeness to prices went with the combination (S6: a method that
+    lands near the price earned weight for matching the market, not for knowing when it is wrong). A large disagreement
+    (the multiples as one voice outside the value's range against its group) names the assumption in dispute.
+  - *12 个月目标价 (12-month target):* a conditional base case, next year's driver at today's multiple plus the dividend,
+    decomposed on the page: profitable operating companies, the next 12 months' consensus EPS against the trailing (on
+    the consensus's own basis) at today's P/E on that basis (Amazon's 35x, not the 20x its stakes' gains make of the
+    reported profit); banks and insurers, book a year on (the trailing ROE on the profit not paid out; stage 46's ROE
+    less the payout ratio was a fault, fixed here: Ping An's book fell 40% a year) at today's P/B; loss-makers, the next 12 months' revenue at today's EV/sales (net debt as it is); an asset holder, none.
+    The multiple stays at today's: on our panel prices closed no measurable share of the gap to a value that reads no
+    price within a year (M1, backtest/converge.py: Frankel and Lee's V_h at the payout's two bounds, each market's
+    12-month slope interval spanning 0: CN +0.014, US -0.003, HK +0.008 a year), so the rule written before the run gives
+    a rate of 0 and the page says the value's gap is the longer-run case. The expected return is the target's growth plus
+    the dividend yield.
+  - *Each page says* what cash the holder can receive (the next dividend and the first year's free cash flow a share, the
+    part kept in the company the holders' too), what the price assumes (the reverse solve on the price a buyer pays, in
+    the main method's terms), and what would prove the case wrong (next year's driver beyond the consensus's other end,
+    the assumption in dispute moving the multiples' way, the value's low end).
+  - *Drug makers* (Damodaran's two drug industries, value.drug_maker): page 1 says what the general model can't see until
+    stage 54 (a drug's volume and price, patents and exclusivity, the pipeline), so those risks aren't in the range.
 - **Since stage 48: a trailing year above the year's forecast is investigated, never assumed a one-off** (finding R5;
   research/oneoff.py; BACKTEST.md section 48).
   - *The trigger:* the trailing revenue or profit above the consensus for the fiscal year under way by more than the
@@ -2968,38 +3027,93 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     that year. The 3 times is code's reading.
 
 #### Rating (code)
-**Since stage 42b, revised in stage 48: the own P/E is read by its outlook; financials' types follow one rule** (findings V7 and V9,
-found by stage 42; research/combine.py, facts.py, market.py; measured by backtest/combine.py `own_growth` and
-backtest/relative.py `groups`, BACKTEST.md section 42).
-- **The own P/E's error is read by the outlook (stage 48; the rule of stage 42b, by the profit's growth alone, is in
-  docs/archive/METHOD-BEFORE-48.md).** Stage 42b measured the error (ln of the 5-year median P/E over today's) by the
-  profit now over the median profit of the months the median reads (the window ratio): the past multiple priced growth
-  that is now in the profit. Finding R4 (REVIEW-2026-12-06): it priced the growth the company had then, so what matters
-  is whether the growth ahead resembles it. Stage 48 measured the gap between the two (backtest/outlook.py `own`;
-  BACKTEST.md section 48): the consensus's growth, ln(the second forecast year's EPS / the trailing EPS) a year to that
-  year's end (signals.MIN_ANALYSTS or more estimates), less the window's, ln(window ratio) / 2.5 (its median sits about
-  30 months back). Rows: CN's development companies at each month end from 2026-04 to 2026-09 (the brokers' archive's
-  dated forecasts) and the frozen 2026-11-30; the US's and Hong Kong's at 2026-11-30 only (no dated forecasts before
-  2026-10). The gap explains the error (rank -0.51 CN, -0.56 US, -0.53 HK; the window ratio alone +0.53, +0.68, +0.73);
-  the question was whether it explains it **beyond stage 42b's fifths**. The rule, named before the measurement ran:
-  count the own P/E by the gap's fifths in a market only where, within the window's fifths, the gap's rank correlation
-  with the error has one sign in at least 4 of 5 fifths and is at least 0.2 in size pooled, and a gap fifth passes stage
-  40's limits; else show it as context and count it nowhere. CN passes (every fifth negative, pooled -0.25); the US
-  doesn't (-0.18, 4 of 5) nor Hong Kong (-0.09, 3 of 5), and the own P/B's error has no link anywhere (pooled -0.15 to
-  -0.01). So:
-  - CN: the own P/E counts in the gap's fifths 2-4 for non-financials (bounds -0.017, 0.089, 0.212, 0.412: the
-    forecast near its window's growth; median value over price 1.18, 1.11, 0.90) and the 2nd for financials. The
-    slowest fifth is biased (1.40: a past the analysts don't carry forward still looks cheap on its own history) and the
-    fastest too (0.62, half-range 0.76). A company without MIN_ANALYSTS forecasts isn't counted (its gap can't be read).
-  - The US and Hong Kong (the own P/E) and every market (the own P/B): shown as context with the reason (只作参考),
-    counted nowhere. Their 12-month link didn't hold out anywhere either (BACKTEST.md section 41). This takes the own
-    P/B out of banks', insurers', brokers' and holdings' ranges: their target rests on the excess-return model (C and
-    JPM, 卖出 on their own P/B against it, are now 持有).
-  - What can't be tested: whether a gap-conditioned own P/E predicts returns (no outcome exists after a dated forecast:
-    the earliest is 2026-04), and the US's and HK's link through time (one date). The measurement says only that the gap
-    removes the own P/E's bias where it passes.
-  - A research report reads its gap the measurement's way (rating.own_outlook): the forecast from its line's row in the
-    pricing market's snapshot, the window from its fact sheet (stage 42b's yearly steps).
+**Since stage 49: the intrinsic value against its group's centre; one table; confidence from four items** (findings R7,
+R8, R9 and S6 of docs/reviews/REVIEW-2026-12-06.md; research/rating.py, judge.py, combine.py, market.py; BACKTEST.md
+section 49). Stages 39-48's rules it replaced, word for word: docs/archive/METHOD-BEFORE-49.md.
+- **What the rating reads.** The intrinsic value (内在价值, "Valuation and target price", Since stage 49) set against its
+  market: price / (value / centre), where the centre is the value-weighted median of the value over price of the members
+  valued by the same rules (market.worth: half the group's market value sits in members valued below it), in the
+  company's market, main method (the DCF, the normal-year DCF, the dividend model, the excess-return model, the book
+  model: the method fixes the form), home (Hong Kong: China-based or not) and error group
+  (combine.group: the 50 largest of its form, the next 150, the rest; the loss group where combine.loss_share is 0.5 or
+  more, so nothing steps at a profit of 0; never a REIT, whose profit carries property revaluations and whose dividend
+  model rests on no margin to reach). A group with fewer than ten valued members takes its method's across groups,
+  then its form's group, then its form's (then, as before, its home's and its market's). Why relative, by method and by
+  group: the DCF's gap to the market is unexplained (stage 47: US non-financials at about half their price), each
+  method has its own (US members: the DCF 0.38 of their price, the dividend model 0.72), and the error table (below)
+  measured it biased for loss-makers and the smallest; read absolutely, against the form alone or across methods, the
+  rating would call a whole market, group or method dear from a model gap (the first bench run did: 36 of 127 卖出,
+  most of them loss-makers and the smallest; across methods, 33 of the US's 53 dividend-model members came out 买入
+  against 42 of 593 on the DCF; BACKTEST.md 49).
+  The Goal is the index fund, so a stock valued like its group comes out at its price. The page says the value and the
+  centre, and that the rating never judges a market or a group.
+- **The table:** Morningstar's (judge.LEVELS, as since stage 15): 买入 at a price of at most (1 - discount) of the value
+  against its group, 卖出 at (1 + premium) or more, 持有 between (judge.stars). Why this number and not the target: the
+  12-month target keeps today's multiple (M1 found no convergence within a year), so its bands would read next year's
+  growth alone and leave nearly everything 持有; the year's own figures check the rating's direction instead (below).
+  Stage 51's Buy list reads the same relative value and the same check, so a Buy name is 买入 here unless a block or a
+  red flag differs (see below).
+- **The level** comes from the value's own scenarios (judge.scenarios: the analysts' low and high, the moat off and
+  on, the comparable paths' quartiles or the margin's and growth's), one level up for each earnings red flag (Beneish,
+  the earnings signals: as before) and one up where the value's error group (its market, method and group) failed
+  stage 40's limits against its centre (combine.IV_ERRORS: ten companies, a median value over price within 0.80-1.25,
+  a middle half no wider than the widest level), capped at extreme. A failed group widens; nothing switches off (until
+  stage 49 the methods of a failed size group were left out, and a large company with none left was 持有 with no
+  target). On the bench's day (2026-11-30) these passed: the DCF's 50 largest in every market (and Hong Kong's next
+  150), the excess-return model's largest in the US (and its next 150) and Hong Kong, CN brokers' largest (the book
+  model) and the US dividend model's 201+; every other group, a thin one included, sits a level up (BACKTEST.md 49).
+- **Blocks stay:** the quality screen and the checklist veto (and an uncovered dividend for the income types) turn a 买入
+  into 持有; a periodic report announced late (judge.late, as stage 46) too, with confidence 低.
+- **The alarm** (judge.extreme): the value against its group at twice the price or more or half or less, or a 12-month
+  base case that doubles or halves it. It sets confidence 低 and leads page 1 with the assumption in dispute, and stage
+  46's demotion stays in these terms (judge.follow): under the alarm a 买入 or 卖出 stands only where the 12-month base
+  case gives the same rating through the same table (price over the target plus the dividend, at the value's level);
+  else 持有, and page 1 says why. Why: the rating's horizon is the holding year (entry 49 (c)), and a gap of twice or
+  half the price is one a year's prices nearly never close (the 400 largest of each market's history: 2-5% each way,
+  stage 46), so the model's assumption is likelier wrong than the market; without it, the second bench run rated 28
+  companies 卖出 on a DCF of a fifth of the price or less (Smucker's at 1/85) and one 买入 whose own year falls 40%
+  (BACKTEST.md 49). The base case doesn't set a rating; it only has to agree. The street's target is shown beside it
+  and triggers nothing.
+- **The year's own figures** (the fifth amendment, from the stage review): outside the alarm too, a 买入 stands only
+  where the 12-month base case's expected return (with the dividend) is at least the market's required return (the
+  cost of equity at the market's premium, beside it on page 1), and a 卖出 only where it is at most that; else 持有
+  (state "year"), and page 1 says both figures. Why: the rating's horizon is the year held (entry 49 (c)) and the Goal
+  is the index fund, whose expected return is that required return; the value against its group is a long-run case
+  that M1 found no closing of within a year, so a rating whose own year points the other way contradicts itself on the
+  year the reader holds (the bench before it: Amazon 卖出 beside +39%, Palantir +64%, 东方甄选 +80%; KMB, SOBO and
+  Tencent 买入 beside less than the market's return). The threshold is the required return already on the page, not a
+  figure set on the bench. Under the alarm judge.follow is stricter and stays; no target (an asset holder): the rating
+  stands. Known bias: the consensus's next-year growth is optimistic, most in CN (the bench's medians of the base case
+  over price: CN 1.31, HK 1.26, US 1.08), so the check holds a 卖出 more often than a 买入; reading the year against its
+  group's base case is the alternative, if the research record shows the bias costs.
+- **What the bench can't show** (the stage review's): the centre reads prices (its members' values over their own
+  prices), so the rating is relative by design: it never calls a group dear, and a stock valued like its group comes
+  out at its price. The amendments that set the centre and the year's check were each prompted by the development
+  bench's ratings or spot pages, so those 132 companies don't validate them; the error table's median limit nearly
+  holds by construction against a median centre (the middle half's width is the part that tests anything); and nothing
+  here tests outcomes. The research record's dated forecasts will, as they mature (stage 46).
+- **Confidence** (entry 49 (d)): four items, each said on page 1 with its figure: the analysts (at least
+  signals.MIN_ANALYSTS, and next year's EPS forecasts within 20% either side: the low level's discount), the history
+  (at least value.MOAT_YEARS fiscal years), the range (the scenarios' own level low, medium or high), and agreement (the
+  multiples as one voice inside the value's range against its group). 高 when all four hold; 低 when two or more fail,
+  or on the alarm or a late filing; 中 otherwise. Methods that read the same prices count once: the closest companies'
+  P/E and EV/Sales (split by the operating margin, combine.share) averaged with the regression are one voice; the own
+  history's multiples are context (stage 48: their 12-month link didn't hold out).
+- **The assumption in dispute** (rating.disputed), where the voice lands outside the range: what the main method would
+  need to reach the voice's value against the centre, from the reverse solve on that price: for a DCF the larger move in
+  percentage points of the 5-year revenue growth and the long-run margin; for the excess-return models the long-run ROE;
+  for the dividend model the dividend's growth; else the multiple investors pay. Page 1 names it and what proves it.
+- **不评级** only for stage 42b's reasons: no trustworthy price, an audit opinion or a hard red flag (rating.flags), no
+  revenue (pre_revenue), no discounted value, or no centre (no members' values for the day). Every other company with a
+  price, revenue and a forecast is rated (the spot checks: NVDA, AMZN, LLY, TSMC; BACKTEST.md 49).
+- **The members' table** (market.values, every member of the day's snapshot, about a tenth more time than the value
+  alone): type, main method, value over price, its range's ends over price, the 12-month base case over price, the
+  dividend yield, the loss share and the error group, by the functions a research report runs (rating.setup, methods,
+  appraise; judge.base), so a list card and a research report built from the same sheet on the same day show the same
+  numbers (tests/test_stage49.py). The level's widening by an earnings red flag needs the company's own checks, which
+  the members' sheets lack: stage 51 rates its Buy names with rating.build.
+
+**Kept from stage 42b: one rule types a listing**
 - **One rule types a listing, for its report and for its market's members** (facts.kind_of, which market.form calls):
   a bank or an insurer is what the market's own class says where it has one (the US: SEC's SIC, 60 depository
   institutions and 63 insurance carriers; HK: the industry type's 金融-银行 and 金融-保险; CN: the statements' template,
@@ -3017,131 +3131,6 @@ backtest/relative.py `groups`, BACKTEST.md section 42).
   only State Street and Itaú change type (both banks). Known limits: a lender he files as non-bank stays general
   (American Express, Synchrony, Ally: their SIC is 61, not 60), as do Nu Holdings (SIC 6199, his Bank) and a past
   member no longer listed (its SIC comes from today's snapshot: Jackson Financial at one June).
-- **Measured again with the new forms** (development companies; stage 42's code reproduces stage 40's and 41's
-  constants exactly on the same inputs, so every change is the forms'): each market's ratio moves 0.01 or less but the
-  US financials' (0.87 to 0.91); the discounted method's groups change for financials (CN's 50 largest now pass at
-  1.00 of their price, at 0.80 before: just under the limit, with a leasing firm and CNPC Capital valued as an insurer
-  and a bank; the US's 50 largest narrower, -0.13 to 0.15 in logs); the regression's CN financials gain the 51st-200th
-  and HK's 201st and smaller pass (1.22). The constants: combine.SPREADS, relative.ERRORS.
-- **No tested method: 持有, not 不评级** (your decision of 2026-12-03, after asking whether 不评级 is common practice: it
-  isn't, for this reason). Sell-side "not rated" is for conflicts, coverage changes or a company that can't be valued;
-  an analyst covering NVIDIA gives a view. Where no method is measured for companies like it, or the combined range is
-  wider than Morningstar's widest level, the price is the best estimate there is (a large market prices most companies
-  about right), so the rating is 持有 with low confidence and no target, page 1 leading with what the price needs and
-  every method's value marked as not counted. 不评级 stays for what can't be valued: no trustworthy price, a
-  non-standard audit opinion or a hard red flag, no revenue to value, no method computed, missing data. On the
-  development bench 不评级 falls from 20 to 4 (27 to 5 with the spot checks: NVIDIA, Amazon, Eli Lilly, TSMC, Palantir,
-  Micron, Snowflake ...); no 买入 or 卖出 changes.
-- **An own history on today's basis:** a sheet's own P/E and P/B are shown (and the P/E counted, in CN since stage 48)
-  only where its last month's P/B is within a factor of 2 of today's (rating.own_basis): the book moves little in a few months, so a larger gap says the history's
-  share count or book isn't today's (Credicorp's fiscal years carry 15 million shares against 79 million listed). The
-  measurement read the snapshots' own multiples, not the sheets', so no constant changes.
-- **The street's "needs"** (what our discounted method would need to reach the street's target, and the market-ratio
-  line beside it) are shown only where that method counts in our target: where it has no weight they don't explain the
-  gap, and 000960's "needs" 30% growth a year spoke for a method of no weight. The page says the target has no
-  discounted part, so the method isn't used to explain the gap.
-
-**Since 2026-12-04: a method's measured bias comes out of its value before the weights** (combine.rows). Each method's
-estimate is its value x e^-q50, the median of its error in its group, so it sits inside its own range (value x e^-q75 to
-x e^-q25) and the target carries no bias the range already allows for (Bates and Granger combine unbiased estimates).
-The method's own figure stays on the page as 校正前. What today's price needs is worked out on the rating's basis, the
-price times the market's ratio, as the street's target already was.
-
-**Since stage 41: one range, rating and target from every measured method** (docs/reviews/REVIEW-2026-11-29.md, V7 and
-V8; research/combine.py; measured by backtest/combine.py, BACKTEST.md section 40). It replaces one main method with
-cross-checks voting, and the 12-month target that moved today's price a third of the way to the main method's value.
-- **Each method's 12-month value** is what the next 12 months' figures support a year from now: a value today rolled
-  forward at the cost of equity less the dividend yield (Morningstar's convention for its fair values). A discounted
-  value is its own since stage 47 (stages 39-46: over its group's value over price); a multiple and the regression are
-  prices already. The own
-  history's P/E and P/B are now on the trailing profit and today's book, as their error is measured (bench.measures):
-  a trailing multiple on next year's profit counts a grower's growth twice (entry 40's note). Their multiple is the
-  median of the last 60 months', with at least 36 of them positive, as measured (bench.own_multiples); before, a
-  history of 12 months, or the whole 10 years' median, stood in (Palantir: 33 months at a median P/E of 390). A value below 0 counts as
-  0 (limited liability) and keeps its weight, so a DCF near 0 never switches off (entry 41's 万科 H): the step stage 38
-  noted goes.
-- **Each method's range** is the middle half of its measured error in its group: value x e^-q75 to value x e^-q25, where
-  q are the quartiles of ln(value / price) of the development companies like it, on the same day (the method's "error"
-  as stage 40 measured the regression's). The groups are stage 40's (relative.size_group: market, financial or not,
-  rank by market value within the form, or a loss), the ten largest joined to the next forty for the methods measured
-  here (combine.size: ten members, a third held out, never make ten companies). The limits are stage 40's: ten
-  companies, a median value over price within Morningstar's narrowest band (0.80-1.25) and a middle half no wider than
-  its widest (half of it over 75% of the value). A method whose group fails isn't counted and is shown with the reason
-  ("a method with no error measured for that group doesn't count"). A discounted method's range also takes in its own
-  scenarios (the comparable paths, the analysts' range, the moat): the wider of the two on each side. What was
-  measured (backtest/combine.py `spreads`, the frozen tables of 2026-11-30, development members only): the main
-  discounted method of each member against its group (today), the closest P/E and EV/Sales each member leaving itself out
-  (today), and the own P/E and P/B at the past Junes of the bench's past panel with a 12-month outcome before
-  2023-06-30 (the Junes of 2020-22 in Hong Kong and the US, 2022 in CN: 36 months of snapshots exist only from then). Results: BACKTEST.md section 40. Of note: the discounted method passes in few groups (CN's 51st-and-smaller
-  are too wide, every market's loss-makers biased, the US's 50 largest valued at 0.73 of their price against the
-  group), and the closest P/E is biased for the US's 50 largest (0.795, just under 0.80); the own history's financials are biased (banks
-  were cheap against their own past at those dates).
-- **Families:** methods that share an estimate are one source of evidence. Discounted (one rate, one forecast; until
-  stage 47 one market ratio: only the type's main discounted method counts, the one each member was measured on; the others are
-  shown), the market today (the closest companies' multiple and the regression: other companies' prices on the same
-  day) and the own history. The reported figures every method reads (the trailing profit, the book) are facts, not
-  estimates, so a P/E against peers and against its own past are two families. The EPS consensus is shared by the DCF's
-  first years and a forward P/E, but it moves the DCF by 1-4% (the bench's eps_lo / eps_hi), so they stay apart.
-- **Weights:** each counting method's is the inverse of its measured variance (sigma = the middle half / 1.349): the
-  minimum-variance combination of independent estimates (Bates and Granger 1969; not read for this stage: it is the
-  arithmetic of combining independent estimates, no choice rests on the paper). A family weighs as its best member
-  (methods that move together add no information: as if perfectly correlated), shared by its members in proportion.
-  The price's own error is in every method's measured error, so the weights are flatter than the methods' own errors
-  would make them: the conservative side. Closeness to the price is not what is rewarded: the error is a group's
-  spread around its prices, the same for every company in it.
-- **The combination:** the weighted average of the 12-month values and of the ranges' ends, in levels. Averaging the
-  ends is exact when the methods' errors move together and wider than needed when they don't, so the range is never
-  narrower than the evidence. In levels a value moving toward 0 moves the result smoothly.
-- **Lines that would step:** a P/E needs a profit and EV/Sales doesn't. P/E methods take their weight in proportion to
-  the operating margin up to TAPER (5% CN, 6% HK, 9% US), or to the margin of the profit the P/E reads where that is
-  lower (the trailing net profit for its own history's, the trailing or forward one for the closest companies'), and
-  EV/Sales the rest of the operating margin's share: the top of the lowest fifth of the
-  operating margin among the profitable development members, where the closest P/E's error is at its largest and
-  nearest EV/Sales' (sigma 0.64 and 0.64 in CN, 0.73 and 0.91 in HK, 0.53 and 0.63 in the US), and above which it is
-  lower in every fifth (0.25-0.43 against 0.38-0.79): `backtest.combine margins`. A net margin takes the same line:
-  it wasn't measured apart (the closest companies' table has the operating profit). A first version tapered every P/E
-  on the trailing net margin: Global Payments, Sony, Trimble and Vodafone (an operating profit, a trailing net loss, a
-  forward profit) lost the forward P/E they were measured with and came out 不评级. A cyclical whose growth across the cycle is turning it into a growth company (value.cycle_share,
-  0 at 20% and 1 at 25%) takes the operating multiples' weight in proportion, as its DCF takes the growing business's
-  path, and its own cyclical checks the rest; at 25% it is typed a growth company with the same weights. At a net
-  profit of 0 the group a company's errors are read in changed from its size group to the loss group, and the
-  regression's 0/1 loss flag with it: both now move over the same net margin (combine.loss_share: 1 with a loss, 0 from
-  TAPER, in proportion between), each group's weight and range in proportion, the flag read as that share (measured:
-  section 40, `backtest.combine steps`). Whether the company is rated at all, and which families agree, is decided by
-  the methods measured for at least half of its groups (combine.COVER): with only the shares, a method of the size group
-  at a share of 0.1% alone rated 14 development companies (13 in the US) just above a net profit of 0 that were 不评级 just below it, and a family of 0.1% weight turned four
-  持有 into 卖出 by making a second family. Half is where the company is more in the groups its method was measured in
-  than in the others; the rating then appears or changes at a net margin of half TAPER, where the evidence has weight,
-  not at 0.
-- **The rating:** Morningstar's two-sided table on the combined value (judge.uncertainty and view: the level is the
-  lowest whose 5-star discount covers the combined range's half-width, an earnings red flag one level up; the gaps
-  against the market's return), and the price outside the combined range (买入: the range's low end beats the price
-  carried at the market's return; 卖出: its high end falls short). 买入 and 卖出 also need two families or more, each on
-  the same side of the price in its own value: else 持有, with why. A range whose half-width is over 75% of the value
-  (Morningstar's widest level, "extreme": no row of the table covers it) gets 不评级 with the reason, as does a company
-  with no counting method. The limit was set from the published scale before any spot check was looked at, and is the
-  limit stage 40 put on a group's range. The checks that act stay: a failed quality screen, the checklist's veto or a
-  recurring uncovered dividend turn 买入 into 持有; a non-standard audit opinion and the review's hard red flags give
-  不评级.
-- **Confidence:** 高 when each family's own range and value give the rating by themselves, 低 when only one family counts
-  or they disagree, 中 otherwise.
-- **The 12-month target** is the combined value, with the combined range; it says its weights and what each method
-  assumes. With no counting method there is none, and none when one family alone would rate it 买入 or 卖出 (the
-  table's margin reached and the price outside its range; entry 41(c): no independent method supports a target that far
-  from the market): the rating is then 持有 with low confidence, the reason said and the method's range on the chart.
-  Found by the stage review on NVIDIA (its own P/E alone at 554 against 157) and Amazon; it applies to every such
-  company (11 development ones). Withholding it wherever a lone family's range misses the price was tried and
-  dropped: a middle half leaves out half of all prices by construction, and 25 development companies lost their target. The street's target is compared
-  with it (one number: the page no longer has a fair value beside a target).
-- **Measured and live main method:** the members whose discounted error was measured take the type's first method with
-  a value above 0 (rating.main_of, stage 39's ratio); a researched company takes the first found, a value of 0
-  included, so nothing switches off at 0. They differ only for a company whose first method is worth 0 (cyclical,
-  income and holding types have two); the stage review found none on the bench.
-- **The pages:** page 1 has the rating with its confidence, the target and its range, the price with its date, the
-  chart of every method's range and weight with the combined one, what the price needs, the basis (each family's weight,
-  the methods left out and why, the disagreement), and DeepSeek's three points and risks. Each figure says whether it is
-  an absolute value, against the market or a market price, and its date.
-
 **Since stage 39** (docs/reviews/REVIEW-2026-11-29.md, V1 and V2; research/value.py, damodaran.py, market.py; measured by
 backtest/rules.py, BACKTEST.md section 38): a value at a published rate, set against its market's own value over price,
 with one main method per type, the skills' checks acting and discrete risks as a scenario (judge.py, rating.py). It
@@ -3229,23 +3218,6 @@ whose cash flows are far away (V1).
     third of financials grew -1.3% a year and the smallest 7.4%, and CN's 7.1% and 3.8%, so size gives no one rule. Half
     the gap between the quartiles of their growth over GDP is the scenarios' range. The moat's hurdle (fade.hurdle) is the
     rate that values a company.
-- **A stock against its market** (market.worth): since stage 47 the market's value over price is shown on page 1 beside
-  the company's own, and nothing is divided by it: not the value, the ranges, the target or what the price needs
-  ("Valuation and target price", Since stage 47). Stages 39-46's relative view, word for word:
-  docs/archive/METHOD-BEFORE-47.md. The groups it is read in:
-  - **Financials** are compared with financials and the rest with the rest, as each is valued in its own form: banks,
-    insurers and brokers on book and ROE, the rest on cash flows (on 2026-11-30: US 0.87 and 0.50, CN 2.32 and 1.13).
-    **Hong Kong** is split again by home, because the home moves the ratio most: China-based (Damodaran's country is
-    China, or a CNY reporter: red chips too) 1.97 and the others 0.89 for non-financials, and 3.03 for China-based
-    financials. A China-based issuer listed in the US is priced in Hong Kong, as its ADRs convert into its HK line.
-    The other 8 Hong Kong financials with a value are under Damodaran's floor of 10. A thin group now takes
-    its home's across forms (0.88, the same as the 8's own), then its market's; until stage 39 it took its form's across
-    homes, which would set HSBC against mainland banks (2.61). Page 1 gives both forms' ratios.
-  - **What one ratio can't take out** (BACKTEST.md section 38): the 50 largest US non-financials are at 0.41-0.45 of their
-    price and the rest at 0.58-0.63, and HK's mainland non-financials go from 1.55 for the 10 largest to 2.64 for the 51st
-    to 200th; CN has no such pattern. So large companies look dear against their total, and smaller ones cheap.
-  - The benchmark (market_return, the required return of the stock's group): the riskless rate + the premium + the
-    group's home's country risk, in the currency the target grows in.
 - One rule for the forms (since stage 20, measured: docs/archive/STATUS-2026-11.md, "Stage 20"): the excess-return model that
   values banks, insurers and brokers. Its ROE after the consensus years moves toward its own 8-year median at the
   market's measured keep (a margin's in value.paths); the book grows with its economy to year 5, then to stable growth, the rest of the
@@ -3466,26 +3438,8 @@ the plan left open, each a published default:
 - Takeover, investigation and going-concern flags come from the results review's cache for names it has read (stage
   11 adds the research report's own review); a non-standard CN audit opinion from Eastmoney's opinion field.
 
-- **The guards of stage 46** (code: judge.alarm, judge.follow, judge.late, facts.latest_results, events.is_late).
-  - *The alarm.* A 12-month target at least twice or at most half the price (your words: a target that doubles or halves
-    the price in a year should trigger the alarm; of the 400 largest companies in each market's history frames, the
-    share that rose 100% or more / fell 50% or more in 12 months was US 2.2% / 1.8%, CN 4.6% / 2.9%, HK 4.6% / 4.7%) sets
-    confidence to 低, on every rating, and splits the move by type: profitable operating companies, next 12 months'
-    consensus EPS against the trailing EPS and the forward P/E now and at the target; banks and insurers, book growth
-    (trailing ROE less the payout) and P/B; loss-makers, consensus revenue growth and EV/sales; and the methods that
-    carry the gap. The base case is today's trailing multiple on the driver a year on (trailing P/E on the next 12 months'
-    consensus EPS; P/B on book a year on; EV/sales on the next 12 months' revenue), plus the dividend; the rating and the
-    target follow it through the same table (the level's discount and premium; a quality block still stops a 买入), and
-    the full target is the bull case (the bear case if the alarm was a fall). The base case only confirms or demotes: a
-    买入 or 卖出 the forecast itself carries stays; one that rested on the multiple's move becomes 持有; a 持有 stays 持有
-    (the full target's other gates, the price inside the range or the families in disagreement, are not the base case's
-    to lift: the alarm promotes nothing). The EPS growth is on the consensus's own trailing basis (cons.eps0: adjusted EPS). A base case that is itself twice or half the price stands, with
-    the alarm saying the forecast is the extreme part. No driver (an asset holder): 持有, the target kept as the bull or
-    bear case. `held` is set only when the rating changed. The street's consensus is shown beside ours and triggers
-    nothing (it can be slow to see an impairment; a threshold on it would be an invented rule). Stage 49 decides whether
-    the base case stays as the target's rule. Novo Nordisk on 2026-12-06: target 99.45 (2.4x the price), street 42.75;
-    EPS next 12 months -12% on the trailing (consensus basis), P/E 12.3x now and 29.6x at the target, the own-history P/E
-    carrying 69% of the gap; base case 36.42, 持有 (was 买入), confidence 低.
+- **The guards of stage 46 that stay** (code: judge.release, judge.late, facts.latest_results, events.is_late; its
+  alarm and demotion are "Since stage 49" above, in stage 49's terms):
   - *暂定 on every path.* judge.release runs at the top of rating.build, so a no-target 持有, a one-family 持有 and a
     不评级 carry it.
   - *Late periodic reports.* An NT 10-Q or NT 10-K (US; NT 20-F too), an HK announcement that results will be published
@@ -4538,6 +4492,15 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     - NVO, LLY, NVDA, ZTS and one company per type and market rebuilt, with page 1 read. Each says what cash the holder
       can receive, what the current price assumes, and what would prove the case wrong (the second review's test).
     - The closing steps; the question to merge stages 47-49 into main; stage 50's card.
+    Done 2026-12-07: the Status entry "Stage 49"; "Valuation and target price" and "Rating" rewritten (the text they
+    replaced: docs/archive/METHOD-BEFORE-49.md). (a) rating.appraise, disputed, compare.appraisal; (b) judge.base and
+    base_line, backtest/converge.py (M1); (c) rating.build on market.worth's centre, judge.follow, the year's check
+    (state "year", compare.rating_why, words.py's state words); (d) rating.build's
+    four items, compare.confidence_line; (e) combine.group, failed, IV_ERRORS, loss_share (the combination, its
+    constants and judge.view, gap and alarm removed); (f) market.values; (g) backtest/combine.py `relative`,
+    backtest/fresh.py `--seed 47`, backtest/heldout.py; (h) compare.screening's drivers; (i) value.drug_maker,
+    compare.drug_line; page 1: compare.cash_line, assumes_line, wrong_line. BACKTEST.md section 49; tests:
+    tests/test_stage49.py (tests/test_research_combine.py removed with the combination).
 
 50. **The score's measures: sectors, balance sheets, cyclicals** (R6, S3, S4). Each change alone, on the history and
     on today's snapshot, in this order, with the names that move and why (rule 12):
@@ -4590,6 +4553,18 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     - It rests on the margin of safety against stage 49's appraisal and its uncertainty, together with the case's own
       evidence.
     - It reads the appraisal the daily build keeps (stage 49 (f)).
+    - *Learned in stage 49:* the members' table (market.values) keeps each member's value over price, its range's ends
+      and the 12-month base case over price, the dividend yield, its main method and its error group; the price over
+      value the rating reads is price / (value / its group's centre: market.worth with the method and the group). The
+      level's widening by a failed
+      group can be read from the table (combine.failed); by an earnings red flag it needs a company's own checks, which
+      a member's sheet lacks, so (d) rates each finalist with rating.build. The year's check (a 买入 needs its base
+      case's return, with the dividend, at least the market's required return: the table's `required`) reads the
+      table too. On the bench's day the rule with the alarm and the year's check, before blocks and red flags (which
+      only remove), rates 买入 56 of 794 CN members, 23 of 380 HK and 42 of 780 US (20, 11 and 8 of each market's 200
+      largest), each against the members its own method values (US: 23 of 593 on the DCF, 9 of 53 on the dividend
+      model): drawing the Buy names from the 买入-rated keeps 49 (c)'s constraint (a Buy name is 买入 in research) with
+      room for ten. The centre needs the member's main method (market.worth's `main`).
     - The keyword reply stays within 30 s: the lists are built by the 06:30 run and the monthly review, never on
       request. Check the run's time.
     (c) **No sector places and no equal-amount portfolio.**
@@ -4647,6 +4622,11 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     why it is short.
     (d) **Cards:** what the price assumes, and what would change the rating.
     (e) The 预期 lines for both.
+    - *Learned in stage 49:* a research 卖出 reads the value against its group, and holds only where the year's base
+      case (with the dividend) is at or below the market's required return (Amazon on the bench's day: 卖出 by the value
+      at 1.48x, held at 持有 by its year's +39%). The consensus's optimism makes such a Sell rare (CN members 20 to 7, HK
+      28 to 7, US 27 to 1): the Sell card says which number it reads, and (b)'s history is where a Sell on the value
+      earns its place or doesn't.
     Done when:
     - The meanings, the rules and the history results are in this plan.
     - BACKTEST.md; tests.

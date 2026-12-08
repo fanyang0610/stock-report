@@ -3,7 +3,7 @@
 that measured the development ones (backtest/combine.py, backtest/relative.py), the selection flipped. Run once, after
 those two, with the data root at the bench's frozen inputs spelled in full:
 
-    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.heldout members|families|values|growth|own_growth
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.heldout members|values|growth|own_growth
 
 Nothing here changes the method; nothing is run again after a change made because of what it shows."""
 
@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from backtest import bench, combine as measured_combine, relative as measured, rules
-from stockreport.research import combine, relative
+from stockreport.research import relative
 
 OUT = bench.BENCH / "heldout"
 
@@ -78,40 +78,6 @@ def own() -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
-def constant(method: str, m: str, fin: bool, group: str):
-    if method == "regression":
-        return relative.ERRORS.get((m, fin), {}).get(group)
-    return combine.SPREADS.get(method, {}).get(f"{m}|{int(fin)}", {}).get(combine.size(group))
-
-
-def families() -> str:
-    """Per method, market, form and group that counts in the live code: the held-out companies' quartiles against the
-    constant's, the share of them inside the constant's middle half (half would be, if the constant is right), and the
-    limits on the held-out side alone."""
-    t = pd.read_csv(OUT / "members.csv.gz", dtype={"code": str}).dropna(subset=["e", "group"])
-    t["when"] = t["when"].fillna(pd.Series(np.where(t["date"] == "today", "today", "same Junes"), t.index))
-    rows = []
-    t["group"] = np.where(t["method"] == "regression", t["group"], t["group"].map(combine.size))  # ERRORS keeps 11-50
-    for (method, m, fin, g, when), x in t.groupby(["method", "market", "financial", "group", "when"]):
-        c = constant(method, m, bool(fin), g)
-        if c is None:
-            continue
-        rows.append({"method": method, "market": m, "form": "financial" if fin else "other", "group": g, "when": when,
-                     "held": x["code"].nunique(), "rows": len(x), "q25": x["e"].quantile(.25), "median": x["e"].median(),
-                     "q75": x["e"].quantile(.75), "median_90%": interval(x["e"], np.median), "c_q25": c[0], "c_median": c[1], "c_q75": c[2], "c_n": c[3],
-                     "inside": ((x["e"] >= c[0]) & (x["e"] <= c[2])).mean(),
-                     "limits": ("fewer than 10" if x["code"].nunique() < 10 else
-                                "biased" if not measured.NARROW[0] <= np.exp(x["e"].median()) <= measured.NARROW[1] else
-                                "too wide" if measured.spread(x["e"])["half_range"] > measured.WIDEST else "yes")})
-    r = pd.DataFrame(rows)
-    r.to_csv(OUT / "families.csv", index=False)
-    pooled = r.assign(n_in=r["inside"] * r["rows"]).groupby(["method", "market", "when"])[["rows", "n_in"]].sum()
-    pooled = pooled.assign(inside=pooled["n_in"] / pooled["rows"]).drop(columns="n_in").reset_index()
-    text = bench.md(r) + "\n\nEvery counting group together (rows inside the constant's middle half):\n\n" + bench.md(pooled)
-    (OUT / "families.md").write_text(text)
-    return text
-
-
 def interval(x: pd.Series, f, reps: int = 2000) -> str:
     """A 90% bootstrap interval over companies."""
     x = x.dropna().to_numpy()
@@ -122,16 +88,17 @@ def interval(x: pd.Series, f, reps: int = 2000) -> str:
     return f"{np.quantile(s, .05):+.2f}..{np.quantile(s, .95):+.2f}"
 
 
-def values(folder=None, labels: tuple = ("before", "after41"), after: str = "after41") -> str:
+def values(folder=None, labels: tuple = ("before", "after41", "after49"), after: str = "after49") -> str:
     """The held-out companies' values, the method before stage 36 and stage 41's, per market: what was valued, the
     ratings, why each stands, the bias and spread of ln(value / price), the coverage of the price carried a year, and
     the size tilt. Stage 42b's fresh check (backtest/fresh.py) reads its own folder and codes; the last crosstab sets
-    the label before `after` against it."""
+    the label before `after` against it. Stage 49 reran the held-out companies with its code (a check: "after49")."""
     folder = folder or OUT
     parts = []
     for label in labels:
         v = pd.read_csv(folder / f"values_{label}.csv", dtype={"code": str})
-        for col in ("error", "low", "high"):  # a run with no failure has no error column; before stage 41, no range
+        for col in ("error", "low", "high", "cost_equity", "mcap_usd"):  # a run with no failure has no error column;
+            # before stage 41, no range; stage 49's untouched run (fresh.values47) has no rate or size
             v[col] = v[col] if col in v else np.nan
         v["vp"] = np.log(v["fair_value"] / v["price"]).where(v["fair_value"] > 0)
         rows = []
@@ -139,14 +106,15 @@ def values(folder=None, labels: tuple = ("before", "after41"), after: str = "aft
             ok, lp = x[x["vp"].notna()], x["vp"].dropna()
             carried = x["price"] * (1 + x["cost_equity"])
             rng = x["low"].notna() & x["high"].notna()
+            cov = rng & carried.notna()  # the price carried a year needs the company's cost of equity
             rows.append({"label": label, "market": m, "companies": len(x), "error": int(x["error"].notna().sum()),
                          "valued": len(ok), "median": lp.median(), "median_90%": interval(lp, np.median),
                          "q25": lp.quantile(.25), "q75": lp.quantile(.75), "median_abs": lp.abs().median(),
                          "under_1/3": (lp < np.log(1 / 3)).mean(), "over_3": (lp > np.log(3)).mean(),
                          "with_range": int(rng.sum()),
-                         "inside": ((carried >= x["low"]) & (carried <= x["high"]))[rng].mean() if rng.any() else np.nan,
-                         "inside_90%": interval(((carried >= x["low"]) & (carried <= x["high"]))[rng].astype(float), np.mean),
-                         "target_carried": np.log(x["fair_value"] / carried)[rng].median() if rng.any() else np.nan,
+                         "inside": ((carried >= x["low"]) & (carried <= x["high"]))[cov].mean() if cov.any() else np.nan,
+                         "inside_90%": interval(((carried >= x["low"]) & (carried <= x["high"]))[cov].astype(float), np.mean),
+                         "target_carried": np.log(x["fair_value"] / carried)[cov].median() if cov.any() else np.nan,
                          "half_range": ((x["high"] - x["low"]) / 2 / x["fair_value"])[rng].median() if rng.any() else np.nan,
                          "size_rank_corr": ok["vp"].rank().corr(np.log(ok["mcap_usd"]).rank())})
         parts.append(pd.DataFrame(rows))
@@ -219,7 +187,7 @@ def own_growth() -> str:
 def main(argv: list[str]) -> None:
     bench.check_hooks()
     rules.offline()
-    print({"members": lambda: f"{len(members())} rows", "families": families, "values": values, "growth": growth,
+    print({"members": lambda: f"{len(members())} rows", "values": values, "growth": growth,
            "own_growth": own_growth}[argv[0]]())
 
 

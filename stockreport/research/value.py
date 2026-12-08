@@ -682,3 +682,16 @@ def dcf_value(f: dict, k: dict, path: dict, s2c: float, ronic: list[float], cost
                    floor=(x["start"], x["drop"]) if x else None)
     equity = dcf.equity_value(res["operating"], k["debt"], k["minority"], k["cash"], k["nonop"], pref=k["pref"])
     return equity / k["shares"] / k["fx"], res
+
+
+DRUGS = ("Drugs (Pharmaceutical)", "Drugs (Biotechnology)")  # Damodaran's industries for drug makers (stage 49 (i))
+DRUG_WORDS = ("Pharmaceutical", "Biological Products", "制药", "中药", "生物制品", "药品")  # the sheet's own industry's
+
+
+def drug_maker(f: dict) -> bool:
+    """A drug maker by Damodaran's industry, or for a listing he doesn't classify (an ADR he lists under its home ticker:
+    Novo Nordisk) by the sheet's own industry (Nasdaq's SIC names, Eastmoney's): page 1 says what the general model can't
+    see until stage 54 (a drug's volume against its price, its exclusivity, the pipeline; PLAN.md "Data sources", "Drug
+    makers")."""
+    dam = (f.get("damodaran") or {}).get("industry")
+    return dam in DRUGS if dam else any(w in (f.get("industry") or "") for w in DRUG_WORDS)

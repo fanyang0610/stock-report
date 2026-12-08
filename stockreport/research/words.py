@@ -70,7 +70,7 @@ BEAR = """任务：空头观点。你只代表看空的一方（另一位研究�
 每条：title 短标题（不超过 14 个字），text 1-3 句，最后一句说明这条担忧落空需要看到什么。
 JSON：{"bear":[{"title":"","text":"","src":[]}]}"""
 
-THESIS = """任务：结论页和观点。程序已给出评级 {rating}、12 个月目标价 {target}（现价 {price}），预期 12 个月回报 {expected_return}，大盘的要求回报 {market_return}；目标价是几类估值方法一年后价值按实测误差加权的结果（{weights}），区间 {target_range}，置信度{confidence}；现金流折现按公布的利率直接折现；作为对照，同一套规则下同组公司（同一市场、同一估值方式）的总价值是总市值的 {market_ratio}，本股今天的估值是现价的 {own_ratio}，这个对照不改变估值；评级看目标价相对大盘的超额回报 {fair_excess}。评级状态为「方法分歧」「只有一类方法」或「不给买入」时（{rating_state}），结论要写明。
+THESIS = """任务：结论页和观点。程序已给出评级 {rating}；内在价值 {fair_value}（公司今后能付给股东的现金按公布的利率折现，不看股价；区间 {target_range}）；同一套规则下同组公司一半市值的估值低于现价的 {market_ratio}，本股是 {own_ratio}，评级读两者之比，即内在价值（对照大盘）{fair_relative}，比现价高出或低于 {fair_excess}；12 个月目标价 {target}（基准情形：明年的经营指标乘今天的倍数，现价 {price}），预期 12 个月回报 {expected_return}，大盘的要求回报 {market_return}；倍数只作对照（{dispute}）；置信度{confidence}（{confidence_items}）。评级状态不是「按内在价值对照大盘」时（{rating_state}），结论要写明原因。
 下面附有已核对的业务、多头、空头三部分，以及程序列出的「与市场一致目标价不同的原因」和「与每日筛选的异同」。你的观点要和程序的评级一致，同时公平呈现两方。
 - conclusion：一句话结论（不超过 50 个字），写出 {rating}；为什么是这个评级只能照用 {rating_why}（程序算好的原因），不要自己另找原因，比如不要把持有说成看法分歧，除非 {rating_why} 这样写。
 - points（3 条）：投资要点：你综合多空两方之后支持 {rating} 的理由，每条 title + 1-2 句；不要照抄多头或空头的条目。
@@ -110,17 +110,21 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
     what = {"product": "产品", "segment": "业务分部", "industry": "行业"}.get(by)
     out = {
         "name": ("公司", f["name"]), "industry": ("行业", f.get("industry")),
-        "rating": ("我们的评级", v["rating"]), "target": ("12 个月目标价（各方法加权，一年后）", price(v.get("target"), q)),
-        "target_range": ("目标区间（各方法实测误差和情景加权，一年后）", f"{price(v['bear'], q)} 至 {price(v['bull'], q)}" if v.get("bear") is not None else None),
-        "weights": ("各类方法在目标价里的权重", compare.weights(v) or None), "confidence": ("评级的置信度", v.get("confidence")),
-        "fair_excess": ("目标价相对大盘的超额回报（评级依据）", pct(v.get("fair_excess"), True)),
+        "rating": ("我们的评级", v["rating"]), "target": ("12 个月目标价（基准情形，今天的倍数不变）", price(v.get("target"), q)),
+        "fair_value": ("内在价值（今天，不看股价）", price(v.get("fair_value"), q)),
+        "fair_relative": ("内在价值（对照大盘，评级读它）", price(v.get("fair_relative"), q)),
+        "target_range": ("内在价值的区间（它自己的情景）", f"{price(v['bear'], q)} 至 {price(v['bull'], q)}" if v.get("bear") is not None else None),
+        "confidence": ("评级的置信度", v.get("confidence")),
+        "confidence_items": ("置信度的四项", compare.confidence_line(v) if v.get("confidence_items") else None),
+        "dispute": ("倍数和内在价值的分歧", f"倍数在区间之外，分歧在{v['dispute']['words']}" if v.get("dispute") else "倍数在区间之内" if v.get("voice") else "没有可比的倍数"),
+        "fair_excess": ("内在价值（对照大盘）比现价（评级依据，已写明高或低）", gap(v.get("fair_excess"))),
         "price": (f"现价（{compare.price_date(f)}）", price(v["price"], q)),
         "upside": ("目标价比现价（已写明高或低）", gap(ratio(v.get("target"), v["price"]))),
         "expected_return": ("预期 12 个月回报（含股息）", pct(v.get("expected_return"), True)),
         "market_return": ("大盘的要求回报（12 个月，同一折现率）", pct(v.get("market_return"))),
         "excess_return": ("预期 12 个月超额回报", pct(v.get("excess_return"), True)),
-        "band": ("现价相当于目标价的倍数和评级门槛（价值区间越宽，门槛越宽）", compare.threshold(v, lead=False) if v.get("uncertainty") else None),
-        "bear": ("目标区间下沿（一年后）", price(v.get("bear"), q)), "bull": ("目标区间上沿（一年后）", price(v.get("bull"), q)),
+        "band": ("现价相当于内在价值（对照大盘）的倍数和评级门槛（价值区间越宽，门槛越宽）", compare.threshold(v, lead=False) if v.get("uncertainty") else None),
+        "bear": ("内在价值区间下沿", price(v.get("bear"), q)), "bull": ("内在价值区间上沿", price(v.get("bull"), q)),
         "street_target": ("市场一致目标价", price(st.get("target"), q)),
         "street_upside": ("市场目标价比现价（已写明高或低）", gap(st.get("upside"))),
         "ours_vs_street": ("我们的 12 个月目标价比市场目标价（已写明高或低）", gap(st.get("ours_vs_street"))),
@@ -130,8 +134,8 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "analysts": ("覆盖的分析师人数", f"{c['analysts']:g}" if c.get("analysts") else None),
         "wacc": ("我们用的资本成本", pct(k.get("wacc"))), "cost_equity": ("股权成本", pct(k.get("cost_equity"))),
         "rf": ("无风险利率", pct(k.get("rf"), digits=2)), "erp": ("股权风险溢价和国别风险（Damodaran 公布）", pct(k.get("erp"), digits=2)),
-        "market_ratio": ("同组公司（同一市场、同一估值方式）用同一套规则算出的总价值是总市值的多少倍",
-                         f"{k['market']['ratio']:.2f} 倍" if (k.get("market") or {}).get("ratio") else None),
+        "market_ratio": ("同组公司（同一市场、同一估值方式）用同一套规则估值，一半市值的公司估值低于现价的多少倍（市值加权的中位数）",
+                         f"{k['market']['centre']:.2f} 倍" if (k.get("market") or {}).get("centre") else None),
         "own_ratio": ("本股今天的折现估值是现价的多少倍（只作对照）",
                       f"{v['market_view']['company']:.2f} 倍" if (v.get("market_view") or {}).get("company") is not None else None),
         "closest_multiple": (f"{compare.METHOD[near]}（{peer['count']} 家的中位数，{'未来' if peer['forward'] else '过去'} 12 个月；市场价格）"
@@ -140,14 +144,14 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "regression_value": (f"账面数字相同的公司，市场 {reg.get('snapshot')} 给的价格（市场价格）", price(reg.get("value"), q)),
         "regression_range": ("同组公司的股价有一半落在这个范围（同一口径）", f"{price(reg['low'], q)} 至 {price(reg['high'], q)}" if reg.get("value") else None),
         "implied_return": ("本股现价隐含的年回报（绝对估值）", pct(rev.get("implied_return"))),
-        "rating_state": ("评级状态", {"unresolved": "方法分歧：各类方法看法相反", "one_family": "只有一类方法，没有独立印证", "no_method": "没有经过检验的估值方法，以现价为最好的估计",
-                                     "too_wide": "区间太宽，以现价为最好的估计",
-                                     "inside": "现价在目标区间之内", "alarm": "目标价过远，评级按基准情形", "blocked": "未通过质量检查，不给买入", "resolved": "各类方法一致"}.get(v.get("state"))),
+        "rating_state": ("评级状态", {"blocked": "未通过质量检查，不给买入", "resolved": "按内在价值对照大盘",
+                                         "alarm": "估值警报：差距过大，12 个月基准情形给不出同样的评级，所以持有",
+                                         "year": "12 个月基准情形的预期回报和评级方向相反，所以持有"}.get(v.get("state"))),
         "g": ("永续增长率", pct(k.get("g"))),
         "needs_multiple": ("现价需要的第 10 年营收（今天的倍数）", f"{nd['multiple']:.1f} 倍" if nd else None),
         "needs_margin": ("达到这一营收时对应的长期营业利润率", pct(nd["margin"]) if nd else None),
         "needs_share": ("同类公司里做到这一营收的比例", pct(nd.get("share")) if nd else None),
-        "paths_mean": ("现金流折现以公司自己的预测为中心、按同类公司真实营收路径的分布平均的价值（一年后）", price(d.get("target"), q) if d.get("paths") else None),
+        "paths_mean": ("现金流折现以公司自己的预测为中心、按同类公司真实营收路径的分布平均的价值", price(d.get("value"), q) if d.get("paths") else None),
         "paths_range": ("这些路径中间一半结果的范围", f"{price(middle[0], q)} 至 {price(middle[1], q)}" if middle else None),
         "implied_wacc": ("现价隐含的资本成本", pct(rev.get("implied_wacc"))),
         "rating_why": ("评级的原因（程序算好，结论照用）", compare.rating_why(v)),

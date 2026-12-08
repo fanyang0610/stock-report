@@ -229,14 +229,14 @@ def form_of(s: pd.DataFrame, financial: bool) -> pd.DataFrame:
 
 def group_of(f: dict, today: date) -> str | None:
     """The group a company's errors are measured in (size_group): its rank by market value among the members of its form
-    in the market that prices it, or a loss. None without a snapshot."""
+    in the market that prices it, or a loss (not a REIT's: combine.loss_share). None without a snapshot."""
     market, s = others(f, today)
     if s.empty:
         return None
     v = f["valuation"]
     mcap = forecasts.convert(yahoo.load_fx(), v["market_cap"], v["quote_currency"], markets.QUOTE[market])
     same = form_of(s, value.group_of(f)[0])
-    return size_group(1 + int((same["mcap"] > mcap).sum()), amounts(f)["loss"] < 0)
+    return size_group(1 + int((same["mcap"] > mcap).sum()), amounts(f)["loss"] < 0 and f["kind"] != "reit")
 
 
 def implied(f: dict, today: date, near: float | None = None) -> dict:

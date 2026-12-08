@@ -27,10 +27,8 @@ import numpy as np
 import pandas as pd
 
 from backtest import bench
-from backtest.combine import fifth
+from backtest.combine import LEAST, WINDOW, fifth, outlook, window_ratio
 from backtest import relative as measured
-from stockreport.research import combine
-from stockreport.signals import MIN_ANALYSTS
 
 FROZEN_DAY = bench.FREEZE
 
@@ -48,21 +46,21 @@ def frozen(m: str) -> pd.DataFrame:
 def rows_at(m: str, day: str, snap: pd.DataFrame, past: dict, e1_year=None) -> pd.DataFrame:
     """One date's development rows: own P/E and P/B errors, the window ratio and the forecast and window growth."""
     keys = sorted(k for k in past if k[:7] <= day[:7])
-    months = [past[k]["snap"] for k in keys[-combine.WINDOW:]]
+    months = [past[k]["snap"] for k in keys[-WINDOW:]]
     if day[:7] != keys[-1][:7]:  # the frozen day isn't in the frames: today's own figures count as its month
-        months = months[-(combine.WINDOW - 1):] + [snap]
+        months = months[-(WINDOW - 1):] + [snap]
     code = snap.index[measured.development(m, snap.index)]
     snap = snap.loc[code]
     pe = pd.concat([x["pe"].rename(i) for i, x in enumerate(months)], axis=1).reindex(code)
     pb = pd.concat([x["pb"].rename(i) for i, x in enumerate(months)], axis=1).reindex(code)
     ni = pd.concat([x["np_ttm"].rename(i) for i, x in enumerate(months)], axis=1).reindex(code)
-    med = lambda t: t.where(t > 0).median(axis=1).where((t > 0).sum(axis=1) >= combine.LEAST)
-    ratio = pd.Series([combine.window_ratio(snap.at[c, "np_ttm"], list(ni.loc[c])) for c in code], index=code, dtype=float)
+    med = lambda t: t.where(t > 0).median(axis=1).where((t > 0).sum(axis=1) >= LEAST)
+    ratio = pd.Series([window_ratio(snap.at[c, "np_ttm"], list(ni.loc[c])) for c in code], index=code, dtype=float)
     out = pd.DataFrame({"market": m, "date": day, "financial": snap["financial"].fillna(False).astype(bool),
                         "e_pe": np.log(med(pe) / snap["pe"].where(snap["pe"] > 0)),
                         "e_pb": np.log(med(pb) / snap["pb"].where(snap["pb"] > 0)), "ratio": ratio}, index=code)
     rows = snap.assign(e1_year=snap["e1_year"] if "e1_year" in snap else e1_year)
-    got = [combine.outlook(r, x if x == x else None) for r, x in zip(rows.to_dict("records"), ratio)]
+    got = [outlook(r, x if x == x else None) for r, x in zip(rows.to_dict("records"), ratio)]
     out["forecast"], out["window"], out["gap"] = ([g[k] for g in got] for k in ("forecast", "window", "gap"))
     out[["forecast", "window", "gap"]] = out[["forecast", "window", "gap"]].astype(float)
     out["fifth"] = [fifth(m, r) if r == r else None for r in out["ratio"]]

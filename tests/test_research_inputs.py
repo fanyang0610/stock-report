@@ -248,7 +248,7 @@ def test_an_empty_cache_isnt_refetched_for_a_field_it_never_has(tmp_path):
 
 
 def test_the_forecast_line_shows_what_the_value_read():
-    val = {"target": 1.0, "inputs": {"currency": "CNY"}, "consensus": {"from": "2026-10-01", "eps": [1.0], "split": "reported",
+    val = {"fair_value": 1.0, "inputs": {"currency": "CNY"}, "consensus": {"from": "2026-10-01", "eps": [1.0], "split": "reported",
            "revenue_years": {"2027": 6.8e9}, "freshness": {"status": "few", "since": "2026-10-29", "fresh": 2, "brokers": 9}}}
     f = {"consensus": {"eps": {"2026": 0.05, "2027": 2.5}, "revenue": {"2026": 3.0e9, "2027": 6.8e9}, "analysts": 11, "currency": "CNY"}}
     got = compare.forecast(f, val)

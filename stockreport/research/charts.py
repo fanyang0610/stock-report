@@ -103,13 +103,14 @@ def history(rows: list[dict], kind: str) -> str:
 
 
 def football(val: dict, names: dict) -> str:
-    """Each method's 12-month value as a dot within its range (the middle half of its measured error; a discounted one's
-    with its scenarios), with its weight in the target (a method not counted is grey), the combined range as a band, and
-    the price, the 12-month target and the street's target as lines."""
-    rows = [(f"{names[x['method']]} {x['weight']:.0%}" if x["weight"] > 0 else f"{names[x['method']]}（未计入）", x["target"],
-             x.get("low"), x.get("high"), x["weight"] > 0) for x in sorted(val.get("rows") or [], key=lambda x: -x["weight"])]
-    if val.get("target") is not None:  # unrated: the methods alone, none counted
-        rows += [("目标区间（加权）", val["target"], val["bear"], val["bull"], True)]
+    """The intrinsic value as a dot within its range (stage 49), the same against its market, and each multiple beside it
+    (grey: shown, averaged into nothing), with the price, the 12-month target and the street's target as lines."""
+    main, fair = val["main"], val["fair_relative"]
+    rows = [(f"内在价值：{names[main]}", val["fair_value"], val["bear"], val["bull"], True),
+            ("内在价值（对照大盘，评级读它）", fair, val["bear"] * fair / val["fair_value"] if val["fair_value"] else None,
+             val["bull"] * fair / val["fair_value"] if val["fair_value"] else None, True)]
+    rows += [(f"{names.get(x['method'], x['method'])}（只作对照）", x["value"], x.get("low"), x.get("high"), False)
+             for x in val.get("rows") or [] if x["value"] is not None and x["value"] > 0]
     street = (val.get("street") or {}).get("target")
     marks = [val["price"]] + ([val["target"]] if val.get("target") is not None else []) + [v for r in rows for v in r[1:4] if v is not None] + ([street] if street else [])
     hi = max(marks) * 1.08
@@ -124,7 +125,7 @@ def football(val: dict, names: dict) -> str:
     body = ""
     for i, ((label, t, lo, hi_, counts), s) in enumerate(zip(rows, texts)):
         yy = PAD[1] + 10 + i * 26
-        fill, last = ("#c7d2fe" if counts else "#e5e7eb"), i == len(rows) - 1
+        fill, last = ("#c7d2fe" if counts else "#e5e7eb"), i == 1
         body += f'<text x="{LABEL - 6}" y="{yy + 13}" text-anchor="end" fill="{INK if counts else GREY}">{escape(label)}</text>'
         if lo is not None and hi_ is not None:
             body += f'<rect x="{x(lo):.1f}" y="{yy}" width="{max(x(hi_) - x(lo), 1):.1f}" height="18" fill="{"#ffd8bf" if last else fill}"/>'

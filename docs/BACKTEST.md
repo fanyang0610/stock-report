@@ -6813,3 +6813,313 @@ and Novo Nordisk; FDA's Orange Book zip (HTTP 200, 1.1 MB) and the Purple Book's
 v2 (Lilly: 381 studies, 238 as lead); China's CDE registry (HTTP 202 with a bot challenge); Wong, Siah and Lo (2019,
 PMC copy) and BIO, Informa and QLS (2021, its PDF). Lilly's capex: $1.85bn, $3.45bn, $5.06bn, $7.84bn (2022-2025) under
 PaymentsToAcquireOtherPropertyPlantAndEquipment, now read; 14 of 98 US bench sheets had none in their last 3 years.
+
+## 49. Stage 49: the intrinsic value against its group, the base-case target, every company rated (2026-12-07; backtest/converge.py, backtest/combine.py `relative`)
+Findings R7, R8, R9 and S6 of docs/reviews/REVIEW-2026-12-06.md. The rules: PLAN.md "Valuation and target price" and
+"Rating", both "Since stage 49"; the text they replaced: docs/archive/METHOD-BEFORE-49.md. The candidates and both
+amendments were written in the shared notes before each run (stage-49-candidates.md). Commands:
+
+    uv run python -m backtest.converge                                                          # M1
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine relative  # the error table
+    uv run python -m backtest.bench values --label after49        # and --heldout; backtest/fresh.py values --label after49
+    uv run python -m backtest.fresh build|values|table --seed 47  # the untouched sample (values: --label before49|after49)
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.heldout values   # and backtest.fresh table
+
+Removed with the combination (nothing reads them): combine.SPREADS, measured, rows, rate, families, COVER and the own
+P/E's fifths in the app (backtest/combine.py keeps window_ratio and outlook for stage 48's tables), backtest.combine
+`spreads`, backtest.heldout `constant` and `families`, backtest.fresh `members` (stage 42b's check of those constants;
+its families.md stays as the record), judge.view, gap and alarm. judge.follow stays in stage 49's terms (the third
+amendment, below).
+
+### M1: how fast prices close the gap to a value that reads no price (backtest/converge.py)
+Frankel and Lee (1998) value a company from its book and ROE (V_h) and find V/P predicts returns, more over 36 months
+than 12. Our panel has no dated forecasts before 2026-01 and no dividends (dps_ttm empty at every June), so V_h is
+taken at the payout's bounds: 0 (the book grows at ROE) and 1 (V = E/r). r: the date's 10-year rate + 5 points. Per
+yearly date of the development panel, the slope of the sector-relative log return on the sector-relative ln(V/P)
+(both winsorized 1%/99%): the share of the gap closed over the horizon. Mean over dates, bench.block_interval's 90%.
+
+| market | V_h, payout 0: 12m slope (90%) | payout 1 | B/P | E/P | 36m, payout 0 | dates |
+|---|---|---|---|---|---|---|
+| CN | +0.014 (-0.014..+0.038) | +0.018 (-0.022..+0.051) | +0.022 | +0.018 | +0.056 | 4 |
+| US | -0.003 (-0.025..+0.017) | -0.010 (-0.046..+0.023) | -0.002 | -0.007 | +0.005 | 5 |
+| HK | +0.008 (-0.023..+0.042) | +0.008 (-0.030..+0.047) | +0.001 | +0.008 | -0.001 | 6 |
+
+The rule written before the run (the lower of the two bounds' 12-month lower ends, if above 0) gives r = 0 in every
+market: the 12-month target keeps today's multiple. Frankel and Lee's 12-month effect is small too; ours can't be told
+from 0 on 4-6 dates. What it can't test: our DCF's own V/P (no dated DCF in the past), and horizons past 36 months.
+
+### The intrinsic value's error against its market (backtest/combine.py `relative`)
+ln((value / price) / the centre), the development members on the bench's frozen day, by market, form and group; stage
+40's limits (ten companies, a median value over price within 0.80-1.25, a middle half no wider than the widest level).
+
+First, against the form's value-weighted ratio of sums: every non-financial group's median at 0.64-0.90 of it (a mean
+of a right-skewed ratio, pulled up by a few members valued far above their price). Amended before anything else ran:
+the value-weighted median. Against the form's (and HK home's) median (stage49_iv_errors_form.md):
+
+| market | non-financial 1-50 | 51-200 | 201+ | loss | financial 1-50 | 51-200 |
+|---|---|---|---|---|---|---|
+| US | 0.86, too wide (0.83) | 1.00, yes | 0.79, biased | 0.79, biased (2.25) | 1.11, yes | 1.01, yes |
+| CN | 1.15, yes | 1.14, too wide (0.92) | 0.85, too wide (1.43) | 0.24, biased | 1.02, yes | 0.35, biased |
+| HK | 0.88, yes | 1.08, yes | 0.90, too wide (1.05) | 0.23, biased | 0.86, yes | - |
+
+(median value over price against the centre, then the limit failed and the half-range.) The bench run on this centre
+(below, "first run") rated 36 of 127 development companies 卖出, most of them loss-makers and the smallest: the groups
+this table had measured biased. One level up covers a group's spread, not its bias. Amended (written before the
+rerun): the centre is the error group's own (combine.group), its form's where fewer than ten are valued. Against the
+group's centre (stage49_iv_errors_groups.md; after the REIT fix below, _groups_reit.md):
+
+| market | non-financial 1-50 | 51-200 | 201+ | loss | financial 1-50 | 51-200 |
+|---|---|---|---|---|---|---|
+| US | 0.89, yes (0.59) | 1.04, yes (0.67) | 1.03, too wide (1.11) | 1.90, biased (0.78) | 1.11, yes | 0.95, yes |
+| CN | 0.87, yes (0.61) | 1.23, too wide (0.86) | 0.98, too wide (1.37) | 0.82, too wide (9.74) | 1.02, yes | 0.74, biased |
+| HK | 0.86, yes (0.69) | 0.94, yes (0.66) | 0.78, biased (1.10) | 0.51, biased (17.5) | 0.86, yes | - |
+
+The bias of the smallest and of CN's loss-makers is gone; the loss group's spread stays very wide (the DCF of a
+loss-maker rests on a margin it hasn't reached), and the US loss group (96 members near a loss, net margin under
+4.5%) now reads cheap against a centre its largest members set (measured again after the spot pages showed REITs
+placed by revaluation losses, below: 3 US REITs left the loss group for 201+, the loss group's median 2.03 to 1.90; no
+group's pass or fail changed). Not tuned further (rule 12): each failing group
+widens one level. What it can't say: whether the loss group's gap is the model's or the market's (no outcome yet).
+
+The spot pages and the members' ratings then showed the centre mixing methods (fourth amendment, written before the
+rerun): Realty Income and Link REIT 买入 on a dividend model near their price, against centres DCF-valued companies set.
+Members' value over price by main method on the frozen day (non-financials): US DCF median 0.38, dividend model 0.72;
+CN 0.52 and 0.72; HK 1.20 and 0.70. Rated by the rule, 33 of the US's 53 dividend-model members came out 买入 against 42
+of 593 on the DCF, and in CN's financial form banks and insurers (the excess-return model) 15 买入 of 36, brokers (the
+book model) 9 卖出 of 39. Each method has its own unexplained gap to prices, so the centre is now drawn from the members
+valued by the same main method (the method fixes the form), within the market, HK home and error group; thin, the
+method's across groups, then the form's group, then the form's. Against it (stage49_iv_errors.md; groups of ten or
+more shown, every thinner one widens):
+
+| market | method | 1-50 | 51-200 | 201+ | loss |
+|---|---|---|---|---|---|
+| US | DCF | 0.85, yes (0.64) | 1.09, too wide (0.76) | 1.00, too wide (1.13) | 1.84, biased (1.13) |
+| US | normal-year DCF | - | - | 1.20, too wide (3.08) | - |
+| US | dividend model | - | - | 0.98, yes (0.21) | - |
+| US | excess-return | 1.11, yes (0.08) | 0.97, yes (0.18) | - | - |
+| CN | DCF | 0.89, yes (0.41) | 1.31, biased (0.59) | 0.92, too wide (1.20) | 0.46, biased (8.55) |
+| CN | normal-year DCF | - | 1.09, too wide (1.36) | 1.11, too wide (0.90) | 1.56, biased (0.53) |
+| CN | excess-return | 1.29, biased (0.07) | - | - | - |
+| CN | book model | 0.93, yes (0.23) | 0.62, biased (0.52) | - | - |
+| HK | DCF | 0.95, yes (0.67) | 1.17, yes (0.55) | 0.71, biased (1.00) | 0.42, biased (17.5) |
+| HK | normal-year DCF | - | 1.01, too wide (0.95) | - | - |
+| HK | excess-return | 1.00, yes (0.10) | - | - | - |
+
+The dividend model's and the excess-return model's groups sit at their centres with narrow middle halves; the DCF's
+loss and smallest groups stay biased or very wide, as against the form; CN's largest banks and insurers sit at 1.29 of
+the value-weighted median their biggest set (the median bank is valued higher against its price than the biggest).
+More groups are thin now (the normal-year DCF's and the dividend model's in CN and HK, the book model's outside CN):
+they widen, as stage 40's ten-company limit says.
+
+### The development bench: four runs, the amendments written before each rerun
+The bench's 132 development companies (spot checks apart) on the frozen day, stage 48's code ("before49", 7aa437b) and
+this stage's. Each amendment was written in the shared notes before anything reran, and said so here: prompted by a
+run, fixing a fault the run showed, never set on a count.
+
+- **First run** (the form's centre): 36 of 127 rated 卖出, 14 买入, most 卖出 in the groups the error table had measured
+  biased (loss-makers: CN price over relative value 4.99, US 2.09; the smallest: CN 1.29, HK 2.81) and DCF values of 0
+  (utilities, airlines). Second amendment: the group's centre (above).
+- **Second run** (the group's centre): 18 买入, 31 卖出 of 127; 10 of the 买入 and 28 of the 卖出 rested on the alarm's gap
+  (the value against its group at twice the price or more, or half or less), most at the extreme level on a DCF of a
+  fifth of the price or less (Smucker's 1/85, Global Payments' 1/72), and 300613 买入 with a base case of 0.61 of its
+  price. Page 1's alarm line says the model is then likelier wrong than the market. Third amendment: stage 46's
+  demotion stays in stage 49's terms (judge.follow): under the alarm a 买入 or 卖出 stands only where the 12-month base
+  case gives the same through the same table; else 持有, confidence 低. The first candidate (the demotion goes) was
+  withdrawn.
+- **Third run** (values_after49_run3.csv): 8 买入, 112 持有, 4 卖出, 37 held on the alarm. Its spot pages showed four
+  faults (below), fixed, and REITs placed in the loss group; the fourth run (values_after49_run4.csv) moved one rating
+  (Zoom, at the alarm's edge). The members' ratings then showed the centre mixing methods: the fourth amendment (above).
+- **Fifth run** (the method's centre, values_after49_run5.csv): 6 买入, 116 持有, 2 卖出, 5 不评级; the stage review then
+  found 卖出 beside their own 12-month base case well above the price (Amazon +39%, Palantir +64%, 东方甄选 +80%) and
+  买入 beside a year below the market's return (KMB, SOBO, Tencent). Fifth amendment (written before the rerun): outside
+  the alarm too, a 买入 stands only where the base case's expected return (with the dividend) is at least the market's
+  required return, a 卖出 only where it is at most that; else 持有 (state "year"). The threshold is the required return
+  page 1 already shows, the Goal's index fund's expected return; no count was a target.
+- **Final run** (values_after49.csv):
+
+| code | market | companies | 买入 | 持有 | 卖出 | 不评级 | error | held: alarm + year | with a target | ln(target/price) median | median_abs | ln(price/relative) median |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| before49 | cn | 42 | 1 | 37 | 1 | 2 | 1 |  | 33 | 0.15 | 0.29 |  |
+| before49 | hk | 41 | 0 | 40 | 0 | 1 | 0 |  | 21 | 0.15 | 0.22 |  |
+| before49 | us | 49 | 0 | 46 | 0 | 1 | 2 |  | 33 | 0.03 | 0.21 |  |
+| after49 | cn | 42 | 1 | 38 | 0 | 2 | 1 | 16 + 0 | 34 | 0.27 | 0.29 | -0.28 |
+| after49 | hk | 41 | 2 | 38 | 0 | 1 | 0 | 11 + 1 | 33 | 0.24 | 0.27 | 0.03 |
+| after49 | us | 49 | 0 | 44 | 1 | 2 | 2 | 12 + 3 | 42 | 0.08 | 0.09 | -0.30 |
+
+(before49's target is its combined value; after49's the 12-month base case, so the two target columns measure different
+things: the base case's median is the consensus's next-12-month growth, CN's the highest.) Of the 124 rated: 31 高 or
+中 confidence, 93 低; 39 held on the alarm (state "alarm") and 4 by the year's check (state "year"); the alarm on 51% (US) to 64% (CN); a named dispute on 55-70%
+(the long-run margin 48, growth 21, the multiple 4, the dividend 3, ROE 1); a group widening on 55% (HK) to 92% (CN). Before stage 49, 38 of the 123 持有 had no
+value (no tested method, one family only, or a range too wide: 持有 on the price). Now each reads its value.
+
+Ratings that change, and why (value over price, its centre, then price over the value against the centre, with the
+level's line):
+- 持有 to 买入: 601881 中国银河 (book model 1.58x against brokers' 1.20: 0.76, low level's 0.80), 06031 (2.49x against
+  1.52: 0.61, medium), 01336 新华保险 (excess-return 5.40x against 3.19: 0.59, high); each with a year above the
+  market's required return.
+- 持有 to 卖出: GEL (DCF value 0, the 12-month base case 0.04 of the price: both agree, so neither the alarm nor the
+  year's check holds it).
+- Held by the year's check (持有, were 买入 or 卖出 in the fifth run; the base case over the price, before the dividend):
+  TRMB (0.51 by the value, medium; 1.07), KMB (0.52, high; 0.96), SOBO (0.61, medium; 0.93), 东方甄选 01797 卖出 (1.64,
+  medium; 1.80). Of the spots, Amazon 卖出 (1.39), Palantir 卖出 (1.64) and Tencent 买入 (0.98); of the held-out, 03692
+  卖出.
+- 买入 to 持有: 601838 成都银行 (excess-return 3.29x against banks' and insurers' 2.37: 0.72, medium after its group's
+  widening). 卖出 to 持有: 300136 (DCF 0.11x of the price; the base case +20% disagrees: the alarm).
+- 持有 to 不评级: Loews (L): no discounted method computes (stage 42b's reason).
+- The method's centre moved six against the run before it: 601838 and 601963 (banks against banks and insurers, not
+  brokers too) 买入 to 持有; 601881 (a broker against brokers) 卖出 to 买入; EOG and MCD to 持有 (their groups, the
+  normal-year DCF's and the DCF's 51-200, now widen); KMB 持有 under the alarm to 买入 (against the dividend model's
+  0.71, not the DCF's 0.38).
+- 39 companies' ratings were held on the alarm, among them Smucker, Global Payments, Dominion, Vodafone, Zimmer Biomet,
+  CNH, Sony, Avery Dennison, Zoom, SMIC, 600029: most a DCF of a tenth of the price or less (below, "open").
+
+### Faults the spot pages showed, fixed before the final run (each moved no rating but Zoom's, at the alarm's edge)
+- **The financials' base case** (judge.base, stage 46's): book a year on grew at the ROE less the payout ratio, a
+  ratio of profit taken off a return on book: Ping An's book fell 40% a year (02318's 12-month target 32.52 against
+  53.85). Now the ROE on the profit not paid out. It set no alarm in any run (the nearest: FITB 0.51, 02388 0.52) and
+  held no financial's rating; the financials' targets rise.
+- **The base case's multiple** was the reported trailing P/E, the growth the consensus's own basis: Amazon's line read
+  "+39.4% at P/E 20.4x" (20.4x on a profit its stakes' gains inflate; 34.9x on the consensus's basis). The target's
+  arithmetic was right; the multiple shown is now the one it implies.
+- **The drug line** keyed on Damodaran's industry, which an ADR he lists only at home lacks (Novo Nordisk): now the
+  sheet's own industry where he has none (Nasdaq's "Pharmaceutical Preparations", Eastmoney's 制药, 生物制品).
+- **REITs in the loss group:** the loss test read a REIT's net profit, which carries property revaluations (value.inputs
+  already takes no interest cover from it): Link REIT (00823) was set against HK loss-makers' centre (0.36) and put
+  under the alarm on that alone, and VTR, SUI and AHR sat in the US loss group. A REIT is now placed by its size
+  (combine.loss_share, relative.group_of); the error table was measured again (above: no flag changed).
+- A 卖出's "what would prove it wrong" named the value's low end; it names the high end now.
+
+### Faults the stage review found, fixed before the final run
+- DeepSeek's prompt lost stage 48's state words: a rating held on the alarm reached it as no state. It now gets the
+  alarm's and the year's, and the prompt asks for the reason whenever the rating isn't the value's own.
+- Page 1's reliability line typed "about 0.5 to 1.5 of the price" for the largest companies' middle half; the measured
+  middle halves are wider (ln 0.41-0.67 either side, by market). The figure is gone; the line says the groups differ
+  and that a failed group widens.
+- The rating's horizon and the year's figures could point opposite ways: the fifth amendment (above).
+
+### (g) The untouched sample (seed 47): how it was used
+Its CN and HK companies' sheets were built on 2026-12-07 at 19:56 into this checkout's copy of the data (40 of 40;
+paced, no 403). The US needs SEC_USER_AGENT from .env, which this stage could not read, so its 20 US companies stay
+unopened. Stage 42b (d)'s table: ln of the value over the price; the price carried a year needs the cost of equity,
+which this run didn't keep, so those columns are blank.
+
+- **The result fixed in advance:** the first valuation, at 19:59:44, on the code of the second amendment (the group's
+  centre, no demotion under the alarm), kept as untouched47/values_after49_run2.csv. The third amendment had been
+  written in the shared notes at 19:58:06, before this run's results existed, from the second bench run; its rule
+  wasn't in the code yet.
+- **One revaluation, at 20:43, on the third amendment's code** (values_after49.csv): a check that the amendment
+  written before the first result works as written, not independent evidence. The values are the same; only the
+  ratings move, the alarm now holding 12.
+- **Changes made after these tables were seen, and what prompted each** (each written in the shared notes before
+  anything reran):
+  - the financials' book growth, the P/E shown beside the base case, the drug line and a 卖出's "what would prove it
+    wrong": the spot pages (Ping An, Amazon, Novo);
+  - REITs out of the loss group: the spot pages (Link REIT) and the bench's US REITs; the untouched sample has no REIT;
+  - the fourth amendment (the centre by method): the members' ratings on the bench's day (Realty Income, Link REIT;
+    the dividend-model and the brokers' counts);
+  - the fifth (the year's own figures): the stage review, from the bench and the spot pages (Amazon, Palantir,
+    东方甄选, KMB, SOBO, Tencent).
+  None was chosen by looking at the untouched results.
+- **Not rerun since:** the untouched ratings are the third amendment code's, not the final code's. The values (the
+  first table) don't change under the later changes in CN and HK (they act on targets, centres and ratings); the
+  ratings would. So the final rule's ratings have no clean out-of-sample test yet; its values have this one.
+
+| label | market | companies | valued | median | median_90% | q25 | q75 | median_abs | under_1/3 | over_3 | half_range |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| before49 | cn | 20 | 12 | 0.17 | +0.00..+0.39 | -0.01 | 0.41 | 0.23 | 0.00 | 0.08 | 0.33 |
+| before49 | hk | 20 | 13 | 0.22 | -0.13..+0.37 | -0.13 | 0.37 | 0.22 | 0.00 | 0.08 | 0.39 |
+| after49, first (fixed) | cn | 20 | 20 | -0.15 | -0.40..+0.19 | -1.51 | 0.27 | 0.44 | 0.30 | 0.05 | 0.30 |
+| after49, first (fixed) | hk | 20 | 20 | 0.67 | +0.23..+1.11 | -0.01 | 1.28 | 1.17 | 0.20 | 0.35 | 0.37 |
+
+(The 20:43 revaluation's values are the same, row for row.) The rated number, ln(price over the value against its
+group), the same in both runs: CN median -0.29 (q25 -1.10, q75 1.07), HK -0.48 (-0.86, 0.05); the alarm on 70% (CN)
+and 55% (HK). Ratings:
+
+| run | CN 买入 | 卖出 | 持有 | HK 买入 | 卖出 | 持有 | held on the alarm | blocked | confidence 低 |
+|---|---|---|---|---|---|---|---|---|---|
+| first, 19:59 (fixed) | 4 | 6 | 10 | 3 | 2 | 15 | - | 7 | 29 of 40 |
+| check, 20:43 (third amendment) | 1 | 0 | 19 | 2 | 0 | 18 | 12 | 7 | 29 of 40 |
+
+Every company is valued now (25 of 40 before, the rest 持有 on the price). What it says: out of sample the value spreads
+as on the bench (half the companies at twice or half their group's level). The first run rated 8 卖出 and 7 买入 of
+40 on such gaps; the alarm, written before that result, holds 12 of them.
+
+Like with like, the development bench's CN and HK companies on the same code (the bench's second and third runs ran
+on the same code as the untouched sample's two, minutes apart; values_after49_run2.csv and _run3.csv):
+
+| code | bench CN+HK: 买入 or 卖出 of rated | untouched CN+HK |
+|---|---|---|
+| second amendment (the untouched result fixed in advance) | 32 of 79, 41% (11 买入, 21 卖出) | 15 of 40, 38% (7 买入, 8 卖出) |
+| third amendment (the alarm's demotion) | 6 of 79, 8% | 3 of 40, 8% |
+| final (fourth and fifth amendments) | the final bench, below | not run |
+
+On the same code the shares agree; the bench's 6% at the end is the later changes' (the method's centre and the
+year's check), not a difference between the bench and the sample. Within the 41% and 38%, the bench has more 卖出
+(27% of names against 20%): about one standard error of a 40-name draw (7 points), so nothing to explain.
+
+### The held-out and fresh companies, rerun (a check, labelled so)
+Stage 41's held-out companies (heldout/values_after49.csv) and stage 42b's fresh ones (fresh42b/, now with CN sheets
+frozen since), section 41's and 42's tables:
+
+| check | label | market | companies | valued | median | q25 | q75 | median_abs | under_1/3 | inside | half_range |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| held-out | after41 | cn | 21 | 19 | 0.15 | -0.11 | 0.30 | 0.24 | 0.05 | 0.79 | 0.38 |
+| held-out | after41 | hk | 21 | 15 | 0.05 | -0.22 | 0.23 | 0.24 | 0.00 | 0.80 | 0.44 |
+| held-out | after41 | us | 20 | 15 | 0.15 | -0.14 | 0.56 | 0.25 | 0.00 | 0.47 | 0.30 |
+| held-out | after49 | cn | 21 | 21 | -0.22 | -0.86 | 0.22 | 0.61 | 0.24 | 0.33 | 0.32 |
+| held-out | after49 | hk | 21 | 20 | -0.16 | -1.27 | 0.49 | 0.99 | 0.30 | 0.33 | 0.50 |
+| held-out | after49 | us | 20 | 19 | -0.43 | -1.02 | 0.02 | 0.55 | 0.21 | 0.20 | 0.30 |
+| fresh | after42b | hk | 20 | 16 | 0.18 | 0.04 | 0.46 | 0.31 | 0.00 | 0.69 | 0.42 |
+| fresh | after42b | us | 20 | 18 | -0.02 | -0.20 | 0.27 | 0.24 | 0.00 | 0.72 | 0.34 |
+| fresh | after49 | cn | 20 | 20 | -0.31 | -0.55 | 0.56 | 0.56 | 0.10 | 0.25 | 0.31 |
+| fresh | after49 | hk | 20 | 19 | 0.39 | -1.46 | 1.30 | 1.38 | 0.32 | 0.21 | 0.37 |
+| fresh | after49 | us | 20 | 18 | -1.03 | -1.23 | -0.39 | 1.03 | 0.50 | 0.00 | 0.31 |
+
+The rated number, ln(price over the value against its group), medians: held-out CN -0.42, HK 0.05, US -0.47; fresh CN
+-0.33, HK -0.46, US 0.14; the alarm on 43-70%. Ratings: held-out 5 买入, 57 持有 (18 held on the alarm, 1 by the year's check: 03692 卖出); fresh 5
+买入, 54 持有, 1 不评级 (12 held). What changed is what the table measures: until stage 48 the value was a combination
+weighted toward methods that land near the price, so it sat near the price (median_abs 0.22-0.31) and its range held
+the price carried a year 47-80% of the time; the intrinsic value reads no price, so it sits where the model puts it
+(the US's DCF at about a third to two thirds of the price, as stage 47 found) and its range, the value's own scenarios,
+holds next year's price 0-33% of the time. That range is not a range for the year's price and the page doesn't say it
+is: the 12-month target is the base case.
+
+### The spot checks, page 1 read (data/backtest/bench/stage49_spots.md)
+Seventeen companies on the bench's frozen day, at least one per type and market, valued by the final code (after the
+fifth amendment; the run before it: stage49_spots_run5.md) with no network; the code's page-1 lines read (DeepSeek's words need .env, which this stage didn't read). Every page says the
+cash the holder can receive (the next dividend and the first year's free cash flow a share), what the price assumes
+(the reverse solve on it) and what would prove the case wrong; the drug makers' (Novo, Lilly, Zoetis, BeiGene) say what
+the model can't see until stage 54. Price over the value against its group, then the rating:
+- US: NVO 0.31 持有 (the alarm: 3.2x; the base case -11.5% disagrees), LLY 2.59 持有 (the alarm; the base case +50%),
+  NVDA 0.42 持有 (the alarm; the base case +80%, short of the very high level's line), ZTS 0.59 持有 (extreme level after
+  its red flags and group), AMZN 1.48 持有 (卖出 by the value at medium's 1.35; the year's check: its base case +39.4%
+  with the dividend, at today's 34.9x on the consensus's basis, against the market's 9.5%), TSM 0.64 买入, JPM 1.11 持有, O 1.15 持有 (against the dividend model's 0.72).
+- HK: 00700 0.76 持有 (买入 by the value at the low level; the year's check: -0.9% against 6.5%), 02318 1.17 持有,
+  00823 0.52 持有 (买入 by the value; the year's check: +5.9% with its 9.6% dividend against 9.7%; confidence 低: Hong
+  Kong has under ten dividend-model members based outside the mainland, so its size group's 0.50 sets its centre).
+- CN: 600519 0.79 持有 (high level after its red flags), 600036 0.87 持有, 601088 0.68 买入 (against CN's dividend
+  model's 0.64), 688235 1.28 持有, 688795 0.54 持有 (very high), 601318 1.05 持有.
+
+### The members' table and its time
+market.values now keeps, per member, the type, main method, value over price, its range's ends, the base case over
+price, the dividend yield, the loss share and the error group (tests/test_stage49.py: a member's card and its research
+report on one sheet and day give the same numbers). Valuing every member took about a tenth longer than keeping one
+method's value (about 3.3 minutes for the three markets on the bench's day), so the 06:30 run keeps every member, not a
+shortlist.
+
+### Open (not fixed here; for the stage that owns it)
+- **A DCF of a tenth of the price or less at indebted acquirers and utilities** (Smucker 0.24 against 126.86, Global
+  Payments, Zimmer Biomet, CNH, Dominion, China Southern 600029): their own 5-year sales to capital
+  carries acquired goodwill (Smucker 0.64 after Hostess, Global Payments 0.22), so modelled growth earns less than its
+  cost and the operations fall below the debt. The alarm holds them (持有, 低) and page 1 names the assumption; the value
+  page still shows a number a reader will find odd. Damodaran measures a return on new investment without acquisition
+  goodwill where growth is organic: a DCF stage's question (stage 47's sales-to-capital rule), not this one's.
+- **ADRs Damodaran lists only at home** (Novo Nordisk) take the total market's industry inputs: an ADR-to-home-ticker
+  map would give them their industry.
+- **The consensus's optimism in the year's check:** the base case is the consensus's next-year growth at today's
+  multiple, and that growth runs high, most in CN (bench medians of the base case over price: CN 1.31, HK 1.26, US
+  1.08), so the check holds a 卖出 more often than a 买入 (members on the bench's day: 卖出 20 to 7 in CN, 28 to 7 in
+  HK, 27 to 1 in the US; 买入 56 to 56, 25 to 23, 56 to 42). Reading the year against its group's base case would
+  cancel the shared optimism; untested, for the research record to show whether it costs.
+- **Whether the value against its group predicts the year** is untested: M1 found no convergence within a year for
+  Frankel and Lee's value on our panel; the dated forecasts stage 46's record keeps will test ours as they mature.

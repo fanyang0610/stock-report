@@ -61,18 +61,18 @@
 {% if r.lead %}<div class="box small warn">{% for x in r.lead %}<p style="margin:0">{{ x }}</p>{% endfor %}</div>{% endif %}
 <div class="decision">
   <div class="badge b-{{ v.rating if v.rating in ('买入','持有','卖出') else 'other' }}"><div class="big">{{ v.rating }}</div><div class="small">相对大盘的评级{% if v.provisional %}（暂定）{% endif %}</div></div>
-  {% if v.target is number %}
+  {% if v.fair_value is number %}
   <div class="nums">
-    <div><b>{{ F.price(v.target, r.q) }}</b><span>{{ r.target_name }}（各估值方法按实测误差加权）</span></div>
+    <div><b>{{ F.price(v.fair_value, r.q) }}</b><span>内在价值（公司今后能付给股东的现金折到今天，不看股价；区间 {{ F.price(v.bear, r.q) }} — {{ F.price(v.bull, r.q) }}）</span></div>
     <div><b>{{ F.price(v.price, r.q) }}</b><span>现价（市场价格，{{ r.price_date }}）</span></div>
-    <div><b>{{ F.price(v.bear, r.q) }} — {{ F.price(v.bull, r.q) }}</b><span>目标区间（各方法的实测误差和情景加权）</span></div>
+    <div><b>{{ F.price(v.fair_relative, r.q) }}</b><span>内在价值（对照大盘，评级读它：同一套规则下大盘的中位水平折算）</span></div>
     <div><b>置信度{{ v.confidence }}</b><span>{{ r.confidence_note }}</span></div>
-    <div><b>{{ F.pct(v.expected_return, True) }}</b><span>预期回报（到目标价，含股息）</span></div>
-    <div><b>{{ F.pct(v.market_return) }}</b><span>大盘的要求回报（同一折现率）</span></div>
+    <div><b>{% if v.target is number %}{{ F.price(v.target, r.q) }}{% else %}不给{% endif %}</b><span>12 个月目标价（明年的经营指标乘今天的倍数）</span></div>
+    <div><b>{{ F.pct(v.expected_return, True) if v.expected_return is number else '-' }}</b><span>预期回报（到目标价，含股息；大盘要求 {{ F.pct(v.market_return) }}）</span></div>
   </div>
-  {% else %}<div class="nums"><div><b>{{ F.price(v.price, r.q) }}</b><span>现价（{{ r.price_date }}）</span></div><div style="grid-column: span 3"><b>没有目标价</b><span>{{ v.reason }}</span></div></div>{% endif %}
+  {% else %}<div class="nums"><div><b>{{ F.price(v.price, r.q) }}</b><span>现价（{{ r.price_date }}）</span></div><div style="grid-column: span 3"><b>没有内在价值</b><span>{{ v.reason }}</span></div></div>{% endif %}
 </div>
-{% if r.rating_why and v.target is number %}<p class="small" style="margin:6px 0 0"><b>为什么是{{ v.rating }}</b>：{{ r.rating_why }}</p>{% endif %}
+{% if r.rating_why and v.fair_value is number %}<p class="small" style="margin:6px 0 0"><b>为什么是{{ v.rating }}</b>：{{ r.rating_why }}</p>{% endif %}
 {% if r.charts.football %}<div class="chart">{{ r.charts.football | safe }}</div>{% endif %}
 {% if r.basis %}<div class="box small"><b>评级依据</b><ul>{% for x in r.basis %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
 {% if r.ok and w.conclusion %}<div class="conclusion">{{ w.conclusion.text }}{{ src(w.conclusion) }}</div>{% elif not r.ok %}<div class="conclusion warn">文字分析暂不可用（DeepSeek 未响应）：以下数字和评级照常由程序算出。</div>{% endif %}
@@ -235,8 +235,8 @@
 </section>
 
 {# ---------- 6-7. forecast and valuation ---------- #}
-{# without a target there is no forecast and no valuation to show: no empty page #}
-{% if v.target is number %}
+{# without a value there is no forecast and no valuation to show: no empty page #}
+{% if v.fair_value is number %}
 <section>
 <h2>预测与估值</h2>
 {% set fc = r.forecast %}
@@ -248,14 +248,14 @@
 {% if fc.consensus %}<p class="small">一致预期（{{ fc.source }}{% if fc.analysts %}，{{ fc.analysts | int }} 位分析师{% endif %}，按财年，{{ fc.consensus_currency }}）：{% for x in fc.consensus %}{{ x.year }} 每股收益 {{ '%.2f' | format(x.eps) }}{% if x.revenue %}、营收 {{ F.money(x.revenue) }}{% if fc.currency != fc.consensus_currency %} {{ fc.currency }}{% endif %}{% endif %}{% if not loop.last %}；{% endif %}{% endfor %}。</p>{% endif %}
 {% for x in fc.notes %}<p class="small">{{ x }}</p>{% endfor %}
 {% endif %}
-{% if v.target is number %}
-<h3>估值方法与目标价（{{ r.type_name }}：每种方法一年后的价值，先扣掉它在同类公司上的实测偏差，再按实测误差加权）</h3>
-<table class="small"><tr><th>方法</th><th class="num">类别 · 权重</th><th class="num">倍数 / 关键假设</th><th class="num">今日价值</th><th class="num">12 个月价值</th><th class="num">区间</th></tr>
-{% for m in r.methods %}<tr><td>{{ m.name }}<br><span class="muted">{{ m.basis }}{% if m.left %}；未计入：{{ m.left }}{% endif %}</span></td><td class="num">{{ m.family_name }}<br>{{ F.pct(m.weight, False, 0) if m.weight else '不计入' }}</td>
+{% if v.fair_value is number %}
+<h3>内在价值与倍数（{{ r.type_name }}：内在价值是第一行，倍数读的是市场价格，只作对照，不计入内在价值）</h3>
+<table class="small"><tr><th>方法</th><th class="num">倍数 / 关键假设</th><th class="num">今日价值</th><th class="num">区间</th></tr>
+{% for m in r.methods %}<tr><td>{% if m.main %}<b>{{ m.name }}（内在价值）</b>{% else %}{{ m.name }}{% endif %}<br><span class="muted">{{ m.basis }}</span></td>
 <td class="num">{% if m.multiple %}{{ F.times(m.multiple) }}{% if m.forward is defined %}（{{ '未来' if m.forward else '过去' }} 12 个月）{% endif %}{% elif m.roe_avg is defined %}平均 ROE {{ F.pct(m.roe_avg) }}{% elif m.growth_5y is defined %}股息增长 {{ F.pct(m.growth_5y, True) }}{% elif m.roe_term is defined %}长期 ROE {{ F.pct(m.roe_term) }}{% elif m.path %}长期利润率 {{ F.pct(r.long_margin(m.path)) }}{% elif m.yield %}股息率 {{ F.pct(m.yield) }}{% endif %}</td>
-<td class="num">{{ F.price(m.value, r.q) if m.value is defined and m.value is number else '-' }}</td><td class="num"><b>{{ F.price(m.target, r.q) }}</b>{% if m.uncorrected is number and m.target and (m.uncorrected / m.target - 1) | abs >= 0.02 %}<br><span class="muted">校正前 {{ F.price(m.uncorrected, r.q) }}</span>{% endif %}</td>
+<td class="num">{% if m.main %}<b>{{ F.price(m.value, r.q) }}</b>{% else %}{{ F.price(m.value, r.q) if m.value is number else '-' }}{% endif %}</td>
 <td class="num">{% if m.low is number and m.high is number %}{{ F.price(m.low, r.q) }} — {{ F.price(m.high, r.q) }}{% else %}-{% endif %}</td></tr>{% endfor %}
-<tr><td><b>12 个月目标价</b>（计入的方法按权重平均；区间同样加权）</td><td></td><td></td><td></td><td class="num"><b>{{ F.price(v.target, r.q) }}</b></td><td class="num">{{ F.price(v.bear, r.q) }} — {{ F.price(v.bull, r.q) }}</td></tr>
+<tr><td><b>12 个月目标价</b>（基准情形：明年的经营指标乘今天的倍数）</td><td></td><td class="num"><b>{{ F.price(v.target, r.q) if v.target is number else '不给' }}</b></td><td></td></tr>
 </table>
 {% for m in r.methods if m.names %}<p class="small">{{ m.name }}：{{ r.closest(m.own) }}。</p>{% endfor %}
 {% for x in r.regression %}<p class="small">{{ x }}</p>{% endfor %}

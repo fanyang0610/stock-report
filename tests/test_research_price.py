@@ -111,9 +111,9 @@ def test_one_analysts_target_is_not_a_consensus():
 
 
 def test_the_threshold_phrase_is_written_once():
-    v = {"uncertainty": {"level": "very high", "discount": 0.5, "premium": 0.75}, "price_to_fair": 4.76}
-    assert compare.threshold(v, lead=False) == "4.76 倍；价值区间很宽，0.50 倍以下且现价低于区间买入、1.75 倍以上且现价高于区间卖出"
-    assert compare.threshold(v).startswith("现价相当于目标价（扣除一年大盘回报）的 4.76 倍")
+    v = {"uncertainty": {"level": "very high", "discount": 0.5, "premium": 0.75, "buy": 0.5, "sell": 1.75}, "price_to_fair": 4.76}
+    assert compare.threshold(v, lead=False) == "4.76 倍；价值区间很宽，0.50 倍以下买入、1.75 倍以上卖出"
+    assert compare.threshold(v).startswith("现价相当于内在价值（对照大盘）的 4.76 倍")
 
 
 def test_page_one_leads_with_what_the_price_needs():
@@ -122,4 +122,4 @@ def test_page_one_leads_with_what_the_price_needs():
     growth = compare.lead({"type": "fast_grower", "main": "dcf", "methods": {}} | needs)
     assert len(growth) == 1 and growth[0].startswith("现价需要：10 年后营收")
     assert compare.lead({"type": "loss_making"}) == [] and compare.lead({"type": "ordinary", "main": "dcf"}) == []
-    assert "美股 47%-72%" in compare.RELIABILITY
+    assert "第 49 节" in compare.RELIABILITY and "一年内看不出" in compare.RELIABILITY

@@ -8,16 +8,13 @@
 - The street: what its target needs in our DCF (the cost of capital, 5-year revenue growth, long-run margin) or, for
   a financial, the ROE it implies, against ours; the adjusted (non-GAAP) basis.
 Each driver is a sentence with fact keys ({wacc}); words.py fills them in and DeepSeek writes the paragraph from them.
-- The rating's basis (page 1 and the WeChat summary, by code): the value as it is and against the market's own value
-  over price, with which of the two the rating reads and why (views, stage 39), the methods' state (unresolved: what
-  the cross-check would need in the main method's terms), the checks that blocked a Buy or widened the band and the
-  tail scenarios. It opens with what the price needs in business terms and the expected value over comparable
-  companies' paths (stage 25). Stage 25 took an absolute value off page 1 because it decided nothing and read as a
-  second fair value; it is back beside the one the rating reads, as entry 39(d) asks, each named for what it is."""
+- The rating's basis (page 1 and the WeChat summary, by code; stage 49): the two numbers, each named for what it is
+  (内在价值 and 12 个月目标价, stage 41's point), the market's centre the rating sets the value against, the multiples
+  beside it and, where they land outside its range, the assumption in dispute; what cash the holder can receive, what
+  the price assumes and what would prove the case wrong (the second review's test); the confidence's items; the checks
+  that blocked a Buy or widened the band and the tail scenarios."""
 
-import math
-
-from stockreport.research import CUR, combine, growth, money, pct, price, times, value
+from stockreport.research import CUR, growth, judge, money, pct, price, times, value
 from stockreport.research.rating import ABSOLUTE
 
 VIEW = {"买入": 1, "偏多": 1, "持有": 0, "中性": 0, "卖出": -1, "偏空": -1}
@@ -71,8 +68,11 @@ def screening(facts: dict, val: dict, market_pe: float | None, findings: list[di
             "scr_rank": ("筛选排名", f"第 {sc['score_rank']} 名（共 {sc['universe']} 只）" if sc.get("score_rank") else "-"),
             "ind_pe": ("同行市盈率中位数", times(peers.get("pe"))), "mkt_pe": ("全市场市盈率中位数", times(market_pe))}
     drivers = []
-    if agreement and agreement != "一致":
+    if agreement and agreement != "一致":  # a gap of a rating or more (entry 49 (h)): what each side reads first
         d, g = r - s, {k: sc.get(f"g_{k}") or "" for k in ("value", "quality", "momentum")}  # the screening's three
+        drivers.append("两边读的不同：筛选按同一市场里价值、质量、动量三项各占三分之一排名（{scr_value}、{scr_quality}、{scr_momentum}），"
+                       "研究只读内在价值对照大盘高出（低于）现价的幅度 {fair_excess}，看的是公司今后的现金，不看动量"
+                       + ("；研究自己的倍数也和内在价值不一致，分歧在" + val["dispute"]["words"] if val.get("dispute") else ""))
         if d < 0 and g["momentum"] in "AB" and g["momentum"] or d > 0 and g["momentum"] in ("D", "E"):
             drivers.append("动量：筛选的三项里动量（股价或业绩超预期、利润和营收增长、分析师上调）占三分之一，该股动量评级 {scr_momentum}；"
                            "研究的估值不看动量")
@@ -82,9 +82,9 @@ def screening(facts: dict, val: dict, market_pe: float | None, findings: list[di
             drivers.append("比较对象：筛选在同行业内排名（该股价值评级 {scr_value}），研究对比全市场和自身的现金流；"
                            "同行市盈率中位数 {ind_pe}，全市场 {mkt_pe}")
         if d < 0 and g["quality"] == "A":
-            drivers.append("质量：筛选看重这一项（质量评级 {scr_quality}，含 5 年利润增长），研究看现价是否已经反映（目标价相对大盘的超额回报 {fair_excess}）")
+            drivers.append("质量：筛选看重这一项（质量评级 {scr_quality}，含 5 年利润增长），研究看现价是否已经反映（内在价值对照大盘 {fair_excess}）")
         if d > 0 and g["quality"] in ("D", "E"):
-            drivers.append("质量：筛选里这一项偏弱（质量评级 {scr_quality}），研究看现价相对价值（目标价相对大盘的超额回报 {fair_excess}）")
+            drivers.append("质量：筛选里这一项偏弱（质量评级 {scr_quality}），研究看现价相对价值（内在价值对照大盘 {fair_excess}）")
         if findings:
             drivers.append("公告和新闻：本报告的审核读到" + "、".join(dict.fromkeys(x["words"] for x in findings[:3])) +
                            "，这是筛选的数字看不到的")
@@ -93,7 +93,7 @@ def screening(facts: dict, val: dict, market_pe: float | None, findings: list[di
         if kind == "cyclical":
             drivers.append("周期：研究用正常化利润（自身 10 年平均资本回报率乘现有资本，一致预期年份高出的部分另计），筛选用当前利润，周期高点时两者差得最远")
         if not drivers:
-            drivers.append("估值：研究的目标价相对大盘的超额回报 {fair_excess}，筛选的价值项只占三分之一（价值评级 {scr_value}）")
+            drivers.append("估值：研究的内在价值对照大盘 {fair_excess}，筛选的价值项只占三分之一（价值评级 {scr_value}）")
     return {"view": view, "agreement": agreement, "drivers": drivers, "keys": keys,
             "reason": None if sc.get("in_universe") else sc.get("reason")}
 
@@ -105,9 +105,8 @@ def street(facts: dict, val: dict) -> list[str]:
         return []
     need, rev, kind = st.get("implied") or {}, val.get("reverse") or {}, val["type"]
     out = ["差距：我们的 12 个月目标价 {target}，市场一致目标价 {street_target}，我们相对市场 {ours_vs_street}"]
-    counted = any(r["method"] == val.get("main") and r["weight"] > 0 for r in val.get("rows") or [])
-    out.append("方法：我们的目标价是各估值方法按实测误差加权的结果（{weights}），卖方通常以一种方法为主"
-               + ("" if counted else "；本股的目标价没有计入折现估值，所以不用它来说明和市场目标价的差距"))
+    out.append("方法：我们的 12 个月目标价是基准情形（经营指标推一年、倍数不变），卖方的目标价通常还含倍数的变化；"
+               "下面是我们的现金流折现要达到市场目标价需要的假设")
     d = (val.get("methods") or {}).get("dcf") or (val.get("methods") or {}).get("dcf_normal")
     if kind in ("bank", "insurer", "broker") and need.get("implied_roe") is not None:
         out.append("回报率：市场的目标价对应长期 ROE {street_roe}（按我们的股权成本 {cost_equity}），我们假设长期 ROE {roe_term}")
@@ -167,7 +166,7 @@ def forecast(facts: dict, val: dict) -> dict:
     paths, and the consensus by fiscal year beside it. Amounts in the reporting currency."""
     cons, m, k = val.get("consensus") or {}, val.get("methods") or {}, val.get("inputs") or {}
     start = cons.get("from")
-    if not start or val.get("target") is None:
+    if not start or val.get("fair_value") is None:
         return {}
     y, mo = int(start[:4]), int(start[5:7])
     cols = [f"{y + i}-{mo:02d} 至 {y + i + (mo + 10) // 12}-{(mo + 10) % 12 + 1:02d}" for i in range(3)]
@@ -238,128 +237,170 @@ MARKET = {"cn": "A股", "hk": "港股", "us": "美股"}  # the market whose memb
 
 
 def threshold(v: dict, lead: bool = True) -> str:
-    """Price over the 12-month target (brought back a year at the market's return) against the level's two sides
-    (stage 18: Morningstar's table), and the range the price must be outside of (stage 41); `lead` False: without the
-    words 现价相当于目标价的, which the words' key follows (the phrase was written twice, D4)."""
+    """Price over the value against its market (Morningstar's table, stage 49) and the level's two sides; `lead` False:
+    without the words the fact key follows."""
     u, r = v["uncertainty"], v.get("price_to_fair")
-    return ((f"现价相当于目标价（扣除一年大盘回报）的 {r:.2f} 倍" if lead else f"{r:.2f} 倍") if r is not None else "目标价为零") + \
-        f"；价值区间{LEVEL[u['level']]}，{1 - u['discount']:.2f} 倍以下且现价低于区间买入、{1 + u['premium']:.2f} 倍以上且现价高于区间卖出"
+    return (f"现价相当于内在价值（对照大盘）的 {r:.2f} 倍" if lead else f"{r:.2f} 倍") + \
+        f"；价值区间{LEVEL[u['level']]}，{u['buy']:.2f} 倍以下买入、{u['sell']:.2f} 倍以上卖出"
 
 
 def rating_why(v: dict) -> str | None:
-    """Page 1: why the rating is what it is, in one line beside it (the live test of 2026-12-04: 腾讯 at +35% to its target
-    was 持有, the reason five lines down the basis)."""
-    q, u, r, s = v["currency"], v.get("uncertainty"), v.get("price_to_fair"), v.get("state")
-    if v.get("target") is None:  # no target: the reason code gave (NVIDIA's words had none and used a missing key)
+    """Page 1: why the rating is what it is, in one line beside it."""
+    u, r = v.get("uncertainty"), v.get("price_to_fair")
+    if v.get("fair_value") is None or not u:
         return v.get("reason")
-    if not u:
-        return None
-    late = "；另外最新的定期报告未按期披露（见页首），不给买入" if v.get("late") else ""
-    if v.get("alarm"):
-        a, side = v["alarm"], "牛市" if v["alarm"]["role"] == "bull" else "熊市"
-        if a["base"] is None:
-            return f"目标价是现价的 {a['target_over_price']:.1f} 倍，不当作中心估计，又没有经营指标可以推一年，所以持有；完整目标价当作{side}情形" + late
-        return (f"完整目标价 {price(a['full'], q)} 是现价的 {a['target_over_price']:.1f} 倍，不当作中心估计：评级按基准情形"
-                f"（今天的倍数不变，经营指标推一年）{price(v['target'], q)}，所以{v['rating']}；完整目标价是{side}情形" + late)
     if v.get("held") == "late":
         return "按估值是买入，但最新的定期报告未按期披露（见页首），报告提交之前不给买入，所以持有"
-    if s == "inside":
-        return f"现价 {price(v['price'], q)} 在目标区间 {price(v['bear'], q)} 至 {price(v['bull'], q)} 之内，所以持有"
-    if s == "blocked":
+    if v.get("state") == "blocked":
         return "按估值到了买入线，但没有通过质量检查（见评级依据），所以持有"
-    if s in STATE and s != "inside":
-        fams = v.get("families") or {}
-        return STATE[s].format(sides="，".join(f"{FAMILY[f]}看{'高于' if x['side'] == '买入' else '低于'}现价" for f, x in fams.items()),
-                               family=FAMILY.get(next(iter(fams), ""), ""))
-    if r is None:
-        return None
-    buy, sell, width = 1 - u["discount"], 1 + u["premium"], LEVEL[u["level"]]
+    if v.get("state") == "alarm":
+        return (f"按内在价值（对照大盘）是{v['first']}，但差距超出一年里股价几乎不会有的幅度（见页首警报），12 个月基准情形"
+                "按同一张表给不出同样的评级，所以持有")
+    if v.get("state") == "year":
+        return (f"按内在价值（对照大盘）是{v['first']}，但 12 个月基准情形的预期回报 {pct(v['expected_return'], True)}（含股息）"
+                f"{'低于' if v['first'] == '买入' else '高于'}大盘的要求回报 {pct(v['market_return'])}：持有的这一年里方向相反，所以持有")
+    head, width = f"现价是内在价值（对照大盘）的 {r:.2f} 倍", LEVEL[u["level"]]
     if v["rating"] == "买入":
-        return f"现价是目标价（扣除一年大盘回报）的 {r:.2f} 倍，低于买入线 {buy:.2f} 倍（价值区间{width}），也低于目标区间，各类方法同向"
+        return f"{head}，低于买入线 {u['buy']:.2f} 倍（价值区间{width}）"
     if v["rating"] == "卖出":
-        return f"现价是目标价（扣除一年大盘回报）的 {r:.2f} 倍，高于卖出线 {sell:.2f} 倍（价值区间{width}），也高于目标区间，各类方法同向"
-    return f"现价是目标价（扣除一年大盘回报）的 {r:.2f} 倍：买入要在 {buy:.2f} 倍以下、卖出要在 {sell:.2f} 倍以上（价值区间{width}），所以持有"
+        return f"{head}，高于卖出线 {u['sell']:.2f} 倍（价值区间{width}）"
+    return f"{head}：买入要在 {u['buy']:.2f} 倍以下、卖出要在 {u['sell']:.2f} 倍以上（价值区间{width}），所以持有"
 
 
-FAMILY = combine.FAMILY_NAMES
-WHY = {"group": "这一组公司（市场、金融或非金融、规模、盈亏）的误差没有测过，或者太宽、有系统性偏差", "shared": "和主要的折现方法用同一套折现率和预测，不重复计算",
-       "margin": "营业利润率太低，市盈率不适用", "margin_high": "营业利润率够高，按市盈率估值，不用营收倍数",
-       "type": "这一类型现在不用它",
-       "growth": "分析师预测的增长和它过去 5 年市盈率所对应的增长差得太远（或没有足够的预测可比），这一档公司按自身历史市盈率估值，实测有系统性偏差",
-       "context": "只作参考：自身历史倍数反映的是当年的增长，实测和今后的预期联系不上，不计入目标价"}
-STATE = {"unresolved": "各类方法看法相反：{sides}。分歧不靠平均消除，评级持有，置信度低",
-         "one_family": "只有一类方法（{family}）有实测误差，没有独立的方法印证，评级持有，置信度低",
-         "inside": "现价在目标区间之内，评级持有",
-         "no_method": "没有一种估值方法在同类公司上测过误差：以现价为最好的估计，评级持有，置信度低，不给目标价",
-         "too_wide": "各方法合起来的区间比最宽一档还宽：以现价为最好的估计，评级持有，置信度低，不给目标价"}
+DRIVER = {"earnings": "每股收益（未来 12 个月一致预期对过去 12 个月）", "book": "每股净资产（ROE 中没分掉的部分）",
+          "sales": "营收（未来 12 个月一致预期对过去 12 个月）"}
+MULTIPLE = {"earnings": "市盈率", "book": "市净率", "sales": "企业价值 / 营收"}
+WIDENED = {"group": "同类公司（同市场、金融或非金融、规模、盈亏）上，内在价值对照大盘和股价的差距实测太散或有系统性偏差",
+           "beneish": "Beneish M 值偏高", "earnings_signals": "财报异常信号"}
 
 
-def weights(v: dict) -> str:
-    """The families' weights in the target, each with its methods."""
-    rows = [r for r in v.get("rows") or [] if r["weight"] > 0]
-    fams = {}
-    for r in rows:
-        fams.setdefault(r["family"], []).append(r)
-    return "，".join(f"{FAMILY[f]} {pct(sum(r['weight'] for r in rs), digits=0)}（" + "、".join(
-        f"{NAME.get(r['method'], r['method'])} {pct(r['weight'], digits=0)}" for r in rs) + "）" for f, rs in fams.items())
+SIZE = {"1-50": "市值前 50", "51-200": "市值第 51 到 200", "201+": "市值第 200 名以后", "loss": "亏损或接近亏损"}
 
 
-def combination(v: dict) -> list[str]:
-    """How the target was put together: the families and their weights, the methods left out and why, the state."""
-    q = v["currency"]
-    out = ([f"完整目标价 {price(v['alarm']['full'], q)}（{'牛' if v['alarm']['role'] == 'bull' else '熊'}市情形，评级和目标价按基准情形）：各方法一年后的价值"
-            f"按实测误差加权（误差越小权重越大，同一类方法共享一份权重）——{weights(v)}"] if v.get("alarm") else
-           [f"12 个月目标价 {price(v['target'], q)}，区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}：各方法一年后的价值"
-            f"按实测误差加权（误差越小权重越大，同一类方法共享一份权重）——{weights(v)}"])
-    moved = [r for r in v.get("rows") or [] if r["weight"] > 0 and r.get("uncorrected") and abs(r["target"] / r["uncorrected"] - 1) >= 0.02]
-    if moved:  # its median error in companies like it taken out, so its value sits inside its own range
-        out.append("偏差校正：每种方法先扣掉它在同类公司上实测的系统性偏差（误差的中位数），再加权——" + "，".join(
-            f"{NAME.get(r['method'], r['method'])} {price(r['uncorrected'], q)} → {price(r['target'], q)}"
-            f"（过去{'偏高' if r['uncorrected'] > r['target'] else '偏低'} {pct(abs(math.log(r['uncorrected'] / r['target'])), digits=0)}）"
-            for r in moved))
-    left = [r for r in v.get("rows") or [] if r["weight"] == 0 and r.get("why")]
-    if left:
-        why = {}
-        for r in left:
-            why.setdefault(r["why"], []).append(NAME.get(r["method"], r["method"]))
-        out.append("未计入：" + "；".join(f"{'、'.join(ms)}（{WHY[w]}）" for w, ms in why.items()))
-    fams = v.get("families") or {}
-    if v.get("state") in STATE:
-        sides = "，".join(f"{FAMILY[f]}看{'高于' if x['side'] == '买入' else '低于'}现价（{price(x['value'], q)}）" for f, x in fams.items())
-        out.append(STATE[v["state"]].format(sides=sides, family=FAMILY.get(next(iter(fams), ""), "")))
-    shares = (v.get("base_rates") or {}).get("share_at_least") or {}
-    for f, x in [(f, x) for f, x in fams.items() if x.get("needs")][:1]:  # what the DCF needs to see it as the other does
-        need = needs(x | {"method": f}, v["main"], shares)
-        if need:
-            out.append(f"{METHOD[v['main']]}要达到{FAMILY[f]}的价值 {price(x['value'], q)}，需要{need}")
+def group_name(v: dict) -> str:
+    """The members the market's centre is drawn from: its market, home (HK), error group, main method and form (stage 49)."""
+    k = v["inputs"]
+    mk = k.get("market") or {}
+    home = {True: "内地", False: "非内地"}.get(mk.get("china"), "")
+    form = {True: "金融股", False: "非金融公司"}.get(mk.get("financial"), "成分股")
+    words = "、".join(x for x in (SIZE.get(mk.get("group"), ""), f"按{METHOD[mk['main']]}估值" if mk.get("main") in METHOD else "") if x)
+    return MARKET.get(k.get("priced_in"), "") + home + (words + "的" if words else "") + form
+
+
+def appraisal(v: dict) -> list[str]:
+    """The two numbers, each with what it means (stage 41's point, entry 49 (b)), the market's centre the rating sets the
+    value against, and the multiples beside the value with the assumption in dispute where they land outside its range."""
+    q, main, mk, b = v["currency"], v["main"], v["inputs"].get("market") or {}, v.get("base") or {}
+    out = [f"内在价值 {price(v['fair_value'], q)}（{METHOD[main]}；区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}）：公司今后能付给股东的现金，"
+           "按要求回报折现到今天，不看股价；区间来自它自己的情景（分析师预测的高低、护城河有无"
+           + ("、可比公司走过的增长路径）" if ((v.get("methods") or {}).get(main) or {}).get("paths") else "、利润率和增长的高低）")]
+    if mk.get("centre"):
+        out.append(f"对照大盘：同一套规则给{group_name(v)}逐只估值，一半市值的公司估值低于现价的 {mk['centre']:.2f} 倍（市值加权的中位数，"
+                   f"{mk['valued']} 只，{mk['snapshot']}），本股 {v['market_view']['company']:.2f} 倍；评级读两者之比，即内在价值（对照大盘）"
+                   f"{price(v['fair_relative'], q)}。这套规则和市场定价的差距还没有解释清楚，对亏损和较小的公司还偏低，所以不用它判断整个市场"
+                   "或某一类公司的贵贱，只比较本股和同类")
+    if v.get("target") is not None:
+        out.append(f"12 个月目标价 {price(v['target'], q)}：基准情形，{DRIVER[b['driver']]}一年后 {pct(b['growth'], True)}，乘今天的"
+                   f"{MULTIPLE[b['driver']]} {times(b.get('now'))}，另有股息 {pct(b['dividend_yield'])}。倍数不向内在价值回归：在我们的历史数据上，"
+                   "按账面和 ROE 重建的价值（Frankel 和 Lee 1998 的方法）一年内没有可测出的回归，所以内在价值的差距是更长期的情形，不算进一年的目标价")
+    else:
+        out.append("12 个月目标价：没有可以向前推一年的经营指标（按资产估值的公司），不给")
+    rows = [r for r in v.get("rows") or [] if r["family"] != "discounted"]
+    if rows:
+        out.append("倍数（只作对照，不计入内在价值）：" + "、".join(f"{NAME.get(r['method'], r['method'])} {price(r['value'], q)}" for r in rows))
+    vo, dp = v.get("voice"), v.get("dispute")
+    if dp:
+        shares = (v.get("base_rates") or {}).get("share_at_least") or {}
+        need = needs({"needs": dp["needs"], "method": "multiples"}, main, shares)
+        ours = dp["ours"]
+        used = (f"我们用 5 年营收每年 {pct(ours['growth'], True)}、长期营业利润率 {pct(ours['margin'])}" if main in ("dcf", "dcf_normal") and ours.get("growth") is not None
+                else f"我们用长期 ROE {pct(ours['roe'])}" if ours.get("roe") is not None else "")
+        out.append(f"倍数合起来（同类公司今天的价格只算一种）{price(vo['value'], q)}，落在内在价值区间之外：分歧在{dp['words']}"
+                   + (f"——{METHOD[main]}要达到它，需要{need}" if need else "") + (f"；{used}" if used else ""))
+    elif vo:
+        out.append(f"倍数合起来（同类公司今天的价格只算一种）{price(vo['value'], q)}，在内在价值区间之内，两者一致")
     return out
 
 
+def cash_line(v: dict) -> str:
+    """What cash the holder can receive (the second review's test): the next dividend and, for a DCF, the first year's
+    free cash flow a share, the part not paid out kept in the company."""
+    q, k, d = v["currency"], v["inputs"], (v.get("methods") or {}).get(v["main"]) or {}
+    div = v.get("dividend_next") or 0.0
+    line = f"持有人能拿到的现金：未来 12 个月股息 {price(div, q)}（股息率 {pct(div / v['price'])}）"
+    if d.get("years") and k.get("shares"):
+        fcf = d["years"]["fcff"][0] / k["shares"] / k["fx"]
+        line += f"；公司第 1 年的自由现金流每股 {price(fcf, q)}，没分掉的留在公司里，也属于股东"
+    return line
+
+
+def assumes_line(v: dict) -> str | None:
+    """What the current price assumes, in the main method's terms (the reverse DCF on the price a buyer pays)."""
+    rv, k, main = v.get("reverse") or {}, v["inputs"], v["main"]
+    share = ((v.get("base_rates") or {}).get("share_at_least") or {}).get("implied")
+    if main in ("dcf", "dcf_normal") and rv.get("implied_growth_5y") is not None:
+        return (f"现价假设：未来 5 年营收每年 {pct(rv['implied_growth_5y'], True)}（我们预测 {pct(v.get('forecast_growth_5y'), True)}"
+                + (f"；规模和增速相近的公司里做到的占 {pct(share, digits=0)}" if share is not None else "") + "），其余假设不变；"
+                f"换个角度，现价对应的年回报 {pct(rv['implied_return']) if rv.get('implied_return') is not None else '低于 1%'}，要求回报 {pct(k['cost_equity'])}")
+    if rv.get("implied_roe") is not None:
+        return f"现价假设：长期 ROE {pct(rv['implied_roe'])}（按我们的股权成本 {pct(k['cost_equity'])}；明年的一致预期 {pct(rv.get('roe_next'))}）"
+    if rv.get("implied_dividend_growth_5y") is not None:
+        return f"现价假设：未来 5 年股息每年增长 {pct(rv['implied_dividend_growth_5y'], True)}"
+    return None
+
+
+def wrong_line(v: dict) -> str:
+    """What would prove the case wrong: next year's driver beyond the consensus's other end, the assumption in dispute
+    moving the market's way, and the value's low end."""
+    q, b, c = v["currency"], v.get("base") or {}, v.get("consensus") or {}
+    lo, hi = c.get("range") or (None, None)
+    sell = v["rating"] == "卖出"
+    end = hi if sell else lo
+    what = DRIVER.get(b.get("driver"), "")
+    line = "什么会证明判断错了：" + (f"未来 12 个月的{what.split('（')[0]}{'高于' if sell else '低于'}一致预期的{'高端' if sell else '低端'}（{pct(end - 1, True)}）"
+                                       if what and end is not None else "公司的业绩明显偏离一致预期")
+    if v.get("dispute"):
+        line += f"，或{v['dispute']['words']}朝倍数的方向变化"
+    return line + (f"；内在价值的上沿 {price(v['bull'], q)} 是情景里最好的组合" if sell else f"；内在价值的下沿 {price(v['bear'], q)} 是情景里最差的组合")
+
+
+ITEMS = {"analysts": "分析师人数和预测分歧", "history": "历史年数", "range": "价值区间宽度", "agreement": "内在价值和倍数是否一致"}
+
+
+def confidence_line(v: dict) -> str:
+    """The confidence and its items (entry 49 (d)), each with its figure."""
+    i = v["confidence_items"]
+    a = i["analysts"]
+    words = {"analysts": f"{a['analysts']} 位分析师" + (f"，明年每股收益的预测高低各差 {pct(a['spread'], digits=0)}" if a["spread"] is not None else "，看不到预测的高低"),
+             "history": f"{i['history']['years']} 年连续历史", "range": f"情景区间{LEVEL[i['range']['level']]}",
+             "agreement": "倍数在内在价值区间之内" if i["agreement"]["ok"] else "倍数在区间之外" if i["agreement"]["voice"] is not None else "没有可比的倍数"}
+    extra = "；估值警报" if v.get("alarm") else "；定期报告未按期披露" if v.get("late") else ""
+    return f"置信度{v['confidence']}：" + "；".join(f"{ITEMS[key]}——{words[key]}（{'达标' if x['ok'] else '不达标'}）" for key, x in i.items()) + extra + \
+        "（四项都达标为高，两项以上不达标为低）"
+
+
+def drug_line(v: dict) -> str | None:
+    """Drug makers (entry 49 (i)): what the general model can't see until stage 54."""
+    if not v.get("drug"):
+        return None
+    return ("药企：通用模型看不到决定药企价值的几件事——一种药的销量和价格各自怎么变、专利和市场独占期何时到期、在研管线的成败；"
+            "这些在后续阶段补上之前，估值只按公司整体的预测和历史，这几项的风险不在区间里")
+
+
 def views(v: dict, index: str) -> list[str]:
-    """The value at a rate made only of published figures (stage 39), and beside it, never divided in (stage 47), the
-    market's own value over price under the same rules against the company's."""
-    k, q, main = v["inputs"], v["currency"], v["main"]
-    judged = f"目标价相对大盘的超额回报 {pct(v['fair_excess'], True)}，{threshold(v)}"
-    if main not in ABSOLUTE:
-        return [f"没有可用的折现方法：目标价全部来自市场价格（同类公司今天的价格、自身历史倍数）；{judged}"]
-    mk, p, gp = k.get("market") or {}, k["premium"], k.get("groups") or {}
-    own = (v.get("market_view") or {}).get("company")
+    """The intrinsic value's rate, made only of published figures (stage 39), the return the price implies, and the
+    forms' centres side by side (the rating compares a stock only with its own form)."""
+    k, main = v["inputs"], v["main"]
+    p, gp, mk = k["premium"], k.get("groups") or {}, k.get("market") or {}
     r = (v.get("reverse") or {}).get("implied_return")
     span = f"，他同时给出的五种算法在 {pct(p['low'], digits=2)} 到 {pct(p['high'], digits=2)} 之间" if p.get("low") is not None else ""
-    out = [f"{METHOD[main]}（一年后）{price((v.get('methods') or {}).get(main, {}).get('target'), q)}：按要求回报 {pct(k['cost_equity'])} 折现，它是无风险利率 {pct(k['rf'], digits=2)}，加 Damodaran "
+    out = [f"{METHOD[main]}的折现率：要求回报 {pct(k['cost_equity'])}，它是无风险利率 {pct(k['rf'], digits=2)}，加 Damodaran "
            f"{p['date']} 公布的成熟市场股权风险溢价 {pct(p['erp'], digits=2)}{span}，再加国别风险 {pct(k['crp'], digits=2)}，不从股价倒推；"
-           f"现价隐含年回报 {pct(r) if r is not None else '低于 1%'}；{judged}"]
-    if not mk.get("ratio"):
-        return out
-    home = {True: "内地", False: "非内地"}.get(mk.get("china"), "")
-    place = MARKET.get(k.get("priced_in"), index)
-    group = place + home + {True: "金融股", False: "非金融公司"}.get(mk.get("financial"), "成分股")
-    out.append(f"大盘对照：用同一套规则给{group}逐只估值，总价值是总市值的 {mk['ratio']:.2f} 倍（{mk['valued']} 只，占这一组市值的 "
-               f"{pct(mk['covered'], digits=0)}，{mk['snapshot']} 的数据）" + (f"；本股今天的估值是现价的 {own:.2f} 倍" if own is not None else "")
-               + "。这个倍数只作对照，不再除进估值：它不是 1，说明这套规则和市场的定价整体有差距（原因见方法说明），本股的结论要和这个差距一起看")
+           f"现价隐含年回报 {pct(r) if r is not None else '低于 1%'}"]
     if mk.get("financial") is not None and gp.get("financial") and gp.get("other"):
-        out.append(f"分组比较：{place}{home}金融股的总价值是总市值的 {gp['financial']:.2f} 倍，{home}其他公司 {gp['other']:.2f} 倍。两组的差距"
-                   f"来自市场定价，也来自估值方法（金融股按账面估值），所以本股只和{group}比，不判断哪一组更便宜")
+        place, home = MARKET.get(k.get("priced_in"), index), {True: "内地", False: "非内地"}.get(mk.get("china"), "")
+        out.append(f"分组比较：{place}{home}金融股的中位水平是现价的 {gp['financial']:.2f} 倍，{home}其他公司 {gp['other']:.2f} 倍。两组的差距"
+                   f"来自市场定价，也来自估值方法（金融股按账面估值），所以本股只和{group_name(v)}比")
     return out
 
 
@@ -386,7 +427,7 @@ def regression(v: dict) -> list[str]:
             f"落在 {price(x['low'], q)} 到 {price(x['high'], q)} 之间；一年后约 {price(x['value_12m'], q)}（{price(x['low_12m'], q)} 到 "
             f"{price(x['high_12m'], q)}），按要求回报减股息滚动。口径：用{accounts}解释 {x['members']} 家公司的市值（{x['snapshot']}），本公司各地上市的"
             f"股票都不参与计算，不用分析师预测；它本来就是市场价格。范围来自 {x['measured']} 家公司的实测误差。",
-            "它和最接近公司的倍数同属“同类公司今天的价格”一类，按实测误差计入目标价（权重见估值方法表）。它说明市场怎么给类似的公司定价，"
+            "它和最接近公司的倍数同属“同类公司今天的价格”，只作对照，不计入内在价值。它说明市场怎么给类似的公司定价，"
             "不是对回报的预测：用过去的数据检验，它和股价的差距没有预测出之后的回报。"]
 
 
@@ -399,10 +440,10 @@ def closest(x: dict) -> str:
 
 def basis(f: dict, v: dict, index: str) -> list[str]:
     """The rating's basis on page 1, each line by code with its figures."""
-    if v.get("target") is None:
+    if v.get("fair_value") is None:
         return []
-    main, u = v["main"], v["uncertainty"]
-    out = combination(v)  # the target first: its weights, the methods left out, the families' disagreement
+    u = v["uncertainty"]
+    out = appraisal(v) + [x for x in (cash_line(v), assumes_line(v), wrong_line(v), confidence_line(v)) if x]
     out += [x for x in (None if needs_first(v) else price_needs(v), path_value(v)) if x]  # lead() has it there
     out += [provisional(v["provisional"], bool(v.get("released")))] if v.get("provisional") else []
     if value.labelled(f) and v["type"] != "pre_revenue":  # the label alone says nothing: the accounts type it
@@ -410,12 +451,16 @@ def basis(f: dict, v: dict, index: str) -> list[str]:
     out += views(v, index)
     if v.get("fcfe_payout") is not None:  # the income type valued on its free cash flow (Damodaran's 80-110% rule)
         out.append(f"近 5 年股息为股权自由现金流的 {pct(v['fcfe_payout'], digits=0) if v['fcfe_payout'] != float('inf') else '无穷倍'}"
-                   f"（Damodaran：低于 80% 或高于 110% 时不用股息折现，留存的现金也属于股东），折现方法用{METHOD[main]}")
+                   f"（Damodaran：低于 80% 或高于 110% 时不用股息折现，留存的现金也属于股东），折现方法用{METHOD[v['main']]}")
     for a in (v.get("acts") or {}).get("block") or []:
         if v["state"] == "blocked":
-            out.append(f"{CHECK[a['check']]}：{explain(a, f)}，不给买入（各方法合起来看买入）")
+            out.append(f"{CHECK[a['check']]}：{explain(a, f)}，不给买入（按估值是买入）")
     for a in (v.get("acts") or {}).get("widen") or []:
-        out.append(f"{CHECK[a['check']]}：{explain(a, f)}，价值区间放宽一档至{LEVEL[u['level']]}")
+        out.append(f"{CHECK[a['check']]}：{explain(a, f)}，价值区间放宽一档")
+    if "group" in (v.get("widened") or []):
+        out.append(f"价值区间放宽一档：{WIDENED['group']}")
+    if v.get("widened"):
+        out.append(f"放宽后价值区间{LEVEL[u['level']]}（情景本身{LEVEL[u['level_scenarios']]}）")
     lag = v.get("forecast_lag")
     if lag:  # sluggish forecasts (Guay, Kothari and Shu 2011): the implied return leans on a consensus not yet revised
         out.append(f"近 3 个月股价 {pct(lag['price_3m'], True)}，{lag['year']} 年一致预期同期 {pct(lag['revision_3m'], True)}，"
@@ -434,42 +479,32 @@ def basis(f: dict, v: dict, index: str) -> list[str]:
 
 GROWTH = ("fast_grower", "loss_making")
 def lead(v: dict) -> list[str]:
-    """Page 1's first lines: for fast growers and loss-makers, what today's price needs (the warnings of stages 32-42b
-    went with stage 42b's checks: the reliability line is on the back page, RELIABILITY)."""
-    prov = provisional(v["provisional"], bool(v.get("released"))) if v.get("provisional") and v.get("target") is None else None  # with a target: basis()
-    return [x for x in (late_line(v), alarm_line(v), released_line(v), one_off_line(v), prov, price_needs(v) if needs_first(v) else None) if x]
+    """Page 1's first lines: a late filing, the alarm, the latest results, a one-off, 暂定 without a value, what today's
+    price needs for fast growers and loss-makers, and a drug maker's note."""
+    prov = provisional(v["provisional"], bool(v.get("released"))) if v.get("provisional") and v.get("fair_value") is None else None  # with a value: basis()
+    return [x for x in (late_line(v), alarm_line(v), released_line(v), one_off_line(v), prov,
+                        price_needs(v) if needs_first(v) else None, drug_line(v)) if x]
 
 
 def alarm_line(v: dict) -> str | None:
-    """Page 1's alarm (stage 46, judge.alarm): the target is twice the price or more, or half or less. The move is split
-    by type into the business's part and the multiple's, then the base case (today's multiple, the driver a year on),
-    which the rating and target follow, and the methods that carry the gap. The street's consensus is shown, not a
+    """Page 1's alarm (stages 46 and 49): the value against its market twice the price or more, or half or less, or a
+    base case that doubles or halves it. Confidence 低; the assumption in dispute; the street's figure shown, not a
     trigger."""
     a = v.get("alarm")
     if not a:
         return None
-    q, r = v["currency"], a["target_over_price"]
-    out = [f"目标价警报：各估值方法合起来的 12 个月目标价 {price(a['full'], q)}，{f'是现价的 {r:.1f} 倍' if r > 1 else f'只有现价的 {r:.2f} 倍'}"
-           f"（最大的 400 家公司一年内涨一倍或跌一半的，各约 2%-5%）"
-           + (f"；市场一致目标价 {price(a['street'], q)}，完整目标价比它{'高' if a['ours_vs_street'] > 0 else '低'} {pct(abs(a['ours_vs_street']), digits=0)}" if a.get("street") else "")]
-    out.append({
-        "earnings": f"拆开看：未来 12 个月一致预期每股收益比过去 12 个月 {pct(a.get('growth'), True)}，股息率 {pct(a['dividend_yield'])}；"
-                    f"按未来 12 个月一致预期，现价市盈率 {times(a.get('forward_now'))}，到目标价时 {times(a.get('forward_at_target'))}",
-        "book": f"拆开看：账面价值一年后增长 {pct(a.get('growth'), True)}（净资产收益率 {pct(a.get('roe'))} 减去分红率 {pct(a.get('payout'), digits=0)}），"
-                f"股息率 {pct(a['dividend_yield'])}；市净率现在 {times(a.get('now'))}，到目标价时 {times(a.get('at_target'))}",
-        "sales": f"拆开看：未来 12 个月一致预期营收比过去 12 个月 {pct(a.get('growth'), True)}，股息率 {pct(a['dividend_yield'])}；"
-                 f"企业价值 / 营收现在 {times(a.get('now'))}，到目标价时 {times(a.get('at_target'))}",
-        None: "没有可以向前推一年的经营指标（按资产估值的公司）"}[a.get("driver")])
-    side = "牛市" if a["role"] == "bull" else "熊市"
-    if a["base"] is None:
-        out.append(f"评级持有，置信度低；完整目标价当作{side}情形")
-    else:
-        was = f"（目标价全部成立时是{a['was']}）" if a["was"] != v["rating"] else ""
-        out.append(f"基准情形（今天的倍数不变，经营指标推一年，加股息）：{price(a['base'], q)}，评级和目标价按它，评级{v['rating']}{was}，置信度低；"
-                   f"完整目标价 {price(a['full'], q)} 是{side}情形"
-                   + ("；基准情形本身也在现价的一半以下或两倍以上：预测本身就是极端的，不只是倍数的问题" if a["base_extreme"] else ""))
-    carry = "、".join(f"{NAME.get(m, m)} {pct(x, digits=0)}" for m, x in a["methods"] if abs(x) >= 0.05)
-    return "。".join(out) + f"。目标价与现价的差距来自：{carry}"
+    q, x, t = v["currency"], a["value_over_price"], a.get("target_over_price")
+    out = []
+    if x >= judge.ALARM_PRICE or x <= 1 / judge.ALARM_PRICE:
+        out.append(f"估值警报：内在价值（对照大盘）{'是现价的 %.1f 倍' % x if x > 1 else '只有现价的 %.2f 倍' % x}。这是长期价值，不是一年的预测；"
+                   "最大的 400 家公司一年内涨一倍或跌一半的各约 2%-5%，差距这么大时，模型的假设比市场更可能出错")
+    if t is not None and (t >= judge.ALARM_PRICE or t <= 1 / judge.ALARM_PRICE):
+        out.append(f"12 个月基准情形是现价的 {t:.2f} 倍：经营指标的预测本身就是极端的")
+    if v.get("dispute"):
+        out.append(f"分歧在{v['dispute']['words']}（见评级依据）")
+    if a.get("street"):
+        out.append(f"市场一致目标价 {price(a['street'], q)}")
+    return "；".join(out) + "。置信度低"
 
 
 def released_line(v: dict) -> str | None:
@@ -505,13 +540,6 @@ def one_off_line(v: dict) -> str | None:
     return f"{head}。公告里没有找到对应的一次性项目{why}：用过去 12 个月数字的估值方法把这个差距放进区间的下沿"
 
 
-def target_name(v: dict) -> str:
-    """What the headline price is: the 12-month target, or, where the alarm found no driver to carry forward, the full
-    target as the bull or bear case (the rating is 持有)."""
-    a = v.get("alarm")
-    return ("牛市情形价（完整目标价）" if a["role"] == "bull" else "熊市情形价（完整目标价）") if a and a["base"] is None else "12 个月目标价"
-
-
 def late_line(v: dict) -> str | None:
     """Page 1's late-filing line (stage 46, judge.late): the periodic report is announced late and not filed yet."""
     x = v.get("late")
@@ -522,14 +550,14 @@ def late_line(v: dict) -> str | None:
 
 
 def needs_first(v: dict) -> bool:
-    """Page 1 leads with what the price needs: a fast grower or loss-maker, or a company without a target (stage 42b)."""
-    return v.get("type") in GROWTH or v.get("target") is None
+    """Page 1 leads with what the price needs: a fast grower or loss-maker, or a company without a value (stage 42b)."""
+    return v.get("type") in GROWTH or v.get("fair_value") is None
 
 
-RELIABILITY = ("<b>可靠性</b>：2026 年 12 月在没有用来定规则的公司上检验过两次（BACKTEST.md 第 41、42 节）：按股权成本推算的一年后价格"
-               "落在目标区间里的比例，A 股 76%-79%、港股 69%-80%、美股 47%-72%（区间是各方法误差的中间一半，按设计约一半落在里面）；"
-               "目标价和现价的典型差距约三成。规模越大的公司目标价相对现价越低：美国第 51 到 200 大的公司，各方法的价值在这些公司上"
-               "比按它们定下的常数再低约一到两成。目标价能不能预测回报还没有检验过：折现方法和预测市盈率要用按日期保存的预测，从 2026 年起才有。")
+RELIABILITY = ("<b>可靠性</b>：内在价值不看股价。它和同类公司中枢的差距在用来定规则的公司上实测过（BACKTEST.md 第 49 节）："
+               "最大的公司离中枢较近，较小和亏损的公司散得多，实测没过限度的组评级区间放宽一档。"
+               "按账面和 ROE 重建的价值，在我们的历史数据上一年内看不出向它回归，所以内在价值的差距是更长期的情形，"
+               "12 个月目标价只按明年的经营指标和今天的倍数。内在价值能不能预测一年的回报还没有检验过：要用按日期保存的预测，从 2026 年起才有。")
 
 
 def price_date(f: dict) -> str:
@@ -567,11 +595,9 @@ HISTORY = {"us": "美国的历史含后来退市的公司；换了申报编号�
 
 
 def path_quartiles(v: dict) -> tuple[float, float] | None:
-    """The middle half of the paths' values (comparables.spread), a year on as the fair value is: the range around the
-    fair value also has the analysts' and the moat's (rating.build)."""
-    d = (v.get("methods") or {}).get(v.get("main")) or {}
-    p = d.get("paths")
-    return (p["p25"] * d["target"] / p["mean"], p["p75"] * d["target"] / p["mean"]) if p and p["mean"] else None
+    """The middle half of the paths' values (comparables.spread), today as the intrinsic value is."""
+    p = (((v.get("methods") or {}).get(v.get("main")) or {}).get("paths"))
+    return (p["p25"], p["p75"]) if p and p["mean"] else None
 
 
 def path_value(v: dict) -> str | None:
@@ -582,12 +608,12 @@ def path_value(v: dict) -> str | None:
     if not mid:
         return None
     d = v["methods"][v["main"]]
-    q, scale, years = v["currency"], d["target"] / p["mean"], f"{p['starts'][0]}-{p['starts'][1]}"
+    q, scale, years = v["currency"], d["value"] / p["mean"], f"{p['starts'][0]}-{p['starts'][1]}"
     tail = f"（第 {p['years'] + 1} 年起按本模型递减）" if p["years"] < 10 else ""
-    line = (f"{METHOD[v['main']]}的期望价值（一年后）{price(d['target'], q)}：以公司自己的预测路径为中心，历史上规模和增速最接近的 {p['firms']} 家公司（{years} 年起步，越接近权重越大）"
+    line = (f"{METHOD[v['main']]}的期望价值 {price(d['value'], q)}：以公司自己的预测路径为中心，历史上规模和增速最接近的 {p['firms']} 家公司（{years} 年起步，越接近权重越大）"
             f"后来真实走过的 {p['years']} 年营收路径{tail}给出上下的分布和中途失败的可能，按可能性平均；中间一半的路径值 {price(mid[0], q)} 至 {price(mid[1], q)}，"
             f"中位数 {price(p['median'] * scale, q)}" + (f"，最好的 10% 路径占平均值的 {pct(p['top_part'], digits=0)}" if p["top_part"] is not None else ""))
-    if d["target"] > mid[1]:
+    if d["value"] > mid[1]:
         line += "，少数大赢家把平均值拉到了中间一半之上"
     if p["thin"]:
         line += (f"；历史上这样规模的公司很少：按相近程度折算只相当于 {p['effective']:.0f} 家（一般是 {growth.COMPANIES} 家），起步时和它一样大或更大的只有 "

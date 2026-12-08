@@ -28,10 +28,8 @@ NAMES_CN = {"dcf": "现金流折现（DCF）", "dcf_normal": "现金流折现（
             "pb_roe": "超额收益模型（平均 ROE）", "evs_peers": "企业价值/销售额 × 最接近的公司",
             "ddm": "股息折现（两阶段）", "yield_own": "股息率 × 自身 5 年均值", "excess_return": "超额收益模型（账面权益）",
             "regression": "账面数字回归（同市场）"}
-CONFIDENCE = {"高": "每一类方法单独看都给出同样的评级", "中": "两类以上方法计入，但不是每一类单独看都给出同样的评级",
-              "低": "只有一类方法有实测误差，没有独立的方法印证", "低 unresolved": "各类方法看法相反",
-              "低 no_method": "没有经过检验的估值方法，以现价为最好的估计", "低 too_wide": "各方法合起来的区间太宽，以现价为最好的估计"}
-ALARM_NOTE = "目标价离现价或市场一致目标价太远，不当作中心估计"
+CONFIDENCE = {"高": "分析师、历史、区间宽度、倍数一致四项都达标", "中": "四项里有一项不达标", "低": "四项里两项以上不达标"}
+ALARM_NOTE = "内在价值或目标价离现价太远（估值警报）"
 LATE_NOTE = "定期报告未按期披露，报告提交前不给买入"
 TYPES = {"ordinary": "普通盈利企业", "fast_grower": "快速成长企业", "loss_making": "亏损但有收入", "pre_revenue": "尚无收入（未盈利生物科技等）",
          "bank": "银行", "insurer": "保险", "broker": "券商 / 资管", "cyclical": "周期性企业", "income": "高股息成熟企业 / 公用事业",
@@ -181,18 +179,18 @@ def context(f: dict, v: dict, doc: dict) -> dict:
         "market_name": MARKET_NAME[f["market"]], "market_names": MARKET_NAME, "type_name": TYPES.get(v.get("type"), v.get("type")),
         "methods": [(v["methods"].get(x["method"]) or {}) | x | {"own": v["methods"].get(x["method"]) or {},  # its own figures (the
                      # closest companies' quartile multiples) beside the row's range in prices
-                     "name": compare.NAME[x["method"]], "basis": compare.method_basis(v, x["method"]),
-                     "family_name": compare.FAMILY.get(x["family"], ""), "left": compare.WHY.get(x.get("why"))}
-                    for x in sorted(v.get("rows") or [], key=lambda x: -x["weight"])],
+                     "name": compare.NAME[x["method"]], "basis": compare.method_basis(v, x["method"]), "main": x["method"] == v.get("main")}
+                    for x in ([{"method": v["main"], "family": "discounted", "value": v["fair_value"], "low": v["bear"], "high": v["bull"]}]
+                              if v.get("fair_value") is not None else []) + (v.get("rows") or [])],
         "regression": compare.regression(v),
         "forecast": compare.forecast(f, v), "screen": doc["screen"], "basis": compare.basis(f, v, INDEX_NAME[(v.get("inputs") or {}).get("priced_in") or f["market"]]),
         "charts": {"price": charts.price(daily, f["code"], index_code, INDEX_NAME[f["market"]]) if daily is not None else "",
                    "history": charts.history(f["history"], f["kind"]),
-                   "football": charts.football(v, NAMES_CN) if v.get("rows") else "",
+                   "football": charts.football(v, NAMES_CN) if v.get("fair_value") is not None else "",
                    "band": charts.band(val.get("own_series") or {}, "pb" if v.get("type") in ("bank", "insurer", "broker") else "pe",
                                        None)},
-        "rating_why": compare.rating_why(v), "target_name": compare.target_name(v),
-        "confidence_note": ALARM_NOTE if v.get("alarm") else LATE_NOTE if v.get("late") else CONFIDENCE.get(f"{v.get('confidence')} {v.get('state')}", CONFIDENCE.get(v.get("confidence"), "")),
+        "rating_why": compare.rating_why(v),
+        "confidence_note": ALARM_NOTE if v.get("alarm") else LATE_NOTE if v.get("late") else CONFIDENCE.get(v.get("confidence"), ""),
         "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v) + f.get("data_notes", []), "price_date": compare.price_date(f),
         "bars_note": compare.bars_note(f), "long_margin": compare.long_margin, "closest": compare.closest, "cited": cited, "findings": finds, "sections": sec,
         "fmt": {"pct": pct, "money": money, "price": price, "times": times},
@@ -224,15 +222,18 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
     lines = [f"【个股研究】{f['name']} {f['code']}（{MARKET_NAME[f['market']]}）{doc['date']}"]
     lines += ["注意：" + x for x in compare.lead(v) + f.get("data_notes", [])]
     day = compare.price_date(f)
-    if v.get("target") is None:
+    if v.get("fair_value") is None:
         lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}（{v.get('reason') or '无法估值'}），现价 {price(v['price'], q)}（{day}）")
     else:
-        lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}，置信度{v['confidence']}　{compare.target_name(v)} {price(v['target'], q)}"
-                     f"（区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}；现价 {price(v['price'], q)}，{day}，{pct(v['target'] / v['price'] - 1, True, 0)}），"
-                     f"预期回报 {pct(v['expected_return'], True)}（含股息），大盘的要求回报 {pct(v['market_return'])}")
-        # the reason in one line and the target's make-up; the full basis is page 1's (the live test of 2026-12-04: the basis
-        # took most of the 4,000 bytes and 00700's text lost its risks, the comparisons and the disclaimer)
-        lines += [f"评级原因：{x}" for x in (compare.rating_why(v),) if x] + [f"目标价构成：{x}" for x in (compare.weights(v),) if x]
+        t = v.get("target")
+        lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}，置信度{v['confidence']}　内在价值 {price(v['fair_value'], q)}"
+                     f"（区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}；对照大盘 {price(v['fair_relative'], q)}）；现价 {price(v['price'], q)}（{day}）"
+                     + (f"；12 个月目标价 {price(t, q)}（{pct(t / v['price'] - 1, True, 0)}，今天的倍数不变），预期回报 {pct(v['expected_return'], True)}（含股息）"
+                        if t is not None else "；没有 12 个月目标价（按资产估值）"))
+        # the reason in one line; the full basis is page 1's (the live test of 2026-12-04: the basis took most of the 4,000
+        # bytes and 00700's text lost its risks, the comparisons and the disclaimer)
+        lines += [f"评级原因：{x}" for x in (compare.rating_why(v),) if x]
+        lines += [f"分歧：{v['dispute']['words']}（倍数在内在价值区间之外）"] if v.get("dispute") else []
     for o in doc.get("others") or []:  # the issuer's other line (A+H)
         x = (f"{MARKET_NAME[o['market']]} {o['code']}：{o['rating']}" + (
             f"，目标价 {price(o['target'], o['currency'])}（现价 {price(o['price'], o['currency'])}，"

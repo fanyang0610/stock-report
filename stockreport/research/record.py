@@ -27,7 +27,8 @@ from stockreport.research import ROOT, number, sources
 
 log = logging.getLogger(__name__)
 LOG = ROOT / "log.csv"
-KEPT = ["date", "market", "code", "name", "rating", "price", "currency", "target", "expected_return", "market_return", "type"]
+KEPT = ["date", "market", "code", "name", "rating", "price", "currency", "target", "expected_return", "market_return", "type",
+        "fair_value", "fair_relative"]  # since stage 49: the target is the base case; the intrinsic value and its market's
 NOTES = ["alarm", "late", "provisional", "cons_year", "cons_end", "cons_eps", "cons_eps_cur", "cons_revenue", "cons_revenue_cur"]  # 1 / 0 for the first three
 HORIZONS = {3: ("end_3", "stock_3", "fund_3"), 6: ("end_6", "stock_6", "fund_6"), 12: ("end", "stock_return", "fund_return")}
 SETTLED = ["end", "stock_return", "fund_return", "hit_end", "hit_any", "end_3", "stock_3", "fund_3", "end_6", "stock_6", "fund_6",

@@ -1,20 +1,14 @@
-"""Research stages 15, 18 and 41: the rating's table, levels, checks and blocks (PLAN.md "Rating"), the skills' checks
-acting on the rating, and discrete risks as a scenario, never in the discount rate. Since stage 41 the table reads the
-combined value and range of every method measured for the company's group (combine.py), not one main method with
-cross-checks voting.
-- The gap: (value - price + next year's dividend) / price - the market's expected return, the market's being its
-  group's required return (value.inputs) and a discounted value standing over the group's own value over price
-  (market.py, stage 39), so a stock priced like its group comes out at 0.
-- The rating (stage 18): Morningstar's two-sided table on price over value (Uncertainty Rating Methodology Update FAQ,
-  2022): 5 stars at a 20 / 30 / 40 / 50 / 75% discount, 1 star at a 25 / 35 / 55 / 75 / 300% premium at low / medium /
-  high / very high / extreme uncertainty. Price over value is today's price against the 12-month value plus its
-  dividend brought back a year at the market's return, (1 + m) / (1 + m + gap): 买入 at or below 1 - the discount, 卖出
-  at or above 1 + the premium, else 持有.
+"""Research stages 15, 18, 41 and 49: the rating's table, levels, checks and blocks (PLAN.md "Rating"), the skills'
+checks acting on the rating, the 12-month base case, and discrete risks as a scenario, never in the discount rate.
+- The rating (stage 49): Morningstar's two-sided table (Uncertainty Rating Methodology Update FAQ, 2022) on price over
+  the intrinsic value against its market (combine.py): 5 stars at a 20 / 30 / 40 / 50 / 75% discount, 1 star at a
+  25 / 35 / 55 / 75 / 300% premium at low / medium / high / very high / extreme uncertainty: 买入 at or below 1 - the
+  discount, 卖出 at or above 1 + the premium, else 持有.
 - The level: Morningstar's "the distance between the bull and bear cases in relation to the fair value estimate was used
   to assign an uncertainty rating": the lowest level whose 5-star discount covers the range's half-width (Morningstar
-  publishes no cut-offs: code's reading); an earnings red flag moves it one level up. A discounted method's scenarios
-  (scenarios: each input at its own quartile, combined as independent, the root of the sum of squares) are part of its
-  range (combine.py).
+  publishes no cut-offs: code's reading); an earnings red flag moves it one level up, and so does a group whose error
+  against the market failed its limits (combine.failed). The scenarios (each input at its own quartile, combined as
+  independent, the root of the sum of squares) are the value's range.
 - Blocks: a failed quality screen (quality-screen's purpose is to drop the inferior before buying; Asness, Frazzini and
   Pedersen 2019: low-quality stocks earn less), the checklist's quick veto (3 straight years of negative free cash flow)
   or a recurring uncovered dividend (income-investment's blocking gate, for the income type: a REIT's free cash flow
@@ -43,16 +37,9 @@ UNCOVERED = 3  # dividends above free cash flow in most of the last 5 years: "re
 CHINA = {"China", "Hong Kong"}
 
 
-def view(gap: float, u: dict, market_return: float) -> str:
-    """买入 / 持有 / 卖出 from price over fair value (today's: the 12-month value and dividend a year back at the
-    market's return) against the level's discount and premium."""
-    worth = 1 + market_return + gap  # (fair value + dividend) / price
-    ratio = (1 + market_return) / worth if worth > 0 else math.inf
-    return "买入" if ratio <= 1 - u["discount"] + 1e-12 else "卖出" if ratio >= 1 + u["premium"] - 1e-12 else "持有"
-
-
-def gap(value: float, price: float, dividend: float, market_return: float) -> float:
-    return (value - price + dividend) / price - market_return
+def stars(price_over_fair: float, u: dict) -> str:
+    """买入 / 持有 / 卖出 from price over the value against its market, by the level's discount and premium."""
+    return "买入" if price_over_fair <= 1 - u["discount"] + 1e-12 else "卖出" if price_over_fair >= 1 + u["premium"] - 1e-12 else "持有"
 
 
 def scenarios(target: float, inputs: dict[str, tuple[float, float]]) -> tuple[float, float]:
@@ -62,15 +49,14 @@ def scenarios(target: float, inputs: dict[str, tuple[float, float]]) -> tuple[fl
     return max(target - down, 0.0), target + up
 
 
-def uncertainty(target: float, bear: float, bull: float, widen: bool, market_return: float) -> dict:
-    """The level from the bear-to-bull half-range, a red flag one level up; with the gaps at which it is 买入 and 卖出
-    at the market's return (for the report: +buy or more, -sell or worse)."""
-    half = (max(bull, target, bear) - min(bull, target, bear)) / 2 / target if target > 0 else math.inf
+def uncertainty(value: float, bear: float, bull: float, widen: int = 0) -> dict:
+    """The level from the bear-to-bull half-range over the value, `widen` levels up (an earnings red flag, a group whose
+    error failed its limits); with the price over fair value at which it is 买入 (buy) and 卖出 (sell)."""
+    half = (max(bull, value, bear) - min(bull, value, bear)) / 2 / value if value > 0 else math.inf
     i = next((n for n, (_, d, _p) in enumerate(LEVELS) if half <= d + 1e-9), len(LEVELS) - 1)
-    name, d, p = LEVELS[min(i + bool(widen), len(LEVELS) - 1)]
-    m = 1 + market_return
+    name, d, p = LEVELS[min(i + int(widen), len(LEVELS) - 1)]
     return {"level": name, "level_scenarios": LEVELS[i][0], "discount": d, "premium": p, "scenario_half_range": half,
-            "buy": m / (1 - d) - m, "sell": m - m / (1 + p)}
+            "buy": 1 - d, "sell": 1 + p}
 
 
 def checks(f: dict, kind: str) -> dict:
@@ -178,87 +164,72 @@ def release(f: dict, filings: list[dict], today: date) -> dict | None:
     return {"date": found[0][0].isoformat(), "title": found[0][1], "period": x["period"]} if found else None
 
 
-# The alarm (stage 46). A 12-month target at least twice or at most half the price is no central estimate. The
-# threshold is the user's words (2026-12-06: a target that doubles or halves the price in a year should trigger the
-# alarm), and how rare such a move is: of the 400 largest companies in each market's history frames
-# (data/backtest/qvm_<market>.pkl, ret_12m, mcap_rank <= 400, measured 2026-12-06) the share that rose 100% or more /
-# fell 50% or more in the next 12 months was US 2.2% / 1.8%, CN 4.6% / 2.9%, HK 4.6% / 4.7% (HK has survivors only). A
-# central estimate should be extreme less often than outcomes are. The street's consensus is shown beside ours and
-# triggers nothing: it can be slow to see an impairment, and a threshold on it would be an invented rule.
-# The alarm challenges the forecast: the move is split into what the business does (the driver a year on) and what the
-# multiple is asked to do, and the base case carries the multiple unchanged. Stage 49 decides whether it stays.
-ALARM_PRICE = 2.0   # target / price at or above this, or at or below its inverse
+# The alarm (stages 46 and 49). A value twice the price or more against its market, or half or less, or a 12-month base
+# case that doubles or halves the price, is no central estimate. The threshold is the user's words (2026-12-06: a target
+# that doubles or halves the price in a year should trigger the alarm), and how rare such a move is: of the 400 largest
+# companies in each market's history frames (data/backtest/qvm_<market>.pkl, ret_12m, mcap_rank <= 400, measured
+# 2026-12-06) the share that rose 100% or more / fell 50% or more in the next 12 months was US 2.2% / 1.8%, CN 4.6% /
+# 2.9%, HK 4.6% / 4.7% (HK has survivors only). Since stage 49 it sets confidence 低 and page 1 leads with the assumption
+# in dispute; the rating isn't moved (the uncertainty level already widens the band), and the 12-month target is the
+# base case itself (base).
+ALARM_PRICE = 2.0   # value or target over the price at or above this, or at or below its inverse
 LOSS_KINDS = ("loss_making", "pre_revenue")
 
 
-def alarm(kind: str, target: float, price: float, street: float | None, rows: list[dict], val: dict, cons: dict,
-          dividend: float) -> dict | None:
-    """The alarm's findings, or None below the threshold. The decomposition by type, and the base case: today's
-    trailing multiple applied to the driver a year on.
-    - profitable operating companies: the trailing P/E on the next 12 months' consensus EPS; next year's EPS against the
-      trailing EPS is the business's part; the forward P/E now and at the target is the multiple's.
-    - banks and insurers: book value a year on (the trailing ROE less the payout); P/B now and at the target.
-    - loss-makers: the next 12 months' consensus revenue against the trailing revenue; EV/sales now and at the target.
-    - no such driver (an asset holder valued on its assets): no base case.
-    Also each method's share of the gap between target and price (its weight times its distance from the price, over
-    the target's)."""
-    ratio = target / price
-    if not (ratio >= ALARM_PRICE or ratio <= 1 / ALARM_PRICE):
-        return None
+def extreme(ratio: float | None) -> bool:
+    return ratio is not None and (ratio >= ALARM_PRICE or ratio <= 1 / ALARM_PRICE)
+
+
+def base(kind: str, price: float, val: dict, cons: dict, dividend: float) -> dict:
+    """The 12-month target, a conditional base case (stage 49 (b)): next year's driver at today's multiple, the dividend in
+    the expected return. The multiple stays at today's: on our panel prices closed no measurable share of the gap to a
+    value that reads no price within a year (backtest/converge.py; BACKTEST.md section 49), so the intrinsic value's gap
+    is the long-run case, not part of the year's target. By type:
+    - profitable operating companies: the trailing P/E on the next 12 months' consensus EPS (the consensus's own trailing
+      basis: adjusted EPS where it reports one);
+    - banks and insurers: book value a year on (the trailing ROE on the part not paid out; until stage 49 the payout
+      ratio was taken off the ROE, a fault: Ping An's book fell 40% a year) at today's P/B;
+    - loss-makers: the next 12 months' consensus revenue at today's EV/sales;
+    - no such driver (an asset holder valued on its assets): no target."""
     ttm, shares, rate = val["ttm"], val["shares"], val.get("fx_quote_to_report") or 1.0
     ni, revenue = ttm.get("ni"), ttm.get("revenue")
-    gap, base, d = target - price, None, {}
+    d, target = {"driver": None}, None
     if kind in FINANCIAL and (val.get("book_common") or 0) > 0 and ni is not None:
         roe = ni / val["book_common"]
         payout = min(val["div_yield"] * val["market_cap_report"] / ni, 1.0) if ni > 0 and val.get("div_yield") else 0.0
-        growth = roe - payout
-        d = {"driver": "book", "growth": growth, "roe": roe, "payout": payout, "now": val.get("pb"),
-             "at_target": val["pb"] * ratio if val.get("pb") else None}
-        base = price * (1 + growth)
+        d = {"driver": "book", "growth": roe * (1 - payout), "roe": roe, "payout": payout, "now": val.get("pb")}
+        target = price * (1 + d["growth"])
     elif kind not in LOSS_KINDS and (ni or 0) > 0 and (cons.get("ntm_eps") or 0) > 0:
-        eps = cons.get("eps0") or ni / shares  # the consensus's own trailing basis (adjusted EPS: stock pay, amortization)
-        growth = cons["ntm_eps"] / eps - 1
-        d = {"driver": "earnings", "growth": growth, "now": val.get("pe_ttm"), "forward_now": val.get("pe_fwd"),
-             "forward_at_target": val["pe_fwd"] * ratio if val.get("pe_fwd") else None,
-             "at_target": val["pe_ttm"] * ratio if val.get("pe_ttm") else None}
-        base = price * (1 + growth)
+        eps = cons.get("eps0") or ni / shares
+        pe = val.get("pe_ttm") and val["pe_ttm"] * (ni / shares) / eps  # today's P/E on the growth's own basis (Amazon's
+        d = {"driver": "earnings", "growth": cons["ntm_eps"] / eps - 1, "now": pe, "forward_now": val.get("pe_fwd")}  # ex its stakes' gains)
+        target = price * (1 + d["growth"])
     elif (revenue or 0) > 0 and (cons.get("ntm_revenue") or 0) > 0 and val.get("ev") and val["ev"] > 0:
-        growth = cons["ntm_revenue"] / revenue - 1
-        ev_target = val["ev"] + gap * shares * rate
-        d = {"driver": "sales", "growth": growth, "now": val["ev"] / revenue, "at_target": ev_target / revenue}
-        base = price + val["ev"] * growth / (shares * rate)
-    share = {r["method"]: r["weight"] * (r["target"] - price) / gap for r in rows if r["weight"] > 0}
-    return {"target_over_price": ratio, "street": street, "ours_vs_street": target / street - 1 if street else None,
-            "dividend_yield": dividend / price, "full": target, "role": "bull" if ratio > 1 else "bear",
-            "base": base if base is None or base > 0 else 0.0, "base_extreme": base is not None and not (1 / ALARM_PRICE < base / price < ALARM_PRICE),
-            "methods": sorted(share.items(), key=lambda kv: -abs(kv[1])), **d}
+        d = {"driver": "sales", "growth": cons["ntm_revenue"] / revenue - 1, "now": val["ev"] / revenue}
+        target = price + val["ev"] * d["growth"] / (shares * rate)
+    return d | {"target": None if target is None else max(target, 0.0), "dividend_yield": dividend / price}
 
 
-def follow(a: dict, was: str, price: float, dividend: float, market_return: float, u: dict, blocked: bool) -> tuple[str, float]:
-    """The rating after the alarm, and the base case's gap. The base case goes through the rating table (view: the same
-    level's discount and premium, the checks' blocks still acting on a 买入) and can only confirm or demote the rating
-    the full target gave: a 买入 or 卖出 the forecast itself carries stays, one that rested on the multiple's move
-    becomes 持有, and a 持有 stays 持有 (the full target's other gates, the price inside the range or the families in
-    disagreement, are not the base case's to lift; the alarm challenges the forecast, it promotes nothing)."""
-    gap_ = gap(a["base"], price, dividend, market_return)
-    seen = view(gap_, u, market_return)
-    seen = "持有" if seen == "买入" and blocked else seen
-    return (was if seen == was else "持有"), gap_
+def follow(b: dict, price: float, dividend: float, u: dict) -> str:
+    """The 12-month base case through the same table (stage 46's demotion in stage 49's terms): price over the target plus
+    the dividend, at the value's level. Under the alarm a 买入 or 卖出 stands only where this gives the same: a gap of
+    twice the price or half of it is one a year's prices nearly never close (stage 46: 2-5% of the 400 largest), so the
+    year's own figures have to carry it. No target (an asset holder): 持有."""
+    if b.get("target") is None:
+        return "持有"
+    paid = b["target"] + dividend
+    return stars(price / paid if paid > 0 else math.inf, u)
 
 
-def alarm_line(a: dict) -> str:
-    """The alarm's decomposition on one line, for the log and `research --value`."""
+def base_line(b: dict) -> str:
+    """The base case on one line, for the log and `research --value`."""
     pct = lambda x: "-" if x is None else f"{x:+.0%}"
     x = lambda v: "-" if v is None else f"{v:.1f}x"
-    what = {"earnings": f"next-12-month EPS vs trailing {pct(a.get('growth'))}; P/E trailing {x(a.get('now'))}, forward {x(a.get('forward_now'))} "
-                        f"now and {x(a.get('forward_at_target'))} at the target",
-            "book": f"book growth {pct(a.get('growth'))} (ROE {pct(a.get('roe'))} less payout {pct(a.get('payout'))}); P/B {x(a.get('now'))} now "
-                    f"and {x(a.get('at_target'))} at the target",
-            "sales": f"next-12-month revenue vs trailing {pct(a.get('growth'))}; EV/sales {x(a.get('now'))} now and {x(a.get('at_target'))} at the target",
-            None: "no driver to carry forward"}[a.get("driver")]
-    return (f"target {a['target_over_price']:.2f}x the price (street {pct(a['ours_vs_street'])}); {what}; dividend {a['dividend_yield']:.1%}; "
-            f"base case {'-' if a['base'] is None else f'{a['base']:.2f}'}; the gap by method: "
-            + ", ".join(f"{m} {s:.0%}" for m, s in a["methods"] if abs(s) >= 0.05))
+    what = {"earnings": f"next-12-month EPS vs trailing {pct(b.get('growth'))} at P/E {x(b.get('now'))} (forward {x(b.get('forward_now'))})",
+            "book": f"book {pct(b.get('growth'))} (ROE {pct(b.get('roe'))}, payout {pct(b.get('payout'))} of it) at P/B {x(b.get('now'))}",
+            "sales": f"next-12-month revenue vs trailing {pct(b.get('growth'))} at EV/sales {x(b.get('now'))}",
+            None: "no driver to carry forward"}[b.get("driver")]
+    return f"base case {'-' if b['target'] is None else f'{b['target']:.2f}'}: {what}; dividend {b['dividend_yield']:.1%}; today's multiple"
 
 
 def late(f: dict, filings: list[dict], today: date) -> dict | None:
@@ -309,10 +280,9 @@ def exposed(f: dict) -> bool:
     return value.country_of(f) in CHINA and f["market"] != "cn"
 
 
-def tail(f: dict, sections: dict | None, fair: float, price: float, dividend: float, market_return: float, b: dict,
-         rating: str) -> list[dict]:
+def tail(f: dict, sections: dict | None, fair: float, price: float, u: dict, rating: str) -> list[dict]:
     """The discrete risks that apply, each with its value if it happens and the yearly chance at which the rating
-    would fall a step (the fair value's gap with that chance of the tail's value, against the band)."""
+    would fall a step (`fair`: the value against its market; the tail's value against it, against the band)."""
     if not exposed(f):
         return []
     out, hk = [], [o for o in f.get("other_listings") or [] if o["market"] == "hk"]
@@ -320,12 +290,11 @@ def tail(f: dict, sections: dict | None, fair: float, price: float, dividend: fl
         out.append({"risk": "vie", "value": 0.0})
     if f["market"] == "us":
         out.append({"risk": "delisting", "value": None if hk else 0.0, "line": hk[0]["code"] if hk else None})
-    floor = {"买入": b["buy"], "持有": -b["sell"]}.get(rating)  # the gap at which it falls a step
+    floor = {"买入": u["buy"], "持有": u["sell"]}.get(rating)  # the price over fair value at which it falls a step
     for x in out:
         x["breakeven"] = None
-        if x["value"] is not None and floor is not None:
-            # (1 - p) (fair + dividend) / price + p (value / price) - 1 - market = floor
-            p = 1 - ((1 + market_return + floor) * price - x["value"]) / (fair + dividend - x["value"])
+        if x["value"] is not None and floor is not None and fair > x["value"]:
+            # price / ((1 - p) fair + p value) = floor
+            p = (fair - price / floor) / (fair - x["value"])
             x["breakeven"] = min(max(p, 0.0), 1.0)
     return out
-

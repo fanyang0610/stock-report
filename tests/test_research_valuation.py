@@ -1,6 +1,8 @@
 """Research stage 10: the valuation math against published examples and hand computations."""
 
+import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -127,36 +129,28 @@ def test_stable_growth_passes_the_sensitivity_test():
 
 
 def test_uncertainty_level_from_the_scenarios_widened_by_a_red_flag():
-    # bear-to-bull half-range 15%: low (a 20% discount covers it); 25%: medium; a red flag one level up
-    assert judge.uncertainty(100, 85, 115, False, 0.08)["level"] == "low"
-    assert judge.uncertainty(100, 75, 125, False, 0.08)["level"] == "medium"
-    assert judge.uncertainty(100, 75, 125, True, 0.08)["level"] == "high"
-    assert judge.uncertainty(100, 0, 160, False, 0.08)["level"] == "extreme"  # 80% is more than very high's 50%
-    assert judge.uncertainty(0.0, 0.0, 0.0, False, 0.08)["level"] == "extreme"  # no fair value: the widest
-    u = judge.uncertainty(100, 65, 135, False, 0.08)  # high: 5 stars at 0.60 of fair value, 1 star at 1.55
-    assert (u["discount"], u["premium"]) == (0.40, 0.55)
-    assert u["buy"] == pytest.approx(1.08 / 0.6 - 1.08) and u["sell"] == pytest.approx(1.08 - 1.08 / 1.55)
+    # bear-to-bull half-range 15%: low (a 20% discount covers it); 25%: medium; a red flag or a failed group one level up
+    assert judge.uncertainty(100, 85, 115)["level"] == "low"
+    assert judge.uncertainty(100, 75, 125)["level"] == "medium"
+    u = judge.uncertainty(100, 75, 125, 1)
+    assert (u["level"], u["level_scenarios"]) == ("high", "medium")
+    assert judge.uncertainty(100, 75, 125, 9)["level"] == "extreme"  # capped at the widest
+    assert judge.uncertainty(100, 0, 160)["level"] == "extreme"  # 80% is more than very high's 50%
+    assert judge.uncertainty(0.0, 0.0, 0.0)["level"] == "extreme"  # no value: the widest
+    u = judge.uncertainty(100, 65, 135)  # high: 买入 at 0.60 of the value or less, 卖出 at 1.55 times or more
+    assert (u["discount"], u["premium"], u["buy"], u["sell"]) == (0.40, 0.55, pytest.approx(0.60), pytest.approx(1.55))
 
 
 def test_rating_on_price_over_fair_value_two_sided():
-    # Morningstar's high uncertainty, the market's 8%: today's fair value is (12-month value + dividend) / 1.08; 买入 at
-    # 0.60 of it or less, 卖出 at 1.55 times or more; between them 持有, however far apart the two sides are
+    # Morningstar's high uncertainty: 买入 at 0.60 of the value against its market or less, 卖出 at 1.55 times or more;
+    # between them 持有, however far apart the two sides are
     u = {"discount": 0.40, "premium": 0.55}
-    at = lambda ratio: judge.gap(100 * 1.08 / ratio, 100, 0, 0.08)  # the gap of a stock priced at `ratio` x fair value
-    assert judge.view(at(0.60), u, 0.08) == "买入" and judge.view(at(0.61), u, 0.08) == "持有"
-    assert judge.view(at(1.55), u, 0.08) == "卖出" and judge.view(at(1.54), u, 0.08) == "持有"
-    assert judge.view(judge.gap(0.0, 100, 0, 0.08), u, 0.08) == "卖出"  # no value at all
+    assert judge.stars(0.60, u) == "买入" and judge.stars(0.61, u) == "持有"
+    assert judge.stars(1.55, u) == "卖出" and judge.stars(1.54, u) == "持有"
+    assert judge.stars(float("inf"), u) == "卖出"  # no value at all
     # each scenario input's quartile effect combined as independent: 30 and 40 down give 50; up 10 and 0 give 10
     assert judge.scenarios(100, {"a": (70, 110), "b": (60, 100)}) == (pytest.approx(50), pytest.approx(110))
     assert judge.scenarios(100, {"a": (0, 150), "b": (10, 100)})[0] == 0  # never below 0
-
-
-def test_main_method_is_the_first_with_a_value():
-    order = value.METHODS["loss_making"]
-    found = {"dcf": {"target": 0.0}, "evs_peers": {"target": 12.0}}  # the DCF's equity value is negative: counted as 0
-    assert rating.main_of(found, order) == "evs_peers"
-    assert rating.main_of({"pe_own": {"target": 9.0}}, value.METHODS["ordinary"]) == "pe_own"
-    assert rating.main_of({}, order) is None
 
 
 def test_skills_checks_block_or_widen():
@@ -196,15 +190,16 @@ def test_an_income_stock_paying_far_below_its_fcfe_is_valued_on_free_cash_flow()
 
 def test_tail_scenario_breakeven():
     f = {"damodaran": {"country": "China"}, "market": "us", "valuation": {"report_currency": "CNY"}, "other_listings": []}
-    u = {"buy": 0.20, "sell": 0.20}  # the gaps at which it is 买入 and 卖出
-    t = judge.tail(f, {"vie": True}, 150.0, 100.0, 2.0, 0.08, u, "买入")
-    # a 买入 falls a step when (1 - p) x 152 / 100 - 1 - 8% < 20%: p = 1 - 128 / 152
-    assert [x["risk"] for x in t] == ["vie", "delisting"] and t[0]["breakeven"] == pytest.approx(1 - 128 / 152)
+    u = {"buy": 0.80, "sell": 1.20}  # price over the value against its market at which it is 买入 and 卖出
+    t = judge.tail(f, {"vie": True}, 150.0, 100.0, u, "买入")
+    # a 买入 falls a step when 100 / ((1 - p) x 150) > 0.8: p = 1 - 125 / 150
+    assert [x["risk"] for x in t] == ["vie", "delisting"] and t[0]["breakeven"] == pytest.approx(1 - 125 / 150)
+    assert judge.tail(f, {"vie": True}, 150.0, 100.0, u, "持有")[0]["breakeven"] == pytest.approx(1 - 100 / 1.2 / 150)
     f["other_listings"] = [{"market": "hk", "code": "09988"}]
-    assert judge.tail(f, {"vie": False}, 150.0, 100.0, 2.0, 0.08, u, "买入") == [
+    assert judge.tail(f, {"vie": False}, 150.0, 100.0, u, "买入") == [
         {"risk": "delisting", "value": None, "line": "09988", "breakeven": None}]  # ADSs convert into the HK line
     f["market"] = "cn"
-    assert judge.tail(f, {"vie": True}, 150.0, 100.0, 2.0, 0.08, u, "买入") == []  # listed at home
+    assert judge.tail(f, {"vie": True}, 150.0, 100.0, u, "买入") == []  # listed at home
 
 
 def test_china_based_members_and_the_stocks_group(monkeypatch):
@@ -568,11 +563,9 @@ def test_page_one_says_when_the_price_ran_ahead_of_the_forecasts():
     assert judge.lag(f(-0.04, 5.23, 3.69)) is None  # forecasts cut 29%, the price held: not a price run ahead
     assert judge.lag(f(0.30, 10.0, 10.0))["gap"] == pytest.approx(0.30)  # a rise the forecasts didn't follow
     from stockreport.research import compare
-    v = {"target": 1.0, "bear": 0.9, "bull": 1.1, "rows": [], "families": {}, "methods": {}, "inputs": {}, "reverse": {},
-         "currency": "USD", "main": None, "state": "resolved",
-         "uncertainty": {"level": "medium", "discount": 0.3, "premium": 0.35}, "price_to_fair": 1.0, "fair_excess": 0.0,
-         "forecast_lag": lag}
-    assert any("近 3 个月股价 -27.5%" in x and "偏高" in x for x in compare.basis({}, v, "S&P 500"))
+    home = Path(__file__).parent / "data/research_report/600519"  # a stage 49 valuation, with the lag added
+    f, v = (json.loads((home / n).read_text()) for n in ("facts.json", "valuation.json"))
+    assert any("近 3 个月股价 -27.5%" in x and "偏高" in x for x in compare.basis(f, v | {"forecast_lag": lag}, "沪深 300"))
 
 
 def test_an_a_and_h_issuer_takes_one_type_from_its_longer_history(monkeypatch, tmp_path):

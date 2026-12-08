@@ -45,7 +45,8 @@ uv run python -m stockreport verdict [CODE veto|confirm --until D --reason "..."
 uv run python -m stockreport cleanup [--dry-run]                    # apply storage retention
 uv run python -m backtest.bench sample|facts|values|past [--label L]  # the valuation bench (stage 36; docs/BACKTEST.md section 35)
 uv run python -m backtest.inputs remaining|peers|recovered|fade   # what stage 37's forecast inputs rest on (docs/BACKTEST.md section 36)
-uv run python -m backtest.fresh draw|table|members                # stage 42b's fresh held-out check (docs/BACKTEST.md section 42)
+uv run python -m backtest.fresh draw|build|values|table [--seed 47]  # stage 42b's fresh held-out check; 47: stage 49's untouched check (docs/BACKTEST.md sections 42, 49)
+uv run python -m backtest.converge                                # stage 49: how fast prices close the gap to a value (docs/BACKTEST.md section 49)
 uv run python -m backtest.lsy panel|factors                       # stage 43: Liu-Stambaugh-Yuan's CN factors rebuilt (docs/BACKTEST.md section 43)
 uv run python -m backtest.sell steps|markets|extras|losses|candidates  # stage 43: from the paper to each market's Sell list
 uv run python -m backtest.us_score where|published                  # stage 44: where the US score's skill is; beside published series

@@ -379,7 +379,7 @@ def test_the_page_says_which_view_each_figure_is_on():
          "measured": 386, "market": "us", "financial": False, "snapshot": "2026-11-30"}
     figure, meaning = compare.regression(v | {"regression": x})
     assert all(t in figure for t in ("50.00", "40.00", "80.00", "53.50", "640", "386", "不用分析师预测", "本来就是市场价格"))
-    assert "不是对回报的预测" in meaning and "计入目标价" in meaning  # stage 41: one of the market family
+    assert "不是对回报的预测" in meaning and "不计入内在价值" in meaning  # stage 49: beside the value, never in it
     for reason in ("reit", "snapshot", "accounts", "members", "error"):
         assert "没有给出" in compare.regression(v | {"regression": {"reason": reason}})[0]
     assert compare.regression(v) == []

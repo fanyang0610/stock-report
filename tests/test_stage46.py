@@ -13,58 +13,36 @@ from stockreport.research import facts, judge, record
 NVO = json.loads((Path(__file__).parent / "data/stage46_nvo.json").read_text())
 
 
-def nvo_alarm(**change):
-    c = NVO | change | ({"cons": NVO["cons"] | {"eps0": 26.848}} if "cons" not in change else {})
-    return judge.alarm("fast_grower", c["target"], c["valuation"]["price"], c["street"], c["rows"], c["valuation"], c["cons"], c["dividend"])
+def test_novos_base_case_is_next_years_earnings_at_todays_multiple():
+    # stage 49 (b): the 12-month target is stage 46's base case; the multiple stays at today's (no measured convergence)
+    v, price = NVO["valuation"], NVO["valuation"]["price"]
+    b = judge.base("fast_grower", price, v, NVO["cons"] | {"eps0": 26.848}, NVO["dividend"])
+    assert b["driver"] == "earnings" and b["growth"] == pytest.approx(-0.117, abs=0.005)  # next 12 months' EPS against the
+    assert b["target"] == pytest.approx(price * (1 + b["growth"]))  # trailing (the consensus's basis): down, at today's P/E
+    assert b["forward_now"] == pytest.approx(12.3, abs=0.1) and b["dividend_yield"] == pytest.approx(NVO["dividend"] / price)
+    assert b["now"] == pytest.approx(v["pe_ttm"] * v["ttm"]["ni"] / v["shares"] / 26.848)  # the P/E on the growth's basis
+    assert "today's multiple" in judge.base_line(b)
 
 
-def test_novo_trips_the_alarm_and_its_rating_comes_from_the_base_case():
-    a = nvo_alarm()
-    assert a["target_over_price"] == pytest.approx(2.41, abs=0.01) and a["driver"] == "earnings" and a["role"] == "bull"
-    assert a["forward_now"] == pytest.approx(12.3, abs=0.1) and a["forward_at_target"] == pytest.approx(29.6, abs=0.1)  # 12x now, 29x at the target
-    assert a["growth"] == pytest.approx(-0.117, abs=0.005)  # next 12 months' EPS against the trailing EPS (the consensus's basis): down
-    assert a["base"] == pytest.approx(NVO["valuation"]["price"] * (1 + a["growth"]))  # today's P/E on next year's EPS
-    assert [m for m, _ in a["methods"]][0] == "pe_own" and a["methods"][0][1] > 0.6  # the P/E against its own history carries it
-    assert a["ours_vs_street"] == pytest.approx(NVO["target"] / NVO["street"] - 1)  # shown beside ours
-    rating, gap = judge.follow(a, "买入", NVO["valuation"]["price"], NVO["dividend"], NVO["market_return"], NVO["uncertainty"], False)
-    assert rating == "持有" and gap < 0  # the forecast doesn't carry a 买入: 买入 was the multiple's move
-    # the base case only confirms or demotes: a 持有 the full target's gates held stays 持有 whatever the base says
-    up = a | {"base": 1.6 * NVO["valuation"]["price"]}
-    args = (NVO["valuation"]["price"], NVO["dividend"], NVO["market_return"], NVO["uncertainty"])
-    assert judge.follow(up, "持有", *args, False)[0] == "持有" and judge.follow(up, "买入", *args, False)[0] == "买入"
-    assert judge.follow(up, "买入", *args, True)[0] == "持有" and judge.follow(up, "卖出", *args, False)[0] == "持有"
-    assert "base case" in judge.alarm_line(a)
-
-
-def test_the_street_triggers_nothing_and_a_target_under_twice_the_price_is_no_alarm():
-    price = NVO["valuation"]["price"]
-    assert nvo_alarm(target=1.9 * price, street=0.5 * price) is None
-    assert nvo_alarm(target=0.6 * price, street=2.0 * price) is None
-    assert nvo_alarm(target=0.49 * price)["role"] == "bear"  # at most half
-
-
-def test_a_sell_that_falling_forecasts_carry_stays_sell():
-    valuation = NVO["valuation"] | {"ttm": {"ni": 25.0 * NVO["valuation"]["shares"], "revenue": 1e12}}
-    a = nvo_alarm(target=0.4 * NVO["valuation"]["price"], valuation=valuation, cons={"ntm_eps": 12.5, "ntm_revenue": 9e11})
-    assert a["growth"] == pytest.approx(-0.5) and a["base"] == pytest.approx(0.5 * NVO["valuation"]["price"])
-    rating, _ = judge.follow(a, "卖出", NVO["valuation"]["price"], NVO["dividend"], NVO["market_return"], NVO["uncertainty"], False)
-    assert rating == "卖出"  # half the earnings and the same multiple: the forecast itself carries it
+def test_the_alarm_is_twice_the_price_or_half_and_nothing_between():
+    assert judge.extreme(2.0) and judge.extreme(0.5) and judge.extreme(2.41)
+    assert not judge.extreme(1.9) and not judge.extreme(0.51) and not judge.extreme(None)
 
 
 def test_a_bank_by_its_book_a_loss_maker_by_its_sales_an_asset_holder_by_neither():
     price = 100.0
-    rows = [{"method": "pb_roe", "family": "own", "weight": 1.0, "target": 250.0}]
     bank = {"ttm": {"ni": 12.0, "revenue": 90.0}, "shares": 1.0, "book_common": 100.0, "pb": 1.0, "pe_ttm": 8.0, "pe_fwd": 8.0,
             "div_yield": 0.04, "market_cap_report": 100.0, "ev": None, "fx_quote_to_report": 1.0}
-    a = judge.alarm("bank", 250.0, price, None, rows, bank, {}, 4.0)
-    assert a["driver"] == "book" and a["growth"] == pytest.approx(0.12 - 4.0 / 12.0, abs=0.01) and a["at_target"] == pytest.approx(2.5)
+    b = judge.base("bank", price, bank, {}, 4.0)
+    assert b["driver"] == "book" and b["growth"] == pytest.approx(0.12 * (1 - 4.0 / 12.0)) and b["now"] == 1.0  # 12 earned, 4 paid
     loss = bank | {"ttm": {"ni": -5.0, "revenue": 50.0}, "ev": 80.0, "book_common": 20.0}
-    a = judge.alarm("loss_making", 250.0, price, None, rows, loss, {"ntm_revenue": 70.0, "ntm_eps": None}, 0.0)
-    assert a["driver"] == "sales" and a["growth"] == pytest.approx(0.4) and a["now"] == pytest.approx(1.6)
-    assert a["base"] == pytest.approx(price + 80.0 * 0.4)  # EV/sales unchanged on next year's sales, net debt as it is
-    a = judge.alarm("holding", 250.0, price, None, rows, loss | {"ttm": {"ni": None, "revenue": None}}, {}, 0.0)
-    assert a.get("driver") is None
-    assert a["base"] is None  # no driver: held at 持有, its target the bull case
+    b = judge.base("loss_making", price, loss, {"ntm_revenue": 70.0, "ntm_eps": None}, 0.0)
+    assert b["driver"] == "sales" and b["growth"] == pytest.approx(0.4) and b["now"] == pytest.approx(1.6)
+    assert b["target"] == pytest.approx(price + 80.0 * 0.4)  # EV/sales unchanged on next year's sales, net debt as it is
+    b = judge.base("holding", price, loss | {"ttm": {"ni": None, "revenue": None}}, {}, 0.0)
+    assert b["driver"] is None and b["target"] is None  # no driver: no 12-month target
+    half = bank | {"ttm": {"ni": 25.0, "revenue": 1e3}}
+    assert judge.base("ordinary", price, half, {"ntm_eps": 12.5}, 0.0)["target"] == pytest.approx(50.0)  # half the earnings
 
 
 NVDA_FILINGS = [{"date": "2026-12-04", "kind": "risk", "title": "NT 10-Q: Late quarterly report notice"},

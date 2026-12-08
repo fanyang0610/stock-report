@@ -362,10 +362,12 @@ def value_one(market: str, code: str) -> dict:
            "margin": (k.get("ebit") or np.nan) / base["valuation"]["ttm"]["revenue"] if base["valuation"]["ttm"].get("revenue") else np.nan,
            "methods": json.dumps({m: x.get("target") for m, x in (out.get("methods") or {}).items()}),
            "absolute": absolute(out), "wacc": k.get("wacc"),
-           "market_ratio": (k.get("market") or {}).get("ratio"), "price_in_market": k.get("priced_in"),
-           "views": json.dumps({name: x["view"] for name, x in (out.get("families") or {}).items()}),
+           "market_ratio": (k.get("market") or {}).get("centre"), "price_in_market": k.get("priced_in"),
+           "fair_relative": out.get("fair_relative"), "target": out.get("target"), "level": (out.get("uncertainty") or {}).get("level"),
+           "widened": ",".join(out.get("widened") or []), "alarm": bool(out.get("alarm")),
+           "dispute": (out.get("dispute") or {}).get("assumption"), "voice": (out.get("voice") or {}).get("value"),
            "low": out.get("bear"), "high": out.get("bull"), "confidence": out.get("confidence"), "state": out.get("state"),
-           "group_41": out.get("group"), "weights": json.dumps({x["method"]: round(x["weight"], 3) for x in out.get("rows") or [] if x["weight"] > 0})}
+           "group_41": out.get("group")}
     r, near = out.get("regression") or {}, (out.get("methods") or {}).get("pe_peers") or (out.get("methods") or {}).get("evs_peers") or {}
     row |= {"regression": r.get("value_12m"), "regression_low": r.get("low_12m"), "regression_high": r.get("high_12m"),  # a market
             "regression_group": r.get("group"), "regression_none": r.get("reason"),  # price: never over the market's ratio
@@ -391,7 +393,7 @@ def value_one(market: str, code: str) -> dict:
         moved = run(base)
         row["rate_up"] = moved["fair_value"] / fair - 1 if moved.get("fair_value") else None
         row["rate_up_absolute"] = absolute(moved) / row["absolute"] - 1 if row["absolute"] and absolute(moved) else None
-        row["rate_up_market"] = ((kept["k"].get("market") or {}).get("ratio") or np.nan) / row["market_ratio"] - 1 \
+        row["rate_up_market"] = ((kept["k"].get("market") or {}).get("centre") or np.nan) / row["market_ratio"] - 1 \
             if row["market_ratio"] and kept["k"] else None
     finally:
         value.rate, MEMBERS["shift"] = rate, 0.0
@@ -580,20 +582,17 @@ def today_tables(v: pd.DataFrame) -> str:
             md(pd.DataFrame(rows))]
     rows = []
     for m, g in v.groupby("market"):
-        ratio, differ = [], []
-        for js, views in zip(g["methods"].dropna(), g.loc[g["methods"].notna(), "views"]):
+        ratio = []
+        for js in g["methods"].dropna():
             t = [x for x in json.loads(js).values() if x and x > 0]
             if len(t) >= 2:
                 ratio.append(max(t) / min(t))
-            w = json.loads(views)  # stage 41: each family's view (a dict); before, the main method's and the cross-checks'
-            w = [x for x in (w.values() if isinstance(w, dict) else w) if x]
-            if len(w) >= 2:
-                differ.append(any(x != w[0] for x in w[1:]))
-        ratio = pd.Series(ratio, dtype=float)
+        ratio, rated = pd.Series(ratio, dtype=float), g[g["fair_value"].notna()]
         rows.append({"market": m, "with_2+_methods": len(ratio), "max/min_median": ratio.median(),
-                     "max/min_p90": ratio.quantile(0.9), "over_2x": (ratio > 2).mean(), "a_view_differs": np.mean(differ) if differ else np.nan})
-    out += ["\n### How far the methods disagree (each company's highest method value over its lowest; a view that "
-            "differs from another's: until stage 40 a cross-check's against the main method's, since stage 41 a family's)\n", md(pd.DataFrame(rows))]
+                     "max/min_p90": ratio.quantile(0.9), "over_2x": (ratio > 2).mean(),
+                     "multiples_outside_range": rated["dispute"].notna().mean() if "dispute" in g and len(rated) else np.nan})
+    out += ["\n### How far the methods disagree (each company's highest method value over its lowest; since stage 49 the "
+            "share whose multiples, as one voice, land outside the intrinsic value's range against its market)\n", md(pd.DataFrame(rows))]
     return "\n".join(out)
 
 
