@@ -210,6 +210,7 @@ def steps(market: str, today: date) -> list:
                 ("consensus snapshot", lambda: snapshot(DATA / "fundamentals" / "cn_consensus.csv.gz", "cn", today))]
     if market == "us":
         from stockreport.fetch import frames, fred, nasdaq, rd, sec, tencent, yahoo
+        from stockreport.research import damodaran
         codes = lambda: tracked("us", today, nasdaq.candidates())
         return [("listing", nasdaq.update_list),
                 ("Yahoo share counts", lambda: yahoo.update_share_counts(nasdaq.candidates())),
@@ -225,6 +226,7 @@ def steps(market: str, today: date) -> list:
                 ("monthly prices", lambda: yahoo.update_monthly(
                     today, "us", nasdaq.candidates(), {f"{c}=X" for c in sec.history_currencies()})),
                 ("SEC frames", lambda: frames.update(today, sec.load_ciks().reindex(nasdaq.candidates()).dropna())),
+                ("Damodaran's sectors", lambda: damodaran.update(today)),  # the US peer sectors (universe.us_sector)
                 ("R&D shares", lambda: rd.update("us", today)),
                 ("consensus snapshot", lambda: snapshot(nasdaq.CONSENSUS, "us", today))]
     if market == "hk":

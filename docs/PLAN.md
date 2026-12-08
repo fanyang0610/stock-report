@@ -12,7 +12,7 @@
 - **Stages 46-54 (the fix plan from the method review of 2026-12-06): adopted 2026-12-06 and revised the same day
   after a second review of the plan; stage 46 done and merged into main 2026-12-06, stages 47, 48 and 49 done 2026-12-07 and 49b 2026-12-08 (on
   their branch, not merged; 49b inserted 2026-12-08 for stage 49's open valuation faults and the clean out-of-sample
-  test), the merge point of 47-49b.** The review is docs/reviews/REVIEW-2026-12-06.md (findings
+  test), the merge point of 47-49b; stage 50 done 2026-12-09 on its branch (merged with 51-53).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
   R1-R12 on research valuation, S1-S6 on the screening). The stages, their models and efforts, and what the revision
   changed are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in each market. Stages 51-52 change the lists; until they are merged the lists stay Buy 20 / Hold 10 / Sell 10. Stage 46
   is a merge point; 47-49b are merged together, then 50-53, then 54.
@@ -100,6 +100,26 @@
   lists only at home, the alarm on about half the companies, the consensus's optimism in the year's check (it holds a
   卖出 more often than a 买入), and whether the value against its group predicts the year (the research record will
   tell).
+
+- **Stage 50: the score's measures: sectors, balance sheets, tax, cyclicals (R6, S3, S4), 2026-12-09.** On its branch
+  from 49b, not merged: stages 50-53 are merged together, so WeChat shows nothing new yet; when merged, the names change
+  at the month's first report (lists.standing). (a) US peers are Damodaran's sectors, not Nasdaq's (tobacco with
+  staples, Ciena with IT, Cheniere with Energy), on a peer test (Bhojraj, Lee and Oler); CN and HK passed it and stay.
+  (b) EBIT/EV isn't read in the financial sector (asset managers' and brokers' consolidated client money: Ameriprise's
+  EV/EBIT was 0.6). (c) After-tax EBIT/EV ranked no better: pre-tax stays. (d) A cyclical's trailing and forward
+  profit read as its normal year (8-year scaled profit): Micron, CNOOC, 中国铝业 and 云铝股份 leave Buy; HK's history
+  contradicted it (the state resource companies of 2020-25) and the US's is mixed: kept on the published evidence,
+  not called proven. One test types a cyclical in the build and the history (stockreport/cycle.py; the stage review
+  found the build reading the previous day's members' table, typed by research's fuller rule). Snapshot of 2026-12-08, all
+  four: US Buy 6 in and 6 out, CN 1, HK 2; Hold and Sell 2-3 each in the US, CN Hold 1, HK Hold 2. History, Buy 20 a year
+  against the fund: US -2.9% -> -0.1%, CN +3.5% -> +4.9%, HK +3.6% -> +3.5%; the US score still has no measurable
+  skill (rank correlation 0.009). A fault fixed in the history: HK's delisted-names table doubled seven codes.
+  Open: (1) captive finance (GM, Ford, CNH, Deere): the arm's debt is in EV and, in research, in the bridge, against
+  income EBIT already holds; no free tagged figure separates it (SEC tags vary by company; the segment table has the
+  arm's revenue only). The fix: read the finance segment's debt and receivables from the annual report's XBRL
+  instance (its segment-dimensioned facts, the parser stage 54 builds for drug sales) and treat that debt as the
+  arm's raw material, as a financial's. (2) The US's SIC fallback puts Alibaba, PDD and Trip.com in IT. (3) HK's
+  conglomerates that consolidate a bank or insurers (CITIC, Fosun) keep an EBIT/EV that means little.
 
 - **Stage 49b: the valuation's open faults; the clean out-of-sample test (R1, R3, R8), 2026-12-08.** On the branch
   with stages 46-49, not merged. The DCF's own sales to capital and its reinvestment floor read capital without
@@ -1003,7 +1023,21 @@ momentum drive the score (fixed in stage 1 after the stage review).
   indexes score value and quality relative to the sector, and Asness, Porter and Stevens (2000) find industry-relative
   value and momentum predict returns better than the raw figures. A sector with fewer than 10 scored stocks is too
   small for fifths: its stocks are ranked against the whole market of their kind (financials or the rest). Sectors: CN
-  申万 level 1, US the Nasdaq sector, HK Eastmoney's first-level industry type.
+  申万 level 1, US Damodaran's sector (stage 50: his classification, an ADR by its home line's name, else the majority
+  of the classified names sharing its SEC SIC code; universe.us_sector), HK Eastmoney's first-level industry type. Stage
+  50's peer test (Bhojraj, Lee and Oler 2003: the share of the cross-section the groups explain) chose Damodaran's over
+  Nasdaq's sectors, which filed Altria, BAT and Philip Morris under Health Care and Ciena and Cheniere under Utilities,
+  and over SIC's (Fama and French's twelve); 申万 and HK's sectors passed it (BACKTEST.md section 50).
+- **A cyclical's normal year (stage 50, finding S3):** for a company typed cyclical (cycle.flags, one test in the
+  daily build and the history, on the annual history known that day: research's test, value.kind_of, a commodity
+  sector or an economy-driven cyclical industry whose margin over its last 10 years, at least 5, fell below half its
+  median; profit to shareholders over revenue, as CN's and HK's history keeps no yearly operating profit; research's
+  downturn test, trough branch and the other types' precedence left out, so a research report's type can differ: on
+  2026-12-08 79 US, 158 CN and 33 HK listings typed, of which 69, 114 and 27 research types cyclical too), the
+  trailing E/P, forward E/P and EBIT/EV percentiles are its normal year's E/P's (ep8), so a peak year isn't read as
+  cheap three times nor a trough as dear (signals.normal_year). The value family keeps every company's weights (four of
+  seven measures read profit); EBIT/EV reads ep8 because the history has no normal EBIT in CN and HK. The card then
+  words the normal year only. Where ep8 is missing (under 5 years), the trailing profit stands.
 
 | Family | CN | HK | US |
 |---|---|---|---|
@@ -1048,15 +1082,22 @@ momentum drive the score (fixed in stage 1 after the stage review).
     shares and the perpetual bonds and capital securities booked as equity, so the larger of the two lines; book value
     and earnings per share already took them out; see docs/archive/STATUS-2026-11.md, stage 24). Greenblatt's Magic Formula and Gray and Carlisle's Quantitative Value rank on it (they found it
     the best single value measure in US data 1964-2011, as did Loughran and Wellman 2011), and it is in ValueRank
-    because it counts the debt E/P ignores: on 2026-11-01 GM's P/E is ~7 but its EV/EBIT ~33 with GM Financial's
-    $129bn of debt. From Yahoo's fundamentals timeseries in all three markets (trailing EBIT, the latest total debt,
+    because it counts the debt E/P ignores (an operating company's: on 2026-11-01 GM's P/E was ~7 and its EV/EBIT ~33
+    with GM Financial's $129bn of debt, a lender's debt whose income EBIT already holds, an open fault since stage
+    50). From Yahoo's fundamentals timeseries in all three markets (trailing EBIT, the latest total debt,
     cash with short-term investments, minorities, in the reporting currency, turned into the quote currency). Yahoo
     lists no debt or minorities line where there is none, so a missing one counts as 0 (stage 6 checked: on 2026-11-07
     the scored names without a debt line were Arista, Franco-Nevada, Intuitive Surgical, Monster, Nextracker, United
     Therapeutics, 同花顺, 大全能源 and three more A-shares, all debt-free; Apple, Microsoft, Alphabet, NVIDIA and Meta have
     no minorities line); a missing cash line means the balance sheet wasn't read (every company holds cash; HK 02583's
-    record had no cash, debt or liabilities) and, like a missing EBIT, leaves EBIT/EV out. Not for financials (their
-    debt is their product). Coverage: see docs/archive/STATUS-2026-11.md.
+    record had no cash, debt or liabilities) and, like a missing EBIT, leaves EBIT/EV out. Not in the financial sector
+    (stage 50, finding S4; universe.fin_sector: the score's financials, and in the US SEC's SIC 6000-6499, the asset
+    managers and insurance brokers too): their consolidated cash and debt are largely clients', policyholders' or their
+    funds' (Ameriprise's EV was 8% of its market value, Apollo's and Equitable's negative, Franklin's and Invesco's twice
+    it), and Greenblatt, Gray and Carlisle and Loughran and Wellman leave financial firms out. A captive finance arm's
+    debt (GM, Ford, CNH) still counts: no free tagged figure separates it (Open, stage 50). Pre-tax, as the sources rank
+    it: stage 50 found EBIT × (1 − the company's normal tax rate) ranked no better within sectors in the US history.
+    Coverage: see docs/archive/STATUS-2026-11.md.
     - **US EBIT is the SEC's operating income (stage 17c; the lists check of 2026-11-15, F3).** Yahoo's EBIT is pretax
       profit plus interest, so every item below operating income sits in it: Lumentum's $7.8bn non-cash loss on
       retiring convertible notes made a GAAP operating margin of +17% read as EBIT 为负, and Carvana's EV/EBIT read
@@ -4636,6 +4677,26 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     Not changed: the lists' rules (stages 51-52).
     Done when: each change's measurement and decision in this plan; BACKTEST.md; tests; the snapshot before and after;
     the history rerun; the closing steps; stage 51's card.
+    Done 2026-12-09 (Status "Stage 50"; BACKTEST.md section 50). Decisions:
+    (a) **Damodaran's sectors for the US** (universe.us_sector, damodaran.sectors): on Bhojraj, Lee and Oler's test
+    they explain more of the next month's returns between groups than Nasdaq's in 72% of months, and of margins and
+    debt in 99-100%; SIC's twelve lose on returns. 申万 and HK's sectors pass the same test (申万 beats his in every month;
+    HK's equals his): they stay. The build reads his tables in the US fetch (damodaran.update).
+    (b) **EBIT/EV outside the financial sector** (signals.ev_read: universe.fin_sector, SEC SIC 6000-6499 in the US): 17
+    US asset managers, insurance brokers and Equitable; no balance-sheet test was found that marks client money without
+    marking real debt, and the payment networks' cash is their own. Captive finance stays in EV: not separable from free
+    tagged data (Open).
+    (c) **Pre-tax kept:** after-tax EBIT/EV ranked no better within peers on the US history (rank correlation 0.020
+    against 0.025; 0.000 and -0.004 where rates differ most); CN and HK keep no yearly tax to test.
+    (d) **A cyclical's normal year** (signals.normal_year): measured first, among cyclicals the value family's rank
+    correlation with the next year rose in CN (0.112 to 0.119), fell a little in the US (0.078 to 0.061) and turned in HK
+    (0.025 to -0.063); US and CN peaks lagged their peers, HK's led, and the HK gap is the state resource companies of
+    2020-25, whose A shares led too. Adopted in every market on the published evidence: CN's history supports it, the
+    US's is mixed (peaks lag, the rank correlation falls), HK's contradicts it (t -3.2), explained only as about eight
+    companies in one stretch; dropping it in HK for them would tune to those companies and years (rule 12), so it stays
+    there, not proven and watched. The type is cycle.flags, the same code in the build and the history (the stage review
+    found the build reading the previous day's members' table, typed by research's fuller rule: fixed).
+    Stage 51's 低估修复 reads the normal year this way (its "not a peak year").
 
 51. **Buy: 10 per market, two ways in** (S1, S2, S3, S5, S6).
     (a) **Ten per market, your count, ranked by the strength of each investment case** (the second review's).

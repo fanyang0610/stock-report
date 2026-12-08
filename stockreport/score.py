@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from stockreport.config import CONFIG
-from stockreport.signals import FAMILIES, MIDDLE, components, distress, peer_rank, peers, percentiles
+from stockreport.signals import FAMILIES, MIDDLE, NORMAL_FOR, components, distress, peer_rank, peers, percentiles
 
 NAMES = {"value": "价值", "quality": "质量", "momentum": "动量"}
 SIGNED = {"cash", "mom", "sue", "rev", "rg", "pg", "iss"}  # worded by the figure's sign; the rest by the peers' median
@@ -105,6 +105,8 @@ def phrase(row: pd.Series, c: str, market: str) -> str:
 def card_lines(row: pd.Series, used: list[str], market: str) -> tuple[str, str, str]:
     """The two strongest components that read well (else the strongest), the two weakest that read badly (else the
     weakest), and the key risk: a loss, heavy debt, a big fall, else the weakest that reads badly, else 无明显短板."""
+    if bool(row.get("cyclical", False)) and pd.notna(row.get("p_ep8")):  # its trailing profit read as the normal year's
+        used = [c for c in used if c not in NORMAL_FOR]
     have = sorted((c for c in used if pd.notna(row[f"p_{c}"])), key=lambda c: row[f"p_{c}"])
     bad = [c for c in have if not reads_well(row, c, market)]
     good = [c for c in reversed(have) if reads_well(row, c, market)]

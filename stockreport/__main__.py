@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from stockreport import crosscheck, deliver, history, lists, report, review, signals, track, verdicts
+from stockreport import crosscheck, cycle, deliver, history, lists, report, review, signals, track, verdicts
 from stockreport.cleanup import cleanup
 from stockreport.config import CONFIG, DATA, REPORTS, ROOT, setup_logging
 from stockreport.fetch import eastmoney, profiles
@@ -32,7 +32,8 @@ def scored(market: str, today: date) -> tuple[pd.DataFrame, dict]:
     US: profit and book to common shareholders)."""
     universe, info = {"cn": build_cn, "us": build_us, "hk": build_hk}[market](today)
     universe["price_date"] = info["quote_date"]
-    universe = universe.join(signals.long_run(history.YEARS[market](), today.isoformat(), history.quote_per(market)))
+    years = history.YEARS[market]()
+    universe = universe.join(signals.long_run(years, today.isoformat(), history.quote_per(market)))
     if market != "cn":  # CN's net issuance is the build's (universe.cn_issuance: daily counts)
         universe["iss"] = history.issuance(market, today.isoformat()).reindex(universe.index)
     cn = None
@@ -49,6 +50,7 @@ def scored(market: str, today: date) -> tuple[pd.DataFrame, dict]:
     if market == "us":
         pref = history.us_preferred(universe, today)[["pref_share", "pref_div_share"]]
         universe = universe.join(pref).fillna({"pref_share": 0.0, "pref_div_share": 0.0})
+    universe["cyclical"] = cycle.flags(market, universe, years, today.isoformat())  # stage 50 (d): the normal year
     return score(universe, market, cn), info
 
 

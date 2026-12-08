@@ -50,7 +50,7 @@ def test_history_books_keep_negative_books_untagged_counts_and_mergers(tmp_path,
 
 
 def test_us_cash_backing_is_over_total_assets_cn_and_hk_over_revenue():
-    df = pd.DataFrame({"financial": [False, False], "np_ttm": [10.0, 10.0], "ocf_ttm": [30.0, 30.0], "revenue_ttm": [1.0, 100.0],
+    df = pd.DataFrame({"financial": [False, False], "fin_sector": [False, False], "np_ttm": [10.0, 10.0], "ocf_ttm": [30.0, 30.0], "revenue_ttm": [1.0, 100.0],
                        "assets": [400.0, 400.0], "ocf_ytd": [30.0, 30.0], "np_ytd": [10.0, 10.0], "revenue_ytd": [1.0, 100.0],
                        "mcap": 1000.0, "bps": 1.0, "price": 1.0, "shares": 100.0, "mom_12_1": 0.0, "roe": 0.1,
                        "gp_ttm": 5.0},

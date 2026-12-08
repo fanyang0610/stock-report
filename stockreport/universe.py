@@ -13,6 +13,7 @@ import pandas as pd
 from stockreport import crosscheck
 from stockreport.config import CONFIG, DATA
 from stockreport.fetch import eastmoney, frames, hkex, index, nasdaq, sec, swclass, tdx, yahoo
+from stockreport.research import damodaran
 from stockreport.research.sheet import ebit
 from stockreport.signals import forward, fy_end, issuance
 
@@ -41,6 +42,14 @@ def us_financial(industry: pd.Series, cik: pd.Series) -> pd.Series:
     Synchrony and SoFi under "Finance: Consumer Services" with Moody's and Equifax)."""
     sic = us_sic(cik).reindex(industry.index)
     return industry.isin(CONFIG["peers"]["financial_industries_us"]) | sum(sic.between(lo, hi) for lo, hi in US_SIC).astype(bool)
+
+
+def us_sector(df: pd.DataFrame) -> pd.Series:
+    """The US peer sector (stage 50): Damodaran's (damodaran.sectors: his classification, an ADR's home line, else its
+    SEC SIC code's majority), "Other" where none. Nasdaq's sectors filed Altria, BAT and Philip Morris under Health Care
+    and Ciena under Utilities; on the history Damodaran's explain more of the next month's returns between groups than
+    Nasdaq's in 72% of months, and of gross margins and debt in 99-100% (docs/BACKTEST.md section 50)."""
+    return damodaran.sectors("us", df, us_sic(df["cik"])).fillna("Other")
 
 
 def fin_sector(df: pd.DataFrame, market: str) -> pd.Series:
@@ -435,7 +444,7 @@ def build_us(today: date) -> tuple[pd.DataFrame, dict]:
         "listing price vs Yahoo closes differ >1%": listed_px > 0.01,
     }
     df["financial"] = us_financial(df["industry"], df["cik"])
-    df["sector"] = df["sector"].replace("", np.nan).fillna("Miscellaneous")
+    df["sector"] = us_sector(df)
     df["fin_sector"] = fin_sector(df, "us")
     return finish(df, info, checks | crosscheck.checks(df, "us", info))
 

@@ -257,7 +257,8 @@ class Monthly:
     def __init__(self, market: str):
         m = history.read(f"{market}_monthly")
         if market == "hk" and len(gone := dead.hk_prices_table(m["month"].max())):  # the names that stopped trading (stage 27)
-            m = pd.concat([m, gone], ignore_index=True)
+            # only the names the monthly table lacks: by 2026-12 seven it keeps (00804, 01765 ...) were in both (stage 50)
+            m = pd.concat([m, gone[~gone["code"].isin(m["code"])]], ignore_index=True)
         self.close = m.pivot(index="month", columns="code", values="close")
         self.ret = m.pivot(index="month", columns="code", values="ret")
         self.splits = history.read(f"{market}_splits")

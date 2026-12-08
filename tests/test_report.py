@@ -190,10 +190,10 @@ def test_live_line_leaves_out_missing_figures():
 
 
 def test_the_buys_largest_cluster_is_one_computed_sentence():
-    buys = [{"sector": "Technology", "sector_share": 0.41, "industry": "Semiconductors", "short": f"T{k}"} for k in range(3)]
-    buys += [{"sector": "Technology", "sector_share": 0.41, "industry": "Software", "short": "G"}]
-    buys += [{"sector": "Finance", "sector_share": 0.1, "industry": "Banks", "short": f"F{k}"} for k in range(2)]
-    assert report.cluster(buys, "us") == ("最集中的行业：科技 4 只（占市场自由流通市值的 41%，名额按这个分配）；"
+    buys = [{"sector": "Information Technology", "sector_share": 0.41, "industry": "Semiconductors", "short": f"T{k}"} for k in range(3)]
+    buys += [{"sector": "Information Technology", "sector_share": 0.41, "industry": "Software", "short": "G"}]
+    buys += [{"sector": "Financials", "sector_share": 0.1, "industry": "Banks", "short": f"F{k}"} for k in range(2)]
+    assert report.cluster(buys, "us") == ("最集中的行业：信息技术 4 只（占市场自由流通市值的 41%，名额按这个分配）；"
                                           "同一细分行业 3 只（T0、T1、T2），它们常一起涨跌。")
     assert report.cluster(buys[3:] + [{"sector": "Energy", "short": "E"}], "cn") == "最集中的行业：金融 2 只（占市场自由流通市值的 10%，名额按这个分配）。"
 

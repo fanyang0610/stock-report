@@ -49,7 +49,7 @@ import pandas as pd
 from backtest import dead, panel, run, turn
 from backtest.funnel import COST, PERIODS
 from backtest.stage1 import ETF
-from stockreport import baskets, history, lists, signals, universe
+from stockreport import baskets, cycle, history, lists, signals, universe
 from stockreport.config import CONFIG, DATA
 from stockreport.fetch import eastmoney, sec, swclass, yahoo
 from stockreport.score import score
@@ -125,8 +125,8 @@ def prepare(s: pd.DataFrame, market: str, m: str, ytd: pd.DataFrame | None) -> p
         s["revenue_ytd"] = ytd["revenue"].reindex(pd.MultiIndex.from_arrays([s.index, s["period"]])).to_numpy()
         s["np_ytd"], s["ocf_ytd"] = s["np"], s["ocf"]  # CNY, as the revenue
     else:
-        s["sector"] = s["sector"].replace("", np.nan).fillna("Miscellaneous")
         s["cik"] = sec.load_ciks().reindex(s.index)
+        s["sector"] = universe.us_sector(s)
         s["financial"] = universe.us_financial(s["industry_raw"], s["cik"])
         pref = history.us_preferred(s, day)[["pref_share", "pref_div_share"]]
         s = s.join(pref).fillna({"pref_share": 0.0, "pref_div_share": 0.0})
@@ -148,6 +148,8 @@ def frame(market: str) -> pd.DataFrame:
     fx_month = panel.Monthly(market).close if market == "us" else None
     surge = turn.Abnormal() if market == "cn" else None  # CN Sell's abnormal turnover (stage 29; backtest/turn.py)
     counts = cn_counts() if market == "cn" else None  # CN's month-end totals and bonus shares (stage 30)
+    names = pd.concat([d["snap"]["name"] for d in snaps.values()])
+    ind = cycle.industries(market, pd.Index(names.index.unique()), names[~names.index.duplicated(keep="last")])
     for m, d in snaps.items():
         if m < run.START.get(market, ""):
             continue
@@ -158,6 +160,7 @@ def frame(market: str) -> pd.DataFrame:
             s["abturn"] = surge.at(day.isoformat(), s.index)
         s = s.join(signals.long_run(years, day.isoformat(), quote_per(market, m, day, fx_month)))
         s["iss"] = (cn_issuance(*counts, m) if market == "cn" else history.issuance(market, day.isoformat())).reindex(s.index)
+        s["cyclical"] = s.index.isin(cycle.cyclicals(years, day.isoformat(), ind))  # the type then (stage 50)
         cn = signals.cn_deduct(deduct, (day - timedelta(days=1)).isoformat()) if market == "cn" else None  # public before
         sc = score(s, market, cn, lines=False)
         rows.append(sc.reindex(columns=KEEP + [c for c in sc if c.startswith("p_")]).join(d["fwd"]).assign(date=m))

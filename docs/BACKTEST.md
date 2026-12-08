@@ -7329,3 +7329,149 @@ solve had found +57.6% a year from the unpaid first year, fixed); 600029 0.00 ag
 needs a 9.5% long-run margin against 3.5%); 00002 33.45 against 79.55, 持有. A fault seen, not this stage's: CLP's
 risk paragraph repeats a fact phrase inside DeepSeek's sentence ("同类公司里只有现价对增长的要求很高（同类公司里 1%
 做到过）做到过"): the words' fact-key fill, for the stage that owns the words.
+
+## 50. Stage 50: the score's measures: sectors, balance sheets, tax, cyclicals (2026-12-09; backtest/measures.py, stockreport/cycle.py)
+
+Each change alone, in the entry's order, each against the one before it: on the history (the month-end frames, the
+score and the live list rules; `measures frame` with the later changes undone, `measures effect`) and on the
+2026-12-08 snapshot (the build's inputs scored again, the three lists by the live rules without the buffer, as a
+review builds them; `measures snapshot`). Decisions are in PLAN.md entry 50.
+
+  uv run python -m backtest.measures sectors [us cn hk]          # (a) the peer test
+  uv run python -m backtest.measures fetch-tax ; ... tax           # (c) SEC's yearly tax frames; pre- against after-tax
+  uv run python -m backtest.measures cyclical [us cn hk]         # (d) cyclicals' later returns
+  uv run python -m backtest.measures frame <m> <label> [undo ...] ; effect <m> <labels> ; snapshot <m> <undo before> <undo after>
+
+### (a) Which sectors place companies with their real peers
+The test is Bhojraj, Lee and Oler (2003, "What's my line?"; read as cited in the literature, not at the source): how
+much of the cross-section's variation the groups explain (adjusted R² on group dummies, each month), for the next
+month's return and the ratios the score ranks. The groups are the score's: each scheme's sector with financials
+apart. Only listings every scheme classifies, today's classification on every month (as the history's sectors
+already are).
+
+| US (1,038 listings, 120 months) | return | P/B | P/S | E/P | ROE | gross margin | debt/assets | groups |
+|---|---|---|---|---|---|---|---|---|
+| Nasdaq's sectors (the build's) | 0.109 | 0.242 | 0.168 | 0.124 | 0.036 | 0.189 | 0.207 | 12.9 |
+| Damodaran's sectors | **0.120** | 0.239 | 0.169 | 0.118 | **0.043** | 0.216 | **0.237** | 12.0 |
+| Fama-French 12 (SEC SIC; Ken French's Siccodes12) | 0.101 | 0.246 | **0.222** | **0.131** | 0.040 | **0.273** | 0.207 | 13.0 |
+
+Months Damodaran's beat Nasdaq's: return 72%, P/B 40%, P/S 67%, E/P 40%, ROE 74%, gross margin 99%, debt 100%. SIC's
+twelve lose on co-movement (42% of months) and debt; they win on P/S and margins. Damodaran's (S&P Capital IQ's eleven
+sectors, as GICS) put the stocks that move together together, and fix the faults the review named: Altria, BAT and
+Philip Morris move from Health Care to Consumer Staples, Ciena from Utilities to IT, and Cheniere (an LNG exporter)
+from Utilities to Energy. Coverage on 2026-12-08: 613 of 737 by his code, 91 ADRs by his home line's name (stage 49b's match, as
+research's members), 32 by the majority of classified names sharing their SEC SIC code (4, 3 or 2 digits, at least
+5, more than half; only his and his lines' sectors vote, not an earlier pass's fills: after the stage review, which
+moved no name on the snapshot or in the US history), 1 (MPLX) unclassified ("Other"). Faults of the fallback: Alibaba, PDD and Trip.com (SIC 7389,
+business services) land in IT where GICS has them in Consumer Discretionary.
+
+CN 申万 level 1 against Damodaran's (1,690 listings, 93 months): 申万 explains more of every series in every month
+(return 0.203 against 0.121; it has 32 groups to his 12). HK Eastmoney's sectors (the Hang Seng classification, 12
+groups) against his: within ±0.01 on every series, the two agree name by name. No fault found: both stay.
+
+| History, US | value spread | score spread | rank corr | buy 20 excess a year | ahead |
+|---|---|---|---|---|---|
+| Nasdaq's sectors | -0.95 | -2.28 | 0.020 | -2.9% | 29% |
+| Damodaran's | -1.21 | -3.42 | 0.009 | -0.4% | 31% |
+
+(spreads: top fifth less bottom fifth within peers, points of 12-month return.) Within the noise of a score that
+stage 44 found has no US skill; the choice rests on the peer test, as the entry asks. Snapshot, US: Buy 5 in, 5 out
+(in: Lockheed, Expeditors, Allstate, Verizon, Vodafone; out: Cheniere, now #400 among Energy, Reliance (steel) and FEMSA
+by their sectors' places, Gen Digital, Texas Instruments); Hold 2 and Sell 2 changed.
+
+### (b) EBIT/EV where the cash isn't the company's
+EBIT/EV over market value on 2026-12-08, US, outside the score's financials: Ameriprise 0.08 (its bank's and
+insurer's cash), Apollo and Equitable negative (Athene, the policies), KKR 0.62 (Global Atlantic), Franklin 1.97 and
+Invesco 1.87 (their consolidated funds' debt); the insurance brokers about 1.2 and T. Rowe 0.90, as an operating
+company's. All 17 are in SEC's finance and insurance codes (SIC 6000-6499, universe.fin_sector, the distress screen's
+financial sector). A balance-sheet test was looked for and not found: EV over market value at the extremes outside
+that sector is airlines, utilities, property and builders (real debt), plus CITIC and Fosun in HK, conglomerates that
+consolidate a bank or insurers, which neither SIC nor Damodaran (Diversified) marks. Damodaran's Financials sector
+would add Visa, Mastercard, PayPal and the payment processors, whose cash is their own. Rule: EBIT/EV only outside the
+financial sector, as Greenblatt and Gray and Carlisle leave financial firms out, and Crawford, Gray and Vogel (JPM
+2019, read at the source) and Loughran and Wellman (2011) drop them. CN's and HK's financial sectors already held the
+score's financials (HK adds its 金融 sector's non-lenders).
+
+Captive finance (CNH, GM, Ford, Deere, Caterpillar, PACCAR): EV over market value 2.4-3.7 for GM, Ford and CNH; the
+finance arm's debt funds receivables whose income EBIT already holds. No free tagged figure separates it: SEC's
+companyfacts tag CNH's receivables as NotesReceivableNet (22.3bn), GM's and Ford's and Deere's under their own names;
+research's segment table gives the finance segment's revenue (CNH: 2.7bn) and not its debt. Not changed (rule 3: no
+per-company figures); the fix is in PLAN.md's Open.
+
+History: no change (the US frames' EV for those 17 is mostly missing or middling: buy 20 -0.4% -> -0.3%; HK's history
+has no EBIT). Snapshot: no list changes in any market; Franklin #24 -> #20, Invesco #377 -> #280, T. Rowe #106 -> #138,
+the brokers down 20-50 places.
+
+### (c) EV over after-tax EBIT
+Read first: Greenblatt's reason for EBIT is to compare operating earnings without the distortions of different tax
+rates and debt (The Little Book's appendix, read in secondary sources only); Crawford, Gray and Vogel (2019, read at
+the source) find the enterprise multiple's premium is mispricing (expectation errors), not risk, and give no reason
+about tax; their sample, as Loughran and Wellman's and Gray and Carlisle's, has US-domiciled firms only (no ADRs), where
+statutory rates are near one another. Equinor's case (an ADR taxed 78%) was never in their samples.
+Test (US only: the CN and HK tables keep no yearly tax): the normal rate is tax over pretax profit summed over the
+last 5 calendar years (at least 3; SEC's frames, a year read from the April after it; 84% of rows known, the rest the
+peers' median), EBIT × (1 − rate) over EV ranked among the peers, against the next 12 months' return less the peers'.
+
+| | top-bottom fifth (t) | rank corr (t) |
+|---|---|---|
+| pre-tax EBIT/EV, every name | -1.07 (-0.25) | 0.025 (0.53) |
+| after-tax | -1.59 (-0.35) | 0.020 (0.42) |
+| pre-tax, rate 10+ points from the peers' median (23% of rows) | -1.21 (-0.34) | 0.000 |
+| after-tax, the same names | -3.64 (-0.96) | -0.004 |
+
+After-tax doesn't rank better, here least where rates differ: not adopted. Equinor's own rate is not in us-gaap frames
+(an IFRS 20-F filer), so the history says nothing about it.
+
+### (d) Cyclicals at a peak
+Who: the names research's test types cyclical on each date (stockreport/cycle.py, which the daily build uses too:
+value.kind_of's test on the annual history, profit to shareholders over revenue in place of the operating margin, the
+downturn test, trough branch and other types' precedence left out; Damodaran's industry today, a dual-listed SOE's A
+share by industry_like as research does). On 2026-12-08 it types 79 US, 158 CN and 33 HK listings; research's members'
+tables 76, 124 and 29, of which 69, 114 and 27 are the same names. At a peak: trailing E/P at
+least 1.5 times the normal year's (ep8). The change: a cyclical's trailing E/P, forward E/P and EBIT/EV percentiles
+are ep8's.
+
+| among cyclicals | US | CN | HK |
+|---|---|---|---|
+| companies (share of rows) | 94 (6.2%) | 326 (17.2%) | 55 (5.1%) |
+| value family as built: top-bottom (t), rank corr | 5.6 (0.5), 0.078 | 3.5 (0.6), 0.112 | 10.9 (0.6), 0.025 |
+| normal year: top-bottom (t), rank corr | 6.9 (0.8), 0.061 | 6.7 (1.7), 0.119 (t 2.3) | -23.5 (-3.2), -0.063 |
+| at a peak, 12 months against the peers | -5.7% (the rest +5.9%) | -3.1% (+4.0%) | +15.6% (+2.3%) |
+
+The US and CN agree with the published basis (Graham and Dodd; Anderson and Brooks 2006: an 8-year average earnings
+yield nearly doubled the value spread in UK stocks; Damodaran's normalization): peaks lag. HK disagrees, and why was
+looked for: its cyclicals at a peak are mostly the state resource companies (中煤能源, 中国铝业, 中国石油, 东方海外,
+中国有色矿业, 中海油, 兖矿, 中远海能), led by peak years every year 2020-2025 (coal and oil prices that held, the
+state-owned re-rating, dividends). Their A shares, for those with one, led their CN peers by 12.5% at the same dates,
+the H shares by 19.9%: the same companies in one stretch, not a market's own rule. Adopted in all three markets
+(rule 3: an ingredient from the published evidence, not from one market's backtest). What the history says, plainly:
+CN supports it; the US is mixed (peaks lag, but the rank correlation among cyclicals falls); HK contradicts it, and
+the only explanation found is about eight companies over 2020-25. Dropping it in HK for them would tune the rule to
+those companies and years (rule 12), so it stays there, not proven, and the forward record watches it.
+
+| History, (d) alone | value spread | score spread | rank corr | buy 20 excess | ahead |
+|---|---|---|---|---|---|
+| US before / after | -1.24 / -1.14 | -3.49 / -3.48 | 0.008 / 0.009 | -0.3% / -0.1% | 31% / 30% |
+| CN | 0.18 / 0.77 | 2.85 / 3.63 | 0.079 / 0.079 | +3.5% / +4.9% | 70% / 69% |
+| HK | -1.90 / -3.17 | 3.65 / 2.83 | 0.082 / 0.080 | +3.8% / +3.5% | 59% / 60% |
+
+Snapshot (typed by stockreport/cycle.py, as the build and the history; the stage review found the build first read
+the previous day's members' table instead): US Buy Micron out (#48 -> #99; forward P/E 3.7 at the memory peak),
+STMicro in; Sell Baker Hughes in, Natera out. CN Buy 云铝股份 out (#10 -> #28), 天山铝业 in; Hold 中国联通 in, 公牛集团 out.
+HK Buy 中国海洋石油 out (#1 -> #19) and 中国铝业 (#56 -> #143), 兖矿能源 and 洛阳钼业 in; Hold 中国神华 and 招商局港口 in,
+中国石化 and 中银航空租赁 out. CF Industries stays #3 and Equinor #1 (their normal years are cheap too: Equinor's 8-year
+profit, after its 78% tax, among Energy's). Of the review's names (S3), both are typed cyclical by this test (research's
+fuller rule types neither): 卫星化学 falls #6 -> #36 in CN; 中远海控 stays #2 in CN and goes #3 -> #1 in HK: at today's
+price its 8-year profit is cheap among its peers too.
+
+### The history rerun (final code; data/history/expect.json, before in data/backtest/expect_before_stage50.json)
+| 12 months against the fund | US | CN | HK |
+|---|---|---|---|
+| Buy 20, before -> after | -2.9% -> -0.1% (ahead 29% -> 30%) | +3.5% -> +4.9% (70% -> 69%) | +3.6% -> +3.5% (60%) |
+| Hold 10 | -7.2% -> -6.6% | +0.8% -> +0.2% | -2.9% -> -2.5% |
+| Sell 10 | +4.4% -> +4.1% | +5.5% -> +5.5% | +4.3% -> +4.5% |
+| the score's rank correlation | 0.020 -> 0.009 | 0.079 -> 0.079 | 0.082 -> 0.080 |
+
+A fault fixed on the way (backtest/panel.py Monthly): HK's monthly prices and the delisted names' table (stage 27) both
+held seven codes by 2026-12 (00804, 01765 ...), which stopped the HK history loading; the delisted table now adds only
+the names the monthly table lacks.

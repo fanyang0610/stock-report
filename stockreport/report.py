@@ -95,9 +95,9 @@ SUFFIX = re.compile(r"(,?\s+(Inc\.?|Corp\.?|Corporation|Company|Co\.?|Ltd\.?|Lim
 CJK = re.compile(r"[一-鿿]")
 
 
-SECTOR_ZH = {"Technology": "科技", "Consumer Discretionary": "可选消费", "Consumer Staples": "必需消费", "Industrials": "工业",
-             "Finance": "金融", "Health Care": "医疗", "Utilities": "公用事业", "Energy": "能源", "Basic Materials": "原材料",
-             "Real Estate": "房地产", "Telecommunications": "电信", "Miscellaneous": "其他"}  # Nasdaq's US sectors
+SECTOR_ZH = {"Information Technology": "信息技术", "Consumer Discretionary": "可选消费", "Consumer Staples": "必需消费",
+             "Industrials": "工业", "Financials": "金融", "Health Care": "医疗", "Utilities": "公用事业", "Energy": "能源",
+             "Materials": "原材料", "Real Estate": "房地产", "Communication Services": "通信服务", "Other": "其他"}  # US: Damodaran's sectors
 
 
 def cluster(buys: list[dict], market: str) -> str:

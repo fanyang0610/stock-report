@@ -262,6 +262,38 @@ def industry_row(industry: str, sector: str, region: str) -> dict:
     return {"industry": industry, "sector": sector, "region": region} | (found.iloc[0].drop("industry").to_dict() if len(found) else {})
 
 
+SIC_MIN = 5  # sectors: at least this many classified companies share the SIC prefix, and a majority of them one sector
+
+
+def sectors(market: str, snap: pd.DataFrame, sic: pd.Series | None = None) -> pd.Series:
+    """Damodaran's sector (S&P Capital IQ's eleven, as GICS) for each listing of a market's snapshot (index: code; `name`):
+    his own classification by code; for a US listing he lists only at home, his line with the same name key
+    (industry_abroad, as research's members); else (US, `sic`: SEC's SIC code per listing) the sector that a majority of
+    the snapshot's classified listings sharing its SIC code carry, on 4 digits, then 3, then 2, at least SIC_MIN of them
+    (Berkshire Hathaway, SIC 6331: insurance carriers, Financials). NaN where none (stage 50: the score's US peer sectors;
+    docs/PLAN.md, "Peers")."""
+    co = load("companies")
+    out = co[co["market"] == market].drop_duplicates("code").set_index("code")["sector"].reindex(snap.index)
+    if market != "us":
+        return out
+    for code in out.index[out.isna()]:
+        out[code] = industry_abroad(snap.at[code, "name"], None).get("sector")
+    if sic is None:
+        return out
+    sic = sic.reindex(snap.index)
+    for digits in (4, 3, 2):
+        prefix = (sic // 10 ** (4 - digits)).where(sic.notna())
+        known = pd.DataFrame({"prefix": prefix, "sector": out}).dropna()
+        counts = known.groupby(["prefix", "sector"]).size()
+        total = counts.groupby(level=0).sum()
+        top = counts.groupby(level=0).idxmax().map(lambda k: k[1])
+        lead = counts.groupby(level=0).max()
+        ok = top[(total >= SIC_MIN) & (lead * 2 > total)]
+        fill = prefix[out.isna()].map(ok)
+        out = out.fillna(fill)
+    return out
+
+
 SNAPSHOT_INDUSTRY = {"hk": "industry_type"}  # the snapshot's finest industry field per market (Eastmoney's for HK)
 
 

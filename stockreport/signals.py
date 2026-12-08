@@ -172,6 +172,16 @@ def distress(df: pd.DataFrame) -> pd.Series:
     return sum(CHS[k] * v.clip(*bounds(v)) for k, v in x.items()).where(~fin)
 
 
+def ev_read(df: pd.DataFrame) -> pd.Series:
+    """Where EBIT/EV is read: outside the financial sector (universe.fin_sector), whose consolidated cash and debt are
+    largely clients' money, policyholders' or their funds' (stage 50, finding S4): Ameriprise's bank and insurer made its
+    EV 8% of its market value (EV/EBIT 0.6), Apollo's Athene and Equitable's policies made theirs negative, Franklin's and
+    Invesco's consolidated funds' debt twice it. Greenblatt (2006) and Gray and Carlisle (2012) leave financial firms out of
+    EBIT/EV, and Fama and French (1992) SIC 6000-6999 out of book to market. CN's financial sector is the score's
+    financials; HK's adds Eastmoney's 金融 sector (on 2026-12-08 one more listing, 中国信达, which has no EBIT)."""
+    return ~df["fin_sector"].astype(bool)
+
+
 def components(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None) -> pd.DataFrame:
     """Each component's raw value (NaN where it doesn't apply). E/P on 扣非 TTM in CN (reported profit where 扣非 is
     missing), and on profit to common shareholders in the US (B/P and ROE on common book, history.us_preferred); B/P only on
@@ -179,7 +189,7 @@ def components(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None) ->
     consensus EPS over the price (forward), cash backing operating cash flow less profit over CASH_SCALE, the
     revisions next year's consensus now minus 91 days ago over the price,
     the same fiscal year at both dates (Chan, Jegadeesh and Lakonishok 1996), both with at least 3 estimates. EBIT/EV
-    not for financials either; net issuance (issuance) for every stock, financials too (a bank's placement dilutes as
+    not in the financial sector (ev_read); net issuance (issuance) for every stock, financials too (a bank's placement dilutes as
     any company's does); revenue and profit growth are the latest report's against a year
     earlier (CN and HK year to date, US trailing 12 months); the long-run columns come from long_run, ep8 being its
     normal year's profit over today's market value (Graham's price over average earnings, scaled as Damodaran's)."""
@@ -201,7 +211,7 @@ def components(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None) ->
         "mom": df["mom_12_1"],
         "fep": (col("eps_ntm") / df["price"]).where(col("analysts") >= MIN_ANALYSTS),
         "rev": ((col("est_now") - col("est_90")) / df["price"]).where(col("est_n") >= MIN_ANALYSTS),
-        "ev": (col("ebit") / col("ev")).where(~fin & (col("ev") > 0)),
+        "ev": (col("ebit") / col("ev")).where(ev_read(df) & (col("ev") > 0)),
         "dy": col("div_yield"), "ep8": col("norm8") / df["mcap"],
         "prof8": col("prof8"), "vol": col("vol_1y"), "iss": col("iss"),
         "rg": col("rev_growth"), "pg": col("np_growth"),
@@ -229,13 +239,34 @@ def peer_rank(x: pd.Series, group: pd.Series) -> pd.Series:
     return x.groupby(group).rank(pct=True).where(~group.str.startswith("全市场"), x.groupby(kind).rank(pct=True))
 
 
+NORMAL_FOR = ["ep", "fep", "ev"]  # a cyclical's trailing and forward profit, read from its normal year (normal_year)
+
+
+def normal_year(pct: pd.DataFrame, df: pd.DataFrame) -> pd.DataFrame:
+    """A cyclical's (df["cyclical"]: cycle.flags, the same test in the build and the history) trailing E/P, forward E/P
+    and EBIT/EV percentiles are its normal year's: the 8-year scaled profit's E/P (ep8) among the peers, so a peak isn't
+    read as cheap three times nor a trough as dear, and its value family keeps every company's weights (four of its seven
+    measures read profit; the history keeps no normal EBIT in CN and HK, so EBIT/EV reads ep8 too) (stage 50 (d), finding S3; Graham and Dodd's average earnings, Damodaran's normalization
+    of cyclical firms, "Investment Valuation" ch. 22). Kept where ep8 is missing (fewer than 5 years: no normal year
+    known). On the history, among cyclicals, the rank correlation with the next 12 months' return against the peers
+    rose in CN (0.112 to 0.119) and the US's and CN's cyclicals at a peak lagged their peers; HK's peaks, mostly the state
+    resource companies of 2021-25, led theirs (docs/BACKTEST.md section 50)."""
+    cyc = df.get("cyclical", pd.Series(False, index=df.index)).fillna(False).astype(bool) & pct["ep8"].notna()
+    out = pct.copy()
+    for c in NORMAL_FOR:
+        if c in out:
+            out.loc[cyc, c] = pct.loc[cyc, "ep8"]
+    return out
+
+
 def percentiles(comp: pd.DataFrame, df: pd.DataFrame, market: str) -> pd.DataFrame:
     """Each component as a percentile among its peers (1 = best). US financials have no gross profit: their
-    profitability is ROE (Novy-Marx's gross profitability excludes them)."""
+    profitability is ROE (Novy-Marx's gross profitability excludes them). A cyclical's trailing profit reads its normal
+    year (normal_year)."""
     used, group = sorted({c for fam in FAMILIES.values() for c in fam[market]}), peers(df)
     pct = pd.DataFrame({c: peer_rank(-comp[c] if c in LOWER_IS_BETTER else comp[c], group) for c in used},
                        index=comp.index)
     if market == "us":
         fin = df["financial"].astype(bool)
         pct.loc[fin, "gpa"] = peer_rank(comp.loc[fin, "roe"], group[fin])
-    return pct
+    return normal_year(pct, df)

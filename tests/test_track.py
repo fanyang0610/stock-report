@@ -106,7 +106,7 @@ def test_half_day_volume_zero_still_traded():
 
 def snap() -> pd.DataFrame:
     """36 names: 20 technology, 10 financial, 6 utilities (the last a partnership); the score falls with the code."""
-    sectors = ["Technology"] * 20 + ["Finance"] * 10 + ["Utilities"] * 6
+    sectors = ["Information Technology"] * 20 + ["Financials"] * 10 + ["Utilities"] * 6
     value = [3.0] * 20 + [3.0] * 10 + [1.8] * 5 + [1.0]
     n = len(sectors)
     return pd.DataFrame({"name": [f"N{i}" for i in range(35)] + ["Pipe Partners L.P."], "sector": sectors,
