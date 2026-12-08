@@ -70,7 +70,7 @@ BEAR = """任务：空头观点。你只代表看空的一方（另一位研究�
 每条：title 短标题（不超过 14 个字），text 1-3 句，最后一句说明这条担忧落空需要看到什么。
 JSON：{"bear":[{"title":"","text":"","src":[]}]}"""
 
-THESIS = """任务：结论页和观点。程序已给出评级 {rating}；内在价值 {fair_value}（公司今后能付给股东的现金按公布的利率折现，不看股价；区间 {target_range}）；同一套规则下同组公司一半市值的估值低于现价的 {market_ratio}，本股是 {own_ratio}，评级读两者之比，即内在价值（对照大盘）{fair_relative}，比现价高出或低于 {fair_excess}；12 个月目标价 {target}（基准情形：明年的经营指标乘今天的倍数，现价 {price}），预期 12 个月回报 {expected_return}，大盘的要求回报 {market_return}；倍数只作对照（{dispute}）；置信度{confidence}（{confidence_items}）。评级状态不是「按内在价值对照大盘」时（{rating_state}），结论要写明原因。
+THESIS = """任务：结论页和观点。程序已给出评级 {rating}；内在价值 {fair_value}（公司今后能付给股东的现金按公布的利率折现，不看股价；区间 {target_range}）；同一套规则下同组公司一半市值的估值低于现价的 {market_ratio}，本股是 {own_ratio}，评级读两者之比，即内在价值（对照大盘）{fair_relative}，比现价高出或低于 {fair_excess}；12 个月目标价 {target}（基准情形：明年的经营指标乘今天的倍数，现价 {price}），预期 12 个月回报 {expected_return}，同组公司基准情形的中位水平 {group_year}，大盘的要求回报 {market_return}；倍数只作对照（{dispute}）；置信度{confidence}（{confidence_items}）。评级状态不是「按内在价值对照大盘」时（{rating_state}），结论要写明原因。
 下面附有已核对的业务、多头、空头三部分，以及程序列出的「与市场一致目标价不同的原因」和「与每日筛选的异同」。你的观点要和程序的评级一致，同时公平呈现两方。
 - conclusion：一句话结论（不超过 50 个字），写出 {rating}；为什么是这个评级只能照用 {rating_why}（程序算好的原因），不要自己另找原因，比如不要把持有说成看法分歧，除非 {rating_why} 这样写。
 - points（3 条）：投资要点：你综合多空两方之后支持 {rating} 的理由，每条 title + 1-2 句；不要照抄多头或空头的条目。
@@ -122,6 +122,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "upside": ("目标价比现价（已写明高或低）", gap(ratio(v.get("target"), v["price"]))),
         "expected_return": ("预期 12 个月回报（含股息）", pct(v.get("expected_return"), True)),
         "market_return": ("大盘的要求回报（12 个月，同一折现率）", pct(v.get("market_return"))),
+        "group_year": ("同组公司 12 个月基准情形回报的中位水平（含股息；一致预期偏乐观，同组相比抵消共同部分）", pct(v.get("group_year"), True)),
         "excess_return": ("预期 12 个月超额回报", pct(v.get("excess_return"), True)),
         "band": ("现价相当于内在价值（对照大盘）的倍数和评级门槛（价值区间越宽，门槛越宽）", compare.threshold(v, lead=False) if v.get("uncertainty") else None),
         "bear": ("内在价值区间下沿", price(v.get("bear"), q)), "bull": ("内在价值区间上沿", price(v.get("bull"), q)),
@@ -146,7 +147,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "implied_return": ("本股现价隐含的年回报（绝对估值）", pct(rev.get("implied_return"))),
         "rating_state": ("评级状态", {"blocked": "未通过质量检查，不给买入", "resolved": "按内在价值对照大盘",
                                          "alarm": "估值警报：差距过大，12 个月基准情形给不出同样的评级，所以持有",
-                                         "year": "12 个月基准情形的预期回报和评级方向相反，所以持有"}.get(v.get("state"))),
+                                         "year": "12 个月基准情形的预期回报和同组公司相比方向相反，所以持有"}.get(v.get("state"))),
         "g": ("永续增长率", pct(k.get("g"))),
         "needs_multiple": ("现价需要的第 10 年营收（今天的倍数）", f"{nd['multiple']:.1f} 倍" if nd else None),
         "needs_margin": ("达到这一营收时对应的长期营业利润率", pct(nd["margin"]) if nd else None),

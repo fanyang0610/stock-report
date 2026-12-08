@@ -194,6 +194,18 @@ def eps_so_far(f: dict, k: dict, year: str, x: dict) -> tuple[str, int, float] |
     return year, m, amount
 
 
+def written_down(f: dict) -> float:
+    """The trailing twelve months' write-downs a US 10-Q or 10-K tags (us.UNUSUAL "impairments", pre-tax), added back
+    wherever a recurring rate is read from the trailing year (stage 49b): the effective tax rate, the interest cover and
+    the consensus's basis gap (consensus_years), after tax at the marginal rate as companies' adjusted figures take it
+    out (part of a write-down is deductible, part not: Smucker's FY2026 10-K reconciles 65.3m of tax on the part that
+    wasn't, of 961.7m). A write-down of capital already spent recurs in neither the business nor the adjusted consensus
+    (Damodaran, "Return on Capital (ROC), ROIC and ROE", 2007, p. 43: operating income before goodwill write-offs);
+    Smucker's Hostess write-downs made its tax 45% and held about 1bn a year off every forecast year's profit. CN's
+    consensus is on the reported basis (扣非 is its own measure of one-offs) and HK has no tags."""
+    return float(((f.get("latest") or {}).get("unusual") or {}).get("impairments") or 0.0) if f["market"] == "us" else 0.0
+
+
 def trailing_eps(f: dict, k: dict) -> tuple[float | None, str]:
     """The last twelve months' EPS on the consensus's own basis, in the reporting currency, so the consensus years
     grow from the figure they are forecast against. Nasdaq's (Zacks's) and Yahoo's consensus are mostly the companies'
@@ -295,7 +307,8 @@ def consensus_years(f: dict, k: dict, today: date) -> dict:
     every year: taken off this year alone, a weak last quarter read as growth between the windows, IRM's 17% for 11%);
     a loss or a turn to profit has no share, so its reported part is taken off and the rest follows revenue.
     `basis_gap`: the trailing year's profit on the consensus's basis less the reported (adjusted EPS: stock pay,
-    amortization), held at its amount so the consensus profit is taken back to reported terms (value.paths)."""
+    amortization), held at its amount so the consensus profit is taken back to reported terms (value.paths); the
+    trailing year's tagged write-downs aren't part of it (written_down: they don't recur)."""
     c, fx, fy_month = f["consensus"], yahoo.load_fx(), fiscal(f["summary"]["fy_latest"]).month
     eps = {y: convert(fx, e, c["currency"], k["currency"]) for y, e in c["eps"].items() if e is not None}
     rev, rev_source, rejected = revenue_years(f, k, fy_month)
@@ -311,7 +324,7 @@ def consensus_years(f: dict, k: dict, today: date) -> dict:
     profit, done = (by_month(done[2] / eps[year], x["months"]), None) if own else (shape, done)
     eps0, basis = trailing_eps(f, k)
     ni0 = f["valuation"]["ttm"].get("ni")
-    gap = eps0 * k["shares"] - ni0 if eps0 is not None and ni0 is not None and not basis.startswith("reported") else 0.0
+    gap = eps0 * k["shares"] - ni0 - written_down(f) * (1 - k["tax_marginal"]) if eps0 is not None and ni0 is not None and not basis.startswith("reported") else 0.0
     of_eps = lambda start, offset: forward(eps, fy_month, start, offset, profit, done)
     of_rev = lambda start, offset: forward(rev, fy_month, start, offset, shape)
     out = {"eps": [], "revenue": [], "from": base.isoformat(), "ntm_eps": of_eps(today, 0), "ntm_revenue": of_rev(today, 0),

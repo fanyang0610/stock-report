@@ -38,7 +38,8 @@ PER_MARKET = 20
 OUT = bench.BENCH / "fresh42b"
 LABELS = ("before36", "before42b", "after42b", "after49")
 UNTOUCHED = bench.BENCH / "untouched47"
-BUILT = date(2026, 12, 7)  # the day stage 49 built the untouched sample's sheets
+BUILT = {"cn": date(2026, 12, 7), "hk": date(2026, 12, 7),  # the days the untouched sample's sheets were built: CN and
+         "us": date(2026, 12, 8)}  # HK by stage 49, the US by stage 49b (SEC_USER_AGENT read from .env)
 
 
 DRAWS = {"42b": "2026-12-03", "47": "2026-12-06"}  # seed: the day of the members' snapshot it draws from
@@ -140,18 +141,19 @@ def relative(folder, labels: tuple) -> str:
 
 
 def build47() -> None:
-    """The untouched sample's CN and HK fact sheets, built once into the data root (UNTOUCHED/built.csv logs each)."""
+    """The untouched sample's fact sheets, built once into the data root (UNTOUCHED/built.csv logs each): CN and HK by
+    stage 49, the US by stage 49b."""
     from stockreport.research import facts
     UNTOUCHED.mkdir(parents=True, exist_ok=True)
     log = UNTOUCHED / "built.csv"
     rows = pd.read_csv(log, dtype={"code": str}).to_dict("records") if log.exists() else []
     ok = {(r["market"], r["code"]) for r in rows if r["status"] == "ok"}
     s = pd.read_csv(bench.BENCH / "sample_fresh47.csv", dtype={"code": str})
-    for _, r in s[s["market"].isin(["cn", "hk"])].iterrows():
+    for _, r in s.iterrows():
         if (r["market"], r["code"]) in ok:
             continue
         try:
-            row = {"status": "ok", "reason": facts.build(r["market"], r["code"], BUILT)["built"]}
+            row = {"status": "ok", "reason": facts.build(r["market"], r["code"], BUILT[r["market"]])["built"]}
         except Exception as e:
             row = {"status": "failed", "reason": f"{type(e).__name__}: {e}"[:300]}
         rows = [x for x in rows if (x["market"], x["code"]) != (r["market"], r["code"])] + [{"market": r["market"], "code": r["code"]} | row]
@@ -173,7 +175,7 @@ def values47(label: str) -> None:
     rows = []
     for _, r in built[built["status"] == "ok"].iterrows():
         try:
-            v = rating.build(r["market"], r["code"], BUILT)
+            v = rating.build(r["market"], r["code"], BUILT[r["market"]])
             u = v.get("uncertainty") or {}
             rows.append({"market": r["market"], "code": r["code"], "type": v.get("type"), "main": v.get("main"), "price": v["price"],
                          "rating": v.get("rating"), "state": v.get("state"), "reason": v.get("reason"),

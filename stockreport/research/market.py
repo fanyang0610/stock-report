@@ -115,7 +115,9 @@ def tables(market: str, today: date, snap: pd.DataFrame) -> dict:
             "past": {c: g.tail(YEARS).to_dict("records") for c, g in past.groupby("code")},
             "lines": income_lines(market, snap).to_dict("index") if market != "us" else {},
             "revenue": revenue_forecasts(market),
-            "dam": {c: damodaran.industry_of(market, c) for c in snap["code"]}}
+            "dam": {c: damodaran.industry_of(market, c) or (damodaran.industry_abroad(n, None) if market == "us" and
+                                                              isinstance(n, str) else {})
+                    for c, n in zip(snap["code"], snap["name"] if "name" in snap else [None] * len(snap))}}  # ADRs: stage 49b
 
 
 def number(x) -> float | None:
@@ -276,6 +278,22 @@ def values(market: str, today: date) -> pd.DataFrame:
     return t
 
 
+def year(ok: pd.DataFrame) -> float | None:
+    """The group's year (stage 49b (c)): the value-weighted median of its members' 12-month base case return, the dividend
+    in (target / price - 1 + the dividend yield). The base case is the consensus's growth at today's multiple, and the
+    consensus is optimistic (CN: FY2026 forecasts of February-April cut by a median 8.7% by December; the US: Easton and
+    Sommers 2007), more so for companies few analysts follow; a stock's year read against its group's cancels the
+    share they have in common. None with fewer than ten base cases."""
+    if "target" not in ok:
+        return None
+    y = ok[ok["target"].notna()]
+    if len(y) < damodaran.MIN_FIRMS:
+        return None
+    r = (y["target"] - 1 + y["dividend"].fillna(0.0)).rename("r")
+    by = pd.concat([r, y["mcap"]], axis=1).sort_values("r")
+    return float(by["r"][by["mcap"].cumsum() >= by["mcap"].sum() / 2].iloc[0])
+
+
 def worth(market: str, today: date, financial: bool | None = None, home: bool | None = None, group: str | None = None,
           main: str | None = None) -> dict | None:
     """The value over price of a stock's group: its members' values over their market values. A group with fewer than
@@ -309,6 +327,6 @@ def worth(market: str, today: date, financial: bool | None = None, home: bool | 
     by = ok.sort_values("ratio")
     half = by["mcap"].cumsum() >= by["mcap"].sum() / 2
     return {"ratio": total / float(ok["mcap"].sum()), "median": float(ok["ratio"].median()),
-            "centre": float(by["ratio"][half].iloc[0]), "members": len(g), "valued": len(ok),
+            "centre": float(by["ratio"][half].iloc[0]), "year": year(ok), "members": len(g), "valued": len(ok),
             "covered": float(ok["mcap"].sum() / g["mcap"].sum()), "financial": fin, "china": hm, "group": grp, "main": mn,
             "snapshot": g["snapshot"].iloc[0]}

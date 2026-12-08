@@ -71,8 +71,13 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
             # it got here, not where it settles: Damodaran)
             if shift and step:  # a scenario: the long-run margin at its source's 25th / 75th percentile
                 path["margin"] = [x + step * shift * min(i + 1, value.CONVERGENCE) / value.CONVERGENCE for i, x in enumerate(path["margin"])]
+            reg = None if path.get("sales_to_capital") else value.regulated(f, k, path)
             s2c, source = (path["sales_to_capital"], "normal: new capital earns the cycle's average return") \
-                if path.get("sales_to_capital") else value.sales_to_capital(f, k, path["young"])
+                if path.get("sales_to_capital") else (reg, "regulated: new capital earns the cost of capital") \
+                if reg else value.sales_to_capital(f, k, path["young"])
+            if reg:  # a regulated utility's capital spending enters its rate base
+                path["released"] = None  # and earns the allowed return, its cost: the record's floor (stage 47) would
+                # count the outflow without the return (Unitil: 0.17bn a year against a 0.09bn NOPAT, its value 0)
             return {"share": share, "path": path, "s2c": s2c, "s2c_source": source, "step": float(step), "group": c}
         cs, turning = k.get("comparables") or {}, (k.get("cycle_share") or 0.0) if kind == "cyclical" else 0.0
         parts = [part(kind, 1 - turning, cs.get("main"))] + ([part("ordinary", turning, cs.get("growing"))] if turning else [])
@@ -220,7 +225,10 @@ def reverse(f: dict, k: dict, kind: str, cons: dict, found: dict, price: float |
         def at(g5):
             path = d["path"] | {"growth": dcf.steps(g5, g)}
             return value.dcf_value(f, k, path, d["sales_to_capital"], ronic, g_term=g)[0]
-        if at(-0.3) <= at(1.0):
+        if d.get("s2c_source", "").startswith("regulated"):  # new capital earns its cost (value.regulated): growth
+            out["note"] = "a regulated utility's new capital earns its cost: growth doesn't move the value"  # moves
+            # nothing but the first year's, unpaid (Dominion's price had solved at +57.6% a year)
+        elif at(-0.3) <= at(1.0):
             out["implied_growth_5y"] = dcf.solve(at, price, -0.3, 1.0)
         else:  # growth destroys value when the return on new capital is below its cost
             out["implied_growth_5y"] = dcf.solve(lambda g5: -at(g5), -price, -0.3, 1.0)
@@ -372,7 +380,7 @@ def path_groups(f: dict, k: dict, kind: str, cons: dict, today: date) -> dict:
     `today`, from today's revenue and latest trend, for the base rates of the next 5 years. An A+H issuer is one
     business on one set of paths: the A market's, whose table is the longer (10-year windows against Hong Kong's 7).
     Empty for the types without a DCF of their own."""
-    if kind in FINANCIAL | {"reit", "pre_revenue"}:
+    if kind in FINANCIAL | {"reit", "pre_revenue"} or f.get("revenue_gap"):  # no revenue to start a path from
         return {}
     market = "cn" if "cn" in {f["market"], *(o["market"] for o, _ in other_lines(f, today))} else f["market"]
     fx, cur = yahoo.load_fx(), f["valuation"]["report_currency"]
@@ -563,7 +571,9 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         log.warning("%s ALARM value against its market %.2fx the price; %s", code, fair / price, judge.base_line(b))
         if rating in ("买入", "卖出") and judge.follow(b, price, dividend, u) != rating:  # a gap a year's prices nearly
             state, first, rating = "alarm", rating, "持有"  # never close: the year's own figures have to agree
-    excess = expected - k["market_return"] if expected is not None else None
+    bar = k["market"].get("year")  # its group's year (stage 49b (c)): the consensus's shared optimism cancels
+    bar = k["market_return"] if bar is None else bar  # a group without ten base cases: the market's required return
+    excess = expected - bar if expected is not None else None
     if excess is not None and (rating == "买入" and excess < 0 or rating == "卖出" and excess > 0):  # the horizon is the
         state, first, rating = "year", rating, "持有"  # year held (entry 49 (c)): its own figures mustn't point the other way
     fails = sum(not x["ok"] for x in items.values())
@@ -590,7 +600,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
             "fair_value": iv, "fair_relative": fair, "bear": bear, "bull": bull, "price_to_fair": over,
             "fair_excess": fair / price - 1, "market_view": {"company": iv / price, "market": ratio, "method": main},
             "target": target, "base": b, "expected_return": expected,
-            "excess_return": excess,
+            "excess_return": excess, "group_year": k["market"].get("year"),
             "market_return": k["market_return"], "dividend_next": dividend, "reverse": rev, "sensitivity": sensitivity(f, k, found),
             "tail": judge.tail(f, sections, fair, price, u, rating),
             "forecast_lag": judge.lag(f),  # the price far from where the consensus moved: page 1 says the implied

@@ -7108,6 +7108,7 @@ method's value (about 3.3 minutes for the three markets on the bench's day), so 
 shortlist.
 
 ### Open (not fixed here; for the stage that owns it)
+The first three were taken up by stage 49b (section 49b); they are kept here as written.
 - **A DCF of a tenth of the price or less at indebted acquirers and utilities** (Smucker 0.24 against 126.86, Global
   Payments, Zimmer Biomet, CNH, Dominion, China Southern 600029): their own 5-year sales to capital
   carries acquired goodwill (Smucker 0.64 after Hostess, Global Payments 0.22), so modelled growth earns less than its
@@ -7123,3 +7124,208 @@ shortlist.
   cancel the shared optimism; untested, for the research record to show whether it costs.
 - **Whether the value against its group predicts the year** is untested: M1 found no convergence within a year for
   Frankel and Lee's value on our panel; the dated forecasts stage 46's record keeps will test ours as they mature.
+
+## 49b. Stage 49b: the valuation's open faults; the clean out-of-sample test (2026-12-08)
+Stage 49's "Open" above. The rules: PLAN.md "Forecast" (since stage 49b), "Data" (an ADR's industry) and "Rating"
+(the year's own figures). The candidates, each written in the shared notes before its run, and the amendments, each
+written before the rerun it prompted: stage-49b-candidates.md. Commands:
+
+    uv run python -m backtest.bench values --label after49b         # and --heldout; backtest.fresh values --label after49b
+    STOCKREPORT_DATA=$PWD/data/backtest/bench/frozen uv run python -m backtest.combine relative   # the error table
+    uv run python -m backtest.fresh build --seed 47                  # the untouched sample's US half (SEC_USER_AGENT)
+    PYTHONPATH=$PWD uv run python -m backtest.fresh values --seed 47 --label after49b   # once, on the final code
+
+One change at a time on the bench (values_after49 -> _a1 -> _a -> _ab -> after49b_run1 -> after49b): A1 alone, then
+U, then B1, then C1; then the two amendments the bench prompted (A1b, R) and one fault (F), then IV_ERRORS remeasured.
+A3 and A4 need lines the frozen sheets don't carry (stage 48's `unusual`, the statements' impairments), so they were
+measured on live rebuilds and move nothing on the bench.
+
+### (a) Near-zero DCFs
+Diagnosis before any change (the DCF's inputs dumped for the frozen sheets): Smucker's own sales to capital 0.64
+(capital 12.4bn with 5.2bn of goodwill), reinvestment 0.57bn a year against NOPAT 0.47bn; Global Payments 0.22
+(goodwill 17bn of 36bn), Zimmer Biomet 0.41; Dominion 0.225 at a 23.5% margin (new capital 4.2% after tax against a
+7.2% cost); CNH: captive-finance debt (26.8bn) against the machinery business's EBIT; China Southern: no goodwill, an
+airline earning 1-2% on its capital with lease debt of 221bn.
+
+Source read: Damodaran, "Return on Capital (ROC), ROIC and ROE: Measurement and Implications" (2007), pp. 40-45
+(goodwill: mismeasured assets, growth assets, synergy, overpayment; growth assets don't belong in capital invested;
+practitioners net all of it or none; P&G with Gillette: 10.63% with goodwill, 26.15% without) and p. 43 (operating
+income before goodwill amortization and write-offs); rate-of-return regulation: Bluefield (1923), Hope Natural Gas
+(1944).
+
+| change | what it does | values moved > 5% (bench) | ratings moved |
+|---|---|---|---|
+| A1 organic capital | own sales to capital and the floor's net investment without goodwill | 31: GPN 0.00 -> 0.20, SJM 0.00 -> 0.09, ZBH 0.09 -> 0.18, DHR 0.12 -> 0.28, SNX 0.48 -> 0.94, 605077 0.23 -> 1.03, 00001 1.04 -> 1.94, 01910 0.61 -> 0.96; LYV 0.23 -> 0.00 (below) | ZM 持有 -> 买入, TSM 买入 -> 持有 |
+| U regulated returns | a utility's new capital earns its cost | D 0.04 -> 0.12; 600642 0.53 -> 0.33 (below) | none |
+| B1 ADR industry | his home row by name | HMC, CNI, MT (0.20 -> 1.05), SOBO, GLLD | none |
+| C1 group's year | no value moves | none | 601881, 000858, ZM 买入 -> 持有; DHR 持有 -> 卖出 |
+| A1b, U-US, R and F, one run (after49b_run1) | below | 57 in all: LYV 0.00 -> 0.16 (A1b); 600642 0.33 -> 0.72 (U-US); UTL 0.00 -> 0.24, D 0.12 -> 0.16 (R); VOD 0.08 -> 0.48, 00293 0.34 -> 1.01, 06666 0.28 -> 0.80, 00788 0.50 -> 1.06, 688122 0.02 -> 0.09 (F; the rest mostly small CN and HK companies, through the members' centres too) | NVDA 持有 -> 买入, 603766 -> 买入, 01530 -> 卖出, BABA and 06031 off 买入 |
+| IV_ERRORS remeasured | US DCF 51-200 and 201+, normal-year 51-200 now pass stage 40's limits | none | MCD 持有 -> 卖出 |
+
+(value over price; development and held companies.) Amendments, each written before the rerun:
+- **A1b** (Live Nation): its capital without goodwill is negative (customers' prepaid tickets), so A1 sent it to the
+  industry's 1.39, at which its 3.2% margin made growth destroy value. A business run on its customers' money needs
+  little capital: its own capital with goodwill (stage 47's measure) comes before the industry's.
+- **U-US** (600642, and Yangtze Power 卖出 on the live check): Hope and Bluefield set the US regime; China's
+  generators sell at benchmark tariffs (Yangtze Power's own record has new capital at 8% against 5.2%) and Hong
+  Kong's Scheme of Control permits a return on fixed assets, not a cost of capital. Their own record stands.
+- **R** (Unitil 0 with U): the floor from the record (stage 47) kept reinvesting 0.17bn a year against a 0.09bn NOPAT;
+  a regulated utility's spending enters its rate base and earns its cost, so counting the outflow without its return
+  was the error.
+- **F** (a fault in stage 47's floor, found reading 02189 and Vodafone, whose one-path DCF was above the price while the
+  mean over the comparable paths was near 0): the floor followed the year before's actual share, so a comparable
+  path's one-year rebound (02189's: four falling years, then +87%, 165% of revenue reinvested by the rule) held that
+  share for every later year. Written first as a cap at the record's start; that broke stage 47's sourced rule (a
+  sustained high-growth share persists after a slowdown: its test and the 585 company-years behind it), so before any
+  run it became a cap at the record's highest share. 02189 stays near 0 by its own record (66% of revenue reinvested
+  in 2024, no capital released in a slowdown).
+
+**A3 and A4: write-downs** (live; frozen sheets have no such lines). Smucker after A1: 9.58 against 135.16. Its
+trailing EBIT 818m, pretax 432m, net 236.9m (tax 45%), and a basis gap of 1.0bn held off every forecast year: the
+Hostess write-downs (961.7m in its quarter to 2026-01-31). sec.ttm read them as none (its later 10-Qs tag no zero, so
+no year-to-date period): fixed (sec.occurred), and the aggregate tag put first. A first reading, no tax shield on a
+write-down, was rejected on Smucker's own 10-K (it reconciles 65.3m of tax on the non-deductible part only): the
+write-down is tax-effected at the marginal rate, as adjusted figures do. Tax 45% -> 31%, the gap 1.0bn -> 0.28bn,
+value 9.58 -> 38.6 (A3); its margin history before each year's write-downs moved its 8-year median 12.3% -> 14.0%,
+value 38.6 -> 43.9 (A4); the report on the final code: 44.99 (range 15.42-67.58), 持有, confidence 中.
+
+What stays near zero on the bench (20 of 151 development companies below a tenth of the price, 27 before; 30 below a
+quarter, 39 before), each with its cause, none of this stage's rules:
+- loss-makers and the CN fast growers whose own record has new capital earning about its cost (300567, 688122,
+  301269, 688220: prices at 50-100 times earnings need a return the record doesn't show); the loss group's spread was
+  measured very wide in stage 49 and stays so;
+- debt close to the operations' value: Dominion (operations about 51bn against 54bn of debt, minority and preferred;
+  its existing capital earns about 5.3% after tax against a 7.4% cost at an equity beta of 1), Genesis Energy, CNH's
+  captive finance (stage 50 (b)'s question), China Southern's lease debt (its page: the price needs a 9.5% long-run
+  margin against our 3.5%), 601866 (a container lessor with 107bn of debt);
+- Farmer Mac (AGM), a lender typed as an operating company (margin 313%): a type fault, for the stage that owns the
+  type rules;
+- 02189 and 01735: their own records (above; a 1-2% margin at 50% growth).
+
+**After the stage review** (the amendments written in the shared notes as the final runs started; the bench rerun on
+the final code, values_after49b against values_after49b_prescope: nothing moved):
+- **U's scope**: Damodaran's two regulated industries, Utility (General) and Utility (Water), not his Utilities sector.
+  His Power (42 US companies) mixes rate-regulated utilities (Duke, Southern, Eversource) with merchant generators
+  (Constellation, NRG, Vistra, Talen, AES) and no free field tells them apart, so it keeps its own record. Dominion and
+  Unitil are Utility (General); the bench has no US Power company valued on the rule.
+- **sec.occurred's last quarter**: a fiscal year tagged without its nine months gives its last quarter as the year less
+  its tagged quarters, else the whole year (a write-down only the 10-K tags). The reading applies to every item stage
+  48 reads (gains, stakes' marks, restructuring, impairments): a gain tagged only in its quarter now counts too. Not
+  measured apart: the frozen sheets carry none of these lines.
+
+### (b) ADRs Damodaran lists only at home
+His company list (indname.xls, the version stored) carries 35,851 companies outside CN, HK and the US with their
+industry, sector and country; a US listing he doesn't classify takes the row whose name matches its own once legal
+suffixes, punctuation and SEC's state tags are dropped, unique, in its home country where Yahoo gives one (his SIC is
+Capital IQ's, not SEC's: a SIC test rejected 12 true matches and was dropped). 115 US listings matched; 101 checked
+by hand, none of those wrong; the other 14, and any listing whose home country Yahoo doesn't give, rest on the name
+being unique in his list. Novo Nordisk: Drugs (Pharmaceutical) for Denmark (it had taken the total market's inputs).
+
+### (c) The consensus's optimism and the year's check
+- CN, measured: FY2026 EPS forecasts of February-April 2026 (Eastmoney's report archive) against the consensus of
+  2026-12-07 (three quarters reported): median ln -0.087 (1,198 companies), mean -0.128, 69% cut; by analysts: five or
+  fewer -0.134, six to twelve -0.087, thirteen or more -0.059; later forecasts less (May-June -0.064, August-September
+  -0.018). The archive's older rows can't be dated to a fiscal year reliably (its EPS slots are relative to the day
+  it's read), so no earlier year was measured.
+- US, read at the source: Easton and Sommers (2007), I/B/E/S's first median consensus for year t+1 at least 14 days
+  after year t's announcement, 1993-2003: mean error -0.041 (2000) to -0.003 (2003) of price, -0.020 overall; the
+  implied return 2.84 points too high equal-weighted, 1.60 value-weighted; optimism falls with size.
+- HK: no study found; the dated archive starts 2026-10, so nothing measurable yet.
+- Chosen (written before running): read the base case's return against its group's (market.year: the value-weighted
+  median of the members' base case with the dividend, the group the value is read against). Rejected: lowering
+  growth by a measured average (US and HK have no measurement on our data; it leaves the spread of the bias).
+  Effect on the bench: 601881 and 000858 买入 -> 持有 (CN groups' years 18-33% against CN's ~6.5% required return),
+  ZM 买入 -> 持有, DHR 持有 -> 卖出; state "year" 7 -> 8 of 151. Limit: a company with fewer analysts than its
+  group carries more optimism than the group's.
+
+### (d) The dispersion, and whether stage 51 can rank Buys on it
+The error table (combine `relative`, development members; ln of the value over price against its group's centre;
+half-range in brackets, stage 40's measure):
+
+| market | DCF 1-50 | 51-200 | 201+ | loss |
+|---|---|---|---|---|
+| US, stage 49 | 0.85, yes (0.64) | 1.09, too wide (0.76) | 1.00, too wide (1.13) | 1.84, biased (1.13) |
+| US, 49b | 0.93, yes (0.41) | 0.98, yes (0.42) | 0.99, yes (0.58) | 2.09, biased (0.65) |
+| CN, stage 49 | 0.89, yes (0.41) | 1.31, biased (0.59) | 0.92, too wide (1.20) | 0.46, biased (8.55) |
+| CN, 49b | 1.12, yes (0.34) | 1.07, too wide (0.76) | 0.96, too wide (1.23) | 0.31, biased (16.5) |
+| HK, stage 49 | 0.95, yes (0.67) | 1.17, yes (0.55) | 0.71, biased (1.00) | 0.42, biased (17.5) |
+| HK, 49b | 1.00, yes (0.47) | 1.07, yes (0.47) | 0.74, biased (0.88) | 0.42, biased (16.8) |
+
+IV_ERRORS now passes the US's DCF 51-200 and 201+ and its normal-year DCF 51-200 (they widen no longer). Against how
+far the same members' prices moved in the year to the frozen day (every member, not only development ones; half the
+interquartile range of ln, the value against its group's centre and ln(1 + the 12-month return)):
+
+| market | DCF 1-50 | 51-200 | 201+ | loss | dividend model | excess return |
+|---|---|---|---|---|---|---|
+| US value | 0.31 | 0.46 | 0.48 | 0.93 | 0.17-0.19 | 0.08-0.18 |
+| US price | 0.13 | 0.14 | 0.14 | 0.17 | 0.09 | 0.08-0.10 |
+| CN value | 0.41 | 0.59 | 0.74 | 1.19 | 0.10 | 0.10 |
+| CN price | 0.14 | 0.22 | 0.20 | 0.18 | 0.05 | 0.10 |
+| HK value | 0.40 | 0.55 | 0.65 | 1.22 | 0.15 | 0.16 |
+| HK price | 0.21 | 0.22 | 0.23 | 0.34 | 0.16 | 0.13 |
+
+Share of DCF-valued members at twice or half their group's level: US 17-36%, CN 35-46%, HK 35-52% (loss groups
+62-70%). **Verdict: no, not for the DCF.** Its spread around its group is two to four times a year's price moves, and
+M1 found no closing of such gaps within a year, so ranking Buys by the size of the DCF's gap would rank mostly the
+model's error. The dividend and excess-return models' spreads are about a year's moves. What stage 51 must do: use the
+value as a test, not a ranking (the price at or below the value by its uncertainty level, as entry 51 already says,
+and the alarm's demotion kept), and rank the ten by the case's own measures (the moat and returns on capital, the
+balance sheet, the evidence of recovery), not by value over price. Written in PLAN entry 51.
+
+### (e) The untouched sample's US half, once, on the final code
+Stage 47's untouched sample (seed 47, drawn 2026-12-06, unopened until stage 49), its US half's sheets built
+2026-12-08 (`backtest.fresh build --seed 47`, 20 of 20) and valued once, offline, after every fix above
+(`backtest.fresh values --seed 47 --label after49b`); beside the bench's development companies on the same code.
+Value over price:
+
+| set | companies | valued | median | quartiles | below 0.1 | below 0.25 | over 3 | alarm | 买入 | 持有 | 卖出 | 不评级 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| untouched, US | 20 | 19 | 0.55 | 0.37-0.75 | 1 | 3 | 0 | 2 | 1 | 16 | 2 | 1 |
+| bench, US | 57 | 53 | 0.66 | 0.26-0.97 | 5 | 13 | 3 | 24 | 1 | 49 | 3 | 2 |
+| untouched, CN (check) | 20 | 20 | 1.12 | 0.29-1.63 | 2 | 5 | 1 | 13 | 0 | 20 | 0 | 0 |
+| untouched, HK (check) | 20 | 20 | 1.90 | 1.15-4.11 | 0 | 1 | 7 | 11 | 0 | 20 | 0 | 0 |
+| bench, CN | 48 | 45 | 0.95 | 0.25-1.56 | 10 | 11 | 7 | 25 | 2 | 43 | 0 | 2 |
+| bench, HK | 46 | 44 | 1.31 | 0.76-2.56 | 5 | 6 | 7 | 21 | 1 | 42 | 1 | 2 |
+
+(CN and HK were valued on stage 49's code before; their rows here are a check, not this test.) The US half: 买入 Ares
+Management; 卖出 Hilton (0.34) and Public Storage (0.53, its dividend model); the one value below a tenth, SiTime
+(0.009), is a cyclical whose normal year reads its own record, losses in 6 of 8 years (2023-2025 among them): a
+stated cause, held at 持有 by the alarm. The US values sit lower against the price than the bench's (0.55 against
+0.66, a narrower spread, fewer alarms): the US DCF's known level, which stage 49 reads against the group's centre.
+
+**A fault it showed, fixed and labelled (the test not rerun):** Exxon was typed pre-revenue (不评级, "no revenue").
+It re-registered as a holding company in 2026 (ExxonMobil Holdings, a new SEC registration; the old one filed its
+delisting 2026-07-02): SEC's file under the new one held one 10-Q (98 concepts, no annual report) and Yahoo's trailing
+year its profit (operating income 48bn) without a revenue line. Fixed: an operating profit with no revenue is revenue
+unknown, not none: 不评级 for the missing revenue (facts.unavailable), the type's tests not run; and sec.complete adds
+the newest annual report when a filer's file holds 10-Qs only (Exxon's new registration has none yet). Its report
+on the fixed code: 不评级, "缺少估值所需的12个月收入". Not fixed: its history under the old registration (free data
+doesn't link the two; a hand-made map would be a per-company assumption).
+
+### The held-out and fresh checks (stage 49's code against this stage's)
+`values --heldout` and `backtest.fresh values` (stage 42b's 60), labelled checks, not tests of this stage:
+
+| set | market | median value/price, 49 -> 49b | below 1/3 | 买入 | 卖出 | alarm |
+|---|---|---|---|---|---|---|
+| held-out | CN | 0.80 -> 1.03 | 0.24 -> 0.14 | 3 -> 1 | 0 -> 0 | 12 -> 10 |
+| held-out | HK | 0.86 -> 1.08 | 0.30 -> 0.14 | 1 -> 0 | 0 -> 2 | 9 -> 9 |
+| held-out | US | 0.65 -> 0.75 | 0.21 -> 0.16 | 1 -> 1 | 0 -> 0 | 10 -> 12 |
+| fresh 42b | CN | 0.74 -> 1.28 | 0.10 -> 0.05 | 2 -> 1 | 0 -> 0 | 9 -> 9 |
+| fresh 42b | HK | 1.47 -> 2.17 | 0.32 -> 0.26 | 1 -> 1 | 0 -> 0 | 14 -> 13 |
+| fresh 42b | US | 0.36 -> 0.53 | 0.50 -> 0.28 | 2 -> 0 | 0 -> 3 | 9 -> 7 |
+
+Ratings moved: held-out 603658, 601166, MSFT, 02388 off 买入 (the year against its group, C1), APH to 买入, 00270
+and 03692 to 卖出; fresh 601169, SWKS, EXPD off 买入 (C1), GE Vernova to 卖出 (its year against its group), and
+PSEG and Con Edison to 卖出: regulated utilities (Utility (General)) whose value went from near zero (0.01 and 0.12,
+held at 持有 by the alarm) to 19.94 and 37.49 against 76.56 and 119.38. What remains is the cost of capital at an
+equity beta of 1 (PLAN "The company's own risk"), above what their existing assets earn: open, not this stage's.
+
+### Spot pages (page 1 read; reports/2026-12-08, final code)
+NVO 51.02 against 40.91, 持有 (alarm: 2.4x its group; now Drugs (Pharmaceutical)); LLY 266.58 against 1,428.54, 持有
+(alarm); NVDA 212.77 against 130.87, 持有 暂定 (its NT 10-Q of 2026-12-04: no 买入 until filed, stage 46's rule);
+ZTS 62.85 against 83.32, 持有, confidence 高; SJM 44.99 against 135.16, 持有; D 7.06 against 68.82, 持有 (alarm;
+page 1 now names the margin and the return the price implies, 3.0% against 9.7%, not a growth figure: the reverse
+solve had found +57.6% a year from the unpaid first year, fixed); 600029 0.00 against 5.06, 持有 (alarm; the price
+needs a 9.5% long-run margin against 3.5%); 00002 33.45 against 79.55, 持有. A fault seen, not this stage's: CLP's
+risk paragraph repeats a fact phrase inside DeepSeek's sentence ("同类公司里只有现价对增长的要求很高（同类公司里 1%
+做到过）做到过"): the words' fact-key fill, for the stage that owns the words.

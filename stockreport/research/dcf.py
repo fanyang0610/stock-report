@@ -32,7 +32,7 @@ def steps(start: float, end: float) -> list[float]:
 
 def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[float], sales_to_capital: list[float],
          cost: list[float], g_term: float, wacc_term: float, ronic: list[float], tax_term: float, nol: float = 0.0,
-         earned: list[tuple[float, float]] | None = None, floor: tuple[float, float] | None = None) -> dict:
+         earned: list[tuple[float, float]] | None = None, floor: tuple | None = None) -> dict:
     """Value of the operating assets: ten years of free cash flow to the firm, then the stable period growing at
     g_term (terminal). Reinvestment is next year's revenue change over the sales-to-capital ratio (one year's lag,
     Ginzu's default); in the stable period it is g / the return on new capital of NOPAT: `ronic` for the years excess
@@ -41,7 +41,10 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
     year (a cyclical's consensus years: their income above or below normal is residual income, Damodaran's
     normalization; the reinvestment and the later years follow the normal path, so a price-driven peak takes no
     capital it won't keep). `floor` (start, drop): the reinvestment's share of revenue falls by at most `drop` a year
-    from `start` (stage 47: a slowdown releases capital only as far as the company's own record shows; value.released);
+    from `start` (stage 47: a slowdown releases capital only as far as the company's own record shows; value.released),
+    and, given a third figure, never from above the highest share its record shows (stage 49b: 02189's comparable path
+    rebounds 87% after four falling years, reinvesting 165% of revenue by the rule that year, and the floor had held that
+    share for every year after);
     `rule`: the sales-to-capital rule's reinvestment beside it."""
     rev = [revenue0]
     for g in growth:
@@ -57,7 +60,7 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
     reinvest, prev = list(rule), floor[0] if floor else None
     for t in range(YEARS if floor else 0):
         reinvest[t] = max(rule[t], (prev - floor[1]) * rev[t + 1])
-        prev = reinvest[t] / rev[t + 1] if rev[t + 1] > 0 else prev
+        prev = min(reinvest[t] / rev[t + 1], floor[2] if len(floor) > 2 else math.inf) if rev[t + 1] > 0 else prev
     shown = rev[1:]
     for t, (r, e) in enumerate(earned or []):
         shown[t], ebit[t], nopat[t] = r, e, e if e <= 0 else e * (1 - tax[t])

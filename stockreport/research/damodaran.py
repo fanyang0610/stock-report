@@ -2,12 +2,14 @@
 after each January and July update: country equity risk premiums; per region (US, China, Global) each industry's beta,
 unlevered beta, debt to equity, tax rate, margins, sales to invested capital, cost of equity and of capital; the
 interest-cover -> rating -> default-spread tables; and his own classification of every listed company into those
-industries (indname.xls, 22 MB, kept only for CN, HK and US listings), so no industry map is typed by hand. And, each
+industries (indname.xls, 22 MB, kept by code for CN, HK and US listings and by name for the rest, whose home lines
+ADRs match: stage 49b), so no industry map is typed by hand. And, each
 month, the market premium on his home page (premium, stage 39), which the tables carry only as of January."""
 
 import logging
 import re
 from datetime import date, datetime
+from functools import lru_cache
 
 import pandas as pd
 import xlrd
@@ -103,21 +105,61 @@ def code_of(ticker: str) -> tuple[str, str] | None:
     return market, symbol.zfill(5) if market == "hk" else symbol
 
 
-def companies(content: bytes) -> pd.DataFrame:
-    s, rows = book(content).sheet_by_name("By company name"), []
+def companies(content: bytes) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """His CN, HK and US listings by code; and every other listing by its name's key (abroad: the home lines of the ADRs
+    he lists only at home, stage 49b)."""
+    s, rows, other = book(content).sheet_by_name("By company name"), [], []
     for r in range(1, s.nrows):
         name, ticker, industry, sector, _, country, _, sub = s.row_values(r)[:8]
+        row = {"industry": industry, "sector": sector, "country": country, "region": sub}
         if found := code_of(str(ticker)):
-            rows.append({"market": found[0], "code": found[1], "industry": industry, "sector": sector,
-                         "country": country, "region": sub})
-    return pd.DataFrame(rows).drop_duplicates(["market", "code"])
+            rows.append({"market": found[0], "code": found[1]} | row)
+        elif key := name_key(re.sub(r"\s*\([^()]*:[^()]*\)\s*$", "", str(name))):  # "Novo Nordisk A/S (CPSE:NOVO B)"
+            other.append({"key": key} | row)
+    return pd.DataFrame(rows).drop_duplicates(["market", "code"]), pd.DataFrame(other)
+
+
+LEGAL = {"a", "s", "as", "ag", "plc", "ltd", "limited", "co", "company", "corp", "corporation", "inc", "incorporated",
+         "sa", "nv", "n", "v", "se", "spa", "ab", "asa", "oyj", "the", "kk", "tbk", "pt", "bhd", "berhad", "adr", "ads",
+         "sponsored", "cv", "sab", "de", "kgaa", "publ"}  # legal forms and ADR words, dropped from a name's key
+
+
+def name_key(name: str) -> str:
+    """A company name without case, punctuation and legal forms: SEC's "NOVO NORDISK A S" and Damodaran's "Novo Nordisk
+    A/S" are both "novo nordisk"; "Taiwan Semiconductor Manufacturing Co Ltd" and "... Company Limited" one key."""
+    name = re.sub(r"\s*/[a-z ]*/?\s*$", "", name.lower())  # SEC's state or country tag: "BANK OF MONTREAL /CAN/"
+    words = re.sub(r"[^a-z0-9 ]", " ", name.replace(".", "").replace("&", " and ")).split()  # p.l.c., N.V.
+    return " ".join(w for w in words if w not in LEGAL)
+
+
+@lru_cache(maxsize=1)
+def abroad_table(stamp: float) -> pd.DataFrame:  # read once per version of the file (a market's members ask ~160 times)
+    return load("abroad")
+
+
+def industry_abroad(name: str | None, home: str | None) -> dict:
+    """For a US listing he doesn't classify (an ADR he lists only at home: Novo Nordisk under CPSE:NOVO B): the industry of
+    his one listing outside CN, HK and the US with the same name key, in its home country when that is known. {} when
+    none or several match. Checked on the 2026-12-07 US snapshot: 101 of the members he doesn't classify match, each its
+    own home line read by hand (Novo, Toyota, Shell, SAP, HDFC Bank ...); none matches twice. His SIC codes are Capital
+    IQ's, not SEC's (Shell: 2911 against SEC's 1311), so they don't confirm a match."""
+    if not name or not (key := name_key(name)) or not (FOLDER / "abroad.csv.gz").exists():
+        return {}
+    t = abroad_table((FOLDER / "abroad.csv.gz").stat().st_mtime)
+    t = t[t["key"] == key]
+    if home:
+        t = t[t["country"] == home]
+    if len(t) != 1:
+        return {}
+    row = t.iloc[0]
+    return industry_row(row["industry"], row["sector"], row["region"]) | {"country": row["country"], "abroad": True}
 
 
 def update(today: date | None = None) -> bool:
     """Download and parse everything when the stored set predates the latest refresh point. True when refreshed."""
     today = today or date.today()
     stamp = FOLDER / "fetched.txt"
-    if stamp.exists() and date.fromisoformat(stamp.read_text().strip()) >= due(today):
+    if stamp.exists() and date.fromisoformat(stamp.read_text().strip()) >= due(today) and (FOLDER / "abroad.csv.gz").exists():
         return False
     http = Http(min_interval=1.0, timeout=120, headers={"User-Agent": "Mozilla/5.0"})
     FOLDER.mkdir(parents=True, exist_ok=True)
@@ -131,7 +173,9 @@ def update(today: date | None = None) -> bool:
         for p in parts[1:]:
             merged = merged.merge(p, on="industry", how="outer")
         write(merged, FOLDER / f"industries_{region}.csv.gz")
-    write(companies(get("indname.xls")), FOLDER / "companies.csv.gz")
+    here, abroad = companies(get("indname.xls"))
+    write(here, FOLDER / "companies.csv.gz")
+    write(abroad, FOLDER / "abroad.csv.gz")
     stamp.write_text(today.isoformat())
     log.info("damodaran datasets refreshed")
     return True

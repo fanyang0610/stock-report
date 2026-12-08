@@ -210,7 +210,9 @@ def cash_notes(d: dict | None) -> list[str]:
     rule = (f"营收放缓时投入按公司自己过去 5 年的记录才减少：再投资占营收的比例从近 3 年的 {pct(x['start'])} 起，每年最多降 {pct(x['drop'])}"
             f"（{'它在增速放缓的年份里降得最多的一年' if x['slowdowns'] else '过去 5 年没有放缓的年份，取它降得最多的一年'}）") if x else \
         "公司的投入资本记录不足 5 年，再投资只按销售/资本比"
-    return [f"从利润到现金：厂房和设备、营运资本、收购的业务都计入投入资本，再投资 = 下一年营收的增加 ÷ 销售/资本比（{d['sales_to_capital']:.2f}）；{rule}。"
+    how = ("公用事业的新投入按监管允许的回报、即资本成本计算销售/资本比" if str(d.get("s2c_source", "")).startswith("regulated")
+           else "厂房和设备、营运资本和收购来的资产计入投入资本，收购商誉不计入（预测的增长来自现有业务，不含未宣布的收购）")
+    return [f"从利润到现金：{how}，再投资 = 下一年营收的增加 ÷ 销售/资本比（{d['sales_to_capital']:.2f}）；{rule}。"
             "研发、一次买下的在研项目（买下时即费用化）和股权激励都已在营业利润里扣除（按财报口径，一致预期按最近 12 个月的口径差还原），"
             "所以不重复计算，也不再扣一次股权激励的摊薄。"]
 
@@ -257,8 +259,10 @@ def rating_why(v: dict) -> str | None:
         return (f"按内在价值（对照大盘）是{v['first']}，但差距超出一年里股价几乎不会有的幅度（见页首警报），12 个月基准情形"
                 "按同一张表给不出同样的评级，所以持有")
     if v.get("state") == "year":
+        bar = (f"同组公司基准情形的中位水平 {pct(v['group_year'], True)}（分析师的一致预期普遍偏乐观，和同组比抵消共同的部分）"
+               if v.get("group_year") is not None else f"大盘的要求回报 {pct(v['market_return'])}")
         return (f"按内在价值（对照大盘）是{v['first']}，但 12 个月基准情形的预期回报 {pct(v['expected_return'], True)}（含股息）"
-                f"{'低于' if v['first'] == '买入' else '高于'}大盘的要求回报 {pct(v['market_return'])}：持有的这一年里方向相反，所以持有")
+                f"{'低于' if v['first'] == '买入' else '高于'}{bar}：持有的这一年里方向相反，所以持有")
     head, width = f"现价是内在价值（对照大盘）的 {r:.2f} 倍", LEVEL[u["level"]]
     if v["rating"] == "买入":
         return f"{head}，低于买入线 {u['buy']:.2f} 倍（价值区间{width}）"
@@ -342,6 +346,9 @@ def assumes_line(v: dict) -> str | None:
         return (f"现价假设：未来 5 年营收每年 {pct(rv['implied_growth_5y'], True)}（我们预测 {pct(v.get('forecast_growth_5y'), True)}"
                 + (f"；规模和增速相近的公司里做到的占 {pct(share, digits=0)}" if share is not None else "") + "），其余假设不变；"
                 f"换个角度，现价对应的年回报 {pct(rv['implied_return']) if rv.get('implied_return') is not None else '低于 1%'}，要求回报 {pct(k['cost_equity'])}")
+    if main in ("dcf", "dcf_normal") and (rv.get("note") or "").startswith("a regulated utility"):
+        return (f"现价假设：现价对应的年回报 {pct(rv['implied_return']) if rv.get('implied_return') is not None else '低于 1%'}，"
+                f"要求回报 {pct(k['cost_equity'])}（受监管的公用事业，新投入只赚资本成本，增长快慢不改变价值，分歧在回报率）")
     if rv.get("implied_roe") is not None:
         return f"现价假设：长期 ROE {pct(rv['implied_roe'])}（按我们的股权成本 {pct(k['cost_equity'])}；明年的一致预期 {pct(rv.get('roe_next'))}）"
     if rv.get("implied_dividend_growth_5y") is not None:

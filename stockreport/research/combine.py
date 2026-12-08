@@ -29,7 +29,8 @@ TAPER = {"cn": 0.05, "hk": 0.06, "us": 0.09}  # the operating margin from which 
 # `relative`; BACKTEST.md section 49). Only the groups that passed are listed: any other, thin ones included, widens.
 IV_ERRORS = {"cn|dcf": {"1-50": True}, "cn|pb_roe": {"1-50": True},
              "hk|dcf": {"1-50": True, "51-200": True}, "hk|excess_return": {"1-50": True},
-             "us|dcf": {"1-50": True}, "us|ddm": {"201+": True}, "us|excess_return": {"1-50": True, "51-200": True}}
+             "us|dcf": {"1-50": True, "51-200": True, "201+": True}, "us|dcf_normal": {"51-200": True}, "us|ddm": {"201+": True},
+             "us|excess_return": {"1-50": True, "51-200": True}}  # stage 49b: the US's DCF 51-200 and 201+ and normal-year 51-200 pass
 
 
 def size(group: str | None) -> str | None:

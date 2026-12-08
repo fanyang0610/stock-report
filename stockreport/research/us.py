@@ -17,7 +17,11 @@ from stockreport.config import ROOT
 from stockreport.fetch import Http, sec
 from stockreport.research import STATEMENT, num
 
+IMPAIRMENTS = ["AssetImpairmentCharges", "GoodwillImpairmentLoss", "ImpairmentOfIntangibleAssetsExcludingGoodwill",
+               "ImpairmentOfLongLivedAssetsHeldForUse"]  # write-downs, the aggregate first (Smucker's 961.7m: goodwill
+# 507.5m and indefinite-lived brands 454.2m, the latter under a tag of its own); a year's tagged in its 10-K
 EXTRA = {  # key -> (us-gaap concepts, ifrs-full concepts); a (total, part) pair stands for total - part
+    "impairments": (IMPAIRMENTS, []),
     "cogs": (sec.DURATION["cost"], ["CostOfSales"]),
     "sga": (["SellingGeneralAndAdministrativeExpense"], ["SellingGeneralAndAdministrativeExpense"]),
     "rd": (["ResearchAndDevelopmentExpense"], ["ResearchAndDevelopmentExpense"]),
@@ -79,8 +83,7 @@ UNUSUAL = {  # the items a 10-Q/10-K tags apart (stage 48, oneoff.py), trailing 
     "marks_private": ["EquitySecuritiesWithoutReadilyDeterminableFairValueUpwardPriceAdjustmentAnnualAmount"],  # unlisted
     # stakes written up on a priced round (Amazon's in Anthropic: $63bn over the year to 2026-09)
     "restructuring": ["RestructuringCharges", "RestructuringCosts"],
-    "impairments": ["GoodwillImpairmentLoss", "ImpairmentOfIntangibleAssetsExcludingGoodwill", "AssetImpairmentCharges",
-                    "ImpairmentOfLongLivedAssetsHeldForUse"],
+    "impairments": IMPAIRMENTS,
 }
 
 
@@ -150,7 +153,7 @@ def latest(code: str, payload: dict, today: date) -> dict:
         ("pretax", EXTRA["pretax"][0]), ("interest", EXTRA["interest"][0]), ("da", EXTRA["da"][0]),
         ("capex", sec.TAXONOMIES["us-gaap"][0]["capex"]), ("op_income", sec.TAXONOMIES["us-gaap"][0]["op_income"]))}
     get = lambda names: sec.values(gaap, names)
-    unusual = {k: sec.ttm(get(names), f["period"]) for k, names in UNUSUAL.items()}  # stage 48 (oneoff.py)
+    unusual = {k: sec.occurred(get(names), f["period"]) for k, names in UNUSUAL.items()}  # stage 48 (oneoff.py)
     extra["unusual"] = {k: v for k, v in unusual.items() if v}
     so_far = sec.year_to_date(sec.revenue(get, sec.DURATION["revenue"], sec.CHECKS["us-gaap"]), f["period"])
     progress = so_far and {"period": f["period"], "ni": None} | so_far  # the consensus's basis is the source's quarters

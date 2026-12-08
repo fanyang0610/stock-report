@@ -10,11 +10,12 @@
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
 
 - **Stages 46-54 (the fix plan from the method review of 2026-12-06): adopted 2026-12-06 and revised the same day
-  after a second review of the plan; stage 46 done and merged into main 2026-12-06, stages 47, 48 and 49 done 2026-12-07 (on their branch, not
-  merged).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
+  after a second review of the plan; stage 46 done and merged into main 2026-12-06, stages 47, 48 and 49 done 2026-12-07 and 49b 2026-12-08 (on
+  their branch, not merged; 49b inserted 2026-12-08 for stage 49's open valuation faults and the clean out-of-sample
+  test), the merge point of 47-49b.** The review is docs/reviews/REVIEW-2026-12-06.md (findings
   R1-R12 on research valuation, S1-S6 on the screening). The stages, their models and efforts, and what the revision
   changed are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in each market. Stages 51-52 change the lists; until they are merged the lists stay Buy 20 / Hold 10 / Sell 10. Stage 46
-  is a merge point; 47-49 are merged together, then 50-53, then 54.
+  is a merge point; 47-49b are merged together, then 50-53, then 54.
 
 - **Stage 46: alarms, 暂定 on every path, the latest results, late filings, the research record (R8, R10, R11),
   2026-12-06.** No valuation method and no list changed. What a research report says now: a target twice the price or
@@ -99,6 +100,29 @@
   lists only at home, the alarm on about half the companies, the consensus's optimism in the year's check (it holds a
   卖出 more often than a 买入), and whether the value against its group predicts the year (the research record will
   tell).
+
+- **Stage 49b: the valuation's open faults; the clean out-of-sample test (R1, R3, R8), 2026-12-08.** On the branch
+  with stages 46-49, not merged. The DCF's own sales to capital and its reinvestment floor read capital without
+  acquired goodwill (Damodaran 2007, read at the source), else with it, before the industry's; a US utility in
+  Damodaran's two regulated industries earns its cost on new capital (Hope, Bluefield) and takes no floor; a US filer's tagged write-downs are added back after the
+  marginal tax wherever a recurring rate is read (tax, interest cover, the consensus's basis gap, each history year's
+  margin); an ADR Damodaran lists only at home takes his home row; the year's check reads the base case against its
+  group's, so the consensus's shared optimism (measured in CN: -8.7% over the year; Easton and Sommers in the US)
+  cancels; and a fault in stage 47's floor (a path's one-year rebound held for every later year) is fixed. The bench:
+  values below a tenth of the price 27 -> 20 of 151, the alarm 44 -> 35; ratings 买入 4, 卖出 4, 持有 134, 不评级 6;
+  the US's DCF groups now pass stage 40's limits. Smucker on the bench 0.24 -> 11.70 (its frozen sheet has no
+  write-down lines), its live report 44.99 against 135.16; Novo its own industry; Dominion 7.06 with its cause on page 1
+  (its debt and a cost of capital above what its assets earn). (d): the DCF's spread around its group is two to four
+  times a year's price moves, so stage 51 ranks Buys by the case's own measures and uses the value as a test (entry
+  51). (e), the untouched sample's US half, run once on the final code: 19 of 20 valued, median value 0.55 of the
+  price (the bench's US 0.66), one below a tenth (SiTime: losses in 6 of its 8 years, held by the alarm), the alarm on
+  2 (the bench 24 of 57); 买入 1, 持有 16, 卖出 2, 不评级 1. That one was a fault, fixed and labelled, not rerun: Exxon
+  typed as having no revenue (it re-registered as a holding company in 2026; SEC's file under the new registration has
+  one 10-Q and Yahoo's trailing year no revenue line), now 不评级 for the missing revenue. Open: a US utility's cost of
+  capital at an equity beta of 1 (the price implies 3% for Dominion; on the fresh check PSEG and Con Edison, out of the
+  near-zero alarm, now rate 卖出 at a quarter to a third of their price); Exxon's history under its old registration
+  (free data doesn't link the two); Farmer Mac typed as an operating company; CLP's risk words repeating a fact phrase;
+  the moat's return series still carries goodwill.
 
 - **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** All are on main
   (43-45 merged 2026-12-06, with data/history/expect.json and the stage 43-44 backtest files; the files they replaced
@@ -2275,7 +2299,11 @@ and since stage 20 a US issuer's other share class under its SEC CIK, Berkshire'
 industry a majority of its market's classified members sharing its snapshot industry carry, at least 5 of them: HSBC
 and Standard Chartered, 8 of HK's 8 综合性银行 he classifies, Bank (Money Center), where they had been typed loss-makers;
 TSMC Semiconductor, 21 of 24; Novo Nordisk Drugs (Pharmaceutical), 10 of 19; Alibaba and ASML have no majority, the
-total market's figures as before), so the industry's beta, margins and sales-to-capital need no hand-made map
+total market's figures as before; since stage 49b a US listing he classifies only at home, the ADR of a foreign issuer,
+takes his home row whose name matches its own once legal suffixes are dropped, unique and in its home country where
+known: Novo Nordisk his Drugs (Pharmaceutical) row for Denmark, 115 US listings matched, 101 of them checked by hand,
+none of those wrong, the other 14 resting on the name being unique; where the listing's home country isn't known the
+match rests on uniqueness alone; damodaran.industry_abroad), so the industry's beta, margins and sales-to-capital need no hand-made map
 (his China region holds the HK-listed Chinese companies; a regional average over fewer than 10 firms gives way to the
 global one: China's REITs have none). The CSI 300 fund (510300) is CN's index for beta and relative returns (Yahoo's
 index bars have no volume).
@@ -2322,7 +2350,9 @@ carriers aren't Damodaran's insurers; Berkshire, Manulife, Sun Life, Prudential 
 RenaissanceRe are now insurers, the five health insurers keep a DCF); pre-revenue: no revenue, or operating costs over twice the revenue (stage 24: HKEX's "-B" (chapter 18A biotech) and STAR's
 "-U" labelled a company pre-revenue by name alone, so a labelled company with revenue and a profit was 不评级 though its
 accounts value it, the 2026-11-22 snapshot's eight "-B" names with revenue; the label now types nothing, and page 1 of a labelled
-company that is rated says its pipeline isn't valued); loss-making: an operating loss (operating profit as "Valuation
+company that is rated says its pipeline isn't valued; since stage 49b an operating profit with no revenue in the sources
+is revenue unknown, not none: 不评级 for the missing revenue (facts.unavailable), not pre-revenue: Exxon, re-registered
+as a holding company, had one 10-Q under its new SEC registration and a Yahoo trailing year without revenue); loss-making: an operating loss (operating profit as "Valuation
 and target price" defines it per market) over the last twelve months, unless the cyclical test below holds and the 10-year average
 margin is positive (stage 24: Micron's FY2023 loss followed $9.7bn of operating income, its normal year is the cycle's;
 a cyclical at its trough was given the loss-maker's mature-peer margin by year 5 and its own sales to capital, which a
@@ -2499,6 +2529,54 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     today's invested capital plus the reinvestment of years 1-9) beside the cost of capital and the industry's
     (Damodaran's pre-tax operating margin x sales to capital, after the marginal tax): the Ginzu's consistency check
     (rating.year10_return).
+  - Since stage 49b (BACKTEST.md section 49b; Damodaran, "Return on Capital (ROC), ROIC and ROE: Measurement and
+    Implications", 2007, pp. 40-45 and 43, read at the source):
+    - **Organic capital** (value.organic): the company's own sales to capital and the reinvestment floor's net
+      investment read invested capital less acquired goodwill. Goodwill pays for an acquired firm's growth assets and
+      the premium paid; "a company cannot be asked to generate a return on investments it has not thought about yet",
+      and the explicit years' growth is the consensus's, the business it has, with no unannounced deal. Smucker's
+      0.64 with Hostess's goodwill is 1.24 without, Global Payments' 0.22 is 0.78. Where capital without goodwill isn't
+      positive in 3 of 5 years, the capital with it (stage 47's), then the industry's: a business run on its
+      customers' money needs little capital (Live Nation's prepaid tickets: the industry's 1.39 at its 3% margin made
+      growth destroy value). Limit: CN and HK members' capital (the members' table) has no goodwill line, so theirs
+      is as before; the moat's return series keeps goodwill (Damodaran: practitioners net all of it or none; not
+      changed, nothing on the bench asked for it).
+    - **A US utility's new capital earns its cost** (value.regulated): for Damodaran's two regulated industries in the
+      US, Utility (General) and Utility (Water), the sales to capital at which margin x sales to capital x (1 - tax) = WACC, at the path's long-run margin.
+      Rate-of-return regulation sets the allowed return at the cost of capital (Bluefield 1923, Hope Natural Gas
+      1944), so growth neither adds value nor destroys it; Dominion's own 0.225 at a 23.5% margin gave new capital 4.2%
+      against a 7.2% cost. US only: China's generators sell at benchmark tariffs, not an allowed return (Yangtze
+      Power's own record, new capital at 8% against 5.2%, stands), and Hong Kong's Scheme of Control permits a return
+      on fixed assets that isn't a cost of capital. Not his Power industry: it mixes rate-regulated utilities (Duke,
+      Southern, Eversource) with merchant generators (Constellation, NRG, Vistra, Talen) whose prices are the market's,
+      and free data has no field that tells them apart, so its 42 US companies keep their own record (the stage review's
+      finding: the sector-wide rule gave merchant generators a regulated return). Its DCF takes no reinvestment floor: the capital it spends enters
+      the rate base and earns its cost, so the floor counted an outflow without its return (Unitil: 0.17bn a year
+      against a 0.09bn NOPAT, its value 0, then 13.5 against 55.25). What stays: at a cost of capital with an equity
+      beta of 1 (above) a utility's existing assets earn less than they cost, and its debt is close to its operations'
+      value, so the equity is a thin remainder (Dominion: operations about 51bn against 54bn of debt, minority and
+      preferred, plus 9.7bn of stakes; 内在价值 about a sixth of the price); the alarm holds it and page 1 names the
+      assumption in dispute (the price's cost of capital, its dividend model near the price).
+    - **The reinvestment floor never rises above the record's highest share** (dcf.fcff): stage 47's floor follows
+      the year before's share down by at most the record's largest fall; on a comparable company's path a one-year
+      rebound (02189's: four falling years, then +87%, 165% of revenue reinvested by the rule) had set it for every
+      later year, and the mean over the paths fell to a thirtieth of the company's own path. Sustained growth within
+      the record's range keeps stage 47's behaviour.
+    - **Write-downs don't recur** (forecasts.written_down, sec.occurred): a US filer's tagged impairments of the
+      trailing twelve months are added back, after tax at the marginal rate as adjusted figures take them out,
+      wherever a recurring rate is read from the trailing year: the effective tax rate, the interest cover and the
+      consensus's basis gap; and each history year's operating profit is before that year's tagged write-downs
+      (sheet.history: the margin and the return on capital). Damodaran (p. 43): operating income before goodwill
+      write-offs. Smucker's Hostess write-downs (961.7m in its quarter to 2026-01-31, tagged once, no zero after) had
+      made its tax 45%, held 1.0bn a year off every forecast year's profit and put three write-down years in its
+      8-year median margin: its value went 9.58 to 43.9 (price 135.16), its margin target 12.3% to 14.0%. An item a
+      filer tags only when it occurs is the sum of the year's tagged quarters, a fiscal year's last quarter being the
+      year less its first nine months (their tagged figure, else their tagged quarters, else none: a write-down only the
+      10-K tags) (it had read as none). This reading applies to every item stage 48 reads (us.UNUSUAL: gains, stakes'
+      marks, restructuring, impairments), so a gain tagged only in its quarter now counts too; not measured apart on
+      the bench (the bench's change is the stage's whole). Limits: US only
+      (CN's consensus is on the reported basis and 扣非 is its own measure of one-offs; HK has no tags); restructuring
+      isn't added back (it recurs at many companies); a divestiture's loss stays (Smucker's 2023).
   - Results released after the fact sheet's figures (judge.release): a results filing (an 8-K item 2.02, 10-Q, 10-K,
     a periodic report, 业绩预告 or 快报, 業績公佈; a results meeting's notice, a board meeting's date or a dividend
     excluded, and HK's 年報 and 中期報告, documents that follow the period's results announcement) dated after the
@@ -3074,18 +3152,27 @@ section 49). Stages 39-48's rules it replaced, word for word: docs/archive/METHO
   companies 卖出 on a DCF of a fifth of the price or less (Smucker's at 1/85) and one 买入 whose own year falls 40%
   (BACKTEST.md 49). The base case doesn't set a rating; it only has to agree. The street's target is shown beside it
   and triggers nothing.
-- **The year's own figures** (the fifth amendment, from the stage review): outside the alarm too, a 买入 stands only
-  where the 12-month base case's expected return (with the dividend) is at least the market's required return (the
-  cost of equity at the market's premium, beside it on page 1), and a 卖出 only where it is at most that; else 持有
-  (state "year"), and page 1 says both figures. Why: the rating's horizon is the year held (entry 49 (c)) and the Goal
+- **The year's own figures** (the fifth amendment, from the stage review; its bar since stage 49b): outside the alarm
+  too, a 买入 stands only where the 12-month base case's expected return (with the dividend) is at least its group's
+  (the value-weighted median of the same figure over the members of the group its value is read against: market.year),
+  and a 卖出 only where it is at most that; else 持有 (state "year"), and page 1 says both figures. A group with fewer
+  than ten base cases reads the market's required return, as before. Why: the rating's horizon is the year held (entry 49 (c)) and the Goal
   is the index fund, whose expected return is that required return; the value against its group is a long-run case
   that M1 found no closing of within a year, so a rating whose own year points the other way contradicts itself on the
   year the reader holds (the bench before it: Amazon 卖出 beside +39%, Palantir +64%, 东方甄选 +80%; KMB, SOBO and
   Tencent 买入 beside less than the market's return). The threshold is the required return already on the page, not a
   figure set on the bench. Under the alarm judge.follow is stricter and stays; no target (an asset holder): the rating
-  stands. Known bias: the consensus's next-year growth is optimistic, most in CN (the bench's medians of the base case
-  over price: CN 1.31, HK 1.26, US 1.08), so the check holds a 卖出 more often than a 买入; reading the year against its
-  group's base case is the alternative, if the research record shows the bias costs.
+  stands. Why the group's (stage 49b (c)): the consensus's next-year growth is optimistic, most in CN, so against the
+  required return the check held a 卖出 far more often than a 买入 (the bench's medians of the base case over price: CN
+  1.31, HK 1.26, US 1.08). Measured: CN's FY2026 EPS forecasts of February-April 2026 (Eastmoney's report archive)
+  against the consensus of 2026-12-07, after three quarters reported: median ln -0.087 (1,198 companies, 69% cut),
+  -0.134 at five analysts or fewer, -0.059 at thirteen or more; the US: Easton and Sommers (2007, read at the source),
+  I/B/E/S one-year-ahead consensus 1993-2003, a mean error of -2.0% of price and an implied return 2.84 points too
+  high (1.60 value-weighted), less in larger firms; HK: no study found, nothing measurable on our data (the dated
+  archive starts 2026-10). Against its group's base case the shared optimism cancels whatever its size, in the markets
+  where it can't be measured too; a level correction by a measured average (the alternative, rejected before running)
+  would leave its spread across companies and rest on 1993-2003 for the US. Limit: a company followed by fewer
+  analysts than its group carries more optimism than the group's (CN's -0.134 against -0.059).
 - **What the bench can't show** (the stage review's): the centre reads prices (its members' values over their own
   prices), so the rating is relative by design: it never calls a group dear, and a stock valued like its group comes
   out at its price. The amendments that set the centre and the year's check were each prompted by the development
@@ -4191,7 +4278,7 @@ How they run (as stages 32-45's "How they run" above, with these differences):
 - **Going live:** WeChat runs main. A merge point asks in its closing question; merging, pushing, sending to WeChat, a
   new dependency and a paid service each need your yes (rule 9).
   - Stage 46 changes what research reports say now: a merge point.
-  - Stages 47-49 rebuild the research valuation and are merged together after 49, so a half-rebuilt valuation never
+  - Stages 47-49b rebuild the research valuation and are merged together after 49b, so a half-rebuilt valuation never
     reaches you. Until then stage 46's alarm stands guard.
   - Stages 50-53 change the screening's names, cards and 预期 lines and are merged together after 53, which says what
     changes at once and what at the month's first report, and asks whether to re-rate that day.
@@ -4206,7 +4293,8 @@ How they run (as stages 32-45's "How they run" above, with these differences):
 | 46 Alarms, 暂定 on every path, the latest results, the research record | R8, R10, R11 | Sonnet 5.5, high | specified fixes; they change what goes out now | yes |
 | 47 The DCF on the forecasts, profit to cash, one basis for the rate | R1, R2, R3 | Opus 5.5, xhigh | the root fault; every value and every later stage rests on it | no |
 | 48 Multiples that know the outlook; the pharma data check | R4, R5, R6, R12 | Opus 5.5, high | method changes with their measurements specified | no |
-| 49 Intrinsic value and the 12-month target; every large company rated | R7, R8, R9, S6 | Opus 5.5, xhigh | decides what a rating and a target mean; the appraisal both reports share; the untouched check | yes, with 47-48 |
+| 49 Intrinsic value and the 12-month target; every large company rated | R7, R8, R9, S6 | Opus 5.5, xhigh | decides what a rating and a target mean; the appraisal both reports share; the untouched check | no (moved to 49b) |
+| 49b The valuation's open faults; the clean out-of-sample test | R1, R3, R8 (stage 49's open) | Opus 5.5, high | measured fixes to the DCF's inputs and the base case; the final rule's untouched test | yes, with 47-49 |
 | 50 The score's measures: sectors, balance sheets, cyclicals | R6, S3, S4 | Opus 5.5, high | measured fixes, one at a time, on the history | no |
 | 51 Buy: 10 per market, two ways in | S1, S2, S3, S5, S6 | Opus 5.5, xhigh | a new selection method; what you buy rests on it | no |
 | 52 Hold and Sell: 10 each, each with its case | S5 | Opus 5.5, high | their meaning is set; the rules follow and are compared on the history | no |
@@ -4502,6 +4590,34 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     compare.drug_line; page 1: compare.cash_line, assumes_line, wrong_line. BACKTEST.md section 49; tests:
     tests/test_stage49.py (tests/test_research_combine.py removed with the combination).
 
+49b. **The valuation's open faults; the clean out-of-sample test** (inserted 2026-12-08 between 49 and 50; stage 49's
+    "Open", BACKTEST.md section 49). Stages 47-49b are merged together after this stage: its merge point. Rule 12
+    throughout: the source read first, candidates named before results run, one change at a time, no company tuned.
+    (a) **Near-zero DCFs at indebted acquirers and utilities** (Smucker 0.24 against 126.86, Global Payments, Zimmer
+    Biomet, CNH, Dominion, 600029): their own 5-year sales to capital carries acquired goodwill (Smucker 0.64 after
+    Hostess; Global Payments 0.22), so modelled organic growth earns less than its cost. Separate organic reinvestment
+    from acquisitions, as Damodaran measures the return on new investment without acquisition goodwill where growth is
+    organic (his rule read at the source); give utilities' regulated returns the treatment their type rule needs. The
+    bench shows whose value moves, and why.
+    (b) **ADRs Damodaran lists only at home** (Novo Nordisk) take the total market's industry inputs: an ADR-to-home
+    ticker map from a free source already read (or one verified) gives them their own industry.
+    (c) **The consensus's optimism in the 12-month base case** (bench medians of base case over price: CN 1.31, HK
+    1.26, US 1.08; the year's check holds 卖出 far more often than 买入). Measure each market's consensus EPS growth
+    bias where dated forecasts and later actuals exist (CN's broker archive; stage 46's record where matured; published
+    studies for the US and HK, read at the source, e.g. Easton and Sommers 2007). Then choose, with the reason, between
+    correcting the base case's growth by the measured bias and reading the year against its group's base case.
+    (d) **The dispersion measured again** after (a)-(c) (stage 49: half the companies at twice or half their group's
+    level, in and out of sample), and whether the appraisal is precise enough for stage 51 to rank Buys on: its spread
+    against how far such companies' prices move in a year. If not, entry 51 says so and what stage 51 must do.
+    (e) **The clean out-of-sample test,** run once at the end on the final code: the US half of stage 47's untouched
+    sample (seed 47), never valued (SEC_USER_AGENT read from the environment only, rule 10), reported in BACKTEST.md
+    beside the bench on the same code. A fault it shows is fixed and labelled; the test isn't rerun to look better.
+    Done when: each fix in this plan and BACKTEST.md with its measurement and reason; tests for each rule; pytest
+    passes; NVO, LLY, NVDA, ZTS, Smucker, Dominion and one CN and one HK company rebuilt, page 1 read, no 内在价值 near
+    zero without a stated, real cause; the closing steps; the question to merge stages 47-49b into main; stage 50's
+    card.
+    Done 2026-12-08 (Status "Stage 49b"; BACKTEST.md section 49b).
+
 50. **The score's measures: sectors, balance sheets, cyclicals** (R6, S3, S4). Each change alone, on the history and
     on today's snapshot, in this order, with the names that move and why (rule 12):
     (a) **US sectors:** Nasdaq's labels put Altria, BAT and Philip Morris under Health Care and Ciena among utilities.
@@ -4532,7 +4648,11 @@ How they run (as stages 32-45's "How they run" above, with these differences):
         - banks: return on tangible equity above the cost of equity through a cycle, funding cost, credit losses,
           capital strength;
         - insurers: the underwriting result and ROE.
-        The price is at or below stage 49's intrinsic value, by its uncertainty. No momentum test: a great business
+        The price is at or below stage 49's intrinsic value, by its uncertainty (stage 49b (d), BACKTEST.md section
+        49b: the DCF's spread around its group is two to four times a year's price moves and the gap closes no
+        measurable share within a year, so the value is a test here, never the ranking: the ten are ranked by the
+        case's own measures, not by value over price; the dividend and excess-return models' spreads are about a
+        year's moves). No momentum test: a great business
         often becomes cheap while its price is falling.
       - **低估修复 (a mispriced company with a credible recovery):**
         - cheap against the intrinsic value, on normal earnings or on assets it can realize (not a peak year: stage 50);

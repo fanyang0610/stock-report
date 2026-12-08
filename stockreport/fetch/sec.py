@@ -204,6 +204,25 @@ def ttm(vals: dict, end: str, short_year: bool = False) -> float | None:
     return vals[(s, e)] + last_fy - prior
 
 
+def occurred(vals: dict, end: str) -> float | None:
+    """An item a filer tags only in the periods it occurs in (a write-down, a gain on a sale: us.UNUSUAL): its trailing
+    12 months to `end` as ttm() gives them, else the quarters ending in the year to `end` that are tagged, a fiscal
+    year's last quarter as the year less its nine months; a quarter with nothing tagged had none (stage 49b: Smucker's
+    961.7m of write-downs in its quarter to 2026-01-31 read as none, as its later 10-Qs tag no zero). None when nothing
+    in the year is tagged."""
+    t = ttm(vals, end)
+    if t is not None:
+        return t
+    quarters = {e: v for (s, e), v in vals.items() if s and 80 <= days(s, e) <= 100}
+    for (s, e), v in vals.items():  # a fiscal year's last quarter: the year less its first nine months, which are
+        if not s or abs(days(s, e) - 365) > 15 or any(abs(days(q, e)) <= 10 for q in quarters):  # its tagged quarters
+            continue  # where the nine months aren't tagged (none: a 10-K-only write-down, the year's goodwill test)
+        nine = near(vals, shift(e, -91), 273, tol=12)
+        quarters[e] = v - (nine if nine is not None else sum(x for q, x in quarters.items() if 0 < days(q, e) < 350))
+    found = [v for e, v in quarters.items() if -350 <= days(end, e) <= 12]
+    return sum(found) if found else None
+
+
 def year_to_date(vals: dict, end: str) -> dict | None:
     """What a filer has reported of its current fiscal year to `end` (ttm's year-to-date period): its amount and months,
     the last quarter's amount, the same period a year earlier and the last fiscal year. None at a year's end."""
@@ -410,13 +429,16 @@ def complete(client: Http, cik: int, payload: dict, today: date) -> dict:
     """companyfacts with the newest annual report added when companyfacts lacks it: since about 2025 it has left out
     many IFRS 20-Fs (TSMC's for 2025, Deutsche Bank's for 2024 and 2025) though their XBRL is filed. Only when the
     latest annual year ended more than 485 days ago (a year plus the 20-F's 4 months): the filing list then names the
-    newest 10-K/20-F/40-F, and its XBRL instance (read in memory) adds that year and its comparatives."""
-    last = last_annual(payload.get("facts", {}))
-    if last is None or days(last, today.isoformat()) <= 485:
+    newest 10-K/20-F/40-F, and its XBRL instance (read in memory) adds that year and its comparatives. Also when it holds
+    no annual report at all but has 10-Q facts (stage 49b's untouched test: Exxon's file held only its latest 10-Q,
+    542 facts, and Exxon was typed as having no revenue); a filer with no facts at all is left as it is."""
+    facts = payload.get("facts", {})
+    last = last_annual(facts)
+    if (last is None and not facts.get("us-gaap")) or last is not None and days(last, today.isoformat()) <= 485:
         return payload
     recent = client.get(SUBMISSIONS.format(cik=cik)).json()["filings"]["recent"]
     i = next((i for i, f in enumerate(recent["form"]) if f in ANNUAL_FORMS), None)
-    if i is None or recent["reportDate"][i] <= last or not recent["isInlineXBRL"][i]:
+    if i is None or last is not None and recent["reportDate"][i] <= last or not recent["isInlineXBRL"][i]:
         return payload
     accn, doc = recent["accessionNumber"][i], recent["primaryDocument"][i]
     resp = client.get(ARCHIVE.format(cik=cik, acc=accn.replace("-", ""), doc=doc.rsplit(".", 1)[0] + "_htm.xml"), ok=(200, 404))

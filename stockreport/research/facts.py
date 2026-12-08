@@ -249,7 +249,7 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
         g["flows"] = cached(f / "flows.json", D, lambda: cn.flows(code, today))
     elif market == "us":
         st = f / "statements.csv.gz"
-        if not (fresh(st, R) and fresh(f / "latest.json", R)) or predates(st, "nonop") or predates(st, "securities") \
+        if not (fresh(st, R) and fresh(f / "latest.json", R)) or predates(st, "nonop") or predates(st, "securities") or predates(st, "impairments") \
                 or predates(f / "latest.json", "progress"):
             try:
                 payload = us.companyfacts(code)  # several MB, parsed in memory and not kept
@@ -316,6 +316,8 @@ def unavailable(market: str, code: str, g: dict, cons: dict, kind: str) -> list[
     them (value.METHODS); an HK line's EPS consensus feeds every type (an A+H issuer's is its A line's, Eastmoney's). A
     company the daily build's saved Yahoo table shows with no analysts wouldn't have Yahoo's forecasts either: its
     value goes on as it would with Yahoo up."""
+    if g.get("revenue_gap"):
+        return ["12个月收入（来源有利润、没有收入）"]
     if kind not in checks.FINANCIAL | {"reit"} and g.get("no_profit"):
         return ["营业利润（SEC 和 Yahoo 都没有）" if market == "us" else "营业利润（财报来源没有）"]
     if not g.get("street_missing"):
@@ -417,6 +419,13 @@ def official(market: str, row: dict | None, template: str | None = None) -> str 
             if key in x:
                 return kind
     return "other" if names else None
+
+
+def us_name(code: str) -> str | None:
+    """A US listing's name as SEC and Nasdaq give it (the listings' English name)."""
+    me = listings.issuer("us", code)
+    me = me[me["code"] == code]
+    return me["name_en"].iloc[0] if len(me) and isinstance(me["name_en"].iloc[0], str) else None
 
 
 @lru_cache(maxsize=1)
@@ -562,6 +571,8 @@ def build(market: str, code: str, today: date | None = None) -> dict:
             dam = dam or damodaran.industry_of(o["market"], o["code"])
         for other in us_classes(code) if market == "us" else []:  # another share class's line (Berkshire's BRK.A)
             dam = dam or damodaran.industry_of("us", other)
+        if market == "us" and not dam:  # an ADR he lists only at home (Novo Nordisk: CPSE:NOVO B), by its name (stage 49b)
+            dam = damodaran.industry_abroad(us_name(code), g["street"].get("country"))
         dam = dam or damodaran.industry_like(market, code, snap, g["street"].get("country"))
     except Exception as e:
         log.warning("damodaran: %s", e)
@@ -645,6 +656,10 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     ebit = sheet.ebit(market, t12)
     common = None if checks.val(bal, "equity") is None else checks.val(bal, "equity") - (checks.val(bal, "pref") or 0)
     g["no_profit"] = ebit is None
+    # an operating profit and no revenue: the revenue is unknown, not none (stage 49b's untouched test: ExxonMobil
+    # Holdings, a successor registrant whose SEC file has one 10-Q, its history under the old company's CIK, which free
+    # data doesn't link; Yahoo's trailing year had its profit and no revenue line)
+    g["revenue_gap"] = t12["revenue"] is None and ebit is not None and ebit > 0
     last = g["latest"] if market == "us" else sheet.latest_vs_prior(st)
     cons = forecasts.fresh(consensus(market, g, forecasts.fiscal(a.iloc[-1]["period"]).year),
                            results_day(last, g["filings"], results(market, g, today)), shares, today)
@@ -733,7 +748,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
                       sheet.quote_check({"price": price, "mcap": mcap, "date": quote["date"]}, t | {"date": t_date}),
         "as_of": {p.name: date.fromtimestamp(p.stat().st_mtime).isoformat() for p in folder(market, code).iterdir()
                   if p.name != "facts.json"}}  # each input's date: a failed refresh keeps an older cache
-    facts |= {"unavailable": unavailable(market, code, g, cons, kind), "data_notes": left_out(g)}
+    facts |= {"unavailable": unavailable(market, code, g, cons, kind), "data_notes": left_out(g), "revenue_gap": g["revenue_gap"]}
     save(folder(market, code) / "facts.json", facts)
     return facts
 

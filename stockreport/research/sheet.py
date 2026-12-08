@@ -130,7 +130,9 @@ def history(a: pd.DataFrame, dps: dict[str, float], kind: str, market: str = "cn
     tax_rate = (h["tax"] / h["pretax"]).clip(0, 0.5).fillna(0.25)
     nonop = h["nonop"].fillna(0) if "nonop" in h else 0.0  # the stakes whose income EBIT leaves out (valued apart in
     invested = h["equity"] + h["debt"].fillna(0) - (0.0 if held else h["cash"].fillna(0) + nonop)  # the bridge): out of capital too
-    operating = ebit(market, h)
+    operating = ebit(market, h) + (h["impairments"].fillna(0) if "impairments" in h else 0.0)  # before the year's
+    # write-downs (stage 49b; Damodaran, "Return on Capital (ROC), ROIC and ROE", 2007, p. 43): capital already spent,
+    # recurring in neither the margin nor the return (Smucker's 2025: -7.7% as filed)
     h["roic"] = (operating * (1 - tax_rate) / invested).where(invested > 0)
     h["ebit_margin"] = operating / h["revenue"]
     h["ocf_to_profit"], h["net_debt"] = h["ocf"] / h["ni"].where(h["ni"] > 0), h["debt"] - h["cash"]

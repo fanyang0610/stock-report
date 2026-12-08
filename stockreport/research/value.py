@@ -173,15 +173,16 @@ def inputs(f: dict) -> dict:
     ind, tax_m = industry(dam, kind), 0.0 if kind == "reit" else MARGINAL_TAX.get(country, 0.25)
     mcap, debt = v["market_cap_report"], 0.0 if fin else (b["debt"] or 0.0)
     ebit = sheet.ebit(market, t)
-    cover = ebit / t["interest"] if ebit is not None and (t["interest"] or 0) > 0 else None
+    down = forecasts.written_down(f)
+    cover = (ebit + down) / t["interest"] if ebit is not None and (t["interest"] or 0) > 0 else None
     fx = yahoo.load_fx()
     table = "financial" if fin else "large" if convert(fx, mcap, cur, "USD") >= LARGE_USD else "smaller"
     rows = damodaran.load("ratings").query("table == @table").to_dict("records")
     rating, spread = dcf.spread(cover, rows)
     if cover is None and debt > 0:  # its interest isn't reported (5 of the US's 33 scored development companies): not none
         rating, spread = TYPICAL, next(x["spread"] for x in rows if x["rating"] == TYPICAL)
-    tax_eff = (min(max(1 - t["ni"] / t["pretax"], 0.0), 0.5) if t["pretax"] and t["pretax"] > 0 and t["ni"] is not None
-               else 0.0)
+    tax_eff = (min(max((t["pretax"] - t["ni"] + down * tax_m) / (t["pretax"] + down), 0.0), 0.5)
+               if t["pretax"] and t["pretax"] + down > 0 and t["ni"] is not None else 0.0)
     if kind == "reit":  # its profit carries property revaluations: no interest cover, rating or debt cost from it
         rating, spread = None, None
     cost_debt = None if spread is None else min(rf + c["default_spread"] + spread, coe)
@@ -206,6 +207,16 @@ def capital(f: dict, x: dict) -> float:
     investments stay in it (facts: an insurance carrier in an operating sector)."""
     apart = 0.0 if f["valuation"]["balance"].get("float_in_business") else (x.get("cash") or 0) + (x.get("nonop") or 0)
     return x["equity"] + (x.get("debt") or 0) - apart
+
+
+def organic(f: dict, x: dict) -> float:
+    """The capital organic growth takes (stage 49b): invested capital less acquired goodwill. Damodaran ("Return on
+    Capital, ROIC and ROE", 2007, pp. 40-45): goodwill pays for the acquired firm's growth assets, its synergy and any
+    overpayment, and "a company cannot be asked to generate a return on investments it has not thought about yet"; the
+    return on new investment is the marginal one (p. 51). The explicit years grow on the consensus's revenue, which
+    forecasts the business the company has, not deals it hasn't announced, so new revenue takes the capital a unit of
+    revenue takes without acquisition premiums (Smucker's 5-year median 0.64 with Hostess's goodwill, 1.2 without)."""
+    return capital(f, x) - (x.get("goodwill") or 0.0)
 
 
 def history(f: dict, key: str, n: int) -> pd.Series:
@@ -258,6 +269,8 @@ def kind_of(f: dict, k: dict, norm: float | None) -> tuple[str, str]:
     rev, ebit = t["revenue"], k["ebit"]
     if rev and ebit is None:  # no profit to test: rated 不评级 (facts.unavailable)
         return "ordinary", "no operating profit in its sources: the type's tests can't run"
+    if rev is None and f.get("revenue_gap"):  # unknown, not none (facts.unavailable: 不评级)
+        return "ordinary", "an operating profit and no revenue in its sources: the type's tests can't run"
     if not rev or rev <= 0 or (ebit is not None and -ebit > rev):
         return "pre_revenue", "no revenue, or operating costs over twice the revenue"
     m, growing = history(f, "ebit_margin", 10), ""
@@ -477,13 +490,14 @@ def capped(growth: list[float], fixed: int, most: list[float] | None) -> list[fl
 
 def released(f: dict) -> dict | None:
     """How far its own record lets a slowdown release capital (stage 47 (d)): net investment, the change in invested
-    capital (capital: capital spending less depreciation, working capital and acquisitions as booked) over revenue, in
+    capital without goodwill (organic: capital spending less depreciation, working capital, and acquisitions' assets
+    other than goodwill, as booked; stage 49b) over revenue, in
     each of its last MOAT_YEARS fiscal years. `start`: the last 3 years' together (Damodaran's averaging of lumpy
     investment, "Investment Valuation" ch. 10); `drop`: its largest fall from one year to the next in a year its revenue
     grew slower than the year before (a slowdown), else in any year. In the forecast the reinvestment's share of revenue
     falls by at most `drop` a year (dcf.fcff). None with fewer years."""
     h = [x for x in f["history"][-(MOAT_YEARS + 2):] if x.get("revenue") and x.get("equity") is not None and x.get("period")]
-    rows = [(int(b["period"][:4]), capital(f, b) - capital(f, a), b["revenue"], b["revenue"] / a["revenue"] - 1)
+    rows = [(int(b["period"][:4]), organic(f, b) - organic(f, a), b["revenue"], b["revenue"] / a["revenue"] - 1)
             for a, b in zip(h, h[1:]) if int(b["period"][:4]) - int(a["period"][:4]) == 1 and a["revenue"] > 0]
     if len(rows) < MOAT_YEARS:
         return None
@@ -614,8 +628,8 @@ BLEND = "own 8-year median and closest companies, in proportion"  # paths' margi
 
 
 def sales_to_capital(f: dict, k: dict, young: float = 0.0) -> tuple[float, str]:
-    """Revenue over invested capital (equity + debt - cash - the stakes valued apart, as sheet.history's return on
-    capital: their revenue isn't in revenue), its 5-year median when invested capital is positive in at least 3 of
+    """Revenue over invested capital less goodwill (organic, stage 49b: equity + debt - cash - the stakes valued apart,
+    whose revenue isn't in revenue, - goodwill), its 5-year median when invested capital is positive in at least 3 of
     them; else the industry's. The part of a company's long-run margin that is mature peers' (`young`, young_share)
     takes its industry's (stage 23: Damodaran's young-firm default, the Ginzu's and "Valuing Young, Start-up and Growth
     Companies", 2009): capital built while revenue was small doesn't set a mature firm's needs, and own capital beside
@@ -633,11 +647,39 @@ def sales_to_capital(f: dict, k: dict, young: float = 0.0) -> tuple[float, str]:
     return own, source
 
 
+REGULATED = ("Utility (General)", "Utility (Water)")  # Damodaran's rate-regulated industries (value.regulated)
+
+
+def regulated(f: dict, k: dict, path: dict) -> float | None:
+    """A utility's sales to capital (stage 49b; the type rule's utilities, Damodaran's Utilities sector): the one at which
+    new capital earns the cost of capital, margin x sales to capital x (1 - tax) = WACC, at the path's long-run margin.
+    Rate-of-return regulation sets the allowed return at the cost of capital (Bluefield 1923, Hope Natural Gas 1944: a
+    return "commensurate with returns on investments in other enterprises having corresponding risks"), so a regulated
+    utility's growth neither adds value nor destroys it. Its own record can't say this: Dominion's 0.225 at a 23.5% margin
+    gives new capital 4.2% against a 7.2% cost, and growth made the operations worth less than the debt. US utilities
+    only, the regime those cases set: China's generators sell at benchmark tariffs, not an allowed return (Yangtze
+    Power's own record, new capital at 8% against a 5.2% cost, stands), and Hong Kong's Scheme of Control permits a
+    return on fixed assets that isn't a cost of capital; their own record is kept. Damodaran's two regulated industries
+    only: his Power mixes rate-regulated utilities (Duke, Southern, Eversource) with merchant generators (Constellation,
+    NRG, Vistra) that free data can't tell apart, so its companies keep their own record. None for a margin of 0 or
+    less."""
+    margin = path["margin"][-1]
+    if (f.get("damodaran") or {}).get("industry") not in REGULATED or country_of(f) != "United States" or not margin > 0:
+        return None
+    return k["wacc"] / (margin * (1 - k["tax_marginal"]))
+
+
 def own_s2c(f: dict) -> float | None:
-    """The 5-year median of revenue over invested capital, with at least 3 years of positive capital."""
-    s2c = [x["revenue"] / ic for x in f["history"][-5:] if x.get("revenue") and x.get("equity") is not None
-           and (ic := capital(f, x)) > 0]
-    return float(np.median(s2c)) if len(s2c) >= 3 else None
+    """The 5-year median of revenue over invested capital without goodwill (organic, stage 49b), with at least 3 years
+    of positive capital; else with goodwill (stage 47's measure): a business whose capital without goodwill is negative
+    runs on its customers' money and needs little capital, which the industry's average misreads (Live Nation: its
+    prepaid tickets, the industry's 1.39 at its 3% margin made growth destroy value)."""
+    for capital_of in (organic, capital):
+        s2c = [x["revenue"] / ic for x in f["history"][-5:] if x.get("revenue") and x.get("equity") is not None
+               and (ic := capital_of(f, x)) > 0]
+        if len(s2c) >= 3:
+            return float(np.median(s2c))
+    return None
 
 
 def moat(series: pd.Series, cost: float, stable: float, keep: float) -> dict:
@@ -679,7 +721,7 @@ def dcf_value(f: dict, k: dict, path: dict, s2c: float, ronic: list[float], cost
     res = dcf.fcff(path.get("revenue0") or f["valuation"]["ttm"]["revenue"], path["growth"], path["margin"],
                    dcf.steps(k["tax_effective"], k["tax_marginal"]), [s2c] * dcf.YEARS, cost, g,
                    k["stable_wacc"] + cost_shift, [r + cost_shift for r in ronic], k["tax_marginal"], earned=path.get("earned"),
-                   floor=(x["start"], x["drop"]) if x else None)
+                   floor=(x["start"], x["drop"], max(max(x["shares"]), x["start"])) if x else None)
     equity = dcf.equity_value(res["operating"], k["debt"], k["minority"], k["cash"], k["nonop"], pref=k["pref"])
     return equity / k["shares"] / k["fx"], res
 
