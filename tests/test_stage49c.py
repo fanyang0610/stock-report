@@ -90,16 +90,6 @@ def test_the_industrys_year_reads_its_members(monkeypatch):
     assert market.industry_year("us", date(2026, 12, 9), None) is None
 
 
-def test_the_alarm_reads_the_value_itself(build):
-    """A value at under half the price is a gap a year's prices nearly never close, however low its market's values
-    are (stage 49c: the alarm the user asked for, 2x or 1/2 of the price)."""
-    from tests.test_stage49 import PRICE
-    v = build(iv=0.45 * PRICE, centre=0.45)  # against its market about the price: no gap there
-    assert 0.9 < v["fair_relative"] / PRICE < 1.1
-    assert v["alarm"]["intrinsic_over_price"] == pytest.approx(0.45) and v["confidence"] == "低"
-    assert build(iv=0.6 * PRICE, centre=0.6)["alarm"] is None
-
-
 def test_the_moat_reads_returns_without_acquired_goodwill():
     # an acquirer: 10 after tax on capital 120 (8.3%) of which 60 is goodwill: 16.7% on the business it runs
     year = {"roic": 10 / 120, "equity": 100.0, "debt": 30.0, "cash": 10.0, "nonop": 0.0, "goodwill": 60.0}

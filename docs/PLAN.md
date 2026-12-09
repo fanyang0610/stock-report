@@ -135,9 +135,10 @@
   Southern 77.88 against 95.31, Con Edison 78.21 against 119.95, PSEG 49.36 against 75.96, Dominion 74.24 against
   67.79, NextEra 60.98 against 85.39, all 持有 (PSEG and Con Edison were 卖出). Beta
   stays 1 (his utility betas moved 0.90 -> 0.24; the prices imply 7.6-8.0% against our 9.47%). The year's check reads
-  the company's Damodaran industry (ten base cases) before its group; the alarm also reads the value itself at 2x or
-  1/2 of the price (as first specified), so about two thirds of the development sets now carry it (from half) and the
-  fresh set's three 卖出 are gone. The moat reads returns without acquired goodwill (12 companies gain one, none loses);
+  the company's Damodaran industry (ten base cases) before its group. The alarm is unchanged (the value against its
+  group, the 12-month base case): a widening to the value itself at 2x or 1/2 of the price came from a misread brief
+  (the 2x-or-1/2 rule was said of the 12-month estimate, which stage 46's alarm already reads) and was removed after
+  the merge; it had put the alarm on two thirds of the companies. The moat reads returns without acquired goodwill (12 companies gain one, none loses);
   a lender whose interest expense is above its revenue is a bank (Farmer Mac: 247.05 against 167.51). Keys that were
   whole clauses are split so DeepSeek's sentences don't repeat them. BACKTEST.md section 49c. Open: Edison's dividend
   model reads a payout of GAAP profit with its wildfire charges and recovery gain (1.44 of the price on the fresh set);
@@ -3179,9 +3180,9 @@ section 49). Stages 39-48's rules it replaced, word for word: docs/archive/METHO
 - **Blocks stay:** the quality screen and the checklist veto (and an uncovered dividend for the income types) turn a 买入
   into 持有; a periodic report announced late (judge.late, as stage 46) too, with confidence 低.
 - **The alarm** (judge.extreme): the value against its group at twice the price or more or half or less, the value
-  itself so (since stage 49c: the alarm as first specified, at 2x or 1/2 of the price; a value at a quarter of the
-  price is a gap a year's prices nearly never close, whatever its group's level), or a 12-month base case that doubles
-  or halves it. It sets confidence 低 and leads page 1 with the assumption in dispute, and stage
+  or a 12-month base case that doubles or halves it (the value itself isn't read: the US DCF sits near 0.4 of the
+  price across the members, stage 38's known level, so it would mark most companies and pick out none; stage 49c
+  added it from a misread brief and removed it). It sets confidence 低 and leads page 1 with the assumption in dispute, and stage
   46's demotion stays in these terms (judge.follow): under the alarm a 买入 or 卖出 stands only where the 12-month base
   case gives the same rating through the same table (price over the target plus the dividend, at the value's level);
   else 持有, and page 1 says why. Why: the rating's horizon is the holding year (entry 49 (c)), and a gap of twice or
@@ -4362,7 +4363,7 @@ How they run (as stages 32-45's "How they run" above, with these differences):
 | 48 Multiples that know the outlook; the pharma data check | R4, R5, R6, R12 | Opus 5.5, high | method changes with their measurements specified | no |
 | 49 Intrinsic value and the 12-month target; every large company rated | R7, R8, R9, S6 | Opus 5.5, xhigh | decides what a rating and a target mean; the appraisal both reports share; the untouched check | no (moved to 49b) |
 | 49b The valuation's open faults; the clean out-of-sample test | R1, R3, R8 (stage 49's open) | Opus 5.5, high | measured fixes to the DCF's inputs and the base case; the final rule's untouched test | yes, with 47-49 |
-| 49c Utilities' cash flows; the year against its industry; the moat without goodwill; lenders | stage 49b's open | Opus 5.5, high | measured fixes to the dividend model's cover, the main method, the year's check, the alarm and types | yes |
+| 49c Utilities' cash flows; the year against its industry; the moat without goodwill; lenders | stage 49b's open | Opus 5.5, high | measured fixes to the dividend model's cover, the main method, the year's check and types | yes |
 | 50 The score's measures: sectors, balance sheets, cyclicals | R6, S3, S4 | Opus 5.5, high | measured fixes, one at a time, on the history | no |
 | 51 Buy: 10 per market, two ways in | S1, S2, S3, S5, S6 | Opus 5.5, xhigh | a new selection method; what you buy rests on it | no |
 | 52 Hold and Sell: 10 each, each with its case | S5 | Opus 5.5, high | their meaning is set; the rules follow and are compared on the history | no |
@@ -4704,7 +4705,13 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     Measured on the bench, the held-out and the fresh 42b sets before and after (the untouched sample is spent); page
     1 read for SO, ED, PEG, D, DUK, 600642, 00002, AGM and NVO, LLY, NVDA. Done when: this entry, BACKTEST.md section
     49c, the tests pass, the stage review run and its findings checked; the question to merge into main.
-    Done 2026-12-09 (Status "Stage 49c"; BACKTEST.md section 49c).
+    Done 2026-12-09 (Status "Stage 49c"; BACKTEST.md section 49c). Amended the same day, after the merge: (b)'s
+    alarm on the value itself at 2x or 1/2 of the price is removed. The brief read the "2x or 1/2 is an alarm" rule
+    as covering the long-term value; it was said of the 12-month estimate (Novo's doubled target), which stage 46's
+    base-case alarm covers. Widened, it fired on 101 of the bench's 160 (from 72) and 40 of the fresh set's 60 (from
+    29), and no longer picked out an estimate that looks wrong. Back: McDonald's, Danaher, GE Vernova and the fresh
+    set's Con Edison 卖出, New China Life (01336) 买入, each with its year's check agreeing (BACKTEST.md 49c,
+    "Amendment").
 
 50. **The score's measures: sectors, balance sheets, cyclicals** (R6, S3, S4). Each change alone, on the history and
     on today's snapshot, in this order, with the names that move and why (rule 12):

@@ -535,19 +535,16 @@ def lead(v: dict) -> list[str]:
 
 
 def alarm_line(v: dict) -> str | None:
-    """Page 1's alarm (stages 46, 49 and 49c): the value itself or against its market twice the price or more, or half or
-    less, or a base case that doubles or halves it. Confidence 低; the assumption in dispute; the street's figure shown, not a
+    """Page 1's alarm (stages 46 and 49): the value against its market twice the price or more, or half or less, or a
+    base case that doubles or halves it. Confidence 低; the assumption in dispute; the street's figure shown, not a
     trigger."""
     a = v.get("alarm")
     if not a:
         return None
-    q, x, t, own = v["currency"], a["value_over_price"], a.get("target_over_price"), a.get("intrinsic_over_price")
-    out, far = [], lambda r: r is not None and (r >= judge.ALARM_PRICE or r <= 1 / judge.ALARM_PRICE)
-    times = lambda r: '是现价的 %.1f 倍' % r if r > 1 else '只有现价的 %.2f 倍' % r
-    if far(x) or far(own):
-        what = (f"内在价值（对照大盘）{times(x)}" if far(x) else "") + ("，" if far(x) and far(own) else "") + \
-               (f"内在价值本身{times(own)}" if far(own) else "")
-        out.append(f"估值警报：{what}。这是长期价值，不是一年的预测；"
+    q, x, t = v["currency"], a["value_over_price"], a.get("target_over_price")
+    out = []
+    if x >= judge.ALARM_PRICE or x <= 1 / judge.ALARM_PRICE:
+        out.append(f"估值警报：内在价值（对照大盘）{'是现价的 %.1f 倍' % x if x > 1 else '只有现价的 %.2f 倍' % x}。这是长期价值，不是一年的预测；"
                    "最大的 400 家公司一年内涨一倍或跌一半的各约 2%-5%，差距这么大时，模型的假设比市场更可能出错")
     if t is not None and (t >= judge.ALARM_PRICE or t <= 1 / judge.ALARM_PRICE):
         out.append(f"12 个月基准情形是现价的 {t:.2f} 倍：经营指标的预测本身就是极端的")

@@ -566,10 +566,9 @@ def build(market: str, code: str, today: date | None = None) -> dict:
              "range": {"ok": u["level_scenarios"] in ("low", "medium", "high"), "level": u["level_scenarios"]},
              "agreement": {"ok": agree, "voice": vo["value"] if vo else None}}
     alarm = None
-    if judge.extreme(fair / price) or judge.extreme(iv / price) or judge.extreme(target / price if target is not None else None):
-        alarm = {"value_over_price": fair / price, "intrinsic_over_price": iv / price,  # the value itself too (stage 49c:
-                 "target_over_price": target / price if target is not None else None, "street": street}  # 2x or 1/2, as first specified)
-        log.warning("%s ALARM value %.2fx the price, against its market %.2fx; %s", code, iv / price, fair / price, judge.base_line(b))
+    if judge.extreme(fair / price) or judge.extreme(target / price if target is not None else None):
+        alarm = {"value_over_price": fair / price, "target_over_price": target / price if target is not None else None, "street": street}
+        log.warning("%s ALARM value against its market %.2fx the price; %s", code, fair / price, judge.base_line(b))
         if rating in ("买入", "卖出") and judge.follow(b, price, dividend, u) != rating:  # a gap a year's prices nearly
             state, first, rating = "alarm", rating, "持有"  # never close: the year's own figures have to agree
     basis, bar = next((name, y) for name, y in (("industry", markets.industry_year(priced, today, (f.get("damodaran") or {}).get("industry"))),
@@ -701,7 +700,7 @@ def show(r: dict) -> str:
         lines.append(f"  LATE FILING: {r['late']['title']} ({r['late']['date']}), the report isn't filed: no 买入, confidence 低")
     if r.get("alarm"):
         a = r["alarm"]
-        lines.append(f"  ALARM: value {a['intrinsic_over_price']:.2f}x the price, against its market {a['value_over_price']:.2f}x, target "
+        lines.append(f"  ALARM: value against its market {a['value_over_price']:.2f}x the price, target "
                      f"{'-' if a['target_over_price'] is None else f'{a['target_over_price']:.2f}x'}: confidence 低")
     if r.get("fair_value") is None:
         return "\n".join(lines + [f"  {r.get('reason')}"] + forecast_lines(r))

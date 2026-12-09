@@ -7409,12 +7409,9 @@ assets that isn't a cost of capital (49b's reason).
   买入, NVIDIA and TSMC 买入 -> 持有; held-out 603898 持有 -> 买入; fresh 300394 买入 -> 持有. Con Edison stayed 卖出:
   US Utility (General)'s year is 21.6% (11 members; the consensus's next-year growth at today's multiples), its own
   8.7% + 3.3%.
-- **Y2, the alarm reads the value itself too** (decided before the run: the alarm as first specified, 2x or 1/2 of the
-  price; under the alarm a 买入 or 卖出 stands only where the 12-month base case agrees, judge.follow). Alarms, Y2's
-  step alone (c_y1 -> c_y2): bench 73 -> 102 of 160, held-out 31 -> 38 of 62, fresh 28 -> 41 of 60. Ratings: McDonald's (0.38), Danaher (0.30), Con Edison (0.31)
-  and GE Vernova (0.30) 卖出 -> 持有; China Taiping (01336, 5.40x) 买入 -> 持有. The cost: confidence 低 on about two
-  thirds of the development sets, from about half; the US's DCFs sit at a median of 0.6-0.8 of the price, and an
-  absolute value at a third of the price is a disagreement the page should name.
+- **Y2, the alarm read the value itself too: withdrawn** (see "Amendment" below). It held McDonald's (0.38), Danaher
+  (0.33), Con Edison (0.31) and GE Vernova (0.30) 卖出 -> 持有 and New China Life (01336, 5.40x) 买入 -> 持有, and put
+  the alarm on about two thirds of the development sets (bench 73 -> 102 of 160 as its own step).
 
 ### (c) The moat without acquired goodwill (M1)
 Each history year's return on capital times its capital over its capital less goodwill (value.organic_returns; with
@@ -7440,18 +7437,20 @@ year) bounds the large edges. Limit: CN and HK members' capital has no goodwill 
 
 | set | market | median value/price, 49b -> 49c | below 1/3 | 买入 | 卖出 | alarm |
 |---|---|---|---|---|---|---|
-| bench | CN | 0.72 -> 0.72 | 0.31 -> 0.31 | 2 -> 3 | 0 -> 0 | 25 -> 33 |
-| bench | HK | 1.40 -> 1.40 | 0.16 -> 0.16 | 1 -> 0 | 1 -> 1 | 21 -> 32 |
-| bench | US | 0.69 -> 0.69 | 0.30 -> 0.30 | 3 -> 1 | 3 -> 1 | 26 -> 36 |
-| held-out | CN | 1.03 -> 1.03 | 0.14 -> 0.14 | 1 -> 2 | 0 -> 0 | 10 -> 13 |
-| held-out | HK | 1.08 -> 1.08 | 0.14 -> 0.14 | 0 -> 0 | 2 -> 1 | 9 -> 12 |
-| held-out | US | 0.73 -> 0.77 | 0.20 -> 0.20 | 1 -> 1 | 0 -> 0 | 12 -> 13 |
-| fresh 42b | CN | 1.28 -> 1.28 | 0.05 -> 0.05 | 1 -> 0 | 0 -> 0 | 9 -> 14 |
-| fresh 42b | HK | 2.17 -> 2.17 | 0.26 -> 0.26 | 1 -> 1 | 0 -> 0 | 13 -> 16 |
-| fresh 42b | US | 0.51 -> 0.62 | 0.35 -> 0.20 | 0 -> 0 | 3 -> 0 | 7 -> 10 |
+| bench | CN | 0.72 -> 0.72 | 0.31 -> 0.31 | 2 -> 3 | 0 -> 0 | 25 -> 25 |
+| bench | HK | 1.40 -> 1.40 | 0.16 -> 0.16 | 1 -> 1 | 1 -> 1 | 21 -> 21 |
+| bench | US | 0.69 -> 0.69 | 0.30 -> 0.30 | 3 -> 1 | 3 -> 3 | 26 -> 26 |
+| held-out | CN | 1.03 -> 1.03 | 0.14 -> 0.14 | 1 -> 2 | 0 -> 0 | 10 -> 10 |
+| held-out | HK | 1.08 -> 1.08 | 0.14 -> 0.14 | 0 -> 0 | 2 -> 1 | 9 -> 9 |
+| held-out | US | 0.73 -> 0.77 | 0.20 -> 0.20 | 1 -> 1 | 0 -> 0 | 12 -> 12 |
+| fresh 42b | CN | 1.28 -> 1.28 | 0.05 -> 0.05 | 1 -> 0 | 0 -> 0 | 9 -> 9 |
+| fresh 42b | HK | 2.17 -> 2.17 | 0.26 -> 0.26 | 1 -> 1 | 0 -> 0 | 13 -> 13 |
+| fresh 42b | US | 0.51 -> 0.62 | 0.35 -> 0.20 | 0 -> 0 | 3 -> 2 | 7 -> 6 |
 
-The fresh set's three 卖出 (PSEG, Con Edison, GE Vernova) are gone: PSEG by its cash flows, the other two by the
-alarm on their value itself. The bench's Dominion (0.16) and Unitil (0.24) don't move: their frozen sheets lack the
+(The amended code, label after49c2; the merged commit's alarm column read 33, 32, 36, 13, 12, 13, 14, 16, 10.)
+
+Of the fresh set's three 卖出 (PSEG, Con Edison, GE Vernova), PSEG's is gone by its cash flows (U3); Con Edison's
+frozen sheet lacks the depreciation U4 reads, so it stays 卖出 there (live: 持有 on its dividend model). The bench's Dominion (0.16) and Unitil (0.24) don't move: their frozen sheets lack the
 depreciation U4 reads and Dominion's the capex C1 reads; the live rebuilds do.
 
 ### Spot pages (page 1 read; reports/2026-12-09, final code, live data)
@@ -7462,7 +7461,8 @@ Dominion 74.24 against 67.79, 持有 暂定 (the dividend model main; a 买入 b
 49b: 7.06, the alarm); Duke 120.06 against 130.67, 持有; Farmer Mac a bank, 247.05 against 167.51,
 持有 (its year +13.5% against its industry's +18.3%), confidence 低; 申能 6.86 against 9.79, 持有; CLP 47.37 against
 79.95, 持有 (its dividend model). Controls: Novo Nordisk 51.04 against 40.74, 持有 (the alarm, 2.3x against its group);
-Eli Lilly 272.13 against 1,424.10, 持有 (the alarm now names both, 0.29 against its group and 0.19 itself); NVIDIA
+Eli Lilly 272.13 against 1,424.10, 持有 (the alarm, 0.29 against its group; read with the widened alarm, which
+also named the value itself, 0.19); NVIDIA
 213.72 against 129.86, 持有 暂定 (its late 10-Q; its year +88.3% against semiconductors' +90.0%).
 Faults found on these pages and fixed (the words, W1's cause): three keys were clauses written inside DeepSeek's
 own sentences, the base-rate judgement (CLP), the year's bar (Farmer Mac: 低于同组中位同行业公司基准情形的中位水平) and
@@ -7481,9 +7481,38 @@ fill. The four reports rerun read clean.
 - The regulated FCFE required capex it doesn't use (NextEra): fixed; that exposed the <80% branch sending NextEra to
   its DCF (8.16): a rate-regulated company stays on its dividend model (judge.main_order).
 - The members' table has no ASC 980 answer (its utilities take the two industries' rule): a limit, written in PLAN.
-- The alarm on about two thirds of the companies (medium): kept. The step's ratings changed are all extreme gaps; the
-  cost is that confidence 低 discriminates less, written above. The reason no longer claims it as your goal.
+- The alarm on about two thirds of the companies (medium): kept at the review, withdrawn after the merge (Amendment).
 - A year with no capex: the checklist's free-cash-flow item now needs all five years (as the screen does); a missing
   year in the uncovered count isn't counted. history.py's multi-year tables keep fillna(0): the screening's, stage 50's.
 - A stale page line said the dividend model isn't used above 110% (compare.py): fixed.
 - The alarm counts: the Y2 figures are its own step's; the table's are 49b -> 49c end to end (both right; labelled).
+
+### Amendment (2026-12-09, after the merge): the alarm on the value itself withdrawn
+The widening (Y2) came from a misread brief: the "2x or 1/2 is an alarm" rule was said of the 12-month estimate
+(Novo's doubled target), and stage 46's base-case alarm has read that since. The value itself sits at about 0.4 of the
+price across the US members (stage 38's known DCF level), so the widened alarm fired on two thirds of the companies
+and stopped picking out an estimate that looks wrong. Removed alone (rule 12), the alarm on the value against its
+group and on the 12-month base case kept; rerun as after49c2 against the merged commit:
+
+| set | alarm | confidence 低 / 中 / 高 | 买入 | 卖出 |
+|---|---|---|---|---|
+| bench (160) | 101 -> 72 (49b: 72) | 116/20/15 -> 97/35/19 (49b: 97/35/19) | 4 -> 5 | 2 -> 4 |
+| held-out (62) | 38 -> 31 (49b: 31) | 43/12/7 -> 40/14/8 (49b: 41/13/8) | 3 -> 3 | 1 -> 1 |
+| fresh 42b (60) | 40 -> 28 (49b: 29) | 41/11/7 -> 33/18/8 (49b: 35/17/7) | 1 -> 1 | 0 -> 2 |
+
+Ratings back, each its first rating standing once the alarm no longer holds it; the year's check (the 12-month base
+case with its dividend, against the industry's year, else its group's) agrees with each, so none is held:
+
+| company | set | value / price | against its group | base case / price | its year | the bar | rating |
+|---|---|---|---|---|---|---|---|
+| McDonald's | bench | 0.38 | 0.67 | 1.05 | +7.3% | +15.1% (Restaurant/Dining) | 持有 -> 卖出 |
+| Danaher | bench | 0.33 | 0.57 | 1.10 | +10.4% | +43.8% (Healthcare IT) | 持有 -> 卖出 |
+| New China Life (01336) | bench | 5.40 | 1.69 | 1.13 | +21.3% | +15.5% (its group) | 持有 -> 买入 |
+| Con Edison | fresh | 0.31 | 0.58 | 1.09 | +12.0% | +21.6% (Utility (General)) | 持有 -> 卖出 |
+| GE Vernova | fresh | 0.30 | 0.54 | 1.08 | +8.1% | +55.8% (Electrical Equipment) | 持有 -> 卖出 |
+
+Con Edison's 卖出 is the frozen sheet's (no depreciation, so U4 can't apply); live it is 持有 on its dividend model.
+Five that the widened alarm held are now held by the year's check instead, still 持有 (Amazon, 兴业银行 601166, 601169,
+600329, 01651). The other moves are alarm and confidence only (banks and insurers valued at 2-5x their price, loss-makers at
+0.2-0.5). Y2's line above says what it did; "about two thirds" no longer describes the alarm. The 49b -> 49c table
+above is the amended code's. (This section first named 01336 China Taiping; it is New China Life, 新华保险.)
