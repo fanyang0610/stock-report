@@ -63,7 +63,7 @@ STAGE2 = 15  # Morningstar's longest stage II (excess returns fading to the cost
 CONVERGENCE = 5  # the simple Ginzu's default year of margin convergence
 CYCLICAL_SECTORS = {"Materials", "Energy"}  # with these industries: the plan's materials, energy, chemicals, shipping, memory
 CYCLICAL_INDUSTRIES = {"Semiconductor", "Semiconductor Equip", "Shipbuilding & Marine", "Transportation"}
-DDM_FIT = (0.8, 1.1)  # dividends 80-110% of FCFE over 5 years: the dividend model, else the FCFE model (Damodaran)
+DDM_LOW = 0.8  # dividends under 80% of FCFE over 5 years: the FCFE model, the DCF standing in (Damodaran; judge.main_order)
 PRE_REVENUE = re.compile(r"-[A-Z]*[UB][A-Z]*$")  # HKEX "-B" (chapter 18A biotech), STAR "-U" where a name keeps it (CNINFO drops it)
 OPERATING = ["dcf", "pe_own", "pe_peers", "evs_peers"]  # one playbook (stage 38): the three names describe the company on
 # the page and set nothing. A P/E needs a profit and takes its weight with the operating margin (combine.share, stage 41)
@@ -223,11 +223,32 @@ def history(f: dict, key: str, n: int) -> pd.Series:
     return pd.Series([h.get(key) for h in f["history"]][-n:], dtype=float).dropna()
 
 
+def organic_returns(f: dict) -> list[float | None]:
+    """Each history year's return on capital without acquired goodwill (stage 49c), the moat's series: the year's
+    return on capital (sheet.history: after-tax operating profit over invested capital) times its capital over its
+    capital less goodwill, as the DCF's own sales to capital reads capital since stage 49b (organic). Damodaran
+    ("Return on Capital, ROIC and ROE", 2007, pp. 40-45): goodwill pays for an acquired firm's growth assets, its
+    synergy and any overpayment, and practitioners net all of it or none; a moat is the business's own return, so an
+    acquirer isn't failed on the premium it paid. A year whose capital less goodwill isn't positive keeps its return
+    with goodwill (own_s2c's fallback: a business run on its customers' money)."""
+    out = []
+    for x in f["history"]:
+        r = x.get("roic")
+        if r is None or x.get("equity") is None or not x.get("goodwill"):
+            out.append(r)
+            continue
+        ic, net = capital(f, x), organic(f, x)
+        out.append(r * ic / net if ic > 0 and net > 0 else r)
+    return out
+
+
 def line_rows(f: dict, k: dict, key: str, n: int) -> pd.Series:
-    """The last `n` years of a history line as reported (NaN where missing): the issuer's other line's when this line
-    has under 5 years of margins (k["long_line"], rating.long_line)."""
+    """The last `n` years of a history line as reported (NaN where missing; the return on capital without acquired
+    goodwill, organic_returns): the issuer's other line's when this line has under 5 years of margins (k["long_line"],
+    rating.long_line)."""
     line = k.get("long_line")
-    return pd.Series(line[key][-n:] if line else [h.get(key) for h in f["history"]][-n:], dtype=float)
+    own = organic_returns(f) if key == "roic" else [h.get(key) for h in f["history"]]
+    return pd.Series(line[key][-n:] if line else own[-n:], dtype=float)
 
 
 def forecast_growth(f: dict) -> float | None:
@@ -647,24 +668,33 @@ def sales_to_capital(f: dict, k: dict, young: float = 0.0) -> tuple[float, str]:
     return own, source
 
 
-REGULATED = ("Utility (General)", "Utility (Water)")  # Damodaran's rate-regulated industries (value.regulated)
+REGULATED = ("Utility (General)", "Utility (Water)")  # Damodaran's rate-regulated industries: the rule without SEC's tag
+
+
+def rate_regulated(f: dict) -> bool:
+    """A US utility whose rates are rate-of-return regulated (stage 49c): in Damodaran's Utilities sector and, where the
+    fact sheet has SEC's answer (facts: us.rate_regulated, ASC 980's balances in its 10-K), by that answer; without it
+    (a sheet built before stage 49c, a 20-F filer), his two regulated industries (stage 49b's rule). His Power mixes
+    rate-regulated utilities (Southern, Duke, Edison) with merchant generators (Constellation, Vistra, NRG, Talen) whose
+    prices are the market's: ASC 980 tells them apart (the generators tag no regulatory balance). US only: China's
+    generators sell at benchmark tariffs, not an allowed return, and Hong Kong's Scheme of Control permits a return on
+    fixed assets that isn't a cost of capital; their own record is kept."""
+    dam = f.get("damodaran") or {}
+    if dam.get("sector") != "Utilities" or country_of(f) != "United States":
+        return False
+    return bool(f["regulated"]) if f.get("regulated") is not None else dam.get("industry") in REGULATED
 
 
 def regulated(f: dict, k: dict, path: dict) -> float | None:
-    """A utility's sales to capital (stage 49b; the type rule's utilities, Damodaran's Utilities sector): the one at which
-    new capital earns the cost of capital, margin x sales to capital x (1 - tax) = WACC, at the path's long-run margin.
+    """A rate-regulated utility's sales to capital (stage 49b; which utilities: rate_regulated): the one at which new
+    capital earns the cost of capital, margin x sales to capital x (1 - tax) = WACC, at the path's long-run margin.
     Rate-of-return regulation sets the allowed return at the cost of capital (Bluefield 1923, Hope Natural Gas 1944: a
     return "commensurate with returns on investments in other enterprises having corresponding risks"), so a regulated
     utility's growth neither adds value nor destroys it. Its own record can't say this: Dominion's 0.225 at a 23.5% margin
-    gives new capital 4.2% against a 7.2% cost, and growth made the operations worth less than the debt. US utilities
-    only, the regime those cases set: China's generators sell at benchmark tariffs, not an allowed return (Yangtze
-    Power's own record, new capital at 8% against a 5.2% cost, stands), and Hong Kong's Scheme of Control permits a
-    return on fixed assets that isn't a cost of capital; their own record is kept. Damodaran's two regulated industries
-    only: his Power mixes rate-regulated utilities (Duke, Southern, Eversource) with merchant generators (Constellation,
-    NRG, Vistra) that free data can't tell apart, so its companies keep their own record. None for a margin of 0 or
-    less."""
+    gives new capital 4.2% against a 7.2% cost, and growth made the operations worth less than the debt. None for a
+    margin of 0 or less."""
     margin = path["margin"][-1]
-    if (f.get("damodaran") or {}).get("industry") not in REGULATED or country_of(f) != "United States" or not margin > 0:
+    if not rate_regulated(f) or not margin > 0:
         return None
     return k["wacc"] / (margin * (1 - k["tax_marginal"]))
 

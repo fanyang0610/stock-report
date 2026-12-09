@@ -44,7 +44,8 @@ def test_a_utilitys_new_capital_earns_its_cost():
     s2c = value.regulated(us, k, path)
     assert 0.235 * s2c * (1 - 0.21) == pytest.approx(0.072)
     assert value.regulated({"damodaran": {"industry": "Retail (General)", "country": "United States"}}, k, path) is None
-    # Damodaran's Power mixes regulated utilities and merchant generators: its companies keep their own record
+    # Damodaran's Power mixes regulated utilities and merchant generators: without SEC's answer its companies keep
+    # their own record (stage 49c: test_stage49c reads ASC 980)
     assert value.regulated({"damodaran": {"industry": "Power", "sector": "Utilities", "country": "United States"}}, k, path) is None
     assert value.regulated(us, k, {"margin": [-0.01] * 10}) is None
     # China's generators sell at benchmark tariffs, not an allowed return: their own record stands
@@ -92,7 +93,7 @@ def test_the_year_is_read_against_its_groups_base_case(build, monkeypatch):
     with_year = lambda y: lambda *a, **kw: (m := plain(*a, **kw)) and m | {"year": y}
     monkeypatch.setattr(rating.markets, "worth", with_year(0.20))
     v = build(centre=1.6)  # 卖出 by the value; its year +13.4% against its group's +20%: the year agrees
-    assert (v["rating"], v["state"], v["group_year"]) == ("卖出", "resolved", 0.20)
+    assert (v["rating"], v["state"], v["year_bar"], v["year_basis"]) == ("卖出", "resolved", 0.20, "group")
     monkeypatch.setattr(rating.markets, "worth", with_year(0.05))
     v = build(centre=1.6)  # against a group's +5%: the year points the other way
     assert (v["rating"], v["state"], v["first"]) == ("持有", "year", "卖出")

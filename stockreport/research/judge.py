@@ -62,14 +62,22 @@ def uncertainty(value: float, bear: float, bull: float, widen: int = 0) -> dict:
 def checks(f: dict, kind: str) -> dict:
     """The skills' checks that act: {block: [...], widen: [...]}, each {check, why}."""
     c, block, widen = f["checks"], [], []
-    q = c.get("quality_screen") or {}
-    if kind in QUALITY_TYPES and q.get("result") == "exclude":
-        block.append({"check": "quality_screen", "why": "failed: " + ", ".join(q["failed"])})
-    if (c.get("checklist") or {}).get("fcf_negative_3y"):
+    q, own = c.get("quality_screen") or {}, regulated_cash(f)
+    failed = q.get("failed") or []
+    veto, uncovered = (c.get("checklist") or {}).get("fcf_negative_3y"), (c.get("income") or {}).get("uncovered_years_5y")
+    if own is not None:  # a rate-regulated company's cash checks read its own cash, as its dividend model does (stage
+        # 49c): the rate base's growth beyond depreciation, with the debt and new shares that fund it, earns its cost,
+        # so free cash flow after it isn't the cash its holders lose (Southern, Con Edison, Dominion, PSEG and Duke
+        # failed the screen on their 5-year free cash flow alone)
+        paid = [abs(x["div_paid"]) for x in f["history"][-5:]]
+        failed = [x for x in failed if x != "fcf_5y"] + (["fcf_5y"] if sum(own) < 0 else [])
+        veto, uncovered = all(x < 0 for x in own[-3:]), sum(x < d for x, d in zip(own, paid))
+    if kind in QUALITY_TYPES and q.get("result") == "exclude" and failed:
+        block.append({"check": "quality_screen", "why": "failed: " + ", ".join(failed)})
+    if veto:
         block.append({"check": "checklist_veto", "why": "free cash flow negative 3 years running"})
-    inc = c.get("income") or {}
-    if kind == "income" and (inc.get("uncovered_years_5y") or 0) >= UNCOVERED:  # a REIT's free cash flow isn't measured
-        block.append({"check": "dividend_uncovered", "why": f"dividends above free cash flow in {inc['uncovered_years_5y']} of 5 years"})
+    if kind == "income" and (uncovered or 0) >= UNCOVERED:  # a REIT's free cash flow isn't measured
+        block.append({"check": "dividend_uncovered", "why": f"dividends above free cash flow in {uncovered} of 5 years"})
     m, e = (c.get("beneish") or {}).get("m_score"), c.get("earnings_signals") or {}
     signals = [k for k in ("receivables_faster", "inventory_faster", "cash_below_profit_widening") if e.get(k)]
     if kind not in FINANCIAL and m is not None and m > -1.78:
@@ -79,38 +87,75 @@ def checks(f: dict, kind: str) -> dict:
     return {"block": block, "widen": widen}
 
 
-def cover(f: dict) -> float | None:
-    """Free cash flow over dividends paid across the last 5 fiscal years (income-investment's coverage); None when
-    either isn't reported (a REIT's property purchases aren't capex)."""
-    h = [x for x in f["history"][-5:] if x.get("fcf") is not None and x.get("div_paid")]
-    paid = sum(abs(x["div_paid"]) for x in h)
-    return sum(x["fcf"] for x in h) / paid if len(h) == 5 and paid > 0 else None
+def regulated_cash(f: dict) -> list[float] | None:
+    """A rate-regulated company's own cash per year over the last 5 (value.rate_regulated): operating cash flow less
+    depreciation, with dividends paid in each year; None otherwise or with a figure missing (NextEra's capex isn't in
+    SEC's standard data, its depreciation is: capex isn't needed here)."""
+    five = (f.get("history") or [])[-5:]
+    if len(five) < 5 or not value.rate_regulated(f) or \
+            not all(x.get("ocf") is not None and x.get("da") is not None and x.get("div_paid") for x in five):
+        return None
+    return [x["ocf"] - x["da"] for x in five]
 
 
-def fcfe_payout(f: dict) -> float | None:
-    """Dividends paid over free cash flow to equity across the last 5 fiscal years (FCFE: operating cash flow less
-    capex plus the debt raised over them, when the debt is reported at both ends); None when either isn't reported (a
-    REIT's property purchases aren't capex), infinity when the FCFE isn't positive."""
+def fcfe(f: dict) -> tuple[float, float] | None:
+    """Free cash flow to equity and the dividends paid across the last 5 fiscal years: free cash flow plus the debt
+    raised over them, when the debt is reported at both ends (Damodaran, Investment Valuation ch. 14: FCFE = net income
+    - net capital spending - the change in working capital + new debt - repayments). None when either isn't reported (a
+    REIT's property purchases aren't capex). A rate-regulated company's (value.rate_regulated, stage 49c): the
+    operating cash flow less depreciation, no debt added: its rate base's growth earns its cost (Hope, Bluefield, as
+    its DCF's sales to capital), so the capex beyond depreciation, with the debt and the new shares that fund it at the
+    regulated structure, adds no value and is no cash lost (Damodaran: capex equals depreciation where nothing grows).
+    Dominion's FCFE with its debt was -12.0bn over 2021-25, the rest funded by new shares and asset sales; its
+    operating cash flow less depreciation 12.8bn against 11.0bn of dividends."""
     h = f["history"][-6:]
+    own = regulated_cash(f)
+    if own is not None:
+        return sum(own), sum(abs(x["div_paid"]) for x in h[-5:])
     five = [x for x in h[-5:] if x.get("fcf") is not None and x.get("div_paid")]
     if len(five) < 5:
         return None
-    fcfe = sum(x["fcf"] for x in five)
+    total = sum(x["fcf"] for x in five)
     if len(h) == 6 and h[0].get("debt") is not None and h[-1].get("debt") is not None:
-        fcfe += h[-1]["debt"] - h[0]["debt"]
-    return sum(abs(x["div_paid"]) for x in five) / fcfe if fcfe > 0 else math.inf
+        total += h[-1]["debt"] - h[0]["debt"]
+    return total, sum(abs(x["div_paid"]) for x in five)
+
+
+def cover(f: dict) -> float | None:
+    """FCFE over the dividends paid across the last 5 fiscal years: the share of the dividend the cash left to the
+    holders pays (stage 49c; until then free cash flow before borrowing). Damodaran values Con Ed on its dividends
+    because they were 92% of its FCFE (Investment Valuation ch. 13): a utility funds its new capital partly with debt at
+    its regulated structure, so free cash flow before that debt counted the capital as cash lost (Southern: -45%,
+    its dividend model 0; with the debt raised, 95%). None when either isn't reported."""
+    x = fcfe(f)
+    return x[0] / x[1] if x and x[1] > 0 else None
+
+
+def fcfe_payout(f: dict) -> float | None:
+    """Dividends paid over FCFE across the last 5 fiscal years (fcfe); infinity when the FCFE isn't positive."""
+    x = fcfe(f)
+    if x is None or not x[1] > 0:
+        return None
+    return x[1] / x[0] if x[0] > 0 else math.inf
 
 
 def main_order(f: dict, kind: str) -> tuple[list[str], float | None]:
     """The type's methods, main first (value.METHODS), and for the income type the dividends' share of FCFE when it
     moves the main method: Damodaran's rule of thumb, "if dividends are less than 80% of FCFE or dividends are greater
     than 110% of FCFE over a 5-year period, use the FCFE model" (valuation lectures, "Given cash flows to equity,
-    should I discount dividends or FCFE?"): the dividend model "understates the value because dividends are less than
-    FCFE" (his S&P 500 example), the cash kept being the holders' too. The DCF stands in for the FCFE model: the same
-    free cash flow, with the cash kept at book in the bridge (五粮液 paid 60% of its FCFE over 2021-25 and holds
-    ¥28.8 a share of net cash the dividend model never pays out)."""
+    should I discount dividends or FCFE?"). Under 80%, the dividend model "understates the value because dividends are
+    less than FCFE" (his S&P 500 example), the cash kept being the holders' too: the DCF stands in for the FCFE model,
+    the same free cash flow with the cash kept at book in the bridge (五粮液 paid 60% of its FCFE over 2021-25 and holds
+    ¥28.8 a share of net cash the dividend model never pays out). Over 110%, the dividend model pays only the dividend
+    the FCFE covers (cover), which is the FCFE: it is the FCFE model, valued on the equity at the cost of equity as he
+    values a regulated utility (Con Ed, Investment Valuation ch. 13), so it stays main (stage 49c; until then the DCF,
+    whose equity is the operations less the debt: PSEG's at 0.26 of its price). An FCFE that isn't positive pays
+    nothing: the DCF. A rate-regulated company (regulated_cash) stays on its dividend model whatever the share: what it
+    doesn't pay goes into its rate base at its cost, not into cash kept, so there is no cash the dividend model misses
+    (NextEra paid under 80% of its operating cash flow less depreciation; its DCF, valuing the operations at our cost
+    of capital against its debt, read 8.16 against 85.39)."""
     order, ratio = value.METHODS[kind], fcfe_payout(f) if kind == "income" else None
-    if ratio is None or value.DDM_FIT[0] <= ratio <= value.DDM_FIT[1]:
+    if ratio is None or value.DDM_LOW <= ratio < math.inf or (ratio < value.DDM_LOW and regulated_cash(f) is not None):
         return order, None
     return ["dcf"] + [m for m in order if m != "dcf"], ratio
 

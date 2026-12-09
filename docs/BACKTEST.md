@@ -7329,3 +7329,161 @@ solve had found +57.6% a year from the unpaid first year, fixed); 600029 0.00 ag
 needs a 9.5% long-run margin against 3.5%); 00002 33.45 against 79.55, 持有. A fault seen, not this stage's: CLP's
 risk paragraph repeats a fact phrase inside DeepSeek's sentence ("同类公司里只有现价对增长的要求很高（同类公司里 1%
 做到过）做到过"): the words' fact-key fill, for the stage that owns the words.
+
+## 49c. Stage 49c: utilities' cash flows, the year against its industry, the moat without goodwill, lenders (2026-12-09)
+Stage 49b's "Open". The rules: PLAN.md "Forecast" (a US utility's new capital), "Rating" (the dividend model's cover,
+the main method, the alarm, the year's own figures), "The company's own risk" (utilities' betas) and "Types" (a
+lender). The candidates, each written in the shared notes before its run (stage-49c-candidates.md): U1-U4, Y1, Y2,
+M1, L1, C1. Commands:
+
+    uv run python -m backtest.bench values --label after49c         # and --heldout; backtest.fresh values --label after49c
+
+One change at a time (values_after49b -> c_u1 -> c_u2 -> c_u3 -> c_y1 -> c_y2 -> c_m1 -> c_l1 -> c_c1 -> after49c).
+The untouched sample (seed 47) was spent by stage 49b: nothing here is out of sample. The bench, the held-out set
+and the fresh 42b set are the development sets they were.
+
+### (a) Utilities valued near zero
+Diagnosis before any change (the frozen sheets' methods dumped): Southern's dividend model paid its dividend times
+min(cover, 1), with the cover its 5-year free cash flow over its dividends, before any borrowing: -0.45, so 0. Its
+DCF was 0 too: in Damodaran's Power industry, not one of 49b's two regulated industries, so its own sales to capital
+(new capital earning 6.0% after tax against 7.7%) and the reinvestment floor (10.7bn a year against a 6.75bn NOPAT).
+PSEG (Utility (General), regulated already): the dividend model 0 by the same cover, the DCF main at 0.26, because its
+dividends were 153% of its FCFE and stage 19 sent that to the DCF. So new capital funded by debt and new shares at the
+regulated structure was counted as cash lost, three ways:
+
+- **U1, the cover reads FCFE** (judge.fcfe): free cash flow plus the debt raised over the same 5 years (Damodaran,
+  Investment Valuation ch. 14; his Con Edison illustration, ch. 13, reads dividends as a share of FCFE). Fresh: Southern
+  0 -> 0.82 of the price, Edison 0 -> 1.44 (its dividend: the consensus EPS x the 5-year GAAP payout, 4.46 against 3.51
+  paid: the wildfire charges and the 2025 recovery gain are in that payout, not changed: the stage-15 rule's own
+  question); held-out Guangdong Investment (00270) 0.39 -> 0.69, 卖出 -> 持有; bench Blackstone 1.26 -> 1.49.
+- **U2, rate regulation from the filer's 10-K** (us.rate_regulated, value.rate_regulated): in his Utilities sector, a
+  US company whose latest 10-K tags a regulatory asset or liability (ASC 980) takes 49b's regulated sales to capital
+  and no floor. SEC's 2025 10-Ks: Duke, Edison, NextEra, AEP, Xcel, Entergy, PG&E, Dominion, Con Edison, PSEG, AES and
+  Southern tag one; Constellation, Vistra, NRG and Talen none. Main values unchanged; the DCF cross-checks: Southern 0
+  -> 0.15, Edison 0.02 -> 0.48, NextEra 0 -> 0.09, PG&E 0 -> 0.05.
+- **U3, above 110% of FCFE the dividend model stays main** (judge.main_order): with U1 it pays the dividend FCFE
+  covers, which is Damodaran's FCFE model; the DCF stood in for it at the cost of capital on the operations, leaving
+  the equity a thin remainder. Fresh PSEG dcf -> ddm, 0.26 -> 0.67, 卖出 -> 持有; held-out CLP (00002) 0.45 -> 0.62;
+  fresh 600329 0.53 -> 0.47.
+- **C1, missing capex is missing** (found after U3, before its run): Dominion, Con Edison and Unitil stayed DCF-main
+  because their history's free cash flow was the operating cash flow. Dominion tags capex only as
+  PaymentsForProceedsFromProductiveAssets (12.65bn in 2025), Con Edison moved to PaymentsForConstructionInProcess
+  from 2023, NextEra's is in its own taxonomy; checks.fcf counted a year without capex as none. sec.py reads the two
+  us-gaap concepts; a year without capex is missing; 5-year sums need all five. The frozen sheets hold their history
+  as built: no move on the bench; live below.
+- **U4, a regulated rate base's growth earns its cost** (found on C1's live rebuilds, before its run): with capex
+  right, Dominion's FCFE with its debt is -12.0bn over 2021-25 and Con Edison's -1.8bn: they also issued shares and sold
+  businesses (Dominion's gas utilities, Con Edison's clean-energy businesses) to grow the rate base. For a
+  rate-regulated company the FCFE is its operating cash flow less depreciation, no debt added: the growth beyond
+  depreciation, with the debt and the shares that fund it, earns its cost (Hope, Bluefield; the DCF's regulated sales to
+  capital says the same). Dominion 12.81bn against 11.00bn of dividends (0.86), Con Edison 6.65bn against 5.49bn,
+  Southern 15.29bn against 14.70bn: all within 80-110%, the dividend model main. The frozen sheets lack depreciation
+  (the history didn't keep it): no move on the bench. This is the rule least supported by measurement: written after
+  these names' cash flows were read, shown only on one live run each (illustrations, not evidence). Its source is
+  the regulation itself (an allowed return at the cost of capital) and Damodaran's capex = depreciation where nothing
+  grows, not these names' values.
+
+**Beta, decided before any run, not changed:** Damodaran's January 2026 regression betas are 0.24 (Utility (General)),
+0.41 (Water), 0.48 (Power); his Con Edison illustration of 2001 used 0.90 for the same business. His price-to-book
+tables (Utility (General) 1.81 on a 10.4% return on equity, Power 2.28 on 12.4%) at 4-5% stable growth imply a cost
+of equity of 7.6-8.0% against beta 1's 9.47%. A measure that moved from 0.90 to 0.24 can't set a ten-year rate; Levi
+and Welch (2017) find exposures "reasonably indistinguishable" for a cost of equity; and the 1.5-2 points lift a
+dividend model by about half (k - g of 5.0 against 3.3 points), the alarm's range, not the near-zero values, which
+came from the cash flows.
+
+**Which utilities move, and why not the others.** US: Southern, Edison, PSEG, Dominion, Con Edison (U1-U4: the cash
+flows); Duke 120.06 against 130.67 live, its dividend model already main. NextEra: its capex isn't in SEC's standard
+data, so after C1 its general FCFE is missing; its regulated cash (operating cash flow less depreciation) needs no
+capex, and its dividends are under 80% of it; what it doesn't pay goes into its rate base, so its dividend model stays
+main (the stage review's round: its DCF read 8.16 against 85.39 for a moment; 60.98 on the dividend model). NRG and Talen,
+merchant generators, keep their record (no regulatory balances). CN: 申能 (600642) stays on its DCF at 0.72: its
+dividends are 26% of its FCFE (cash kept, Damodaran's rule), its dividend model 0.98 a cross-check; 广州发展 (600098)
+is typed cyclical (1.25, unchanged). HK: CLP's dividend model main (U3), Guangdong Investment's up (U1). U2 and U4 are
+US only: China's generators sell at benchmark tariffs and Hong Kong's Scheme of Control permits a return on fixed
+assets that isn't a cost of capital (49b's reason).
+
+### (b) The year's check and the alarm
+- **Y1, the year against its industry** (decided before the run: the base case is the consensus's growth at today's
+  multiple, and what an industry shares cancels within it; the DCF group mixed utilities with megacaps). Damodaran's
+  industry with at least ten base cases among the market's members, else 49b's group. Bench: 五粮液 and Zoom 持有 ->
+  买入, NVIDIA and TSMC 买入 -> 持有; held-out 603898 持有 -> 买入; fresh 300394 买入 -> 持有. Con Edison stayed 卖出:
+  US Utility (General)'s year is 21.6% (11 members; the consensus's next-year growth at today's multiples), its own
+  8.7% + 3.3%.
+- **Y2, the alarm reads the value itself too** (decided before the run: the alarm as first specified, 2x or 1/2 of the
+  price; under the alarm a 买入 or 卖出 stands only where the 12-month base case agrees, judge.follow). Alarms, Y2's
+  step alone (c_y1 -> c_y2): bench 73 -> 102 of 160, held-out 31 -> 38 of 62, fresh 28 -> 41 of 60. Ratings: McDonald's (0.38), Danaher (0.30), Con Edison (0.31)
+  and GE Vernova (0.30) 卖出 -> 持有; China Taiping (01336, 5.40x) 买入 -> 持有. The cost: confidence 低 on about two
+  thirds of the development sets, from about half; the US's DCFs sit at a median of 0.6-0.8 of the price, and an
+  absolute value at a third of the price is a disagreement the page should name.
+
+### (c) The moat without acquired goodwill (M1)
+Each history year's return on capital times its capital over its capital less goodwill (value.organic_returns; with
+goodwill where that isn't positive), as 49b's sales to capital. Of the frozen sheets with goodwill, 112 read a
+different moat; 12 gain one: Salesforce, Danaher, Enbridge, Global Payments, Jacobs, Martin Marietta, Smucker, TD
+Synnex, T-Mobile, Trimble, 蓝色光标 and PCCW (00008) (their share of years above the cost 0.0-0.5 -> 0.6-1.0); none
+loses one; edges rise most where goodwill is most of the capital (CGI 0.07 -> 1.30, 海尔智家 0.28 -> 0.78, BJ's 0.17
+-> 0.55, Amphenol 0.09 -> 0.43); Zimmer Biomet, Viatris and CNH stay without one. Values: bench Smucker 0.09 -> 0.11, Danaher 0.30
+-> 0.33, Trimble, Ball, Avery; held-out Jacobs 0.48 -> 0.56, CGI 1.34 -> 1.54, Elevance 0.71 -> 0.79; fresh ICON 0.49
+-> 0.56, Somnigroup 0.62 -> 0.72; Zoom 买入 -> 持有 (its group's centre). The fade (the market's measured share kept a
+year) bounds the large edges. Limit: CN and HK members' capital has no goodwill line.
+
+### (d) Lenders, the words
+- **L1** (revised before its run: SEC's lender group 61 holds AmEx, Nu, Rocket, ORIX, Coinbase, Affirm, Synchrony,
+  SoFi and Chime, an exchange and neobanks among them): a company in Damodaran's Financials sector, not classed by its
+  market as a bank, insurer or broker, whose interest expense is above its revenue is valued as a bank (facts.lender:
+  its revenue is net of the cost of the money it lends, Farmer Mac's 0.41bn against 1.22bn). Farmer Mac: an operating
+  company at a 313% margin -> a bank, its excess-return model 247.05 against 167.51, 持有. No bench or members' move.
+- **W1**: CLP's risk paragraph set the whole `price_asks` clause where its share belonged ("同类公司里只有现价对增长的要求
+  很高（同类公司里 1% 做到过）做到过"). The key is now the word alone (很高/中等/不高) and `price_asks_share` its share.
+
+### The three sets (stage 49b's code against this stage's)
+
+| set | market | median value/price, 49b -> 49c | below 1/3 | 买入 | 卖出 | alarm |
+|---|---|---|---|---|---|---|
+| bench | CN | 0.72 -> 0.72 | 0.31 -> 0.31 | 2 -> 3 | 0 -> 0 | 25 -> 33 |
+| bench | HK | 1.40 -> 1.40 | 0.16 -> 0.16 | 1 -> 0 | 1 -> 1 | 21 -> 32 |
+| bench | US | 0.69 -> 0.69 | 0.30 -> 0.30 | 3 -> 1 | 3 -> 1 | 26 -> 36 |
+| held-out | CN | 1.03 -> 1.03 | 0.14 -> 0.14 | 1 -> 2 | 0 -> 0 | 10 -> 13 |
+| held-out | HK | 1.08 -> 1.08 | 0.14 -> 0.14 | 0 -> 0 | 2 -> 1 | 9 -> 12 |
+| held-out | US | 0.73 -> 0.77 | 0.20 -> 0.20 | 1 -> 1 | 0 -> 0 | 12 -> 13 |
+| fresh 42b | CN | 1.28 -> 1.28 | 0.05 -> 0.05 | 1 -> 0 | 0 -> 0 | 9 -> 14 |
+| fresh 42b | HK | 2.17 -> 2.17 | 0.26 -> 0.26 | 1 -> 1 | 0 -> 0 | 13 -> 16 |
+| fresh 42b | US | 0.51 -> 0.62 | 0.35 -> 0.20 | 0 -> 0 | 3 -> 0 | 7 -> 10 |
+
+The fresh set's three 卖出 (PSEG, Con Edison, GE Vernova) are gone: PSEG by its cash flows, the other two by the
+alarm on their value itself. The bench's Dominion (0.16) and Unitil (0.24) don't move: their frozen sheets lack the
+depreciation U4 reads and Dominion's the capex C1 reads; the live rebuilds do.
+
+### Spot pages (page 1 read; reports/2026-12-09, final code, live data)
+Southern 77.88 against 95.31, 持有 暂定 (its dividend model; 49b: 0, the alarm); Con Edison 78.21 against 119.95,
+持有 (the dividend model main by U4; 49b: its DCF 37.49, 卖出); PSEG 49.36 against 75.96, 持有 暂定 (49b: 19.94, 卖出);
+Dominion 74.24 against 67.79, 持有 暂定 (the dividend model main; a 买入 by value, held first by the quality screen's
+5-year free cash flow, after the review by its year, +17.9% against its industry's +21.6%; its DCF 7 a cross-check;
+49b: 7.06, the alarm); Duke 120.06 against 130.67, 持有; Farmer Mac a bank, 247.05 against 167.51,
+持有 (its year +13.5% against its industry's +18.3%), confidence 低; 申能 6.86 against 9.79, 持有; CLP 47.37 against
+79.95, 持有 (its dividend model). Controls: Novo Nordisk 51.04 against 40.74, 持有 (the alarm, 2.3x against its group);
+Eli Lilly 272.13 against 1,424.10, 持有 (the alarm now names both, 0.29 against its group and 0.19 itself); NVIDIA
+213.72 against 129.86, 持有 暂定 (its late 10-Q; its year +88.3% against semiconductors' +90.0%).
+Faults found on these pages and fixed (the words, W1's cause): three keys were clauses written inside DeepSeek's
+own sentences, the base-rate judgement (CLP), the year's bar (Farmer Mac: 低于同组中位同行业公司基准情形的中位水平) and
+the margin's source (Eli Lilly: 中位数只有趋向自身 8 年中位数 26.3%): each is now a figure and its words as separate
+keys; and a direction word written before a gap that starts with it (Con Edison and Duke: 高高 17.2%) is dropped at the
+fill. The four reports rerun read clean.
+
+### The stage review (Sonnet, fresh context) and what was done
+- The cash checks contradicted the value (high): the quality screen's 5-year free cash flow, the checklist's three
+  negative years and the uncovered dividend still read free cash flow after growth capex, blocking a 买入 for every
+  regulated utility (Southern, Con Edison, Dominion and PSEG failed the screen on that line alone). Fixed: a
+  rate-regulated company's blocks read operating cash flow less depreciation (judge.checks, judge.regulated_cash),
+  the same premise as its value. PSEG, without depreciation in its statements, keeps the general reading.
+- U4 rests on live runs of the names it was written after (high): agreed and said so in this section and in PLAN
+  ("illustrations"); nothing here is out of sample.
+- The regulated FCFE required capex it doesn't use (NextEra): fixed; that exposed the <80% branch sending NextEra to
+  its DCF (8.16): a rate-regulated company stays on its dividend model (judge.main_order).
+- The members' table has no ASC 980 answer (its utilities take the two industries' rule): a limit, written in PLAN.
+- The alarm on about two thirds of the companies (medium): kept. The step's ratings changed are all extreme gaps; the
+  cost is that confidence 低 discriminates less, written above. The reason no longer claims it as your goal.
+- A year with no capex: the checklist's free-cash-flow item now needs all five years (as the screen does); a missing
+  year in the uncovered count isn't counted. history.py's multi-year tables keep fillna(0): the screening's, stage 50's.
+- A stale page line said the dividend model isn't used above 110% (compare.py): fixed.
+- The alarm counts: the Y2 figures are its own step's; the table's are 49b -> 49c end to end (both right; labelled).

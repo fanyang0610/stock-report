@@ -207,7 +207,7 @@ def test_saved_values_are_used_only_for_their_snapshot_and_premium(monkeypatch, 
     monkeypatch.setattr(market, "SAVED", str(tmp_path / "members_{}.csv.gz"))
     monkeypatch.setattr(market.damodaran, "mature", lambda: {"date": now["premium"]})
     monkeypatch.setattr(market.sheet, "snapshot", lambda m, today: pd.DataFrame({"code": ["000001"], "mcap": [5.0], "snap_date": now["snap"]}))
-    monkeypatch.setattr(market, "tables", lambda m, today, snap: {})
+    monkeypatch.setattr(market, "tables", lambda m, today, snap: {"dam": {}})
     monkeypatch.setattr(market, "china", lambda snap, m: pd.Series([True]))
     monkeypatch.setattr(market, "member", lambda m, r, t, today: {"kind": "general", "valuation": {"ttm": {"ni": 1.0, "revenue": 10.0}}})
 

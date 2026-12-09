@@ -184,6 +184,8 @@ def test_an_income_stock_paying_far_below_its_fcfe_is_valued_on_free_cash_flow()
     assert judge.main_order(f(145.0, 87.0), "income") == (["dcf", "ddm", "yield_own"], pytest.approx(0.6))
     assert judge.main_order(f(100.0, 81.0), "income") == (value.METHODS["income"], None)
     assert judge.fcfe_payout(f(100.0, 81.0, (64.0, 0.0))) == pytest.approx(81 / 36)  # FCFE 100 - 64 repaid: above 110%
+    # above 110%: the dividend model pays what FCFE covers, the FCFE model itself (stage 49c): it stays main
+    assert judge.main_order(f(100.0, 81.0, (64.0, 0.0)), "income") == (value.METHODS["income"], None)
     assert judge.main_order(f(-10.0, 50.0), "income")[1] == float("inf")  # no free cash flow to pay it from
     assert judge.main_order(f(145.0, 87.0), "reit") == (value.METHODS["reit"], None)  # a REIT's FCF isn't measured
 

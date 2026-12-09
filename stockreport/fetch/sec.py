@@ -67,6 +67,9 @@ TAXONOMIES = {
                              "IncomeLossFromContinuingOperationsIncludingPortionAttributableToNoncontrollingInterest"],
                  "ocf": DURATION["ocf"], "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
                            "PaymentsToAcquireOilAndGasPropertyAndEquipment",  # an E&P's drilling (EOG: $6.1bn of $6.6bn)
+                           "PaymentsForProceedsFromProductiveAssets",  # net of sales: Dominion's only one ($12.65bn, 2025)
+                           "PaymentsForConstructionInProcess",  # a utility's construction: Con Edison's since 2023 ($4.76bn,
+                           # 2025); without them their free cash flow was the operating cash flow (stage 49c)
                            "PaymentsToAcquireOtherPropertyPlantAndEquipment"],  # Eli Lilly's only one (stage 48); last, as
                  # it is part of the total where another is tagged (EOG's other $0.5bn)
                  "div": ["PaymentsOfDividendsCommonStock", "PaymentsOfDividends"],

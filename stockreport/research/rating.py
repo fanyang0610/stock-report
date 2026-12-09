@@ -119,7 +119,7 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
         g1 = cagr(eps[-1], eps[0], len(eps) - 1) if len(eps) > 1 else income.get("dps_cagr_5y")
         g1 = g1 if g1 is not None else 0.0
         gt = min(dcf.tested_growth(lambda x: 1 / (coe - x), g), max(g1, 0.0))  # a fixed payout: r - g >= 5 points
-        cover = None if kind == "reit" else judge.cover(f)  # income-investment: the dividend free cash flow pays
+        cover = None if kind == "reit" else judge.cover(f)  # the dividend the FCFE covers (stage 49c)
         paid = dps * min(max(cover, 0.0), 1.0) if cover is not None else dps
         x = dcf.ddm(paid * fx / (1 + g1), g1, 5, coe, gt) / fx  # next year's dividend, then growing at g1 to year 5
         out["ddm"] = {"value": x, "target": x * roll, "dividend": paid, "dividend_consensus": dps, "fcf_cover": cover,
@@ -370,7 +370,7 @@ def long_line(f: dict, today: date) -> dict | None:
         if of["kind"] == f["kind"] and n >= 5 and (best is None or n > best[0]):
             best = n, {"market": o["market"], "code": o["code"], "s2c": value.own_s2c(of),
                        "ebit_margin": [x.get("ebit_margin") for x in of["history"]][-10:],
-                       "roic": [x.get("roic") for x in of["history"]][-10:]}
+                       "roic": value.organic_returns(of)[-10:]}
     return best[1] if best else None
 
 
@@ -566,13 +566,16 @@ def build(market: str, code: str, today: date | None = None) -> dict:
              "range": {"ok": u["level_scenarios"] in ("low", "medium", "high"), "level": u["level_scenarios"]},
              "agreement": {"ok": agree, "voice": vo["value"] if vo else None}}
     alarm = None
-    if judge.extreme(fair / price) or judge.extreme(target / price if target is not None else None):
-        alarm = {"value_over_price": fair / price, "target_over_price": target / price if target is not None else None, "street": street}
-        log.warning("%s ALARM value against its market %.2fx the price; %s", code, fair / price, judge.base_line(b))
+    if judge.extreme(fair / price) or judge.extreme(iv / price) or judge.extreme(target / price if target is not None else None):
+        alarm = {"value_over_price": fair / price, "intrinsic_over_price": iv / price,  # the value itself too (stage 49c:
+                 "target_over_price": target / price if target is not None else None, "street": street}  # 2x or 1/2, as first specified)
+        log.warning("%s ALARM value %.2fx the price, against its market %.2fx; %s", code, iv / price, fair / price, judge.base_line(b))
         if rating in ("买入", "卖出") and judge.follow(b, price, dividend, u) != rating:  # a gap a year's prices nearly
             state, first, rating = "alarm", rating, "持有"  # never close: the year's own figures have to agree
-    bar = k["market"].get("year")  # its group's year (stage 49b (c)): the consensus's shared optimism cancels
-    bar = k["market_return"] if bar is None else bar  # a group without ten base cases: the market's required return
+    basis, bar = next((name, y) for name, y in (("industry", markets.industry_year(priced, today, (f.get("damodaran") or {}).get("industry"))),
+                                         ("group", k["market"].get("year")), ("market", k["market_return"])) if y is not None)
+    # its industry's year (stage 49c), else its group's (49b): the consensus's shared optimism and outlook cancel;
+    # else the market's required return
     excess = expected - bar if expected is not None else None
     if excess is not None and (rating == "买入" and excess < 0 or rating == "卖出" and excess > 0):  # the horizon is the
         state, first, rating = "year", rating, "持有"  # year held (entry 49 (c)): its own figures mustn't point the other way
@@ -600,7 +603,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
             "fair_value": iv, "fair_relative": fair, "bear": bear, "bull": bull, "price_to_fair": over,
             "fair_excess": fair / price - 1, "market_view": {"company": iv / price, "market": ratio, "method": main},
             "target": target, "base": b, "expected_return": expected,
-            "excess_return": excess, "group_year": k["market"].get("year"),
+            "excess_return": excess, "year_bar": bar, "year_basis": basis,
             "market_return": k["market_return"], "dividend_next": dividend, "reverse": rev, "sensitivity": sensitivity(f, k, found),
             "tail": judge.tail(f, sections, fair, price, u, rating),
             "forecast_lag": judge.lag(f),  # the price far from where the consensus moved: page 1 says the implied
@@ -698,7 +701,7 @@ def show(r: dict) -> str:
         lines.append(f"  LATE FILING: {r['late']['title']} ({r['late']['date']}), the report isn't filed: no 买入, confidence 低")
     if r.get("alarm"):
         a = r["alarm"]
-        lines.append(f"  ALARM: value against its market {a['value_over_price']:.2f}x the price, target "
+        lines.append(f"  ALARM: value {a['intrinsic_over_price']:.2f}x the price, against its market {a['value_over_price']:.2f}x, target "
                      f"{'-' if a['target_over_price'] is None else f'{a['target_over_price']:.2f}x'}: confidence 低")
     if r.get("fair_value") is None:
         return "\n".join(lines + [f"  {r.get('reason')}"] + forecast_lines(r))
