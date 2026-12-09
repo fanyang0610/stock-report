@@ -39,19 +39,34 @@ def long_margin(path: dict) -> float | None:
     return (path.get("margin") or [None])[-1] if path.get("margin") else path.get("target_margin")
 
 
-def margin_words(path: dict) -> str | None:
-    """The margin the long-run margin moves towards and its source, and how far and how long the gap that closes by
-    its history's measure (stage 37: gaps of its size that have lasted as long)."""
-    words, used, toward = MARGIN_SOURCE.get(path.get("margin_source")), long_margin(path), path.get("target_margin")
-    if words and toward is not None and used is not None and abs(used - toward) >= 0.0005:
-        words = f"趋向{words} {pct(toward)}"
-    if words and path.get("margin_peers") and path.get("margin_quartiles"):
+def margin_parts(path: dict) -> tuple[str | None, str | None, str | None]:
+    """The margin the long-run margin moves towards (a figure, where it differs from the one used), its source (with
+    the closest companies' middle half), and how far and how long the gap that closes by its history's measure (stage
+    37: gaps of its size that have lasted as long). Three keys for the words, so none is a clause written inside
+    DeepSeek's own (stage 49c: Eli Lilly's 公司自身八年的中位数只有趋向自身 8 年中位数 26.3%)."""
+    source, used, toward = MARGIN_SOURCE.get(path.get("margin_source")), long_margin(path), path.get("target_margin")
+    if not source:
+        return None, None, None
+    figure = pct(toward) if toward is not None and used is not None and abs(used - toward) >= 0.0005 else None
+    if path.get("margin_peers") and path.get("margin_quartiles"):
         low, high = path["margin_quartiles"]
-        words += f"（三个市场里毛利率、研发占比和行业最接近的 {path['margin_peers']} 家，中间一半在 {pct(low)} 到 {pct(high)}）"
+        source += f"（三个市场里毛利率、研发占比和行业最接近的 {path['margin_peers']} 家，中间一半在 {pct(low)} 到 {pct(high)}）"
     n, gap = path.get("margin_spell"), path.get("margin_gap")
-    if not words or not n or abs(gap or 0) < 0.03:
-        return words
-    return f"{words}；差距 {abs(gap) * 100:.1f} 个百分点，" + ("新出现" if n == 1 else f"已持续 {n} 年" + ("以上" if n == 3 else "")) + "，按同类差距的历史速度收窄"
+    if not n or abs(gap or 0) < 0.03:
+        return figure, source, None
+    return figure, source, (f"差距 {abs(gap) * 100:.1f} 个百分点，" + ("新出现" if n == 1 else f"已持续 {n} 年" + ("以上" if n == 3 else ""))
+                            + "，按同类差距的历史速度收窄")
+
+
+def margin_words(path: dict) -> str | None:
+    """margin_parts in one phrase, for the lines code writes: 趋向<source> <figure>（peers）；<gap>."""
+    figure, source, gap = margin_parts(path)
+    if not source:
+        return None
+    if figure:
+        name = MARGIN_SOURCE[path["margin_source"]]
+        source = f"趋向{name} {figure}{source[len(name):]}"
+    return f"{source}；{gap}" if gap else source
 
 
 def screening(facts: dict, val: dict, market_pe: float | None, findings: list[dict] | None = None) -> dict:
@@ -238,6 +253,33 @@ LEVEL = {"low": "窄", "medium": "中等", "high": "宽", "very high": "很宽",
 MARKET = {"cn": "A股", "hk": "港股", "us": "美股"}  # the market whose members a stock's group is drawn from
 
 
+YEAR_BASIS = {"industry": "同行业公司", "group": "同组公司"}
+
+
+def year_figure(v: dict) -> str | None:
+    """The year's bar as a figure alone, for the words (stage 49c: a key that is a whole clause got written inside
+    DeepSeek's own, Farmer Mac's 低于同组中位同行业公司基准情形的中位水平)."""
+    return None if v.get("year_bar") is None else pct(v["year_bar"], v.get("year_basis") in YEAR_BASIS)
+
+
+def year_peers(v: dict) -> str | None:
+    """Whose figure the year's bar is (year_figure's)."""
+    if v.get("year_bar") is None:
+        return None
+    return f"{YEAR_BASIS[v['year_basis']]}基准情形的中位水平" if v.get("year_basis") in YEAR_BASIS else "大盘的要求回报"
+
+
+def year_bar(v: dict) -> str | None:
+    """What the year's check read (rating.build, stages 49b-49c): its industry's or group's median base case, else the
+    market's required return."""
+    if v.get("year_bar") is None:
+        return None
+    if v.get("year_basis") in YEAR_BASIS:
+        return (f"{YEAR_BASIS[v['year_basis']]}基准情形的中位水平 {pct(v['year_bar'], True)}（分析师的一致预期普遍偏乐观，"
+                "和同类公司比抵消共同的部分）")
+    return f"大盘的要求回报 {pct(v['year_bar'])}"
+
+
 def threshold(v: dict, lead: bool = True) -> str:
     """Price over the value against its market (Morningstar's table, stage 49) and the level's two sides; `lead` False:
     without the words the fact key follows."""
@@ -259,8 +301,7 @@ def rating_why(v: dict) -> str | None:
         return (f"按内在价值（对照大盘）是{v['first']}，但差距超出一年里股价几乎不会有的幅度（见页首警报），12 个月基准情形"
                 "按同一张表给不出同样的评级，所以持有")
     if v.get("state") == "year":
-        bar = (f"同组公司基准情形的中位水平 {pct(v['group_year'], True)}（分析师的一致预期普遍偏乐观，和同组比抵消共同的部分）"
-               if v.get("group_year") is not None else f"大盘的要求回报 {pct(v['market_return'])}")
+        bar = year_bar(v)
         return (f"按内在价值（对照大盘）是{v['first']}，但 12 个月基准情形的预期回报 {pct(v['expected_return'], True)}（含股息）"
                 f"{'低于' if v['first'] == '买入' else '高于'}{bar}：持有的这一年里方向相反，所以持有")
     head, width = f"现价是内在价值（对照大盘）的 {r:.2f} 倍", LEVEL[u["level"]]
@@ -458,7 +499,7 @@ def basis(f: dict, v: dict, index: str) -> list[str]:
     out += views(v, index)
     if v.get("fcfe_payout") is not None:  # the income type valued on its free cash flow (Damodaran's 80-110% rule)
         out.append(f"近 5 年股息为股权自由现金流的 {pct(v['fcfe_payout'], digits=0) if v['fcfe_payout'] != float('inf') else '无穷倍'}"
-                   f"（Damodaran：低于 80% 或高于 110% 时不用股息折现，留存的现金也属于股东），折现方法用{METHOD[v['main']]}")
+                   f"（Damodaran：低于 80% 时不用股息折现，留存的现金也属于股东），折现方法用{METHOD[v['main']]}")
     for a in (v.get("acts") or {}).get("block") or []:
         if v["state"] == "blocked":
             out.append(f"{CHECK[a['check']]}：{explain(a, f)}，不给买入（按估值是买入）")

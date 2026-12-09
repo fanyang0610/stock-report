@@ -111,8 +111,10 @@ def window(a: pd.DataFrame, n: int) -> pd.DataFrame:
 
 def fcf(a: pd.DataFrame) -> pd.Series | None:
     """Operating cash flow less capex; None when capex isn't reported at all (a REIT's property purchases aren't
-    capex: missing is not zero). A year without capex counts none."""
-    return None if a["capex"].isna().all() else a["ocf"] - a["capex"].fillna(0)
+    capex: missing is not zero). A year without capex is missing too (stage 49c): a filer that reported capex didn't
+    stop investing, its tag changed (Con Edison's from 2023, NextEra's to its own), and counting none read a utility's
+    operating cash flow as cash kept."""
+    return None if a["capex"].isna().all() else a["ocf"] - a["capex"]
 
 
 def quality_screen(a: pd.DataFrame, kind: str, listed_years: float | None) -> dict:
@@ -125,7 +127,7 @@ def quality_screen(a: pd.DataFrame, kind: str, listed_years: float | None) -> di
     ten, five, fin = window(a, 10), window(a, 5), kind in FINANCIAL
     t = a.iloc[-1]
     roe10 = roe_series(a).tail(10).mean()
-    fcf5 = math.nan if fin or fcf(five) is None else fcf(five).sum(min_count=1)
+    fcf5 = math.nan if fin or fcf(five) is None else fcf(five).sum(min_count=len(five))
     ebit = None if val(t, "pretax") is None else val(t, "pretax") + (val(t, "interest") or 0)
     cover = div(ebit, val(t, "interest")) if (val(t, "interest") or 0) > 0 else None
     gm = (ten["gp"] / ten["revenue"]).mean()
@@ -160,7 +162,7 @@ def checklist(a: pd.DataFrame, kind: str) -> dict:
     roe5 = roe_series(a).tail(5).mean()
     gm = div(val(t, "gp"), val(t, "revenue"))
     items = {"roe_5y": (roe5, roe5 > 0.15), "gross_margin": (gm, None if gm is None else gm > 0.40),
-             "fcf_quality": (div(cash.sum(min_count=1), five["ni"].sum()), None if kind in FINANCIAL or cash.isna().all() else
+             "fcf_quality": (div(cash.sum(min_count=len(cash)), five["ni"].sum()), None if kind in FINANCIAL or cash.isna().any() else
                              bool((cash > 0).all() and cash.sum() >= 0.8 * five["ni"].sum())),
              "capex_to_ocf": (div(five["capex"].sum(), five["ocf"].sum()), None if kind in FINANCIAL else
                               bool(five["capex"].sum() <= 0.5 * five["ocf"].sum())),

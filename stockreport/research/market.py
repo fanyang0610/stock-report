@@ -57,14 +57,14 @@ def china(snap: pd.DataFrame, market: str) -> pd.Series:
     return snap["code"].map(co).eq("China") | cny
 
 
-def form(market: str, dam: dict, row: dict) -> str:
+def form(market: str, dam: dict, row: dict, lends: bool = False) -> str:
     """The member's kind by the fact sheet's rule (facts.kind_of): `dam` its Damodaran industry and sector, `row` its
     snapshot row (the market's own class: facts.official; whether it reports an operating income, taken as reported
     where the row doesn't say, as in the past snapshots)."""
     from stockreport.research import facts
     lines = [row[k] for k in ("ebit", "op_ttm") if k in row]
     return facts.kind_of(market, dam.get("industry") or "", dam.get("sector"), facts.official(market, row), None,
-                         not lines or any(number(x) is not None for x in lines))
+                         not lines or any(number(x) is not None for x in lines), lends)
 
 
 def income_lines(market: str, snap: pd.DataFrame) -> pd.DataFrame:
@@ -146,6 +146,10 @@ def member(market: str, r: dict, t: dict, today: date) -> dict | None:
         pretax, interest = (number(st[x].iloc[-1]) for x in ("ttm_pretax", "ttm_interest"))
     if market == "us" and pretax is None and ni is not None:
         pretax = ni / (1 - tax) if ni > 0 else ni
+    from stockreport.research import facts
+    if kind == "general" and facts.lender(of("revenue_ttm"), interest):  # a lender (stage 49c), as a fact sheet types it
+        kind = form(market, dam, r, True)
+        st = st if kind == "general" else None
     ttm = {"revenue": of("revenue_ttm"), "ni": ni, "pretax": pretax, "interest": interest}
     if ebit is not None:  # the lines sheet.ebit adds up, so that it gives this EBIT back
         ttm |= {"op_income": ebit} if market == "us" else {"op_income": ebit - (interest or 0.0)} if market == "cn" else \
@@ -256,6 +260,7 @@ def values(market: str, today: date) -> pd.DataFrame:
     for (_, r), cn in zip(snap.iterrows(), home):
         r = r.to_dict()
         row = {"code": r["code"], "name": r.get("name"), "mcap": number(r.get("mcap")), "financial": False, "china": bool(cn),
+               "industry": (source["dam"].get(r["code"]) or {}).get("industry"),  # Damodaran's: the year's group (49c)
                "type": None, "main": None, "ratio": None, "bear": None, "bull": None, "target": None, "dividend": None,
                "required": None,
                "near": None, "snapshot": day, "premium": at}
@@ -292,6 +297,17 @@ def year(ok: pd.DataFrame) -> float | None:
     r = (y["target"] - 1 + y["dividend"].fillna(0.0)).rename("r")
     by = pd.concat([r, y["mcap"]], axis=1).sort_values("r")
     return float(by["r"][by["mcap"].cumsum() >= by["mcap"].sum() / 2].iloc[0])
+
+
+def industry_year(market: str, today: date, industry: str | None) -> float | None:
+    """The year of a stock's industry (stage 49c): its Damodaran industry's members in its market, by year() (at least
+    ten base cases). The base case is the consensus's growth at today's multiple: what an industry's companies share,
+    their outlook and their analysts' optimism, cancels within it, where the DCF group set a utility's +15% against
+    megacaps' growth. None without the industry or ten base cases (rating.build then reads the group's)."""
+    t = values(market, today)
+    if not industry or t.empty or "industry" not in t:
+        return None
+    return year(t[(t["industry"] == industry) & t["mcap"].notna()])
 
 
 def worth(market: str, today: date, financial: bool | None = None, home: bool | None = None, group: str | None = None,

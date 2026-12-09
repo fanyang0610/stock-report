@@ -223,8 +223,8 @@ def test_a_gap_is_worded_with_its_direction():
                                                  ({"share": 0.08}, 0.6, "很高"), (None, 0.55, "不高"), (None, None, None)])
 def test_what_the_price_asks_is_said_from_the_base_rate(need, implied, word):
     # NVDA's text called its growth expectations too high where 93% of comparable companies reached what it needs
-    got = words.asks(need, implied)
-    assert got is None if word is None else got.startswith(f"现价对增长的要求{word}")
+    got, share = words.asks(need, implied)
+    assert got == word and (share is None) == (word is None)  # the word and its share, two keys (stage 49c)
 
 
 def test_the_prompts_hold_the_new_rules():

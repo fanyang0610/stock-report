@@ -141,6 +141,25 @@ def with_securities(st: pd.DataFrame, second: pd.DataFrame | None, large: float)
     return st, years
 
 
+REGULATORY = re.compile(r"^(Net|Other)?Regulatory(Assets|Liabilit)")  # ASC 980's balances (stage 49c)
+
+
+def rate_regulated(payload: dict) -> bool | None:
+    """Whether the company applies ASC 980, Regulated Operations: a regulatory asset or liability tagged in its latest
+    10-K (at that year's end). ASC 980 applies only where a regulator sets the rates to recover the costs of service plus
+    a return, and those costs are recovered (ASC 980-10-15-2), so a balance under it is the filer's own statement that
+    its rates are rate-of-return regulated. On 2025's 10-Ks: Duke, Edison, NextEra, AEP, Xcel, Entergy, PG&E, Dominion,
+    Con Edison, PSEG, AES and Southern (NetRegulatoryAssets) tag one; the merchant generators Constellation, Vistra,
+    NRG and Talen none. None without an annual report in SEC's data (a 20-F filer)."""
+    facts = payload.get("facts") or {}
+    year_end = sec.last_annual(facts)
+    if year_end is None:
+        return None
+    return any(REGULATORY.match(name) and any(x.get("form", "").startswith("10-K") and x.get("end") and
+                                              abs(sec.days(x["end"], year_end)) <= 31 for x in c.get("units", {}).get("USD", []))
+               for name, c in facts.get("us-gaap", {}).items())
+
+
 def latest(code: str, payload: dict, today: date) -> dict:
     """The trailing twelve months to the latest 10-Q/10-K against the twelve months a year earlier (fetch/sec.py), the
     same trailing months of pretax profit, interest, capex and depreciation, the latest equity and the latest filing's

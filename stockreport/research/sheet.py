@@ -138,7 +138,7 @@ def history(a: pd.DataFrame, dps: dict[str, float], kind: str, market: str = "cn
     h["ocf_to_profit"], h["net_debt"] = h["ocf"] / h["ni"].where(h["ni"] > 0), h["debt"] - h["cash"]
     h["dps"] = h["period"].str[:4].map(dps)
     h[{"bank": FIN_OFF, "insurer": FIN_OFF, "broker": FIN_OFF, "reit": ["ocf_to_profit"]}.get(kind, [])] = np.nan
-    keep = ["period", "currency", "revenue", "gp", "op_income", "ni", "ni_core", "eps", "dps", "ocf", "capex", "fcf",
+    keep = ["period", "currency", "revenue", "gp", "op_income", "ni", "ni_core", "eps", "dps", "ocf", "capex", "da", "fcf",
             "div_paid", "buyback", "assets", "equity", "debt", "cash", "nonop", "net_debt", "goodwill", "shares", "gross_margin",
             "op_margin", "ebit_margin", "net_margin", "roe", "roa", "roic", "ocf_to_profit", "npl", "provision_cover", "car", "cet1", "nim",
             "solvency"]
@@ -165,7 +165,7 @@ def summary(a: pd.DataFrame, kind: str, market: str = "cn") -> dict:
         "years": len(a), "fy_latest": t["period"], "roe_latest": float(roe.iloc[-1]) if pd.notna(roe.iloc[-1]) else None,
         "roe_avg_5y": float(roe.tail(5).mean()), "roe_avg_10y": float(roe.tail(10).mean()),
         "gross_margin_avg_5y": float((five["gp"] / five["revenue"]).mean()), "net_margin_avg_5y": float((five["ni"] / five["revenue"]).mean()),
-        "fcf_5y": None if (f := fcf(five)) is None else float(f.sum()),
+        "fcf_5y": None if (f := fcf(five)) is None or f.isna().any() else float(f.sum()),  # a year missing: no sum
         "ocf_to_profit_5y": None if reit else div(five["ocf"].sum(min_count=1), five["ni"].sum()),
         "capex_to_ocf_5y": div(five["capex"].sum(min_count=1), five["ocf"].sum(min_count=1)), "loss_years_10y": int((a.tail(10)["ni"] < 0).sum()),
         "net_debt": None if val(t, "debt") is None else val(t, "debt") - (val(t, "cash") or 0),

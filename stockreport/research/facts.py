@@ -197,6 +197,11 @@ def predates(path, key: str) -> bool:
     return key not in pd.read_csv(path, nrows=0).columns
 
 
+def optional_flag(path) -> bool | None:
+    """A US company's ASC 980 answer (us.rate_regulated), None where it wasn't read."""
+    return load(path).get("regulated") if path.exists() else None
+
+
 def from_backup(path) -> bool:
     """A cached statements table built from the backup (cn.statements): reused for the day it was written only."""
     if not path.exists():
@@ -250,7 +255,7 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
     elif market == "us":
         st = f / "statements.csv.gz"
         if not (fresh(st, R) and fresh(f / "latest.json", R)) or predates(st, "nonop") or predates(st, "securities") or predates(st, "impairments") \
-                or predates(f / "latest.json", "progress"):
+                or predates(f / "latest.json", "progress") or not (f / "regulated.json").exists():
             try:
                 payload = us.companyfacts(code)  # several MB, parsed in memory and not kept
                 quote = g["tencent"] or {}
@@ -259,6 +264,7 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
                 table, last = us.with_classes(us.parse_statements(code, payload), us.latest(code, payload, today), payload, line)
                 save(st, table)
                 save(f / "latest.json", last)
+                save(f / "regulated.json", {"regulated": us.rate_regulated(payload)})  # ASC 980 (stage 49c)
             except Exception as e:  # as cached(): a failed refresh keeps the cache there is (rule 4)
                 if not (st.exists() and (f / "latest.json").exists()):
                     raise
@@ -439,8 +445,16 @@ def carrier(market: str, code: str, snap: pd.DataFrame) -> bool:
     return not row.empty and market != "cn" and official(market, row.iloc[0].to_dict()) == "insurer"
 
 
+def lender(revenue, interest) -> bool:
+    """Interest expense above revenue (stage 49c): the revenue is reported net of the cost of the money lent (Farmer Mac:
+    revenue 0.41bn, interest 1.22bn in 2025), so its debt is its raw material, as a bank's (Damodaran, "Valuing
+    Financial Service Firms", 2009), and operating profit (pretax + interest) isn't one: its margin read 313%."""
+    ok = lambda x: x is not None and x == x
+    return ok(revenue) and ok(interest) and revenue > 0 and abs(interest) > revenue
+
+
 def kind_of(market: str, industry: str, sector: str | None, own: str | None, listing_kind: str | None = None,
-            op_income: bool = True) -> str:
+            op_income: bool = True, lends: bool = False) -> str:
     """The listing's kind, one rule for a fact sheet and for the members its market's ratio and the regression read
     (market.form; stage 42b). `own`: the market's own class (official()). Damodaran values financial service firms on
     their equity, since their debt is raw material ("Valuing Financial Service Firms", 2009); deposits and float are
@@ -454,7 +468,10 @@ def kind_of(market: str, industry: str, sector: str | None, own: str | None, lis
     - a broker is his Brokerage & Investment Banking, or the market's broker-dealer class for a company he doesn't
       classify (SIC 6211 also holds asset managers he files apart: BlackRock); in CN the template or 申万 decides all
       three, as the accounts' layout follows it;
-    - anything else is general (exchanges, card networks, lenders he files as non-bank)."""
+    - a lender he files as non-bank whose interest expense is above its revenue (`lends`: lender) is valued as a bank
+      (Farmer Mac, SIC 6111: stage 49c); SEC's lenders' group (61) also holds exchanges and neobanks (6199: Coinbase,
+      Chime), so the class doesn't decide it;
+    - anything else is general (exchanges, card networks, lenders that report gross revenue)."""
     if listing_kind == "reit" or own == "reit" or re.search(r"REIT|R\.E\.I\.T|Real Estate Investment Trust|房地产投资信托", industry or ""):
         return "reit"
     his = None if not industry else "bank" if industry.startswith("Bank") else "insurer" \
@@ -467,7 +484,7 @@ def kind_of(market: str, industry: str, sector: str | None, own: str | None, lis
         return own or his
     if his == "broker" or (his is None and own == "broker"):
         return "broker"
-    return "general"
+    return "bank" if lends and sector == "Financials" and own in (None, "other") else "general"
 
 
 def consensus(market: str, g: dict, last_fy: int) -> dict:
@@ -586,7 +603,8 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     # similar companies made Cboe, SIC 6200, a broker: stage 42b)
     kind = kind_of(market, his.get("industry", ""), his.get("sector"), official(market, row, template),
                    me["kind"].iloc[0] if len(me) else None,
-                   market != "us" or g["latest"].get("op_income") is not None or a["op_income"].notna().iloc[-1])
+                   market != "us" or g["latest"].get("op_income") is not None or a["op_income"].notna().iloc[-1],
+                   lender(a["revenue"].iloc[-1], a["interest"].iloc[-1]) if "interest" in a else False)
     if kind in checks.FINANCIAL:  # investments and their income are a bank's or insurer's business, not set apart
         st, a = (x.assign(**{c: float("nan") for c in ("invest_income", "fv_change", "interest_income", "nonop")})
                  for x in (st, a))
@@ -728,7 +746,8 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         "code": code, "market": market, "built": stamp(), "kind": kind, "listed": listed,
         "name": (me["name"].iloc[0] if len(me) and pd.notna(me["name"].iloc[0]) else None) or (me["name_en"].iloc[0] if len(me) else code),
         "listings": lst.replace({float("nan"): None}).to_dict("records"), "other_listings": others, "industry": industry,
-        "damodaran": dam, "home": street.get("country") if g.get("foreign") else None, "business": street.get("business"), "employees": street.get("employees"),
+        "damodaran": dam, "regulated": optional_flag(folder(market, code) / "regulated.json") if market == "us" else None,
+        "home": street.get("country") if g.get("foreign") else None, "business": street.get("business"), "employees": street.get("employees"),
         "price": px, "quote": quote, "valuation": valuation, "summary": sheet.summary(a, kind, market), "history": sheet.history(a, dps, kind, market, held),
         "latest": last, "progress": progress(market, g, st),
         "audit_opinion": op if isinstance(op := a.iloc[-1].get("opinion"), str) else None,  # NaN from a cache: none

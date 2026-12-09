@@ -144,6 +144,26 @@
   (free data doesn't link the two); Farmer Mac typed as an operating company; CLP's risk words repeating a fact phrase;
   the moat's return series still carries goodwill.
 
+- **Stage 49c: utilities' cash flows, the year against its industry, the moat without goodwill, lenders, 2026-12-09.**
+  On its branch, not merged (stage 50 ran beside it). US regulated utilities' values near zero came from their cash
+  flows, not their beta: the dividend model's cover now reads FCFE (with the debt raised), dividends above 110% of FCFE
+  stay on the dividend model (Damodaran's FCFE model), a year without capex is missing rather than none (Dominion's and
+  Con Edison's capex tags), and a rate-regulated company (ASC 980's balances in its 10-K, which also tells Southern's
+  and Duke's regulated Power from Constellation's or Vistra's merchant generation) has FCFE of its operating cash flow
+  less depreciation: its rate base's growth earns its cost, in its value and in its blocks alike. Live, as
+  illustrations (the rule was written after these names' cash flows were read; the frozen sets can't show it):
+  Southern 77.88 against 95.31, Con Edison 78.21 against 119.95, PSEG 49.36 against 75.96, Dominion 74.24 against
+  67.79, NextEra 60.98 against 85.39, all 持有 (PSEG and Con Edison were 卖出). Beta
+  stays 1 (his utility betas moved 0.90 -> 0.24; the prices imply 7.6-8.0% against our 9.47%). The year's check reads
+  the company's Damodaran industry (ten base cases) before its group. The alarm is unchanged (the value against its
+  group, the 12-month base case): a widening to the value itself at 2x or 1/2 of the price came from a misread brief
+  (the 2x-or-1/2 rule was said of the 12-month estimate, which stage 46's alarm already reads) and was removed after
+  the merge; it had put the alarm on two thirds of the companies. The moat reads returns without acquired goodwill (12 companies gain one, none loses);
+  a lender whose interest expense is above its revenue is a bank (Farmer Mac: 247.05 against 167.51). Keys that were
+  whole clauses are split so DeepSeek's sentences don't repeat them. BACKTEST.md section 49c. Open: Edison's dividend
+  model reads a payout of GAAP profit with its wildfire charges and recovery gain (1.44 of the price on the fresh set);
+  NextEra's capex is outside SEC's standard data; the frozen bench sheets lack depreciation, so U4 shows only live.
+
 - **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** All are on main
   (43-45 merged 2026-12-06, with data/history/expect.json and the stage 43-44 backtest files; the files they replaced
   are in data/backtest/before_stage45_merge_2026-12-06). The review is
@@ -2371,7 +2391,7 @@ and the target price are code's: DeepSeek is told them and can't change them.
 | Insurer | industry; since stage 21 also an insurance carrier Damodaran files under Financials or not at all (below) | the same excess-return model (embedded value isn't reliably free; said so); cross-check: P/B against its history | solvency, combined ratio, investment yield |
 | Broker / asset manager | industry | the excess-return model on the cycle's ROE (8-year average); cross-check: P/B against its history | dependence on market turnover |
 | Cyclical (materials, energy, shipping, chemicals, memory chips) | industry and a volatile margin history, a mature business (since stage 19: not growing like a fast grower across the cycle, unless a commodity producer; since stage 38 in proportion from 20% to 25%) | DCF on a normal year (since stage 18: the cycle's average return on capital x today's capital, the consensus years above it as residual income); cross-checks: its own P/E on normalized earnings, the excess-return model on the 10-year average ROE | where in the cycle it stands |
-| Utility / high-dividend mature | industry and payout history | two-stage dividend discount on the dividend free cash flow covers; cross-checks: DCF, yield against its own history (since stage 19 the DCF is main when 5 years' dividends were outside 80-110% of FCFE: Damodaran's FCFE rule, "Rating") | payout cover, regulation |
+| Utility / high-dividend mature | industry and payout history | two-stage dividend discount on the dividend free cash flow covers; cross-checks: DCF, yield against its own history (since stage 49c the DCF is main when 5 years' dividends were below 80% of FCFE or FCFE wasn't positive; above 110% the dividend model pays what FCFE covers, his FCFE model: "Rating") | payout cover, regulation |
 | REIT | listing type | dividend discount; cross-check: yield against its own history (P/FFO history and NAV aren't free) | occupancy, leverage, rates |
 | Holding company / conglomerate | industry | DCF; cross-check: P/B against its own history (no reliable free segment values for a sum of the parts; said so) | the discount's history |
 
@@ -2580,24 +2600,41 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
       positive in 3 of 5 years, the capital with it (stage 47's), then the industry's: a business run on its
       customers' money needs little capital (Live Nation's prepaid tickets: the industry's 1.39 at its 3% margin made
       growth destroy value). Limit: CN and HK members' capital (the members' table) has no goodwill line, so theirs
-      is as before; the moat's return series keeps goodwill (Damodaran: practitioners net all of it or none; not
-      changed, nothing on the bench asked for it).
+      is as before. Since stage 49c the moat's return series reads the same capital (value.organic_returns: each
+      year's return times its capital over its capital less goodwill, with goodwill where that isn't positive), as
+      practitioners net all of it or none: a moat is the business's own return, not the premium it paid for one;
+      the issuer's other line (rating.long_line) too.
     - **A US utility's new capital earns its cost** (value.regulated): for Damodaran's two regulated industries in the
       US, Utility (General) and Utility (Water), the sales to capital at which margin x sales to capital x (1 - tax) = WACC, at the path's long-run margin.
       Rate-of-return regulation sets the allowed return at the cost of capital (Bluefield 1923, Hope Natural Gas
       1944), so growth neither adds value nor destroys it; Dominion's own 0.225 at a 23.5% margin gave new capital 4.2%
       against a 7.2% cost. US only: China's generators sell at benchmark tariffs, not an allowed return (Yangtze
       Power's own record, new capital at 8% against 5.2%, stands), and Hong Kong's Scheme of Control permits a return
-      on fixed assets that isn't a cost of capital. Not his Power industry: it mixes rate-regulated utilities (Duke,
-      Southern, Eversource) with merchant generators (Constellation, NRG, Vistra, Talen) whose prices are the market's,
-      and free data has no field that tells them apart, so its 42 US companies keep their own record (the stage review's
-      finding: the sector-wide rule gave merchant generators a regulated return). Its DCF takes no reinvestment floor: the capital it spends enters
+      on fixed assets that isn't a cost of capital. His Power industry mixes rate-regulated utilities (Duke,
+      Southern, Eversource) with merchant generators (Constellation, NRG, Vistra, Talen) whose prices are the market's
+      (the stage review's finding: the sector-wide rule gave merchant generators a regulated return). Since stage 49c
+      the test is the filer's own (us.rate_regulated, value.rate_regulated): in his Utilities sector, a US company whose
+      latest 10-K tags a regulatory asset or liability (us-gaap's (Net|Other)Regulatory(Assets|Liabilities...)
+      concepts) is rate-regulated. ASC 980 (Regulated Operations) applies only where a regulator sets rates to recover
+      the cost of service plus a return, so the tag says what the industry can't: Southern, Duke, Edison, NextEra,
+      PG&E, AES and the two industries' companies tag one; Constellation, Vistra, NRG and Talen don't. Without SEC data
+      the two industries, as before (facts.json's `regulated`, stored per filing in regulated.json). Its DCF takes no reinvestment floor: the capital it spends enters
       the rate base and earns its cost, so the floor counted an outflow without its return (Unitil: 0.17bn a year
-      against a 0.09bn NOPAT, its value 0, then 13.5 against 55.25). What stays: at a cost of capital with an equity
-      beta of 1 (above) a utility's existing assets earn less than they cost, and its debt is close to its operations'
-      value, so the equity is a thin remainder (Dominion: operations about 51bn against 54bn of debt, minority and
-      preferred, plus 9.7bn of stakes; 内在价值 about a sixth of the price); the alarm holds it and page 1 names the
-      assumption in dispute (the price's cost of capital, its dividend model near the price).
+      against a 0.09bn NOPAT, its value 0, then 13.5 against 55.25). What stays in its DCF: at a cost of capital with an
+      equity beta of 1 (above) a utility's existing assets earn less than they cost, and its debt is close to its
+      operations' value, so the equity is a thin remainder (Dominion: operations about 51bn against 54bn of debt,
+      minority and preferred, plus 9.7bn of stakes; its DCF 7.16 against 67.79). Since stage 49c that DCF is a
+      cross-check: a rate-regulated company's FCFE is its operating cash flow less depreciation (judge.fcfe: the rate
+      base's growth, with the debt and new shares that fund it, earns its cost), so its dividends sit within 80-110% of
+      it and the dividend model is main (Dominion 74.24 against 67.79, Con Edison 78.21 against 119.95, Southern 77.88
+      against 95.31 on 2026-12-09's live rebuilds: illustrations, not a measurement: the rule was written after those
+      names' cash flows were read and the frozen sets lack depreciation). Below 80% it stays main too: what a
+      rate-regulated company doesn't pay goes into its rate base at its cost, not into cash kept (NextEra, whose DCF read
+      8.16 against 85.39: 60.98). Its blocks read the same cash (judge.checks: the quality screen's 5-year free cash
+      flow, the checklist's three negative years and the uncovered dividend take operating cash flow less depreciation),
+      so the page doesn't call growth capex cash lost while the value says it isn't. Limits: a company whose statements
+      carry no depreciation (PSEG) takes the general FCFE and the blocks as before; the members' table has no ASC 980
+      answer (it reads no 10-K per member), so its utilities take the two industries' rule.
     - **The reinvestment floor never rises above the record's highest share** (dcf.fcff): stage 47's floor follows
       the year before's share down by at most the record's largest fall; on a comparable company's path a one-year
       rebound (02189's: four falling years, then +87%, 165% of revenue reinvested by the rule) had set it for every
@@ -3183,8 +3220,10 @@ section 49). Stages 39-48's rules it replaced, word for word: docs/archive/METHO
   model) and the US dividend model's 201+; every other group, a thin one included, sits a level up (BACKTEST.md 49).
 - **Blocks stay:** the quality screen and the checklist veto (and an uncovered dividend for the income types) turn a 买入
   into 持有; a periodic report announced late (judge.late, as stage 46) too, with confidence 低.
-- **The alarm** (judge.extreme): the value against its group at twice the price or more or half or less, or a 12-month
-  base case that doubles or halves it. It sets confidence 低 and leads page 1 with the assumption in dispute, and stage
+- **The alarm** (judge.extreme): the value against its group at twice the price or more or half or less, the value
+  or a 12-month base case that doubles or halves it (the value itself isn't read: the US DCF sits near 0.4 of the
+  price across the members, stage 38's known level, so it would mark most companies and pick out none; stage 49c
+  added it from a misread brief and removed it). It sets confidence 低 and leads page 1 with the assumption in dispute, and stage
   46's demotion stays in these terms (judge.follow): under the alarm a 买入 or 卖出 stands only where the 12-month base
   case gives the same rating through the same table (price over the target plus the dividend, at the value's level);
   else 持有, and page 1 says why. Why: the rating's horizon is the holding year (entry 49 (c)), and a gap of twice or
@@ -3194,10 +3233,14 @@ section 49). Stages 39-48's rules it replaced, word for word: docs/archive/METHO
   (BACKTEST.md 49). The base case doesn't set a rating; it only has to agree. The street's target is shown beside it
   and triggers nothing.
 - **The year's own figures** (the fifth amendment, from the stage review; its bar since stage 49b): outside the alarm
-  too, a 买入 stands only where the 12-month base case's expected return (with the dividend) is at least its group's
-  (the value-weighted median of the same figure over the members of the group its value is read against: market.year),
-  and a 卖出 only where it is at most that; else 持有 (state "year"), and page 1 says both figures. A group with fewer
-  than ten base cases reads the market's required return, as before. Why: the rating's horizon is the year held (entry 49 (c)) and the Goal
+  too, a 买入 stands only where the 12-month base case's expected return (with the dividend) is at least its
+  industry's (the value-weighted median of the same figure over the market's members in its Damodaran industry:
+  market.industry_year, since stage 49c), else its group's (the members of the group its value is read against:
+  market.year), and a 卖出 only where it is at most that; else 持有 (state "year"), and page 1 says both figures and
+  which companies (同行业公司 or 同组公司). Fewer than ten base cases: the next one; then the market's required return.
+  Why the industry first (stage 49c): the base case is the consensus's growth at today's multiple, and what an
+  industry shares, its outlook and its analysts' optimism, cancels within it; the DCF's group mixes utilities with
+  the megacaps that grow fastest (PSEG +15% with a 3% dividend, 卖出 against a group year of high growers). Why: the rating's horizon is the year held (entry 49 (c)) and the Goal
   is the index fund, whose expected return is that required return; the value against its group is a long-run case
   that M1 found no closing of within a year, so a rating whose own year points the other way contradicts itself on the
   year the reader holds (the bench before it: Amazon 卖出 beside +39%, Palantir +64%, 东方甄选 +80%; KMB, SOBO and
@@ -3257,7 +3300,10 @@ section 49). Stages 39-48's rules it replaced, word for word: docs/archive/METHO
   sheet read his industry only (State Street and the foreign banks' ADRs he doesn't list were operating companies in
   their reports). Now, on 2026-11-30's members: 19 US, 10 HK and 3 CN members change form; of the 263 bench fact sheets
   only State Street and Itaú change type (both banks). Known limits: a lender he files as non-bank stays general
-  (American Express, Synchrony, Ally: their SIC is 61, not 60), as do Nu Holdings (SIC 6199, his Bank) and a past
+  (American Express, Synchrony, Ally: their SIC is 61, not 60) unless its interest expense is above its revenue (since
+  stage 49c, facts.lender: its revenue is then net of the cost of the money it lends, so it is valued as a bank:
+  Farmer Mac, 0.41bn of revenue against 1.22bn of interest; SEC's group 61 also holds Coinbase and Chime, so it doesn't
+  decide it), as do Nu Holdings (SIC 6199, his Bank) and a past
   member no longer listed (its SIC comes from today's snapshot: Jackson Financial at one June).
 **Since stage 39** (docs/reviews/REVIEW-2026-11-29.md, V1 and V2; research/value.py, damodaran.py, market.py; measured by
 backtest/rules.py, BACKTEST.md section 38): a value at a published rate, set against its market's own value over price,
@@ -3292,6 +3338,16 @@ whose cash flows are far away (V1).
   industry's than one business beta relevered for its debt (mean errors 0.20 against 0.26, 0.23 against 0.31 and 0.27
   against 0.45), most of all where debt is highest. Safer businesses borrow more. So the cost of equity doesn't rise with
   debt, and the cost of capital falls with it.
+  *Utilities* (stage 49c, read at the source): Damodaran's January 2026 regression betas are 0.24 (Utility (General)),
+  0.41 (Water) and 0.48 (Power), his costs of equity 5.0-6.1%; his own Con Edison illustration (Investment Valuation,
+  2001, ch. 13) used a bottom-up 0.90 for the same business. The prices say less than either: his price-to-book tables
+  (Utility (General) 1.81 at a 10.4% return on equity, Power 2.28 at 12.4%) at a stable growth of 4-5% imply a cost of
+  equity of 7.6-8.0%, against beta 1's 9.47%. One equity beta stays: a measure that moved from 0.90 to 0.24 for the
+  same businesses can't set a ten-year rate, Levi and Welch's flat return of beta holds for utilities as for the rest,
+  and the 1.5-2 points between the price's rate and ours lift a dividend model by about half (k - g of 5.0 points
+  against 3.3 at 4.5% growth): the gap between 0.7 of the price and the price, the alarm's range, not the near-zero
+  values. Those came from the cash flows: a dividend cover before borrowing, a DCF standing in
+  for the FCFE model at dividends above FCFE, missing capex read as none (BACKTEST.md section 49c).
 - **The sourced range of that:** the test reaches a debt share of 53% (US) and 55% (elsewhere), the largest of his
   operating industries with 10 companies or more. Beyond it nothing shows that the equity stays as safe, so a company's
   debt weighs at most that much (damodaran.debt_limit). It reaches 15 of the 98 scored development companies. China State
@@ -3384,9 +3440,12 @@ whose cash flows are far away (V1).
   level is the lowest whose 5-star discount covers the bear-to-bull half-range (code's reading of "distance in
   relation to the fair value": a 5-star price is then at or below the bear case when the scenarios are symmetric).
 - One main method per type ("Which playbook"), the others cross-checks, each one's gap computed the same way. The
-  income type's main method is its dividend model unless its last 5 years' dividends were below 80% or above 110% of
-  its free cash flow to equity (operating cash flow less capex plus the debt raised; judge.main_order): then the DCF,
-  standing in for Damodaran's FCFE model (the same free cash flow, the cash kept at book in the bridge). His rule of
+  income type's main method is its dividend model unless its last 5 years' dividends were below 80% of its free cash
+  flow to equity (operating cash flow less capex plus the debt raised; judge.main_order) or that FCFE wasn't positive:
+  then the DCF, standing in for Damodaran's FCFE model (the same free cash flow, the cash kept at book in the bridge).
+  Above 110% (stage 49c) the dividend model stays main: it pays the dividend FCFE covers (judge.cover, FCFE over
+  dividends since stage 49c), which is his FCFE model, while the DCF stand-in valued the operations at their
+  borrowing (PSEG: dividends 153% of FCFE, its DCF a quarter of the price at a debt close to its operations' value). His rule of
   thumb, read in his valuation lectures ("Given cash flows to equity, should I discount dividends or FCFE?", spring
   2023 session 11): "Use the Dividend Discount Model ... For firms which pay dividends (and repurchase stock) which are
   close to the Free Cash Flow to Equity (over a extended period)"; "As a rule of thumb, if dividends are less than 80%
@@ -3413,9 +3472,18 @@ whose cash flows are far away (V1).
   (receivables or inventory faster than revenue, cash flow below profit and widening, measured only in years with a
   profit since stage 18: a loss-maker's positive cash flow had read as cash below profit, Snowflake's); a flag says
   the reported earnings are less sure, not that they are wrong (fast growth alone raises M).
-- The dividend model tests cash coverage (income-investment): its dividend is at most what free cash flow covered over
-  the last 5 years (5-year free cash flow over dividends paid, none when that is negative); a REIT's isn't measured (property purchases aren't
-  capex, FFO isn't free).
+- The dividend model tests cash coverage (income-investment): its dividend is at most what free cash flow to equity
+  covered over the last 5 years (5-year free cash flow plus the debt raised over the same years, over dividends paid,
+  none when that is negative); a REIT's isn't measured (property purchases aren't capex, FFO isn't free). Since stage
+  49c with the debt raised (Damodaran, Investment Valuation ch. 14: FCFE = net income - net capex - working capital
+  + new debt - repayments; his Con Edison illustration, ch. 13, reads dividends as a share of FCFE): before it, a
+  utility that funds its rate base with debt at its regulated structure had free cash flow below zero and a dividend
+  model of 0 (Southern: -45% of its dividends; 105% of its FCFE). A rate-regulated company's FCFE is its operating cash
+  flow less depreciation, no debt added (judge.fcfe, stage 49c): its growth beyond depreciation, funded at its
+  regulated structure by debt, new shares and asset sales, earns its cost (Dominion's FCFE with its debt -12.0bn over
+  2021-25; less depreciation 12.8bn against 11.0bn of dividends). A year without capex is missing, not none (checks.fcf):
+  a filer that reported capex before changed its tag (Con Edison from 2023; Dominion's is net of sales, NextEra's in its
+  own taxonomy), and counting none read the operating cash flow as cash kept.
 - The tail (investment-research's terminal-value tool: delisting or a void VIE is a yearly hazard, roughly even or front
   loaded, which a higher discount rate would put in the wrong years): a China-based issuer listed in the US or HK whose
   annual report describes a VIE structure (texts.vie: 10 or more mentions of variable interest entities, contractual
@@ -3512,7 +3580,7 @@ the plan left open, each a published default:
   expected dividends of Damodaran's DDM; a first build grew the trailing dividend instead, a departure from his model
   that 五粮液 exposed (its 2025 dividend was 166% of a collapsed profit). A REIT's is the trailing year's. Since stage
   15 the dividend model's dividend is at most what free cash flow covered over the last 5 years ("Rating"); since
-  stage 19 the DCF is the income type's main method when the dividends were outside 80-110% of FCFE ("Rating"). REIT: the dividend yield against its own 5-year average stands in for P/FFO
+  stage 49c the DCF is the income type's main method when the dividends were below 80% of FCFE or FCFE wasn't positive ("Rating"). REIT: the dividend yield against its own 5-year average stands in for P/FFO
   history (FFO history isn't free); the bond leg of "yield against history and bonds" waits for a longer yield history.
 - Cyclical: the DCF on a normal year (the main method since stage 15), the own median P/E on normalized EPS (the
   normal year's revenue x the 10-year average net margin) and the excess-return model on the 10-year average ROE (the
@@ -3704,7 +3772,7 @@ later option, if the bundle proves too narrow: DeepSeek calling the project's ow
 | management-deep-dive | holder and insider trades (CN 增减持; US Nasdaq's Form 4 summary; Yahoo's insider activity), pledges, buybacks, dividends, director and auditor changes counted from 12 months of filing titles | track record and capital allocation, from filings | 10 |
 | industry-research | peers table from the day's snapshot (same industry, nearest in value, the group's medians), the industry's valuation history (CN, from the half-year valuation table; US and HK in stage 10 if the method needs it) | industry chain and competition, from report sections and broker titles | 3 |
 | news-pulse | its trigger lines (a day of 5%, or 10% in a week, in the last 90 days) with the index's move the same days; the filings and headlines around them in stage 11 | why it moved, with quotes | 8, 11 |
-| income-investment | dividends per share by year (CN undone for bonus shares), raises / holds / cuts, 5-year growth, profit and free-cash-flow payout, years uncovered, the yield against its own 5-year average; its sector measures (REIT FFO, bank capital) where free data has them; since stage 15 the dividend model's dividend is what free cash flow covers, and a recurring uncovered dividend blocks 买入 | dividend policy, quoted | 5, 7 |
+| income-investment | dividends per share by year (CN undone for bonus shares), raises / holds / cuts, 5-year growth, profit and free-cash-flow payout, years uncovered, the yield against its own 5-year average; its sector measures (REIT FFO, bank capital) where free data has them; since stage 15 the dividend model's dividend is what free cash flow covers (since stage 49c free cash flow to equity: with the debt raised), and a recurring uncovered dividend blocks 买入 | dividend policy, quoted | 5, 7 |
 | era-alpha | growth over the last quarters (CN, HK quarterly reporters) and years, growth with cash, the gross margin's direction, forward items (contract liabilities, inventory, construction in progress), P/E against its own mean + 3 standard deviations | its qualitative verification questions | 4 |
 | thesis-tracker, thesis-drift | a later stage: re-check a report's "what would change our view" when new results come out | a real change of facts against a change of wording | follow-up |
 | deep-company-series, wechat-article, dyp-ask, portfolio-review, private-company-research, bottleneck-hunter | not used: long articles, a persona Q&A, portfolio management (rule 4), unlisted companies, supply-chain bets | | |
@@ -4336,6 +4404,7 @@ How they run (as stages 32-45's "How they run" above, with these differences):
 | 48 Multiples that know the outlook; the pharma data check | R4, R5, R6, R12 | Opus 5.5, high | method changes with their measurements specified | no |
 | 49 Intrinsic value and the 12-month target; every large company rated | R7, R8, R9, S6 | Opus 5.5, xhigh | decides what a rating and a target mean; the appraisal both reports share; the untouched check | no (moved to 49b) |
 | 49b The valuation's open faults; the clean out-of-sample test | R1, R3, R8 (stage 49's open) | Opus 5.5, high | measured fixes to the DCF's inputs and the base case; the final rule's untouched test | yes, with 47-49 |
+| 49c Utilities' cash flows; the year against its industry; the moat without goodwill; lenders | stage 49b's open | Opus 5.5, high | measured fixes to the dividend model's cover, the main method, the year's check and types | yes |
 | 50 The score's measures: sectors, balance sheets, cyclicals | R6, S3, S4 | Opus 5.5, high | measured fixes, one at a time, on the history | no |
 | 51 Buy: 10 per market, two ways in | S1, S2, S3, S5, S6 | Opus 5.5, xhigh | a new selection method; what you buy rests on it | no |
 | 52 Hold and Sell: 10 each, each with its case | S5 | Opus 5.5, high | their meaning is set; the rules follow and are compared on the history | no |
@@ -4658,6 +4727,32 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     zero without a stated, real cause; the closing steps; the question to merge stages 47-49b into main; stage 50's
     card.
     Done 2026-12-08 (Status "Stage 49b"; BACKTEST.md section 49b).
+
+49c. **Utilities' cash flows; the year against its industry; the moat without goodwill; lenders** (inserted
+    2026-12-09 between 49b and 50; stage 49b's "Open"). Rule 12 throughout: the source read first, candidates named
+    before results run, one change at a time, no company tuned. Stage 50 runs at the same time and owns signals.py,
+    score.py and the score's backtests: this stage stays out of them.
+    (a) **US regulated utilities valued near zero** (fresh 42b: Southern 0.00 against 95.89, Edison 0.00 against
+    63.53, PSEG 19.94 against 76.56, Con Edison 37.49 against 119.38; bench Dominion 10.59 against 67.94; CN 600642
+    and 600098 low): find whether new capital funded by debt and new shares at the regulated structure is counted as
+    cash lost; read Damodaran on regulated utilities and the evidence on utility betas against Levi-Welch 2017 and
+    stage 39's beta of 1; fix by type rule, and say which US, CN and HK utilities move and why.
+    (b) **PSEG and Con Edison rated 卖出 beside base cases of +15% and +9% and a 3% dividend:** decide, with the
+    reason and before running, which group the year's check reads, and whether a 卖出 may stand where the value
+    itself is under half the price (the alarm read the value against its group).
+    (c) **The moat's return series without acquired goodwill** (49b's DCF rule); whose moat reading changes.
+    (d) **Farmer Mac typed as an operating company** (a 313% margin): the type rule for lenders. CLP's risk paragraph
+    repeating a fact phrase inside DeepSeek's sentence (words.py).
+    Measured on the bench, the held-out and the fresh 42b sets before and after (the untouched sample is spent); page
+    1 read for SO, ED, PEG, D, DUK, 600642, 00002, AGM and NVO, LLY, NVDA. Done when: this entry, BACKTEST.md section
+    49c, the tests pass, the stage review run and its findings checked; the question to merge into main.
+    Done 2026-12-09 (Status "Stage 49c"; BACKTEST.md section 49c). Amended the same day, after the merge: (b)'s
+    alarm on the value itself at 2x or 1/2 of the price is removed. The brief read the "2x or 1/2 is an alarm" rule
+    as covering the long-term value; it was said of the 12-month estimate (Novo's doubled target), which stage 46's
+    base-case alarm covers. Widened, it fired on 101 of the bench's 160 (from 72) and 40 of the fresh set's 60 (from
+    29), and no longer picked out an estimate that looks wrong. Back: McDonald's, Danaher, GE Vernova and the fresh
+    set's Con Edison 卖出, New China Life (01336) 买入, each with its year's check agreeing (BACKTEST.md 49c,
+    "Amendment").
 
 50. **The score's measures: sectors, balance sheets, cyclicals** (R6, S3, S4). Each change alone, on the history and
     on today's snapshot, in this order, with the names that move and why (rule 12):

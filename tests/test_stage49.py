@@ -54,6 +54,7 @@ def build(monkeypatch, tmp_path):
                                                      "snapshot": "2026-11-30", "financial": fin, "china": home, "group": group,
                                                      "main": main}
     monkeypatch.setattr(rating.markets, "worth", worth)
+    monkeypatch.setattr(rating.markets, "industry_year", lambda *a: world.get("industry_year"))  # stage 49c
     monkeypatch.setattr(rating.comparables, "needs", lambda *a: [])
     monkeypatch.setattr(rating.growth, "books", lambda m: {"base": 0.04, "half": None})
     monkeypatch.setattr(rating.value, "next_dividend", lambda f, k, cons: 50.0)

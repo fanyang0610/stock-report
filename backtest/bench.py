@@ -294,11 +294,15 @@ def inputs39() -> None:
 
 def upgraded(path) -> dict:
     """A frozen fact sheet with stage 37's inputs (inputs37), stage 47's (each EPS year's number of estimates, from
-    the frozen consensus.json) and stage 49b's (an ADR's industry from its home line), as facts.build makes one now."""
+    the frozen consensus.json), stage 49b's (an ADR's industry from its home line) and stage 49c's (a US utility's
+    ASC 980 answer, from FROZEN/regulated.json: SEC's companyfacts read 2026-12-09 for the frozen sheets in Damodaran's
+    Utilities sector), as facts.build makes one now."""
     from stockreport.research import damodaran, forecasts
     f, extra, raw = json.loads(path.read_text()), path.with_name("stage37.json"), path.with_name("consensus.json")
     if f["market"] == "us" and not f.get("damodaran"):  # an ADR he lists only at home, as facts.build now (stage 49b)
         f["damodaran"] = damodaran.industry_abroad(f.get("name"), f.get("home"))
+    if f["market"] == "us" and "regulated" not in f and (FROZEN / "regulated.json").exists():
+        f["regulated"] = json.loads((FROZEN / "regulated.json").read_text())["regulated"].get(f["code"])
     if "estimates" not in f["consensus"] and raw.exists():
         n = json.loads(raw.read_text()).get("estimates") or {}
         f["consensus"]["estimates"] = {y: x for y, x in n.items() if y in (f["consensus"].get("eps") or {})}
