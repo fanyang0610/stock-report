@@ -112,9 +112,10 @@
   0.59 against 2.25), its scenario range is narrower (a level lower: 中国太平, 中国中车, 南山铝业, 安井, 传音, 春风),
   its consensus gives the banks a different base case (中银香港 +16.9% against +9.1%, 兴业 +14.3% against +11.3%), and
   three report-only blocks (the quality screen: 比亚迪, 南山铝业, 安井) are by design. The US reports couldn't be built
-  in the worktree (SEC_USER_AGENT is in .env, which the stage's brief reserves for DeepSeek). Open: the members' table
-  has to read each company as its report does (type, range, consensus) before the Buy list can stand; the comparison
-  is in the stage's notes.
+  in the worktree (SEC_USER_AGENT is in .env, which the stage's brief reserves for DeepSeek; the user's to decide).
+  Held for stage 49d (one appraisal for the members' table and the research report: type, value range, consensus);
+  after it, main is merged, what reads the table is rebuilt and the stage finished. The comparison is in the stage's
+  notes.
 
 - **Stage 50: the score's measures: sectors, balance sheets, tax, cyclicals (R6, S3, S4), 2026-12-09.** On its branch
   from 49b, not merged: stages 50-53 are merged together, so WeChat shows nothing new yet; when merged, the names change
@@ -1587,10 +1588,10 @@ momentum drive the score (fixed in stage 1 after the stage review).
     (Novy-Marx 2013), the margin held (the latest year's over its 10-year median) and 5-year revenue growth (room to
     reinvest; the consensus's forward growth has no history, so the same measure runs in the history and live).
     Recovery: the normal E/P, safety and the share of turn signals. A name takes its stronger case.
-  - **No case, no Buy:** a 买入 name with neither case has no thesis to rank (cheap, but neither durable nor turning:
-    the value trap's profile the cases exist to keep out), so a market with fewer such names shows fewer than ten
-    (the heading counts them). Excluded otherwise only for unusable data, a hard red flag (the results review) or a
-    broken thesis (forecasts cut).
+  - **Exclusions:** only unusable data, a hard red flag (the results review) or a broken thesis (forecasts cut). Open,
+    the user's: a market with fewer than ten research-买入 names with a case (entry 51 (a): "always ten while the
+    market has ten usable names"); the build reports the counts and the names next in line, and the list isn't
+    shortened on the agent's own decision.
   - **The order:** the strength, then the larger market value, then the code; the buffer (above); at most `buy_cap`
     a sector (US 2, CN and HK none: the risk check, BACKTEST.md section 51); the next 3 are the bench, which replaces a
     buy the review removes or one that leaves the data (in order, no sector places).
@@ -4964,10 +4965,9 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     8-year scaled profit in its sector's cheaper half, safe on distress, and turning (revisions up, or the latest year's
     margin or revenue up); revisions down break it. **The cyclical flag the 低估修复 case reads:** neither. Its normal
     earnings are the 8-year scaled profit for every company, so research's type (value.kind_of) and the score's
-    (cycle.flags) don't decide it; the value test is research's own, which reads value.kind_of. **No case, no Buy:** a
-    买入 name with neither case has no thesis (cheap, but neither durable nor turning: the value trap's profile the
-    stage exists to keep out), so a market with fewer such names shows fewer than ten; the entry's "always ten while
-    the market has ten usable names" is read with "usable" as having a case.
+    (cycle.flags) don't decide it; the value test is research's own, which reads value.kind_of. **Fewer than ten
+    with a case:** the user's decision (the user's count; entry 51 (a)), reported with the counts and the names next
+    in line when it arises.
     (b) **Ranking:** the strength of the case (each case's measures as percentiles among the pool, equal weights);
     the margin of safety against stage 49's appraisal and its uncertainty is the pool's test, not a ranking measure,
     as (a) says (stage 49b (d): the DCF's spread is two to four times a year's moves and closes no measurable share in
