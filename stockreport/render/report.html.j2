@@ -90,7 +90,7 @@
       <h4>{{ m.name }}<span class="sub">数据 {{ m.data_date }}</span></h4>
       {% if m.stale and not one_stale %}<p class="warn">{{ m.stale }}</p>{% endif %}
       {% if m.removed %}<p><span class="k">剔除</span>{% for p in m.removed %}{{ p.short }}：<span class="rv-hard">{{ p.reason.split("（")[0].split("：")[0] }}</span>{% if p.replaced_by %}，由 {{ p.replaced_by }} 替补{% else %}，{{ p.status }}{% endif %}{% if not loop.last %}；{% endif %}{% endfor %}</p>{% endif %}
-      <p><span class="k s买入">买入</span><b>{{ m.buys | length }} 只，每只 {{ m.share or "等额" }}，持有到 {{ m.recheck }}：</b>{% for p in m.buys %}{{ p.short }}{% if not loop.last %}、{% endif %}{% endfor %}</p>
+      <p><span class="k s买入">买入</span><b>{{ m.buys | length }} 只，持有到 {{ m.recheck }}：</b>{% for p in m.buys %}{{ p.short }}{% if not loop.last %}、{% endif %}{% endfor %}</p>
       {% if m.changes %}<p class="small"><span class="k">变化</span>与 {{ m.changes.since }} 发给你的买入名单相比{% if not m.changes.new and not m.changes.gone %}没有变化{% else %}：新进 {{ m.changes.new | length }} 只，移出 {{ m.changes.gone | length }} 只{% if m.changes.gone and m.changes.gone | length <= 8 %}（{{ m.changes.gone | join("、") }}）{% endif %}{% endif %}</p>{% endif %}
       <p><span class="k s持有">持有</span>{% for p in m.holds %}{{ p.short }}{% if not loop.last %}、{% endif %}{% else %}无{% endfor %}</p>
       <p><span class="k s卖出">卖出</span>{% for p in m.sells %}{{ p.short }}{% if not loop.last %}、{% endif %}{% else %}无{% endfor %}</p>
@@ -114,16 +114,19 @@
   {% endif %}
   {% if m.live %}<p class="small">{{ m.live }}</p>{% endif %}
 
-  <h3>买入<span class="count">{{ m.buys | length }} 只，预计跑赢大盘：从{{ m.field }}里选，每只 {{ m.share or "等额" }}，持有 12 个月</span></h3>
+  <h3>买入<span class="count">{{ m.buys | length }} 只，预计跑赢大盘：{{ m.field }}里个股研究评为买入、投资逻辑成立的，按逻辑强弱排序，持有 12 个月</span></h3>
   {% if m.changes %}<p class="small muted changes">与 {{ m.changes.since }} 的名单相比：{% if m.changes.new %}新进 {{ m.changes.new | length }} 只（标「新」）{% else %}没有新进{% endif %}{% if m.changes.gone %}；移出 {{ m.changes.gone | join("、") }}{% endif %}。</p>{% endif %}
   {% if m.cluster %}<p class="small">{{ m.cluster }}</p>{% endif %}
-  {% if m.lots %}<p class="small muted">{{ m.lots }}</p>{% endif %}
   {% for p in m.buys %}
   <div class="card buy">
     <div class="top"><span class="rank">{{ p.rank }}</span><span class="who">{{ who(p, m) }}{% if m.changes and p in m.changes.new %}<span class="new">新</span>{% endif %}</span>
       <span class="right"><b>{{ p.price | num }}</b> <span class="muted small">{{ p.lot_text }} · 复查 {{ p.recheck }}</span></span></div>
     {% if p.business %}<div class="line biz small">{{ p.business }}</div>{% endif %}
-    <div class="line">{{ grades(p) }} <span class="lbl">为什么买：</span><span class="why">{{ p.why }}</span></div>
+    <div class="line">{{ grades(p) }} <span class="lbl">为什么买：</span><span class="why">{{ p.case_line or p.why }}</span></div>
+    {% if p.value_line %}<div class="line small">{{ p.value_line }}；{{ p.bear_line }}</div>
+    <div class="line small">{{ p.cash_line }}</div>
+    {% if p.assumes_line %}<div class="line small">{{ p.assumes_line }}</div>{% endif %}
+    <div class="line small">{{ p.wrong_line }}</div>{% endif %}
     <div class="line"><span class="lbl">{{ p.risk_label }}：</span><span class="risk">{{ p.risk_text }}</span>{% if p.review_kind == 'ok' %}　{{ rv(p) }}{% endif %}</div>
     {% if p.review_shown and p.review_kind != 'ok' %}<div class="line small">{{ rv(p) }}</div>{% endif %}
     {% if p.note %}<div class="line small ai">AI 点评：{{ p.note }}</div>{% endif %}
@@ -133,7 +136,7 @@
   {% if m.review %}<p class="warn small">{{ m.review }}</p>{% endif %}
 
   {% if m.removed %}
-  <h3>审核剔除<span class="count">{{ m.removed | length }} 只，由同行业的下一名替补，没有则由下一名</span></h3>
+  <h3>审核剔除<span class="count">{{ m.removed | length }} 只，买入由候补的下一名替补，持有由同行业的下一名，没有则由下一名</span></h3>
   <table><tbody>{% for p in m.removed %}<tr><td style="width:30%"><b>{{ p.name }}</b> <span class="muted">{{ p.ticker }} · 原{{ "持有" if p["from"] == "hold" else "买入" }}第 {{ p.rank }} 名</span></td>
     <td class="rv-hard">{{ p.reason }}</td><td style="width:24%">{% if p.replaced_by %}由 {{ p.replaced_by }} 替补{% else %}{{ p.status }}{% endif %}</td></tr>{% endfor %}</tbody></table>
   {% endif %}

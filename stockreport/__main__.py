@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from stockreport import crosscheck, cycle, deliver, history, lists, report, review, signals, track, verdicts
+from stockreport import buys, crosscheck, cycle, deliver, history, lists, report, review, signals, track, verdicts
 from stockreport.cleanup import cleanup
 from stockreport.config import CONFIG, DATA, REPORTS, ROOT, setup_logging
 from stockreport.fetch import eastmoney, profiles
@@ -64,7 +64,23 @@ def build_market(market: str, today: date) -> None:
     if "prices" in failed:
         raise RuntimeError(f"{market.upper()} daily prices not updated; the report keeps the newest earlier lists")
     df, info = scored(market, today)
-    out_lists = lists.build(df, market, today, lists.rated(market, today), lists.standing(market, today))
+    snap = DATA / "snapshots" / today.isoformat()
+    snap.mkdir(parents=True, exist_ok=True)
+    df.to_csv(snap / f"{market}.csv.gz", compression="gzip")  # first: its members' table reads it
+    try:  # its members' values, which research compares a stock with and the Buy list reads (research/market.py)
+        from stockreport.research import damodaran
+        from stockreport.research import market as members
+        try:
+            damodaran.update_premium(today)
+        except Exception as e:  # the last saved premium stands
+            log.warning("Damodaran's monthly premium: %s", e)
+        members.values(market, today)
+    except Exception:
+        log.exception("%s members couldn't be valued; research values them when asked", market.upper())
+    prev, current = lists.standing(market, today), lists.rated(market, today)
+    chosen = None if prev is not None else \
+        buys.choose(df, market, today, current["buy"], pd.Index(list(lists.vetoed(market, today, df))))  # a review
+    out_lists = lists.build(df, market, today, current, prev, chosen)
     try:  # the results review's sources and passages (no DeepSeek: the review runs when you ask for a report)
         review.gather(market, out_lists, today)
     except Exception:
@@ -79,22 +95,9 @@ def build_market(market: str, today: date) -> None:
         log.exception("%s drift alarms failed", market.upper())
         drift = ["Drift alarms failed (see the log)"]
 
-    snap = DATA / "snapshots" / today.isoformat()
-    snap.mkdir(parents=True, exist_ok=True)
     out = REPORTS / today.isoformat()
     out.mkdir(parents=True, exist_ok=True)
     out_lists.to_csv(out / f"{market}_lists.csv", index=False, encoding="utf-8-sig")
-    df.to_csv(snap / f"{market}.csv.gz", compression="gzip")
-    try:  # its members' values, which research compares a stock with (research/market.py; a report values them if not)
-        from stockreport.research import damodaran
-        from stockreport.research import market as members
-        try:
-            damodaran.update_premium(today)
-        except Exception as e:  # the last saved premium stands
-            log.warning("Damodaran's monthly premium: %s", e)
-        members.values(market, today)
-    except Exception:
-        log.exception("%s members couldn't be valued; research values them when asked", market.upper())
 
     print(f"{market.upper()} data: quotes {info['quote_date']}, daily prices {info['price_date']}")
     if failed:
@@ -111,8 +114,8 @@ def build_market(market: str, today: date) -> None:
     have = {c[2:]: f"{df[c].notna().mean():.0%}" for c in df.columns if c.startswith("p_")}
     print(f"Scored {len(df)}; components present: {have}")
     print("\n".join(drift))
-    show = out_lists.assign(score=out_lists["score"].round(3), weight=out_lists["weight"].map("{:.1%}".format))
-    for name, words in (("buy", "why"), ("hold", "reason"), ("sell", "weak")):
+    show = out_lists.assign(score=out_lists["score"].round(3), strength=out_lists["strength"].astype(float).round(3))
+    for name, words in (("buy", "case_line"), ("hold", "reason"), ("sell", "weak")):
         part = show.loc[show["list"] == name, SHOW[:-1] + [words, "risk"]]
         print(f"\n== {name} ({len(part)})\n" + part.to_string(index=False))
     print(f"\nWrote {(out / f'{market}_lists.csv').relative_to(ROOT)} and the snapshot {(snap / f'{market}.csv.gz').relative_to(ROOT)}")

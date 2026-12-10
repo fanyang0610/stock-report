@@ -25,7 +25,6 @@ from dotenv import dotenv_values
 from stockreport import notes, passages, quotes
 from stockreport.config import CONFIG, DATA, REPORTS, ROOT
 from stockreport.fetch import filings, news, profiles
-from stockreport.score import DIGITS
 
 log = logging.getLogger(__name__)
 CFG = CONFIG["review"]
@@ -360,7 +359,7 @@ def apply(rows: pd.DataFrame, market: str, states: dict | None, confirmed: dict 
     """The lists after the review (states: code -> state; confirmed: code -> your confirm verdict in force). A Buy or
     Hold name with a hard red flag is removed (list 'removed', with the reason and the list it came from) and the next
     name of its bench not blocked takes its place (of its sector first, else the next; its 'replaces' names the removed
-    one); the buys get equal amounts again. Sell names keep their place, the finding on their card. Your confirm keeps
+    one; a Buy name the next in order). Sell names keep their place, the finding on their card. Your confirm keeps
     a name as the lists have it, and its card says so. Every row gets its review line and AI note. Without states (the
     build), only the bench rows are dropped."""
     rows, confirmed = rows.assign(review="", note="", replaces=None), confirmed or {}
@@ -381,16 +380,15 @@ def apply(rows: pd.DataFrame, market: str, states: dict | None, confirmed: dict 
             if not (why := blocked(b["code"])):
                 keep.append(b)
                 continue
-            free = [n for n in bench if not blocked(n["code"])]
-            replace = next((n for n in free if n["sector"] == b["sector"]), free[0] if free else None)
+            free = [n for n in bench if not blocked(n["code"])]  # a Buy: the next in order (no sector places since
+            replace = next((n for n in free if kind == "hold" and n["sector"] == b["sector"]), free[0] if free else None)  # stage 51)
             bench = [n for n in bench if n is not replace]
             removed.append(b | {"list": "removed", "from": kind, "reason": cite(why),
                                 "status": f"由 {replace['code']} {replace['name']} 替换" if replace else "候补已用完"})
             keep += [replace | {"replaces": b["code"]}] if replace else []
         keep = pd.DataFrame(keep).assign(list=kind) if keep else pd.DataFrame(columns=rows.columns)
-        if kind == "buy" and len(keep):  # ties keep the lists' order (score.ranked)
-            keep = keep.assign(weight=1 / len(keep)).sort_values(
-                "score", ascending=False, kind="stable", key=lambda x: x.round(DIGITS))
+        if kind == "buy" and len(keep) and "strength" in keep:  # the case's strength, as buys.order (ties keep the order)
+            keep = keep.sort_values("strength", ascending=False, kind="stable")
         elif len(keep):  # shown steadiest first (lists.holds puts a buffered current Hold ahead)
             keep = keep.sort_values(["vol_1y", "code"], kind="stable")
         keep["rank"] = range(1, len(keep) + 1)

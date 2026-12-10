@@ -3,7 +3,8 @@
 
 For each rating: the list; its **basket** (对照组合), the same sector places, every name the list could be drawn from,
 equal amounts within a sector (Buy: every name that can be bought; Hold and Sell: the large companies); the **broad
-group** the names come from, at the same sector places (Buy: each sector's top fifth by score; Hold: the large names in
+group** the names come from, at the same sector places (Buy: the review's names with an investment case, buys.group,
+stage 51; before it each sector's top fifth by score, group() below; Hold: the large names in
 the score's middle fifth; Sell: the rule's weakest tenth of the large companies); and the index fund. So basket → group
 is what the measure does, group → list what drawing the 10 or 20 names adds, and no figure mixes two benchmarks.
 

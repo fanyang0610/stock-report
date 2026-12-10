@@ -75,7 +75,7 @@ def summary_lines(report: dict, level: int = 0) -> list[str]:
         us = m["code"] == "US"
         ticker, counts = us and level >= 3, level >= 6 or us and level >= 5
         join = lambda items: "、".join(p["ticker"] if ticker else p["short"] for p in items)
-        lines += ["", f"【{m['short']}】数据 {m['data_date'][5:]}，买入 {len(m['buys'])} 只，每只等额，持有到 {m.get('recheck') or '满 12 个月'}："]
+        lines += ["", f"【{m['short']}】数据 {m['data_date'][5:]}，买入 {len(m['buys'])} 只，持有到 {m.get('recheck') or '满 12 个月'}："]
         if m.get("stale"):
             lines.append(f"注意：{m['stale']}")
         lines.append("、".join(p["short"] + ("（新）" if p["ticker"] in new and level < 2 else "") for p in m["buys"]))

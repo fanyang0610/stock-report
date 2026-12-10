@@ -1002,8 +1002,10 @@
 - On the WeChat keyword (股票报告 / 股票简报 / stock report / stock brief), within 30 s, two messages (a text summary and
   a PDF), in Chinese. Per market (CN → US → HK), three ratings, each a list of the top candidates, rated as a
   sell-side analyst rates stocks, without anyone's portfolio (stage 5, your words of 2026-11-02):
-  - **买入 (Buy, expected to go up, beating the market):** 20 names from the whole liquid market, equal amounts, the
-    sectors in proportion to the market's: the buy portfolio ("Lists");
+  - **买入 (Buy, expected to go up, beating the market):** 10 names (stage 51; 20 at equal amounts with sector places
+    before it), each rated 买入 by its research report with an investment case, 护城河，价格合理 (a durable business at
+    a fair price) or 低估修复 (a mispriced company with a credible recovery), ranked by the case's strength; no amounts
+    ("Lists", Buys);
   - **持有 (Hold, expected to be stable):** 10 names;
   - **卖出 (Sell, expected to go down, lagging the market):** 10 names; (since stages 43 and 45 the pages don't call them
     expected to lag, as our history hasn't shown it: "Lists", Sell; "What to expect")
@@ -1011,9 +1013,9 @@
 - **Moderate.** The aim is to beat the market's index fund over the year you hold the names, at about the market's level
   of risk. Not a defensive tilt (low volatility, dividends) and not an aggressive one (small caps, a few concentrated
   bets, chasing the hottest stocks). Stage 3's redo uses dividend yield and low volatility as two of the score's 21
-  ingredients (each about a twenty-fourth of the score), not as the strategy: the dividend-low-volatility indexes hold
-  only those names, while the list still takes each sector's best overall scores, with the sectors in proportion to the
-  market's, so it doesn't become a dividend fund.
+  ingredients (each about a twenty-fourth of the score), not as the strategy. Since stage 51 the Buy list is ten names
+  without sector places, so its risk is checked on the history against the fund's (volatility and the worst year,
+  with and without a limit per sector), and a limit is set only where the list strays well past the market's risk.
 - **Honest expectations.** Published factor portfolios have beaten their index by a few percent a year on average, have
   lost to it in roughly 4 years out of 10 (AAII's real-money portfolio: beat the index in 55% of rolling years), and
   their edge shrank after publication (McLean-Pontiff: about −58%). No list is a guarantee; the report says so.
@@ -1389,7 +1391,8 @@ momentum drive the score (fixed in stage 1 after the stage review).
 ### Lists
 - **Three ratings (stage 5, 2026-11-02).** Each market is split by the score into three sections and each section's
   top candidates are listed, as a sell-side analyst rates a stock Buy, Hold or Sell without knowing his clients'
-  holdings: 20 Buy, 10 Hold, 10 Sell (your numbers). No portfolio enters the lists.
+  holdings: 10 Buy (stage 51; 20 before), 10 Hold, 10 Sell (your numbers). No portfolio enters the lists. Since stage
+  51 the Buy list isn't a section of the score: it is research's 买入 with an investment case (Buys, below).
   - What "expected to go up / be stable / go down" can mean here. Brokers' ratings are relative: JPMorgan's Overweight /
     Neutral / Underweight expect a stock to beat, match or trail the average total return of the analyst's coverage over
     the next 6-12 months, Morgan Stanley's Overweight / Equal-weight / Underweight the same against the analyst's
@@ -1418,7 +1421,9 @@ momentum drive the score (fixed in stage 1 after the stage review).
     grades, CSI for the CN free float), it keeps a fixed count, and it needs no score units (a score band would need a
     width the research doesn't give). Some MSCI indexes use wider bands (the EM 50: new names in the top 35 of 50,
     current ones kept to 65th); 20% is the one MSCI uses for its quality indexes and CSI for its main ones.
-  - Where it applies: Buy within each sector's places (k places: a current buy stays while within the sector's best
+  - Where it applies: Buy (stage 51) on its order of 10 after the sector limit, as Hold and Sell (the first 8, then
+    current names within 12); the pool (research's 买入), the cases and the screen aren't buffered (tests, not ranks).
+    Before stage 51, Buy within each sector's places (k places: a current buy stays while within the sector's best
     ceil(1.2 k); rounded up so a one-place sector keeps its name while it is first or second, the bench's place; with
     3 places only the sector's 2 best new names come before a current one). For the 1-4 places most sectors have,
     20% is less than one name, so the slack is one place (a 25-100% buffer): the least a buffer can be; from 5 places
@@ -1526,9 +1531,9 @@ momentum drive the score (fixed in stage 1 after the stage review).
     change over the week (CN Buy 4 against 5 net), in one batch the reader sees on a known day.
   - What a reader sees: page 1 says the ratings are reviewed at the month's first report and only prices and
     replacements change between; each market's heading gives the review day (评级日).
-- **The buys' concentration (stage 22; the lists check, F8).** Under the Buy heading one computed sentence
-  (report.cluster): the sector with the most buys and its share of the market's free float, which sets its places,
-  and the largest group of one industry when it has 3 or more names (a tie: the one with the higher-ranked name),
+- **The buys' concentration (stage 22; the lists check, F8; the shared bets since stage 51).** Under the Buy heading
+  one computed sentence (report.cluster): the sector with the most buys (before stage 51 also its share of the
+  market's free float, which set its places), and the largest group of one industry when it has 3 or more names (a tie: the one with the higher-ranked name),
   which tend to move together. On 2026-11-22's buys: US 科技 8 of 20 (38% of free float), Micron, TSMC and Texas
   Instruments in Semiconductors (Western Digital and ASML sit in other Nasdaq industries, so it counts 3, not the
   check's 5 on one chip cycle); CN 电子 3 (17%; the check's 5 in AI hardware span four 申万 industries); HK 金融 6
@@ -1541,7 +1546,45 @@ momentum drive the score (fixed in stage 1 after the stage review).
   (lists.sells), so no Sell card cites a fall in price. Left as notes: the first list's mix of two methods washed
   out weeks ago (no line needed now); Nasdaq's sector labels (Ciena among utilities) and safety's spread across
   sectors are older than these stages and the cap of 2 a sector limits them.
-- **Buys (stage 3's redo):** 20 names from the whole scored market, equal amounts:
+- **Buys (stage 51; BACKTEST.md section 51):** 10 names per market, each with an investment case, ranked by the case's
+  strength, as a sell-side analyst's buy list: no sector places, no amounts (stockreport/buys.py).
+  - **The pool:** the members research rates 买入 on the day by its own rule, read from the members' table (stage 49:
+    price over the value against its group's centre at or below 1 − its level's discount; the alarm's base case; the
+    year's check against its industry), then what can be bought (the screen, HK's small caps and partnerships, below)
+    and isn't vetoed. The margin of safety is this test, not a ranking measure (stage 51 (a): stage 49b (d) found the
+    DCF's spread around its group two to four times a year's price moves, closing no measurable share within a year).
+  - **护城河，价格合理 (moat):** research's graded moat (value.moat on the main method: the return on capital without
+    acquired goodwill against the WACC; banks, insurers and brokers the ROE against the cost of equity) read over at
+    least 8 of its last 10 years, beaten in more than half, its median above the stable cost. Morningstar's wide moat
+    (excess returns near certain for 10 years, Wide Moat Focus methodology 2024); Mauboussin and Callahan (2016): the
+    spread and how long it lasts. No momentum test.
+  - **低估修复 (recovery):** cheap on normal earnings (the 8-year scaled profit's E/P, signals.long_run, in its sector's
+    cheaper half: every company's normal year, so neither research's cyclical type, value.kind_of, nor the score's
+    cycle.flags decides it); the strength to wait (Campbell-Hilscher-Szilagyi distress in the safer half of the scored
+    non-financials; a financial has no such score and passes); a turn (the consensus revised up over 90 days, or the
+    latest fiscal year's margin or revenue above the year before's: the annual tables carry no cash flow outside the
+    US). Forecasts revised down break the thesis whatever else (the value-trap test). Piotroski (2000) is on small
+    firms; among large ones such signals mostly mark the losers, which is their use here.
+  - **Strength:** each case's measures as percentiles among the pool (missing: the middle), equal weights, the mean's
+    place among the pool, so the two cases share one scale. Moat: the track, the edge, gross profit over assets
+    (Novy-Marx 2013), the margin held (the latest year's over its 10-year median) and 5-year revenue growth (room to
+    reinvest; the consensus's forward growth has no history, so the same measure runs in the history and live).
+    Recovery: the normal E/P, safety and the share of turn signals. A name takes its stronger case.
+  - **No case, no Buy:** a 买入 name with neither case has no thesis to rank (cheap, but neither durable nor turning:
+    the value trap's profile the cases exist to keep out), so a market with fewer such names shows fewer than ten
+    (the heading counts them). Excluded otherwise only for unusable data, a hard red flag (the results review) or a
+    broken thesis (forecasts cut).
+  - **The order:** the strength, then the larger market value, then the code; the buffer (above); at most `buy_cap`
+    a sector (US 2, CN and HK none: the risk check, BACKTEST.md section 51); the next 3 are the bench, which replaces a
+    buy the review removes or one that leaves the data (in order, no sector places).
+  - **One assessment:** each finalist in order gets its research report built the same day (rating.build); it stays
+    only where the report rates it 买入 and, for a moat, its own sheet's moat passes the same test. A name left out is
+    logged with the report's reason. The card's value, bear value, cash, what the price assumes and what would change
+    the call are that report's; the report of a name on the newest Buy list shows the list's case line.
+  - **The record:** each review's names with a case (data/buy_candidates.csv) are the Buy's broad group in the
+    forward record (track.comparisons), as each sector's top fifth was before.
+- **Buys until stage 51 (stage 3's redo):** 20 names from the whole scored market, equal amounts (what can't be
+  bought still applies to the stage 51 list):
   - what can't be bought (it stays scored and can be rated Sell; the screen keeps it off Hold too):
     - Quantitative Value's screen (Gray and Carlisle, step 1: avoid a permanent loss): the 5% of each market's
       names outside the financial sector (stage 17b; before it, outside the score's financials) most likely to fail within 12 months by Campbell, Hilscher and Szilagyi's model (2008, Table 4,

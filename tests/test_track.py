@@ -117,7 +117,7 @@ def snap() -> pd.DataFrame:
                          "c_ep": float("nan"), "c_ep8": float("nan")}, index=[f"C{i}" for i in range(n)])
 
 
-def test_a_cohorts_baskets_and_broad_groups():
+def test_a_cohorts_baskets_and_broad_groups(monkeypatch):
     """Each rating's basket: the list's sector places (here the buys 2 technology and 1 finance), every name the list
     could be drawn from in equal amounts within its sector (the partnership can't be bought); the broad groups at the
     same places: Buy's, each sector's top fifth by score; Sell's, the weakest tenth by its rule."""
@@ -132,6 +132,9 @@ def test_a_cohorts_baskets_and_broad_groups():
     assert part["hold_basket"]["C0"] == pytest.approx(1 / 20)
     assert set(part["sell_group"].index) <= {"C30", "C31", "C32", "C33", "C34", "C35"}  # the weakest, at its places
     assert "buy_group" not in set(track.comparisons(picks, "us", snap(), broad=False)["group"])
+    monkeypatch.setattr(track.buys, "group", lambda m, d: pd.Index(["C1", "C5", "C21", "C99"]) if d == "2026-12-07" else None)
+    case = track.comparisons(picks, "us", snap(), "2026-12-07")  # stage 51: the review's names with a case
+    assert sorted(case.loc[case["group"] == "buy_group", "code"]) == ["C1", "C21", "C5"]  # those in the day's snapshot
 
 
 def test_update_records_once_and_keeps_marks(tmp_path, monkeypatch):

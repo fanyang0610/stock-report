@@ -25,7 +25,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from stockreport import baskets, expectations, lists
+from stockreport import baskets, buys, expectations, lists
 from stockreport.config import CONFIG, DATA
 
 log = logging.getLogger(__name__)
@@ -106,9 +106,10 @@ def first_reports(picks: pd.DataFrame) -> pd.DataFrame:
     return p.assign(month=p["date"].str[:7]).groupby(["market", "month"])["date"].min().reset_index()
 
 
-def comparisons(rows: pd.DataFrame, market: str, snap: pd.DataFrame, broad: bool = True) -> pd.DataFrame:
-    """The baskets and (`broad`) the broad groups of a cohort's ratings (`rows`: bucket, ticker) from the day's
-    snapshot (baskets.py, as the history run builds them): group, code, name, weight."""
+def comparisons(rows: pd.DataFrame, market: str, snap: pd.DataFrame, day: str = "", broad: bool = True) -> pd.DataFrame:
+    """The baskets and (`broad`) the broad groups of a cohort's ratings (`rows`: bucket, ticker) from the snapshot of
+    its `day` (baskets.py, as the history run builds them): group, code, name, weight. Buy's broad group since stage 51:
+    the review's names with a case (buys.group), at the buys' places."""
     names = {kind: pd.Index(rows.loc[rows["bucket"] == kind, "ticker"]) for kind in RATINGS}
     taken = {"hold": names["buy"].union(names["sell"]), "sell": names["buy"]}
     parts = []
@@ -117,8 +118,10 @@ def comparisons(rows: pd.DataFrame, market: str, snap: pd.DataFrame, broad: bool
             continue
         at = baskets.places(snap, names[kind])
         sets = {BASKET[kind]: baskets.field(snap, kind, market)}
-        if broad:
-            sets[BROAD[kind]] = baskets.group(snap, kind, market, taken.get(kind, pd.Index([])))
+        if broad:  # a Buy since stage 51: the review's names with a case (buys.group)
+            case = buys.group(market, day) if kind == "buy" else None
+            sets[BROAD[kind]] = case.intersection(snap.index) if case is not None else \
+                baskets.group(snap, kind, market, taken.get(kind, pd.Index([])))
         for group, codes in sets.items():
             w = baskets.weights(snap, codes, at)
             parts.append(pd.DataFrame({"group": group, "code": w.index.astype(str), "name": "", "weight": w.to_numpy()}))
@@ -138,7 +141,7 @@ def members(picks: pd.DataFrame, market: str, day: str, snap: pd.DataFrame | Non
                            "weight": 1 / rows.groupby("bucket")["ticker"].transform("size")}),
              pd.DataFrame({"group": ["fund"], "code": [FUND[market]], "name": [""], "weight": [1.0]})]
     if snap is not None:
-        parts.append(comparisons(rows, market, snap))
+        parts.append(comparisons(rows, market, snap, day))
     return pd.concat(parts).assign(market=market, cohort=day, priced=rows["price_date"].max())[MEMBER]
 
 
@@ -163,7 +166,7 @@ def record(today: date) -> pd.DataFrame:
             continue
         old = have[(have["market"] == r.market) & (have["cohort"] == r.date)]
         if "hold_basket" not in set(old["group"]) and (snap := snapshot(r.market, r.date)) is not None:
-            add = comparisons(day_rows(picks, r.market, r.date), r.market, snap, broad=False)
+            add = comparisons(day_rows(picks, r.market, r.date), r.market, snap, r.date, broad=False)
             add = add[~add["group"].isin(old["group"])]
             if len(add):
                 new.append(add.assign(market=r.market, cohort=r.date, priced=old["priced"].iloc[0])[MEMBER])

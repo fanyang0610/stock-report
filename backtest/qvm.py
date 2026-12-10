@@ -15,9 +15,10 @@ Stage 17d: the same rule keeps momentum's top fifth off Sell (lists.sells; the h
 family has no revisions). Stage 27: the names a survivor-only history leaves out (backtest/dead.py): CN's delisted
 A-shares and HK's delisted names the free sources keep enter the snapshots; the US lists' bankruptcies are put back at
 Shumway's delisting returns (expect.json's `dead`), as no free source keeps delisted US prices.
-- Portfolios: the app's buy rule each month (lists.positions: each sector's places by its share of the free-float
-  value, its best scores, equal amounts, the screen) on the whole snapshot (the 800 largest; HK all that pass the
-  floors). Free float then: CN market value × today's CSI 300 float factor (the median outside it; float_factors), HK
+- Portfolios: the Buy rule's history each month (stage 51, backtest/buys.py: research's 买入 can't be rebuilt, so the
+  value family's top share stands in for it, the two cases on the annual tables, the case's strength, the sector limit;
+  until stage 50 lists.positions' sector places by free-float value, filled by the best scores) on the whole snapshot
+  (the 800 largest; HK all that pass the floors), ten names, equal amounts only as a list is measured. Free float then: CN market value × today's CSI 300 float factor (the median outside it; float_factors), HK
   market value × today's HK-listed share of all shares, US market value. Held 12 months; a cohort's 12 months run month
   end to month end (CN: month-end trading days). The snapshots have no consensus estimates (CN's only from 2026) and
   Yahoo keeps no history of EBIT, debt, cash and accruals, so the score has no forward E/P or revisions here and the
@@ -54,7 +55,7 @@ from stockreport.config import CONFIG, DATA
 from stockreport.fetch import eastmoney, sec, swclass, yahoo
 from stockreport.score import score
 
-SIZES, HOLD = (20, 10, 5), 12
+SIZES, HOLD = (10, 5), 12
 FAMILY_COLS = [f"f_{f}" for f in signals.FAMILIES]
 KEEP = ["name", "sector", "peers", "financial", "country", "mcap_rank", "mcap", "float_value", "price", "score", "distress",
         "vol_1y", "abturn", "c_ep", "c_ep8"] + FAMILY_COLS
@@ -222,22 +223,24 @@ class Paths:
 
 
 def month_lists(f: pd.DataFrame, market: str) -> dict[str, dict[str, pd.Series]]:
-    """Each month's three ratings by the live rules (lists.positions, lists.sells, lists.holds; a name has one rating),
-    the buffer keeping the month before's names, as the build keeps the newest earlier report's: rating -> month ->
-    code -> weight (equal; the buys in score order). "taken": month -> rating -> the other ratings' names its broad
-    group leaves out (baskets.group), as track has them: the bench isn't in the record of a report's ratings."""
-    out, cfg, current = {"buy": {}, "hold": {}, "sell": {}, "taken": {}}, CONFIG["lists"], lists.NONE
+    """Each month's three ratings: the Buy rule's history (backtest/buys.py, at the market's sector limit), and Hold and
+    Sell by the live rules (lists.sells, lists.holds; a name has one rating), the buffer keeping the month before's
+    names, as the build keeps the newest earlier report's: rating -> month -> code -> weight (equal; the buys in the
+    case's order). "group": month -> the Buy's candidates (the names with a case), its broad group. "taken": month ->
+    rating -> the other ratings' names its broad group leaves out (baskets.group), as track has them."""
+    from backtest import buys as buy_rule
+    cfg = CONFIG["lists"]
+    out, current = {"buy": {}, "hold": {}, "sell": {}, "taken": {}, "group": {}}, lists.NONE
+    out["buy"], out["group"] = buy_rule.month_lists(f, market, cfg["buy_cap"].get(market) or None, True)
     for d, g in f.groupby("date"):
         g = g.set_index("code")
-        buys, bench = lists.positions(g.sort_values("score", ascending=False), cfg["buys"], market, current["buy"])
-        taken = buys.index.union(bench.index)
+        taken = out["buy"].get(d, pd.Series(dtype=float)).index
         sell = lists.sells(g, cfg["sells"], taken, current["sell"], market)
         held = lists.holds(g, cfg["holds"], taken.union(sell.index), current["hold"], market).iloc[:cfg["holds"]]
-        out["buy"][d] = buys["weight"]
-        out["taken"][d] = {"hold": buys.index.union(sell.index), "sell": buys.index}
+        out["taken"][d] = {"hold": taken.union(sell.index), "sell": taken}
         for kind, names in (("hold", held), ("sell", sell)):
             out[kind][d] = pd.Series(1 / max(len(names), 1), index=names.index)
-        current = {"buy": buys.index, "hold": held.index, "sell": sell.index}
+        current = {"buy": taken, "hold": held.index, "sell": sell.index}
     return out
 
 
@@ -252,16 +255,19 @@ def comparisons(paths: Paths, f: pd.DataFrame, market: str, rated: dict, cost: f
     rows = {kind: {} for kind in baskets.KINDS}
     for d, g in f.groupby("date"):
         g = g.set_index("code")
-        keys, _, fund = paths.growth(d, rated["buy"][d])
+        keys, _, fund = paths.growth(d, rated["hold"][d])
         if len(keys) < HOLD or not np.isfinite(fund[-1]):
             continue
         for kind in baskets.KINDS:
+            if d not in rated[kind]:  # no Buy list before the history has its years (backtest/buys.py)
+                continue
             names = rated[kind][d].index
             at = baskets.places(g, names)
             taken = rated["taken"][d].get(kind, pd.Index([]))
+            group = rated["group"][d] if kind == "buy" else baskets.group(g, kind, market, taken)
             parts = {"list": pd.Series(1 / len(names), names),
                      "basket": baskets.weights(g, baskets.field(g, kind, market), at),
-                     "group": baskets.weights(g, baskets.group(g, kind, market, taken), at)}
+                     "group": baskets.weights(g, group, at)}
             ret = paths.names(d, parts["basket"].index.union(parts["group"].index).union(names)) * (1 - cost) - 1
             row = {"fund": fund[-1] - 1}
             for part, w in parts.items():
@@ -362,9 +368,9 @@ def run_market(market: str) -> None:
     every = month_lists(f, market)
     windows = comparisons(paths, f, market, every, cost)
     rated = {k: every[k] for k in ("hold", "sell")}
-    lists20 = every["buy"]
+    lists10 = every["buy"]
     for n in SIZES:
-        w, monthly, fund = evaluate(paths, largest(lists20, n), cost)
+        w, monthly, fund = evaluate(paths, largest(lists10, n), cost)
         ex = w["ret"] - w["fund"]
         worst = w["ret"].idxmin()
         r = {"excess": ex.mean(), "beat": (ex > 0).mean(), "worst": w.at[worst, "ret"], "worst_fund": w.at[worst, "fund"],
@@ -378,8 +384,8 @@ def run_market(market: str) -> None:
               f"{r['p90']:+.1%}, worst excess {r['worst_excess']:+.1%}; worst 12 months {r['worst']:+.1%} (fund {r['worst_fund']:+.1%}, "
               f"{worst}); largest fall {r['drawdown']:.1%} (fund {drawdown(fund):.1%}, {monthly.index[0]}..{monthly.index[-1]}); "
               "by sub-period " + ", ".join(f"{k} {v:+.1%}" for k, v in r["periods"].items()) + "; " + said(r))
-        if n == 20:
-            first, last_month, fund_dd, n_windows, w20 = w.index[0][:7], w.index[-1][:7], drawdown(fund), len(w), w
+        if n == SIZES[0]:
+            first, last_month, fund_dd, n_windows, w10 = w.index[0][:7], w.index[-1][:7], drawdown(fund), len(w), w
     comp = {kind: baskets.compare(t) for kind, t in windows.items()}
     for kind, c in comp.items():
         print(compared(kind, c))
@@ -387,7 +393,7 @@ def run_market(market: str) -> None:
     rank_corr = baskets.figure(ranks)
     print(f"-- the score's rank correlation with the next 12 months: {rank_corr['mean']:+.3f} "
           f"[{rank_corr['lo']:+.3f}, {rank_corr['hi']:+.3f}]")
-    result_ratings, wins = {}, {"buy": w20}
+    result_ratings, wins = {}, {"buy": w10}
     for kind, picks in rated.items():
         w, monthly, fund = evaluate(paths, picks, cost)
         wins[kind] = w
@@ -400,20 +406,20 @@ def run_market(market: str) -> None:
               f"{r['excess']:+.1%}, ahead {r['beat']:.0%}, half within {r['half']:.1%} of the fund, 10th/90th pct "
               f"{r['p10']:+.1%}/{r['p90']:+.1%}; worst 12 months {r['worst']:+.1%}; volatility {r['vol']:.1%} (fund "
               f"{r['fund_vol']:.1%}); largest fall {r['drawdown']:.1%} (fund {drawdown(fund):.1%}); {said(r)}")
-    last = lists20[dates[-1]]
+    last = lists10[dates[-1]]
     names = f[f["date"] == dates[-1]].set_index("code")["name"]
     print(f"-- {dates[-1]} portfolio: " + ", ".join(f"{c} {names[c]} {x:.1%}" for c, x in last.items()))
-    held = {d: x.index for d, x in lists20.items()}
-    top = {d: f.loc[f["date"] == d].nsmallest(10, "mcap_rank")["code"] for d in dates}
-    print(f"-- the 10 largest companies held, average per list: {np.mean([len(set(held[d]) & set(top[d])) for d in dates]):.1f}; "
-          f"weight in them {np.mean([lists20[d][lists20[d].index.isin(top[d])].sum() for d in dates]):.0%}")
+    held = {d: x.index for d, x in lists10.items()}
+    top = {d: f.loc[f["date"] == d].nsmallest(10, "mcap_rank")["code"] for d in held}
+    print(f"-- the 10 largest companies held, average per list: {np.mean([len(set(held[d]) & set(top[d])) for d in held]):.1f}; "
+          f"weight in them {np.mean([lists10[d][lists10[d].index.isin(top[d])].sum() for d in held]):.0%}")
     runs = json.loads(EXPECT.read_text(encoding="utf-8")) if EXPECT.exists() else {}
-    runs[market] = {"first": first, "last": last_month, "windows": n_windows, "fund_drawdown": fund_dd, "portfolios": result,
+    runs[market] = {k: v for k, v in runs.get(market, {}).items() if k == "buys"} | {"first": first, "last": last_month, "windows": n_windows, "fund_drawdown": fund_dd, "portfolios": result,
                     "ratings": result_ratings, "compare": comp, "rank_corr": rank_corr,
                     "families": {k: v["all"] for k, v in t.T.to_dict().items()}}
     runs[market]["dead_names"] = dead.entered(market, f["code"])  # delisted names in the history (stage 27)
     if market == "us":  # no free price source keeps delisted US names: the bankruptcies put back analytically (stage 27)
-        runs[market]["dead"] = dead.us_correction({"buy": lists20} | rated, wins)
+        runs[market]["dead"] = dead.us_correction({"buy": lists10} | rated, wins)
         print("-- bankruptcies put back (backtest/dead.py us_correction): " + json.dumps(runs[market]["dead"], default=float)[:1500])
     EXPECT.write_text(json.dumps(runs, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
 

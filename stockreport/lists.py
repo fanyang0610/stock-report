@@ -1,13 +1,12 @@
 """The three ratings (PLAN.md, "Lists"), each market's top candidates, rated as a sell-side analyst rates stocks,
-without anyone's portfolio: 买入 (Buy, expected to beat the market) the 20-name portfolio from the whole scored market
-(each sector its places by its share of the market's free-float value, filled by its best scores, equal amounts;
-Quantitative Value's screen first); 持有 (Hold, expected in line with it) the 10 steadiest prices among the largest
-names at the middle of the score; 卖出 (Sell) the 10 most expensive, lowest-quality and most distressed among the
-largest (CN: the most expensive on E/P and the strongest trading surge), outside momentum's top fifth: the rule's
-weakest names, which our history doesn't show to lag (stage 43, PLAN.md "Lists"), so the page doesn't call them
-expected to. The ratings change at a review, the month's first report (stage 18): a name rated in the
-newest earlier report keeps its rating there until it falls well past the cut (buffered: MSCI's and CSI's 20%
-buffer); between reviews the names stand (standing(), kept()) and only prices and removals change."""
+without anyone's portfolio: 买入 (Buy, expected to beat the market) research's 买入 with an investment case, ranked by
+the case's strength (buys.py; stage 51: no sector places, no amounts); 持有 (Hold, expected in line with it) the 10
+steadiest prices among the largest names at the middle of the score; 卖出 (Sell) the 10 most expensive, lowest-quality
+and most distressed among the largest (CN: the most expensive on E/P and the strongest trading surge), outside
+momentum's top fifth: the rule's weakest names, which our history doesn't show to lag (stage 43, PLAN.md "Lists"), so
+the page doesn't call them expected to. The ratings change at a review, the month's first report (stage 18): a name
+rated in the newest earlier report keeps its rating there until it falls well past the cut (buffered: MSCI's and CSI's
+20% buffer); between reviews the names stand (standing(), kept()) and only prices and removals change."""
 
 import logging
 import math
@@ -26,9 +25,10 @@ LOT = {"cn": 100, "us": 1}  # HK: each stock's board lot (HKEX)
 PARTNERSHIP = r"(?:\bL\.?P\.?|Limited Partnership)$"  # US master limited partnerships (K-1 units)
 PICKS = DATA / "picks.csv"  # every report's ratings, each day's last build (written by track.log_picks)
 NONE = {"buy": pd.Index([]), "hold": pd.Index([]), "sell": pd.Index([])}
-COLUMNS = ["list", "rank", "code", "name", "sector", "weight", "price", "price_date", "lot", "lot_cost", "score",
+COLUMNS = ["list", "rank", "code", "name", "sector", "price", "price_date", "lot", "lot_cost", "score",
            "score_rank", "f_value", "f_quality", "f_momentum", "g_value", "g_quality", "g_momentum", "vol_1y", "why", "weak", "risk", "status", "reason", "recheck", "period", "np_ytd", "np_ttm",
-           "report_currency", "industry", "sector_share", "rated"]
+           "report_currency", "industry", "rated", "case", "strength", "value", "case_line", "value_line", "cash_line",
+           "assumes_line", "bear_line", "wrong_line"]  # case ...: the Buy's (buys.lines)
 RATED = ["buy", "next", "hold", "hold_next", "sell"]  # the rows a review's build rates or benches
 
 
@@ -135,36 +135,6 @@ def buyable(df: pd.DataFrame, market: str) -> pd.Series:
     gross proceeds and withholding on distributions; the S&P 500 excludes them). The rest stay scored and can be rated
     Hold or Sell."""
     return ~screened(df) & large(df, market) & ~df["name"].astype(str).str.contains(PARTNERSHIP)
-
-
-def slots(weights: pd.Series, n: int, room: pd.Series) -> pd.Series:
-    """n places split by weight, rounded by the largest remainders (Hamilton), no group given more than its `room`
-    (members); a full group's share goes to the others."""
-    out, room = pd.Series(0, index=weights.index), room.reindex(weights.index).fillna(0)
-    while (left := n - out.sum()) > 0 and (open_ := weights[out < room]).sum() > 0:
-        q = open_ / open_.sum() * left
-        add = np.minimum(np.floor(q), room[q.index] - out[q.index]).astype(int)
-        rest = (q - add).where(add < room[q.index] - out[q.index]).dropna().sort_values(ascending=False, kind="stable")
-        add[rest.index[:max(left - add.sum(), 0)]] += 1
-        out[add.index] += add
-    return out
-
-
-def positions(df: pd.DataFrame, n: int, market: str, current: pd.Index = NONE["buy"]) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The n buys and the bench (the next one in each sector held), from the scored stocks that can be bought. Each
-    sector gets places by its share of the scored market's free-float value (float_value, universe.py), filled by its
-    best scores, the `current` buys kept within the buffer (buffered: with k places, while within the sector's best
-    ceil(1.2 k)); equal amounts."""
-    share = df.groupby("sector")["float_value" if "float_value" in df else "mcap"].sum()
-    field = df[buyable(df, market)]
-    k = slots(share, n, field["sector"].value_counts())
-    buys, bench = [], []
-    for sector, g in field[field["sector"].map(k) > 0].groupby("sector"):
-        g = g.loc[buffered(ranked(g).index, current, k[sector])]
-        buys.append(g.iloc[:k[sector]])
-        bench.append(g.iloc[k[sector]:k[sector] + 1])
-    buys = ranked(pd.concat(buys))
-    return buys.assign(weight=1 / len(buys)), pd.concat(bench)
 
 
 def capped(ranked: pd.DataFrame, n: int, cap: int) -> pd.DataFrame:
@@ -302,8 +272,8 @@ def kept(df: pd.DataFrame, current: dict[str, pd.Index], prev: pd.DataFrame, vet
     """Between reviews (PLAN.md, "Lists": the review calendar): the names the newest earlier report rates (`current`,
     after the results review's removals) on their rows of the review (`prev`: the card, its grades and lines, the
     re-check date), each with today's price. A Buy or Hold name that is no longer scored (a delisting, a suspension,
-    missing data: AGENTS.md rule 5) or that you vetoed since is replaced by the next of its bench fixed at the review,
-    of its sector first (CSI's reserve list); its bench's rest stays the bench for the results review. A Sell name
+    missing data: AGENTS.md rule 5) or that you vetoed since is replaced by the next of its bench fixed at the review
+    (a Hold name's of its sector first: CSI's reserve list); its bench's rest stays the bench for the results review. A Sell name
     isn't replaced (it has no bench; MSCI's indexes add no name between reviews). Nothing is re-screened."""
     prev = prev[prev["list"].isin(RATED)].drop_duplicates("code").set_index("code")
     live = prev.index.isin(df.index) & ~prev.index.isin(list(vetoes))
@@ -314,12 +284,12 @@ def kept(df: pd.DataFrame, current: dict[str, pd.Index], prev: pd.DataFrame, vet
         bench = prev[(prev["list"] == reserve) & live & ~prev.index.isin(rated_now)].sort_values("rank")
         keep = [names.loc[[c]] for c in names.index if live[prev.index.get_loc(c)]]
         for c in names.index[~names.index.isin(df.index) | names.index.isin(list(vetoes))]:
-            same = bench[bench["sector"] == names.at[c, "sector"]]
+            same = bench[bench["sector"] == names.at[c, "sector"]] if kind == "hold" else bench.iloc[:0]  # a Buy: the next
             if len(pick := same if len(same) else bench):
                 keep.append(pick.iloc[:1])
                 bench = bench.drop(pick.index[0])
         keep = pd.concat(keep) if keep else prev.iloc[:0]
-        keep = keep.sort_values("score", ascending=False, kind="stable") if kind == "buy" else \
+        keep = keep.sort_values("rank", kind="stable") if kind == "buy" else \
             keep.iloc[np.lexsort([keep.index.astype(str), keep["vol_1y"].to_numpy()])]
         parts += [keep.assign(list=kind, rank=range(1, len(keep) + 1)),
                   bench.assign(list=reserve, rank=range(len(keep) + 1, len(keep) + len(bench) + 1))]
@@ -328,31 +298,37 @@ def kept(df: pd.DataFrame, current: dict[str, pd.Index], prev: pd.DataFrame, vet
     now = df.reindex(out.index)
     out["price"], out["price_date"] = now["price"], now["price_date"] if "price_date" in now else out["price_date"]
     out["lot_cost"] = out["price"] * out["lot"]
-    out.loc[out["list"] == "buy", "weight"] = 1 / max((out["list"] == "buy").sum(), 1)
     return out.reset_index()
 
 
+def vetoed(market: str, today: date, df: pd.DataFrame) -> dict:
+    """Your vetoes in force (verdicts.active): code -> verdict."""
+    return {c: v for c, v in verdicts.active(market, today, df["period"].astype(str)).items() if v["verdict"] == "veto"}
+
+
 def build(df: pd.DataFrame, market: str, today: date, current: dict[str, pd.Index] = NONE,
-          prev: pd.DataFrame | None = None) -> pd.DataFrame:
+          prev: pd.DataFrame | None = None, chosen: pd.DataFrame | None = None) -> pd.DataFrame:
     """The day's three ratings, one row each (COLUMNS): the buys, their bench (it replaces buys the results review
     removes), the Sell names, the Hold names and theirs, and your vetoes (kept out of Buy and Hold); `current`: the
-    ratings of the newest earlier report (rated()). At a review (`prev` None, standing()) they are rebuilt and the
-    buffer keeps `current`'s names; between reviews `prev`, the review's rows, stands (kept()). A name has one
-    rating: Sell leaves out the buys and their bench, Hold also the Sell names. Each rating's re-check date is 12
-    months after its review (`rated`), its horizon."""
+    ratings of the newest earlier report (rated()). At a review (`prev` None, standing()) they are rebuilt: `chosen`,
+    the Buy names and their bench in order (buys.choose, without your vetoes), and the buffer keeps `current`'s names;
+    between reviews `prev`, the review's rows, stands (kept()). A name has one rating: Sell leaves out the buys and
+    their bench, Hold also the Sell names. Each rating's re-check date is 12 months after its review (`rated`), its
+    horizon."""
     cfg = CONFIG["lists"]
-    vetoes = {c: v for c, v in verdicts.active(market, today, df["period"].astype(str)).items() if v["verdict"] == "veto"}
+    vetoes = vetoed(market, today, df)
     df = df.assign(lot=df["lot"] if "lot" in df else LOT[market])
     veto = pd.DataFrame([{"list": "veto", "code": c, "name": df["name"].get(c, ""),
                           "reason": f"你的否决（至 {v['until']}）：{v['reason']}"} for c, v in vetoes.items()])
     if prev is not None:
         return pd.concat([x for x in (kept(df, current, prev, vetoes), veto) if len(x)]).reindex(columns=COLUMNS)
     df["lot_cost"] = df["price"] * df["lot"]
-    value = df["float_value" if "float_value" in df else "mcap"]
-    df["sector_share"] = df["sector"].map(value.groupby(df["sector"]).sum() / value.sum())
     order = ranked(df)  # ties: score.ranked
-    buys, bench = positions(order[~order.index.isin(list(vetoes))], cfg["buys"], market, current["buy"])
-    bench = ranked(bench)  # each replaces a removed buy of its sector (review.apply)
+    chosen = (chosen if chosen is not None else df.iloc[:0])
+    chosen = chosen[~chosen.index.isin(list(vetoes))]
+    lines_ = [c for c in chosen.columns if c not in df.columns]  # the case and the card's lines (buys.lines)
+    picked = df.loc[chosen.index].join(chosen[lines_])
+    buys, bench = picked.iloc[:cfg["buys"]], picked.iloc[cfg["buys"]:]
     taken = buys.index.union(bench.index)
     sell = sells(order, cfg["sells"], taken, current["sell"], market)
     held = holds(order, cfg["holds"], taken.union(sell.index).union(list(vetoes)), current["hold"], market)

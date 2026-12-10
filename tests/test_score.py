@@ -180,12 +180,6 @@ def test_cn_revisions_take_each_brokers_latest_estimate_and_undo_bonus_shares():
     assert est.loc["C", "est_n"] == 1  # one broker 91 days ago: too few for the score (MIN_ANALYSTS)
 
 
-def test_places_follow_the_market_share_within_each_sectors_room():
-    w = pd.Series({"a": 0.47, "b": 0.33, "c": 0.20})
-    assert lists.slots(w, 10, pd.Series({"a": 9, "b": 9, "c": 9})).to_dict() == {"a": 5, "b": 3, "c": 2}
-    assert lists.slots(w, 10, pd.Series({"c": 9, "a": 3, "b": 9})).to_dict() == {"a": 3, "b": 4, "c": 3}  # a full
-
-
 def picks_field() -> pd.DataFrame:
     a = pd.DataFrame({"sector": "a", "score": np.linspace(0.9, 0.1, 20), "float_value": 1.0}, index=[f"A{k}" for k in range(20)])
     a.loc["A19", "float_value"] = 40.0  # the sector's largest company, with the worst score
@@ -194,19 +188,11 @@ def picks_field() -> pd.DataFrame:
     return df.assign(financial=False, distress=0.0, sta=0.0, name=df.index)
 
 
-def test_picks_are_each_sectors_best_scores_in_equal_amounts():
-    buys, bench = lists.positions(picks_field(), 4, "us")  # a holds 60 of 90 by free float: 3 places, b 1
-    assert buys.index.tolist() == ["A0", "A1", "A2", "B0"] and set(bench.index) == {"A3", "B1"}  # by score, not size
-    assert buys["weight"].tolist() == pytest.approx([0.25] * 4)
-
-
-def test_exact_ties_go_to_the_larger_free_float_then_the_lower_code_whatever_the_row_order():
+def test_exact_score_ties_go_to_the_larger_free_float_then_the_lower_code_whatever_the_row_order():
     df = picks_field()
-    df.loc[["A1", "A2", "A3"], "score"] = 0.9  # four names tie with A0 for sector a's three places
+    df.loc[["A1", "A2", "A3"], "score"] = 0.9  # four names tie with A0
     df.loc["A1", "float_value"] = 2.0  # the largest of the four
     for rows in (df, df.iloc[::-1], df.sample(frac=1, random_state=7)):
-        buys, bench = lists.positions(rows, 4, "us")
-        assert buys.index.tolist() == ["A1", "A0", "A2", "B0"] and bench.index.tolist() == ["A3", "B1"]
         assert ranked(rows).index[:4].tolist() == ["A1", "A0", "A2", "A3"]
     families = pd.DataFrame([[26, 28, 20, 26], [29, 16, 28, 27]], index=["X1", "X2"]) / 29  # both average 25/29
     noisy = pd.DataFrame({"score": families.mean(axis=1), "float_value": [1.0, 4.0]})  # one bit apart as floats
@@ -221,8 +207,8 @@ def test_the_most_distressed_and_the_largest_accruals_are_not_bought(monkeypatch
     monkeypatch.setitem(CONFIG["lists"], "screen", 0.05)
     df = picks_field()
     df.loc["A0", "distress"], df.loc["A1", "sta"] = 5.0, 0.3  # the worst of 25 on each: the top 5% (1.25 names)
-    buys, _ = lists.positions(df, 4, "us")
-    assert "A0" not in buys.index and "A1" not in buys.index and buys.index.tolist() == ["A2", "B0", "A3", "A4"]
+    ok = lists.buyable(df, "us")
+    assert not ok["A0"] and not ok["A1"] and ok.sum() == 23
     df.loc["A0", "financial"] = True  # a bank isn't judged on it
     assert lists.screened(df).sum() == 1
 
@@ -233,8 +219,68 @@ def test_hk_small_caps_and_partnerships_cant_be_bought(monkeypatch):
     hk = lists.buyable(df, "hk")  # the names that start past 95% of the value (84.55 of 89): A15 to A18
     assert lists.buyable(df, "us").all() and hk.sum() == 21 and not hk[["A15", "A16", "A17", "A18"]].any() and hk["A14"]
     df.loc["B0", "name"] = "Western Midstream Partners LP"
-    buys, _ = lists.positions(df, 4, "us")
-    assert "B0" not in buys.index and "B1" in buys.index
+    assert not lists.buyable(df, "us")["B0"] and lists.buyable(df, "us")["B1"]
+
+
+def case_pool(n: int = 8) -> pd.DataFrame:
+    """n pool names: M0..M3 with a moat (10 years read, most beaten, the edge falling with the number), R0..R3 cheap on
+    normal earnings, safe and turning (the turn weakening with the number); every other measure alike."""
+    k = np.arange(n // 2, dtype=float)
+    moat = pd.DataFrame({"track": 0.9 - k / 10, "edge": 0.06 - k / 100, "gpa": 0.3 - k / 20, "held": 0.0, "growth": 0.05,
+                         "years": 10, "p_ep8": 0.3, "c_rev": 0.0, "margin_up": np.nan, "revenue_up": np.nan},
+                        index=[f"M{i}" for i in range(n // 2)])
+    rec = pd.DataFrame({"track": 0.3, "edge": -0.02, "gpa": 0.1, "held": 0.0, "growth": 0.0, "years": 10,
+                        "p_ep8": 0.9 - k / 20, "c_rev": 0.01 - k / 200, "margin_up": [1.0, 1.0, 0.0, 0.0],
+                        "revenue_up": [1.0, 0.0, 1.0, 0.0]}, index=[f"R{i}" for i in range(n // 2)])
+    d = pd.concat([moat, rec])
+    return d.assign(distress=0.0, safe=True, financial=False, sector=["a", "a", "b", "b"] * 2, mcap=100.0)
+
+
+def test_each_buy_has_a_moat_or_a_recovery_case_and_a_cut_forecast_breaks_the_recovery():
+    from stockreport import buys
+    d = case_pool()
+    moat = d[["track", "edge", "years"]]
+    got = buys.cases(d.drop(columns=["track", "edge", "years"]), moat)
+    assert got.loc[[f"M{i}" for i in range(4)], "case"].eq("moat").all()
+    assert got.loc[["R0", "R1", "R2"], "case"].eq("recovery").all()
+    assert pd.isna(got.at["R3", "case"])  # c_rev 0.01 - 3/200 < 0: forecasts cut, the thesis broken whatever else
+    d.loc["M0", "years"] = 7  # under MOAT_YEARS of returns read: no moat case
+    d.loc["M1", "edge"] = -0.001  # beaten in most years, but its median under the stable cost
+    d.loc["R0", "safe"] = False  # in the riskier half on distress: can't wait
+    d.loc["R1", "p_ep8"] = 0.4  # dear on normal earnings
+    got = buys.cases(d.drop(columns=["track", "edge", "years"]), d[["track", "edge", "years"]])
+    assert got.loc[["M0", "M1", "R0", "R1"], "case"].isna().all() and got["case"].notna().sum() == 3
+
+
+def test_buys_go_by_the_cases_strength_then_size_then_code_with_the_buffer_and_the_cap(monkeypatch):
+    from stockreport import buys
+    d = case_pool()
+    got = buys.cases(d.drop(columns=["track", "edge", "years"]), d[["track", "edge", "years"]])
+    first = buys.order(got, pd.Index([]), 4, None)
+    assert first.index[0] == "M0" and len(first) == 7  # every name with a case, the strongest first
+    one = buys.order(got, pd.Index([]), 4, 1)  # at most one a sector: each sector's strongest, in order
+    assert one.index.tolist() == [first.index[first["sector"] == x][0] for x in pd.unique(first["sector"])]
+    tie = got.assign(strength=0.5)
+    tie.loc["M3", "mcap"] = 200.0
+    assert buys.order(tie, pd.Index([]), 4, None).index[:2].tolist() == ["M3", "M0"]  # the larger, then the code
+    last = first.index[4]  # fifth of the order: past 4 x 0.8 = 3, within 4 x 1.2 = 5
+    kept = buys.order(got, pd.Index([last]), 4, None)
+    assert kept.index[:4].tolist() == first.index[:3].tolist() + [last]
+    assert buys.order(got, pd.Index([first.index[5]]), 4, None).index[3] == first.index[3]  # sixth: it goes
+
+
+def test_the_buys_record_reads_the_last_years_public_by_the_day():
+    from stockreport import buys
+    rows = [{"code": "A", "year": y, "avail": f"{y + 1}-04-30", "rev": 100.0 * 1.1 ** (y - 2015), "core": 10.0 + 2 * (y == 2025),
+             "gm": 0.4, "assets": 200.0} for y in range(2015, 2026)]
+    rows += [{"code": "B", "year": y, "avail": f"{y + 1}-04-30", "rev": 50.0, "core": 5.0, "gm": 0.2, "assets": 100.0}
+             for y in range(2012, 2020)]  # B's latest year is 2019: stale in 2026
+    got = buys.record("cn", "2026-05-01", pd.DataFrame(rows))
+    assert got.index.tolist() == ["A"]
+    a = got.loc["A"]
+    assert a["gpa"] == pytest.approx(0.4 * 100 * 1.1 ** 10 / 200) and a["growth"] == pytest.approx(0.1)
+    assert a["revenue_up"] == 1 and a["margin_up"] == 1  # 2025: 12 over revenue up 10%, against 2024: 10
+    assert buys.record("cn", "2026-04-29", pd.DataFrame(rows)).at["A", "margin_up"] == 0  # 2025 not yet public
 
 
 def test_distress_logit_weighs_campbell_hilscher_szilagyi_with_winsorized_inputs():
@@ -404,14 +450,6 @@ def test_the_buffer_keeps_a_current_name_until_it_falls_past_120_percent_of_the_
     assert lists.buffered(order, pd.Index([]), 3).equals(order)  # nothing rated before: the order as it is
 
 
-def test_a_current_buy_keeps_its_sectors_place_within_the_buffer():
-    df = picks_field()  # a: 3 places, b: 1
-    buys, bench = lists.positions(df, 4, "us", pd.Index(["B1", "A4"]))  # A4 fifth of a (past ceil(3.6) = 4): out
-    assert buys.index.tolist() == ["A0", "A1", "A2", "B1"] and set(bench.index) == {"A3", "B0"}  # B1 second of b: kept
-    buys, _ = lists.positions(df, 4, "us", pd.Index(["B2", "A3"]))  # B2 third of b: out; A3 fourth of a: kept, and
-    assert buys.index.tolist() == ["A0", "A1", "B0", "A3"]  # only a's top floor(2.4) = 2 new names come before it
-
-
 def test_a_current_hold_stays_in_a_band_widened_by_the_buffer(monkeypatch):
     monkeypatch.setitem(CONFIG["lists"], "largest", 400)
     df = rated()
@@ -470,8 +508,14 @@ def ratings_of(out: pd.DataFrame) -> dict[str, pd.Index]:
 
 def test_between_reviews_the_names_stand_and_only_prices_and_removals_change():
     """The review calendar (stage 18): the month's first report rates; later builds keep its names at today's prices,
-    a Buy that leaves the data is replaced from the review's bench (its sector first), a Sell isn't replaced."""
-    review = lists.build(rated().assign(lot=100, period="2026-06-30"), "cn", DAY)
+    a Buy that leaves the data is replaced by the next of the review's bench (stage 51: in order, no sector places), a
+    Sell isn't replaced."""
+    top = rated().sort_values("score", ascending=False).index[:13]
+    chosen = pd.DataFrame({"case": "moat", "strength": np.linspace(1, 0.5, 13), "case_line": "护城河，价格合理：测试"}, index=top)
+    review = lists.build(rated().assign(lot=100, period="2026-06-30"), "cn", DAY, chosen=chosen)
+    buys = review[review["list"] == "buy"]
+    assert buys["code"].tolist() == top[:10].tolist() and buys["case_line"].eq("护城河，价格合理：测试").all()
+    assert review.loc[review["list"] == "next", "code"].tolist() == top[10:].tolist()
     assert (review["rated"] == DAY.isoformat()).all()
     cur = ratings_of(review)
     buy, sell = cur["buy"][0], cur["sell"][0]
@@ -480,12 +524,10 @@ def test_between_reviews_the_names_stand_and_only_prices_and_removals_change():
     later = later.drop([buy, sell])
     out = lists.build(later, "cn", date(2026, 10, 28), cur, review)
     now = ratings_of(out)
-    bench = review[review["list"] == "next"].set_index("code")["sector"]
-    sub = bench[bench == review.set_index("code").at[buy, "sector"]].index[0]
-    assert set(now["buy"]) == set(cur["buy"]) - {buy} | {sub} and set(now["hold"]) == set(cur["hold"])
+    assert set(now["buy"]) == set(cur["buy"]) - {buy} | {top[10]} and set(now["hold"]) == set(cur["hold"])
     assert set(now["sell"]) == set(cur["sell"]) - {sell} and len(now["sell"]) == 9
     assert (out.loc[out["list"] != "veto", "price"] == 12.0).all() and (out["rated"] == DAY.isoformat()).all()
-    assert (out["recheck"] == "2027-10-24").all() and (out.loc[out["list"] == "buy", "weight"] == 1 / 20).all()
+    assert (out["recheck"] == "2027-10-24").all() and "weight" not in out  # no amounts
 
 
 def test_the_review_is_the_months_first_report(tmp_path, monkeypatch):

@@ -144,7 +144,7 @@ def test_the_company_line_comes_with_the_review(tmp_path, monkeypatch):
 
 def row(code: str, lst: str, rank, score: float, **kw) -> dict:
     return {"list": lst, "code": code, "name": code, "rank": rank, "score": score, "sector": "s", "status": None,
-            "reason": None, "weight": 0.05, "vol_1y": 0.2} | kw
+            "reason": None, "vol_1y": 0.2} | kw
 
 
 def states(*codes: str) -> dict:
@@ -167,12 +167,12 @@ def test_a_hard_flag_removes_a_buy_or_a_hold_and_is_noted_on_a_sell_name():
     st["H1"] = st["600576"]  # a Hold name with the same finding
     out = review.apply(rows, "cn", st)
     buys = out[out["list"] == "buy"]
-    assert set(buys["code"]) == {"601225", "601009", "00728"} and buys["rank"].tolist() == [1, 2, 3]
-    assert buys.set_index("code").at["00728", "replaces"] == "600576"  # its sector's next name; the scoreboard pairs them
-    assert buys["weight"].tolist() == pytest.approx([1 / 3] * 3)  # equal amounts again
+    assert set(buys["code"]) == {"601225", "601009", "688585"} and buys["rank"].tolist() == [1, 2, 3]
+    assert buys.set_index("code").at["688585", "replaces"] == "600576"  # the bench's next name (stage 51: no sector
+    assert "weight" not in buys  # places, no amounts); the scoreboard pairs them
     removed = out[out["list"] == "removed"].set_index("from")
     assert removed.at["buy", "code"] == "600576" and "立案告知书" in removed.at["buy", "reason"]
-    assert removed.at["buy", "status"] == "由 00728 00728 替换"
+    assert removed.at["buy", "status"] == "由 688585 688585 替换"
     holds = out[out["list"] == "hold"]  # H1 off the Hold list; the next of its sector in Hold's bench takes its place
     assert holds["code"].tolist() == ["H2", "H4"] and holds["rank"].tolist() == [1, 2]  # the steadiest first
     assert removed.at["hold", "code"] == "H1" and holds.set_index("code").at["H4", "replaces"] == "H1"

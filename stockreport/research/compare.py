@@ -109,7 +109,7 @@ def screening(facts: dict, val: dict, market_pe: float | None, findings: list[di
             drivers.append("周期：研究用正常化利润（自身 10 年平均资本回报率乘现有资本，一致预期年份高出的部分另计），筛选用当前利润，周期高点时两者差得最远")
         if not drivers:
             drivers.append("估值：研究的内在价值对照大盘 {fair_excess}，筛选的价值项只占三分之一（价值评级 {scr_value}）")
-    return {"view": view, "agreement": agreement, "drivers": drivers, "keys": keys,
+    return {"view": view, "agreement": agreement, "drivers": drivers, "keys": keys, "case": sc.get("case_line"),
             "reason": None if sc.get("in_universe") else sc.get("reason")}
 
 

@@ -9,7 +9,7 @@ from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 
-from stockreport.config import CONFIG, DATA
+from stockreport.config import CONFIG, DATA, REPORTS
 from stockreport.fetch import yahoo
 from stockreport.research.checks import cagr, div, fcf, roe_series, val
 
@@ -310,6 +310,11 @@ def screening(market: str, code: str, snap: pd.DataFrame, today: date, listed: s
         view |= {"in_universe": False, "reason": reason}
     if len(hit):
         view |= {"rating": RATING[hit.iloc[0]["bucket"]], "list_rank": hit.iloc[0]["rank"]}
+        path = REPORTS / newest["date"].max() / f"{market}_lists.csv"  # a Buy name's case (buys.lines, stage 51)
+        rows = pd.read_csv(path, dtype={"code": str}, encoding="utf-8-sig") if path.exists() else pd.DataFrame(columns=["code"])
+        case = rows.loc[(rows["code"] == code) & (rows.get("list") == "buy"), "case_line"] if "case_line" in rows else []
+        if len(case) and isinstance(case.iloc[0], str):
+            view["case_line"] = case.iloc[0]
     return {k: (None if isinstance(v, float) and math.isnan(v) else v) for k, v in view.items()}
 
 

@@ -722,9 +722,9 @@ def moat(series: pd.Series, cost: float, stable: float, keep: float) -> dict:
     explicit years end."""
     if len(series) < MOAT_YEARS or series.median() <= stable or not (series > cost).any():
         return {"track": float((series > cost).mean()) if len(series) else None, "edge": None, "keep": keep,
-                "start": stable, "ronic": [], "years": 0, "moat": False}
+                "start": stable, "ronic": [], "years": 0, "moat": False, "n": len(series)}
     track, edge = float((series > cost).mean()), float(series.median() - stable)
-    return faded(track, edge, keep, stable)
+    return faded(track, edge, keep, stable) | {"n": len(series)}  # n: the years read (the Buy case, stage 51)
 
 
 def faded(track: float, edge: float, keep: float, stable: float) -> dict:

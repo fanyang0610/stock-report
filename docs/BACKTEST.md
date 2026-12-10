@@ -7662,3 +7662,74 @@ price its 8-year profit is cheap among its peers too.
 A fault fixed on the way (backtest/panel.py Monthly): HK's monthly prices and the delisted names' table (stage 27) both
 held seven codes by 2026-12 (00804, 01765 ...), which stopped the HK history loading; the delisted table now adds only
 the names the monthly table lacks.
+
+## 51. Stage 51: Buy, 10 per market, two ways in (2026-12-10; backtest/buys.py, stockreport/buys.py)
+
+The live rule is in PLAN.md "Lists", Buys (stage 51). The history rebuilds the parts that need no dated forecasts;
+the stand-ins and the steps were written in the stage's candidates note before any result, and nothing was changed
+after (no tuning). The pool (research's 买入) rests on the consensus's forecasts, which no market has dated before
+2025-06 (CN's broker archive: 6 formation months with a year's result, one year, not evidence), so the margin of
+safety, the year's check, the revisions and the forward growth can't be rebuilt; nor the distress screen's inputs or
+research's moat on invested capital in CN and HK.
+
+  uv run python -m backtest.buys run us|cn|hk     # the steps, the limits, expect.json's "buys"
+  uv run python -m backtest.qvm run us|cn|hk      # 预期: the ten by the rebuilt rule at the market's limit
+
+- **Stand-ins.** The pool: H1 the value family's top share of the date's names, the share today's pool is of the
+  members (2026-12-09: US 65 of 724, CN 47 of 794, HK 23 of 374); H0 every buyable name (no value test). The moat: the
+  return on equity public by the date (fade.return_table) against today's cost of equity (fade.hurdle: US 9.63%, CN
+  6.48%, HK 8.77%) in most of at least 8 of the last 10 years in CN, 5 in the US and HK (their tables start in 2015).
+  The recovery: the normal E/P's sector percentile and the turn from the annual tables; no distress history, so
+  strength isn't tested. Ten names, equal amounts only as the way a list is measured; the cost of a round trip each
+  year (US 0.2%, CN 0.3%, HK 0.6%).
+- **The steps, one change at a time** from the old Buy's ten best scores with sector places ("old top 10"): the ten
+  best scores without places; + the value stand-in for the pool; + only names with a case; the rule (+ ordered by the
+  case's strength, at the market's limit). Excess is the 12-month return over the fund's, a year, on formation dates.
+
+| 12-month excess over the fund | US choose 2019-06..21 | US check 2022-25 | CN choose 2019-01..21 | CN check | HK choose 2019-09..21 | HK check |
+|---|---|---|---|---|---|---|
+| old 20 (sector places, equal) | -1.2% | +1.6% | +4.7% | +5.1% | +11.3% | +4.7% |
+| old top 10 | -7.9% | -0.3% | +4.1% | +2.3% | +13.2% | +8.5% |
+| by score, no places | -5.0% | +2.9% | +3.9% | +2.0% | +19.9% | +9.9% |
+| + value stand-in | -3.7% | +3.9% | -0.1% | +13.9% | +7.2% | -2.1% |
+| + only with a case | +4.0% | +3.2% | -0.1% | +14.3% | +14.2% | -2.5% |
+| H0 (cases alone, no value test) | +7.7% | +2.9% | -4.4% | +0.6% | +8.2% | -4.4% |
+| **the rule** (H1 by strength; US at most 2 a sector) | **+9.0%** | **-2.3%** | **+3.6%** | **+10.3%** | **+10.2%** | **-2.9%** |
+
+- **What it shows.**
+  - The cases filter (+ only with a case) is small and never clearly negative: US +7.7 points in the choosing years,
+    -0.7 in the check; CN 0 and +0.4; HK +7.0 and -0.4.
+  - Ordering by the case's strength instead of the score is inconsistent: US +5.0 and -5.5, CN +3.7 and -4.0, HK
+    -4.0 and -0.4. Not proven either way; the live rule ranks by the case's strength as entry 51 sets it, and the
+    record tracks it.
+  - The value stand-in moves results most, and both ways: US +1.3 and +1.0, CN -4.0 and +11.9, HK -12.7 and -12.0.
+- **A worse result (rule 12): HK.** The rule trails the old top 10 by 3.0 points a year in the choosing years and
+  11.4 in the check. The gap is the stand-in for the pool (-12.7 and -12.0 at that step), not the cases or the order
+  (the cases add +7.0 and -0.4, the order -4.0 and -0.4). HK's cheapest 6% on the value family (about 23 names)
+  trailed its best scores over 2019-25; the live pool
+  is research's 买入, a margin of safety against an intrinsic value that compares each company with its own group, not
+  the value family's top. So HK's history says the stand-in lagged, not that research's 买入 does: that part can only
+  be tracked forward. Nothing explains it further on this data; the rule isn't called proven in any market.
+- **The risk check (entry 51 (c)).** Limits per sector (the score's sector, the shared exposure the data carry): none,
+  4, 3, 2. Near the market's risk: the overlapping portfolio's annualized volatility at most 1.2 times the fund's and
+  its worst 12 months no worse than 1.2 times the fund's worst (ten equal names of typical large-company volatility,
+  30%, and correlation, 0.3, run about 1.1 times the market: Elton and Gruber's arithmetic). Chosen on the formation
+  dates to 2021, checked once on 2022-25:
+
+| Volatility over the fund's; worst 12 months (fund) | none | 4 | 3 | 2 |
+|---|---|---|---|---|
+| US choose | 1.36; -17.4% (-18.2%) | 1.36 | 1.36 | 1.28; -13.9% |
+| US check | 1.45; -12.9% (-8.2%) | 1.45 | 1.46 | 1.47; -12.9% |
+| CN choose | 1.03; -19.6% (-27.3%) | 1.03 | 1.03 | 1.04 |
+| CN check | 0.98; -10.6% (-20.9%) | 0.98 | 0.98 | 0.97 |
+| HK choose | 0.99; -27.2% (-39.6%) | 0.99 | 0.99 | 0.99 |
+| HK check | 0.88; -14.7% (-26.4%) | 0.88 | 0.88 | 0.88 |
+
+  CN and HK are near the market's risk with no limit: none. The US is past it at every limit (ten names run 1.3-1.5
+  times the fund whatever the limit: US technology's weight, not one sector's crowding), so the rule's fallback, 2,
+  set before the results; it doesn't bring the list to the market's risk, and the page says so ("怎么选").
+- **预期 (expect.json, backtest/qvm.py):** the ten by the rule at the market's limit, each month 2019-2025, against
+  their basket and the fund; the Buy's broad group is the stand-in pool's names with a case. US +2.3% a year over the
+  fund (unproven), CN +7.3% (above), HK +2.1% (unproven). Each 预期 line says which parts are rebuilt
+  and that research's rating is tracked only from the first list (expectations.REBUILT, buy_note).
+

@@ -26,7 +26,9 @@ financial_industries_hk = ["区域性银行", "综合性银行", "人寿与健�
                            "投资银行业与经纪业", "综合性资本市场", "消费信贷", "特殊金融服务"]
 
 [lists]                       # PLAN.md, "Lists"
-buys = 20                     # from the whole scored market, places per sector by its free-float share (lists.positions)
+buys = 10                     # Buy: research's 买入 with an investment case, by the case's strength (buys.py, stage 51)
+buy_bench = 3                 # ... the next names confirmed by their research reports, for the review's removals
+buy_cap = { us = 2, cn = 0, hk = 0 }  # ... at most this many a sector (0: none): the risk check (BACKTEST.md section 51)
 screen = 0.05                 # Quantitative Value: the 5% most likely distressed or with the largest accruals not bought
 small_share = { hk = 0.05 }   # HK small caps not bought: the last 5% of value (Hang Seng's SmallCap band, lists.buyable)
 holds = 10                    # Hold: the steadiest prices among the largest names in the score's middle (lists.holds)

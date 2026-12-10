@@ -83,6 +83,7 @@
 <div class="cols">
   <div class="box"><h3 style="margin-top:0">与每日筛选的比较：{% if r.screen.agreement %}<span class="agree agree-{{ r.screen.agreement }}">{{ r.screen.agreement }}</span>{% else %}无法比较{% endif %}</h3>
     <p>每日筛选的看法：<b>{{ r.screen.view or '不在筛选范围' }}</b>{% if r.screen.reason %}（{{ r.screen.reason }}）{% endif %}；本报告：<b>{{ v.rating }}</b>。</p>
+    {% if r.screen.case %}<p>每日买入名单上的投资逻辑：{{ r.screen.case }}</p>{% endif %}
     {% if r.ok and w.vs_screening %}<p>{{ w.vs_screening.text }}{{ src(w.vs_screening) }}</p>{% elif w.drivers_screen %}<p>{{ w.drivers_screen | join('；') }}</p>{% endif %}
   </div>
   <div class="box"><h3 style="margin-top:0">关键数据</h3>
@@ -343,7 +344,7 @@
 {% else %}<p>该股不在每日筛选的范围内：{{ sc.reason }}。</p>{% endif %}
 {% if r.ok and w.vs_screening %}<p>{{ w.vs_screening.text }}{{ src(w.vs_screening) }}</p>{% endif %}
 {% if w.drivers_screen %}<ul class="small">{% for x in w.drivers_screen %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
-<p class="small muted">两者的用途不同：每日筛选是 20 只等额的一篮子，按规则平均有效，单只可能看错；个股研究只看这一家，信息更多，单只的误差也更大。怎么结合由你决定。</p>
+<p class="small muted">两者的用途不同：每日筛选的买入名单是个股研究评为买入、投资逻辑成立的 10 只，按逻辑强弱排序；持有和卖出按评分规则排出，平均有效，单只可能看错；个股研究只看这一家，信息更多，单只的误差也更大。怎么结合由你决定。</p>
 </section>
 
 {# ---------- 13. back pages ---------- #}

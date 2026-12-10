@@ -32,7 +32,9 @@ GUIDE = [  # page 1: how to read it, in five lines
     "<b>三种评级</b>，像券商分析师给股票评级一样只看股票本身，不看任何人的持仓：<b>买入</b> = 预计跑赢大盘；<b>持有</b> = 评分居中，"
     "不偏涨也不偏跌，股价较稳；<b>卖出</b> = 规则排在大公司里最弱的 10 只，历史检验没有证明它们会跑输大盘，只作提醒，不是会跌的预测。评级看 12 个月，每月第一份报告重新评级一次："
     "其余日子名单不变，只更新价格，审核发现硬风险的买入和持有由候补替换；重新评级时，已有评级的股票排名小幅下滑也保留。",
-    "<b>买入 20 只</b>从整个市场按评分选，各行业的只数按它在市场里的分量分配，每只买相同金额、持有 12 个月；<b>持有 10 只</b>是大公司里"
+    "<b>买入 10 只</b>是个股研究评为买入（现价比对照大盘的价值低出与估值不确定性相称的安全边际）、投资逻辑也成立的股票："
+    "<b>护城河，价格合理</b>（多年资本回报高于资本成本）或<b>低估修复</b>（按多年平均利润便宜、财务稳健、业绩有好转迹象），"
+    "按逻辑强弱排序，持有 12 个月，不分配金额；卡片写出逻辑、持有人能拿到的现金、现价隐含的假设、看错时的损失和什么会改变判断；<b>持有 10 只</b>是大公司里"
     "评分居中、过去一年每日涨跌最小的（10 只合起来历史上比基金波动小，大盘涨得多时落后；单只仍可能大涨大跌）；<b>卖出 10 只</b>"
     "是大公司里又贵、质量又差，或财务风险高的（A 股是市盈率高、近一个月交易比平时活跃的；每个行业最多 2 只）；跌得多不算卖出理由，"
     "动量 A 的不评卖出。",
@@ -42,7 +44,8 @@ GUIDE = [  # page 1: how to read it, in five lines
     "<b>审核</b>：DeepSeek 读每只股票近期的公告、最新定期报告的相关段落和新闻，引文由程序核对；有硬风险的买入和持有会被换掉，"
     "卖出名单上的只做标注。这是唯一用 AI 的一步，其余全部由程序完成。",
     "<b>不是保证</b>：已发表研究里这类组合长期平均跑赢指数、约 4 成年份跑输；本程序自己的历史模拟里证明到什么程度，见每个市场的预期表"
-    "（和同样行业、同样可选股票的对照组合比）。历史模拟含 A 股 2019 年以来退市的公司，港股只含部分、美股不含退市公司，结果仍偏乐观。"
+    "（和同样行业、同样可选股票的对照组合比）；买入规则里的个股研究评级要用分析师预测，历史里重建不了，只能从第一份名单起实盘跟踪。"
+    "历史模拟含 A 股 2019 年以来退市的公司，港股只含部分、美股不含退市公司，结果仍偏乐观。"
     "所有数字来自程序和公开数据，不构成投资建议。",
 ]
 METHOD = [  # the back pages
@@ -53,12 +56,20 @@ METHOD = [  # the back pages
      "调整）。缺数据的一项按同行的中间算，数据少的股票不会因此更容易排到最前或最后。成分借自 Stockopedia（价值、质量、动量三类）、"
      "Seeking Alpha 量化评级、Alpha Architect 的量化价值（Gray-Carlisle）、Greenblatt 神奇公式、格雷厄姆的平均利润和红利低波指数，"
      "权重相等，不按回测调整。"),
-    ("怎么选", "买入组合从整个市场选（A 股、美股市值前 800 只，港股流动性达标的股票，不只是指数成分股）：每个行业按它在市场自由流通"
-     "市值里的份额分到名额，名额给行业里评分最高的股票，每只等额，持有 12 个月。最可能陷入财务困境（Campbell-Hilscher-Szilagyi "
-     "概率）和应计利润最大的各 5% 不买（量化价值的第一步），港股小盘股和美股合伙企业也不买。组合只有 20 只，收益会明显偏离指数，"
-     "好坏都可能。"),
+    ("怎么选", "买入从个股研究评为买入的股票里选（A 股、美股市值前 800 只，港股流动性达标的股票）：研究按同一套规则给每只股票估值"
+     "（现金流折现；银行、保险、券商用超额收益模型；收息股用股息折现），再对照同类公司整体的估值水平，现价比价值低出与估值区间宽窄相称的"
+     "安全边际（区间窄 20%、中等 30%、宽 40%、很宽 50%、极宽 75%，晨星的不确定性评级）才评买入，未来 12 个月的基准情形还要不低于同行业的水平。"
+     "然后看投资逻辑。护城河，价格合理：近 8-10 年里多数年份的资本回报（不含收购商誉；银行、保险、券商看净资产回报）高于资本成本，"
+     "中位数也高出（晨星宽护城河：超额回报很可能持续 10 年以上；Mauboussin 2016：超额回报的大小和持续时间），不看股价动量，好公司常在"
+     "股价下跌时变便宜。低估修复：按近 8 年平均利润算比同行一半以上便宜（不按一年的高点），财务困境概率在非金融股里属较安全的一半，并且"
+     "有好转迹象（分析师 3 个月内上调预测，或最新财年利润率、营收回升）；分析师下调预测就不算，这是避开价值陷阱的检验（Piotroski 2000："
+     "这类信号在大公司里主要用来排除输家）。各自的指标在候选里排百分位、等权平均，按强弱排序：护城河看超额回报的年份和幅度、毛利占总资产"
+     "（Novy-Marx 2013）、利润率是否守住、营收增长；低估修复看平均利润的便宜程度、财务稳健和好转迹象。入选前当天重做完整的个股研究，"
+     "评级和逻辑都一致才入选。最可能陷入财务困境和应计利润最大的各 5% 不买（量化价值的第一步），港股小盘股和美股合伙企业也不买。"
+     "美股同一行业最多 2 只：10 只的名单在历史上波动比基金高三到五成，各种行业上限都没能降到接近基金，按事先定的规则取 2；A 股、港股不加限制"
+     "也接近基金的风险。名单只有 10 只，收益会明显偏离指数，好坏都可能。"),
     ("三种评级", "评级是相对大盘的，和摩根大通、摩根士丹利等券商的评级一样（跑赢 / 持平 / 跑输所覆盖股票的平均回报）：已发表研究里评分最高的五分之一"
-     "跑赢、最低的五分之一跑输（多是全市场、含小公司），中间的没有明显优势。买入 = 上面的 20 只。持有 = 大公司（A 股、美股市值前 400，港股是占市值 95% 的"
+     "跑赢、最低的五分之一跑输（多是全市场、含小公司），中间的没有明显优势。买入 = 上面的 10 只。持有 = 大公司（A 股、美股市值前 400，港股是占市值 95% 的"
      "大中盘股）里、评分在全市场正中间五分之一的股票中，近一年"
      "每日涨跌（波动率）最小的 10 只（每个行业最多 2 只，不含买入和候补，也不含可能陷入财务困境或应计利润最大的）：评分不偏向涨也不偏向跌，"
      "过去波动小的股票以后波动通常也小。波动小说的是每天的涨跌，不是一年的涨跌：缓慢而持续的下跌也可能波动小，卡片上的「风险」会写出半年"
@@ -77,13 +88,13 @@ METHOD = [  # the back pages
      "不是已证明会跑输的预测。动量弱不算卖出理由：刚大跌的股票在大盘反弹时涨得最多（Daniel、Moskowitz 2016）；"
      "动量 A 的不评卖出：美股过去一年涨得最多的五分之一里，按市净率贵的和便宜的回报差不多（Asness 1997），股价涨势最强的一组"
      "长期平均跑赢大盘，只在大跌后的反弹里落后（Daniel、Moskowitz 2016；Stambaugh、Yu、Yuan 2012）。复查日都是评级后 12 个月，即评级的期限。评级每月第一份报告重新评定一次，像 MSCI、中证指数定期调整成分股："
-     "两次评级之间名单不变，只更新价格；退市、停牌缺数据或被你否决的买入和持有由评级时排好的候补替换（同行业优先，和中证指数的备选名单"
-     "一样），审核剔除的也一样；卖出名单不补。重新评级时已有评级的股票有缓冲：买入在本行业排到名额的 1.2 倍以内、持有和卖出在每个行业"
+     "两次评级之间名单不变，只更新价格；退市、停牌缺数据或被你否决的买入和持有由评级时排好的候补替换（买入按顺序，持有同行业优先，和中证指数的备选名单"
+     "一样），审核剔除的也一样；卖出名单不补。重新评级时已有评级的股票有缓冲：买入排在前 12 名以内、持有和卖出在每个行业"
      "最多 2 只排好后的 12 名以内（持有的评分区间也放宽到 36%-64%）都保留，和 MSCI、中证指数的 20% 缓冲规则一样。"),
     ("审核（你请求报告时进行，唯一用 AI 的一步）", "DeepSeek 读每只股票近 90 天的非例行公告标题、程序从最新定期报告里截取的相关段落"
      "（审计意见、持续经营、立案调查、公司被收购）和近 30 天的新闻标题，每条结论都引用原文，由程序核对引文确实出自该来源。硬风险（监管"
      "立案调查或欺诈认定、非标审计意见或审计师辞任、持续经营疑虑或债务违约、退市/ST/停牌、已签署尚未完成的被收购或私有化（现金或换股）、"
-     "制裁）只认公司自己的公告和定期报告：买入和持有被剔除（由同行业的下一名替补，没有则由下一名，列在「审核剔除」），卖出只标注；软风险"
+     "制裁）只认公司自己的公告和定期报告：买入和持有被剔除（买入由候补的下一名替补，持有由同行业的下一名，没有则由下一名，列在「审核剔除」），卖出只标注；软风险"
      "只标注「市场可能在担心」。数据本身由程序和第二个数据源核对，AI 不读也不改任何数字。"),
     ("文字从哪里来", "所有数字都来自程序和公开数据。AI 点评只用文字，不含数字。公司业务：A 股、港股取自东方财富的公司资料（主营业务），"
      "美股取自雅虎财经的公司简介，审核时由 DeepSeek 写成一句中文（不含数字；没有时显示原句）。"),
@@ -101,33 +112,19 @@ SECTOR_ZH = {"Information Technology": "信息技术", "Consumer Discretionary":
 
 
 def cluster(buys: list[dict], market: str) -> str:
-    """How concentrated the buys are (the lists check of 2026-11-15, F8), computed: the sector with the most names and
-    its share of the market's free-float value (which sets its places), and the largest group of one industry when it
-    has 3 or more (US industries are named by their companies: Nasdaq's English labels)."""
+    """The shared bets (stage 51 (c); the lists check of 2026-11-15, F8), computed: the sector with the most names, and
+    the largest group of one industry when it has 3 or more, which often move together (US industries are named by their
+    companies: Nasdaq's English labels)."""
     sectors = Counter(b.get("sector") for b in buys if b.get("sector"))
     if len(buys) < 4 or not sectors:
         return ""
     top, k = sectors.most_common(1)[0]
-    share = next((b["sector_share"] for b in buys if b.get("sector") == top and b.get("sector_share") is not None), None)
-    text = f"最集中的行业：{SECTOR_ZH.get(top, top)} {k} 只" + (f"（占市场自由流通市值的 {share:.0%}，名额按这个分配）" if share else "")
+    text = f"最集中的行业：{SECTOR_ZH.get(top, top)} {k} 只"
     industries = Counter(b.get("industry") for b in buys if b.get("industry"))
     if industries and (group := industries.most_common(1)[0])[1] >= 3:
         names_ = "、".join(b["short"] for b in buys if b.get("industry") == group[0])
         text += f"；同一细分行业 {group[1]} 只（{'' if market == 'us' else group[0] + '：'}{names_}），它们常一起涨跌"
     return text + "。"
-
-
-def lot_money(buys: list[dict], unit: str) -> str:
-    """The money one board lot of every buy takes at equal amounts: the largest lot cost over its share of the money.
-    Arithmetic, not advice."""
-    known = [b for b in buys if b.get("lot_cost") and b.get("weight")]
-    if not known:
-        return ""
-    top = max(known, key=lambda b: b["lot_cost"] / b["weight"])
-    need, missing = top["lot_cost"] / top["weight"], len(buys) - len(known)
-    return (f"每只金额相等、每只至少一手，买齐这 {len(buys)} 只约需 {need / 1e4:,.{1 if need >= 1e5 else 2}f} 万{unit}（一手最贵的是 "
-            f"{top['short']}，约 {top['lot_cost']:,.0f} {unit}）" + (f"，另有 {missing} 只一手股数未知、未计入" if missing else "")
-            + "。这只是算术，不是建议投入的金额。")
 
 
 def business(market: str, code: str, table: pd.DataFrame) -> str:
@@ -292,9 +289,8 @@ def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list
             "recheck": cards["buy"][0]["recheck"] if cards["buy"] else "",
             "rated": next((c["rated"] for k in ("buy", "hold", "sell") for c in cards[k] if c.get("rated")), ""),
             "cluster": cluster(cards["buy"], market),
-            "share": f"{cards['buy'][0]['weight']:.0%}" if cards["buy"] and cards["buy"][0].get("weight") else "",
             "stale": stale_line(day, today, failed, backups or []),
-            "buys": cards["buy"], "lots": lot_money(cards["buy"], unit), "holds": cards["hold"], "sells": cards["sell"],
+            "buys": cards["buy"], "holds": cards["hold"], "sells": cards["sell"],
             "vetoes": cards["veto"],
             "removed": cards["removed"],
             "changes": changes(market, today.isoformat(), cards["buy"], log, table), "review": review_status(cards)}
