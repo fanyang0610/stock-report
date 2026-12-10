@@ -42,7 +42,10 @@ def test_a_bank_by_its_book_a_loss_maker_by_its_sales_an_asset_holder_by_neither
     b = judge.base("holding", price, loss | {"ttm": {"ni": None, "revenue": None}}, {}, 0.0)
     assert b["driver"] is None and b["target"] is None  # no driver: no 12-month target
     half = bank | {"ttm": {"ni": 25.0, "revenue": 1e3}}
-    assert judge.base("ordinary", price, half, {"ntm_eps": 12.5}, 0.0)["target"] == pytest.approx(50.0)  # half the earnings
+    eps0 = 25.0 / half["shares"]  # the trailing EPS on the consensus's basis
+    assert judge.base("ordinary", price, half, {"ntm_eps": eps0 / 2, "eps0": eps0}, 0.0)["target"] == pytest.approx(50.0)  # half the earnings
+    assert judge.base("ordinary", price, half, {"ntm_eps": 12.5, "eps0": None}, 0.0)["target"] is None  # no figure on its
+    # basis: no base case (stage 49c's second amendment: never reported profit against adjusted forecasts)
 
 
 NVDA_FILINGS = [{"date": "2026-12-04", "kind": "risk", "title": "NT 10-Q: Late quarterly report notice"},

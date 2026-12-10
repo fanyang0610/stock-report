@@ -315,6 +315,8 @@ def rating_why(v: dict) -> str | None:
 DRIVER = {"earnings": "每股收益（未来 12 个月一致预期对过去 12 个月）", "book": "每股净资产（ROE 中没分掉的部分）",
           "sales": "营收（未来 12 个月一致预期对过去 12 个月）"}
 MULTIPLE = {"earnings": "市盈率", "book": "市净率", "sales": "企业价值 / 营收"}
+STEP = {"forward": ("每股收益（未来 12 个月的一致预期）", "预期市盈率"),  # judge.base's step
+        "fiscal": ("每股收益（一致预期的下一财年对本财年）", "市盈率（按本财年一致预期）")}
 WIDENED = {"group": "同类公司（同市场、金融或非金融、规模、盈亏）上，内在价值对照大盘和股价的差距实测太散或有系统性偏差",
            "beneish": "Beneish M 值偏高", "earnings_signals": "财报异常信号"}
 
@@ -345,8 +347,9 @@ def appraisal(v: dict) -> list[str]:
                    f"{price(v['fair_relative'], q)}。这套规则和市场定价的差距还没有解释清楚，对亏损和较小的公司还偏低，所以不用它判断整个市场"
                    "或某一类公司的贵贱，只比较本股和同类")
     if v.get("target") is not None:
-        out.append(f"12 个月目标价 {price(v['target'], q)}：基准情形，{DRIVER[b['driver']]}一年后 {pct(b['growth'], True)}，乘今天的"
-                   f"{MULTIPLE[b['driver']]} {times(b.get('now'))}，另有股息 {pct(b['dividend_yield'])}。倍数不向内在价值回归：在我们的历史数据上，"
+        driver, multiple = STEP.get(b.get("step"), (DRIVER[b["driver"]], MULTIPLE[b["driver"]]))
+        out.append(f"12 个月目标价 {price(v['target'], q)}：基准情形，{driver}一年后 {pct(b['growth'], True)}，乘今天的"
+                   f"{multiple} {times(b.get('now'))}，另有股息 {pct(b['dividend_yield'])}。倍数不向内在价值回归：在我们的历史数据上，"
                    "按账面和 ROE 重建的价值（Frankel 和 Lee 1998 的方法）一年内没有可测出的回归，所以内在价值的差距是更长期的情形，不算进一年的目标价")
     else:
         out.append("12 个月目标价：没有可以向前推一年的经营指标（按资产估值的公司），不给")

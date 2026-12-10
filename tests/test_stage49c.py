@@ -153,3 +153,23 @@ def test_a_regulated_utility_s_cash_checks_read_its_own_cash():
     assert judge.checks(f | {"regulated": True}, "income")["block"] == []  # 2 of 5 years under 2.2 a year: not recurring
     f["checks"]["quality_screen"]["failed"] = ["fcf_5y", "roe_10y"]
     assert [b["why"] for b in judge.checks(f | {"regulated": True}, "income")["block"]] == ["failed: roe_10y"]
+
+
+def test_without_a_trailing_figure_on_its_basis_the_base_case_reads_the_consensus_s_own_growth(monkeypatch):
+    # Danaher's members' row set GAAP 6.16 against its consensus's 8.59 for this year: +50% where the consensus said +8%
+    from datetime import date
+    from stockreport.research import forecasts
+    monkeypatch.setattr(forecasts.yahoo, "load_fx", lambda: {"USD": 0.14})
+    f = {"market": "us", "summary": {"fy_latest": "2025-12-31"}, "latest": {"period": "2026-09-30"}, "valuation": {"ttm": {"ni": 6.16}},
+         "consensus": {"source": "snapshot", "currency": "USD", "eps": {"2026": 8.59, "2027": 9.30, "2028": 10.1}}}
+    got = forecasts.consensus_years(f, {"shares": 1.0, "currency": "USD"}, date(2026, 12, 9))
+    assert got["eps0"] == pytest.approx(got["ntm_eps"] * 8.59 / 9.30) and got["basis_gap"] == 0.0
+    assert "FY2026 -> FY2027" in got["eps0_basis"]
+    v = {"ttm": {"ni": 6.16, "revenue": 24.0}, "shares": 1.0, "pe_ttm": 37.0}
+    b = judge.base("ordinary", 228.0, v, got, 0.0)  # today's forward P/E held on the next 12 months a year on
+    assert b["step"] == "forward" and b["growth"] == pytest.approx(got["ntm12_eps"] / got["ntm_eps"] - 1)
+    assert 0.08 < b["growth"] < 0.09 and b["now"] == pytest.approx(228.0 / got["ntm_eps"])  # +8.5%, not +50%
+    b = judge.base("ordinary", 228.0, v, got | {"ntm12_eps": None}, 0.0)  # Hong Kong's two years: this year's step
+    assert b["step"] == "fiscal" and b["growth"] == pytest.approx(9.30 / 8.59 - 1)
+    f["consensus"]["eps"].pop("2027")
+    assert forecasts.consensus_years(f, {"shares": 1.0, "currency": "USD"}, date(2026, 12, 9))["eps0"] is None
