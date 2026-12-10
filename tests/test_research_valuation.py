@@ -347,7 +347,7 @@ def test_trailing_eps_on_the_consensus_basis(monkeypatch):
     k = {"shares": 0.897e9, "currency": "USD"}
     assert forecasts.trailing_eps(f, k) == (pytest.approx(31.95), "Nasdaq's last four quarters")  # Lilly's, not GAAP's 29.3
     late = f | {"latest": {"period": "2026-06-30"}}  # quarters that end after the trailing figures: the reported basis
-    assert forecasts.trailing_eps(late, k)[0] == pytest.approx(26.3 / 0.897)
+    assert forecasts.trailing_eps(late, k)[0] is None  # GAAP's isn't set against an adjusted consensus
     tsm = f | {"consensus": f["consensus"] | {"actuals": [r | {"eps": r["eps"] / 2} for r in q]}}  # USD per ADR
     assert forecasts.trailing_eps(tsm, k | {"currency": "TWD"})[0] == pytest.approx(31.95 / 2 * 4.5 / 0.14)
     cn = {"consensus": {"source": "Eastmoney 研报一致预期"}, "latest": {"period": "2026-09-30"}, "valuation": {"ttm": {"ni": 10.0}}}

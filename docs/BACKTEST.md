@@ -7437,17 +7437,18 @@ year) bounds the large edges. Limit: CN and HK members' capital has no goodwill 
 
 | set | market | median value/price, 49b -> 49c | below 1/3 | 买入 | 卖出 | alarm |
 |---|---|---|---|---|---|---|
-| bench | CN | 0.72 -> 0.72 | 0.31 -> 0.31 | 2 -> 3 | 0 -> 0 | 25 -> 25 |
-| bench | HK | 1.40 -> 1.40 | 0.16 -> 0.16 | 1 -> 1 | 1 -> 1 | 21 -> 21 |
-| bench | US | 0.69 -> 0.69 | 0.30 -> 0.30 | 3 -> 1 | 3 -> 3 | 26 -> 26 |
-| held-out | CN | 1.03 -> 1.03 | 0.14 -> 0.14 | 1 -> 2 | 0 -> 0 | 10 -> 10 |
+| bench | CN | 0.72 -> 0.72 | 0.31 -> 0.31 | 2 -> 3 | 0 -> 0 | 25 -> 23 |
+| bench | HK | 1.40 -> 1.40 | 0.16 -> 0.16 | 1 -> 1 | 1 -> 2 | 21 -> 18 |
+| bench | US | 0.69 -> 0.69 | 0.30 -> 0.30 | 3 -> 1 | 3 -> 2 | 26 -> 25 |
+| held-out | CN | 1.03 -> 1.03 | 0.14 -> 0.14 | 1 -> 0 | 0 -> 0 | 10 -> 9 |
 | held-out | HK | 1.08 -> 1.08 | 0.14 -> 0.14 | 0 -> 0 | 2 -> 1 | 9 -> 9 |
 | held-out | US | 0.73 -> 0.77 | 0.20 -> 0.20 | 1 -> 1 | 0 -> 0 | 12 -> 12 |
-| fresh 42b | CN | 1.28 -> 1.28 | 0.05 -> 0.05 | 1 -> 0 | 0 -> 0 | 9 -> 9 |
-| fresh 42b | HK | 2.17 -> 2.17 | 0.26 -> 0.26 | 1 -> 1 | 0 -> 0 | 13 -> 13 |
-| fresh 42b | US | 0.51 -> 0.62 | 0.35 -> 0.20 | 0 -> 0 | 3 -> 2 | 7 -> 6 |
+| fresh 42b | CN | 1.28 -> 1.28 | 0.05 -> 0.05 | 1 -> 0 | 0 -> 1 | 9 -> 8 |
+| fresh 42b | HK | 2.17 -> 2.17 | 0.26 -> 0.26 | 1 -> 0 | 0 -> 0 | 13 -> 12 |
+| fresh 42b | US | 0.51 -> 0.62 | 0.35 -> 0.20 | 0 -> 0 | 3 -> 1 | 7 -> 5 |
 
-(The amended code, label after49c2; the merged commit's alarm column read 33, 32, 36, 13, 12, 13, 14, 16, 10.)
+(The code after both amendments, label after49c4. The merged commit's alarm column read 33, 32, 36, 13, 12, 13, 14,
+16, 10; after the first amendment, after49c2: 25, 21, 26, 10, 9, 12, 9, 13, 6.)
 
 Of the fresh set's three 卖出 (PSEG, Con Edison, GE Vernova), PSEG's is gone by its cash flows (U3); Con Edison's
 frozen sheet lacks the depreciation U4 reads, so it stays 卖出 there (live: 持有 on its dividend model). The bench's Dominion (0.16) and Unitil (0.24) don't move: their frozen sheets lack the
@@ -7515,7 +7516,84 @@ Con Edison's 卖出 is the frozen sheet's (no depreciation, so U4 can't apply); 
 Five that the widened alarm held are now held by the year's check instead, still 持有 (Amazon, 兴业银行 601166, 601169,
 600329, 01651). The other moves are alarm and confidence only (banks and insurers valued at 2-5x their price, loss-makers at
 0.2-0.5). Y2's line above says what it did; "about two thirds" no longer describes the alarm. The 49b -> 49c table
-above is the amended code's. (This section first named 01336 China Taiping; it is New China Life, 新华保险.)
+above was the amended code's until the second amendment (below), whose table replaces it. (This section first named
+01336 China Taiping; it is New China Life, 新华保险.)
+
+### Second amendment (2026-12-10): the base case on the consensus's own basis, held at the forward P/E
+**The cause, confirmed.** The industry and group years read the members' 12-month base cases. A member's consensus is
+the snapshot's, with no reported quarters, so forecasts.trailing_eps fell back to reported profit per share and
+judge.base set it against an adjusted forecast. On the 2026-12-07 snapshot: Danaher's GAAP 6.16 against its
+consensus's 8.59 for this year (the consensus's own step to next year +8%, the members' row +50%); Thermo Fisher 19.09
+against 25.26; Waters 1.00 against 14.65 (+1,536%); Yum and GE Vernova the other way (GAAP gains: -48%, -36%). Who took
+the fallback: every US and HK member with an earnings base case (699, 289); on the bench's frozen research sheets 11 of
+99 US (NVIDIA and PSEG among them) and 62 of 111 HK; CN's 115 and its members are on reported profit, which is
+Eastmoney's own basis (研报一致预期 forecasts 归母净利润).
+
+**B, one basis or none** (run after49c3; written before the run in the shared notes). forecasts.trailing_eps no longer
+returns reported profit against a non-Eastmoney consensus; without a trailing figure on the consensus's basis,
+consensus_years takes the next 12 months back a year at the consensus's own step from this fiscal year to the next
+(one basis, a full year, centred on this fiscal year's end rather than today); without both years, no base case.
+CN members carry Eastmoney's source, as the research sheets do.
+
+**What remained, and F** (run after49c4, after B). The base cases still above +100% were 13 US, 10 HK and 116 CN, and
+every one grew from a depressed year at today's P/E on it: Merck's FY2026 consensus 2.83 against 9.06 (its own
+acquired-research charge: +220%), Incyte, AMD, MongoDB; in CN the trailing year to September carries last year's
+fourth-quarter write-downs the forecasts leave out (东阳光 0.003 against 0.435 for this year, 洋河 0.041 against 1.024).
+Today's P/E on a depressed year, held on the recovered one, prices the recovery twice: a fault of the construction, in
+every market. F: the base case holds today's forward P/E on the next 12 months a year on (judge.base, step
+"forward"), so no trailing figure enters; where the consensus doesn't reach a year past the next 12 months (Hong
+Kong's Yahoo: two years), B's step. Measured on the snapshot before the run: US above +100% 12 -> 1, CN's median +35.5%
+-> +17.3%.
+
+The members' years (worktree data, snapshot 2026-12-07; value-weighted medians, as market.year):
+
+| | before | B | B + F |
+|---|---|---|---|
+| US market (base cases) | +20.8% (699) | +15.3% (697) | +16.6% (699) |
+| US above +40% / +100% | 219 / 97 | 54 / 13 | 42 / 2 (Boeing, Humana) |
+| Healthcare Information and Technology (Danaher's) | +44.9% | +10.4% | +10.7% |
+| Electrical Equipment (GE Vernova's) | +55.8% | +29.0% | +23.6% |
+| Restaurant/Dining (McDonald's) | +16.1% | +14.6% | +13.7% |
+| Utility (General) (Con Edison's) | +21.6% | +11.1% | +12.2% |
+| Drugs (Pharmaceutical) | +72.2% | +15.2% | +17.6% |
+| Semiconductor (US) | +90.0% | +66.4% | +41.0% |
+| HK market; median; above +100% | +15.2%; +22.3%; 35 | +14.4%; +16.9%; 10 | unchanged (two years) |
+| CN market; median; above +100% | +17.7%; +37.4%; 116 | unchanged | +14.6%; +19.8%; 6 |
+
+The bench's own frozen members read Danaher's industry +43.8% -> +10.5%, GE Vernova's +55.8% -> +25.6%, McDonald's
++15.1% -> +14.0%, Con Edison's +21.6% -> +11.9%. What remains is not a fault: CN's +19.8% median (+14.6% by value) is
+the consensus's own forecast growth, optimistic (stage 49b: CN FY forecasts cut a median 8.7% by December) and highest
+among small companies; semiconductors' +41-45% is the consensus's AI-cycle growth; Hong Kong's 10 tails (昭衍新药, 零跑,
+科伦博泰, 信义光能...) are depressed years without a third consensus year, each under the base-case alarm. No median was
+set or trimmed.
+
+| set | alarm, after49c2 -> B -> B+F | confidence 低/中/高 | 买入 | 卖出 |
+|---|---|---|---|---|
+| bench (160) | 72 -> 69 -> 66 | 97/35/19 -> 95/37/19 -> 93/38/20 | 5 -> 5 -> 5 | 4 -> 4 -> 4 |
+| held-out (62) | 31 -> 31 -> 30 | 40/14/8 throughout | 3 -> 3 -> 1 | 1 -> 1 -> 1 |
+| fresh 42b (60) | 28 -> 27 -> 25 | 33/18/8 -> 33/18/8 -> 32/19/8 | 1 -> 0 -> 0 | 2 -> 1 -> 2 |
+
+Every rating that moved (its year, the bar it is checked against; the base case over the price):
+
+| step | company | set | base case | rating | why |
+|---|---|---|---|---|---|
+| B | Genesis Energy | bench | 0.04 -> none | 卖出 -> 持有 | its base case was reported profit against another basis; under the alarm (value 0.00 of its group) a 卖出 needs a base case that agrees |
+| B | 东方甄选 01797 | bench | 1.80 -> 1.15 | 持有 -> 卖出 | +14.5% against its group's +17.7%; the inflated base case had held it |
+| B | 奥克斯电气 02580 | fresh | 1.62 -> 1.20 | 买入 -> 持有 | under the alarm (2.90x its group) +36.8% doesn't carry a 买入 |
+| B | Con Edison | fresh | 1.09 | 卖出 -> 持有 | its industry's year fell (+21.6% -> +11.1%) to below its own |
+| F | Kimberly-Clark | bench | 0.96 -> 1.11 | 持有 -> 买入 | +17.7% against its group's +11.9% |
+| F | Micron | bench | 2.43 -> 1.16 | 买入 -> 持有 | under the alarm (2.36x its group) +16.1% doesn't carry a 买入 (the trailing P/E on its memory peak) |
+| F | 广汇能源 600256 | held-out | 1.99 -> 1.20 | 买入 -> 持有 | under the alarm (2.48x) +29.5% doesn't carry it |
+| F | 好莱客 603898 | held-out | 1.09 | 买入 -> 持有 | +9.3% against its industry's +10.4% (the CN years moved) |
+| F | 达仁堂 600329 | fresh | 1.32 -> 1.14 | 持有 -> 卖出 | +18.1% against Drugs' +18.7% |
+| F | Con Edison | fresh | 1.09 -> 1.07 | 持有 -> 卖出 | +9.9% against Utility (General)'s +11.9% |
+| F | GE Vernova | fresh | 1.08 -> 1.34 | 卖出 -> 持有 | +34.5% against Electrical Equipment's +25.6% |
+
+McDonald's (+8.1% against +14.0%) and Danaher (+10.42% against +10.54%) stay 卖出 with their years agreeing; Danaher's
+margin is a tenth of a point, so its 卖出 rests on the value and on a year no better than its industry's, not on a year
+clearly worse. New China Life stays 买入 (+21.3% against +15.5%). Con Edison's fresh-set 卖出 is the frozen sheet's
+(no depreciation for U4); live it is 持有 on its dividend model. Open: Hong Kong's base case keeps the fiscal step
+until a third consensus year is read.
 
 ## 50. Stage 50: the score's measures: sectors, balance sheets, tax, cyclicals (2026-12-09; backtest/measures.py, stockreport/cycle.py)
 

@@ -210,7 +210,7 @@ def member(market: str, r: dict, t: dict, today: date) -> dict | None:
         "latest": {"period": str(r.get("period")), "revenue": rev, "revenue_prior": rev / (1 + growth) if growth is not None and growth > -1 else None,
                    "gp": gross * rev if gross is not None else None, "notice": None},
         "history": rows, "peers": t["peers"].get(code) or {}, "progress": None, "checks": {"income": {}},
-        "consensus": {"source": "snapshot", "eps": {y: e for y, e in eps.items() if e is not None}, "currency": quote,
+        "consensus": {"source": "Eastmoney 研报一致预期 (the snapshot's)" if market == "cn" else "snapshot", "eps": {y: e for y, e in eps.items() if e is not None}, "currency": quote,
                       "yahoo_years": ahead.get("years") or {}, "revenue_currency": ahead.get("currency")}}
 
 

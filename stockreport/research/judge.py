@@ -230,8 +230,13 @@ def base(kind: str, price: float, val: dict, cons: dict, dividend: float) -> dic
     the expected return. The multiple stays at today's: on our panel prices closed no measurable share of the gap to a
     value that reads no price within a year (backtest/converge.py; BACKTEST.md section 49), so the intrinsic value's gap
     is the long-run case, not part of the year's target. By type:
-    - profitable operating companies: the trailing P/E on the next 12 months' consensus EPS (the consensus's own trailing
-      basis: adjusted EPS where it reports one);
+    - profitable operating companies: today's forward P/E held, on the consensus's next 12 months a year on (stage
+      49c's second amendment: no trailing figure, so nothing on another basis and no depressed year: Merck's FY2026
+      consensus carries an acquired-research charge, and today's P/E on it, held on FY2027, read +220%; CN's trailing
+      year carries last year's fourth-quarter write-downs the forecasts leave out). Where the consensus doesn't reach a
+      year past the next 12 months (Hong Kong's Yahoo: two years), the trailing P/E on the next 12 months, the trailing
+      EPS on the consensus's own basis or, without one, the consensus's own step from this fiscal year to the next
+      (forecasts.consensus_years); neither, no base case;
     - banks and insurers: book value a year on (the trailing ROE on the part not paid out; until stage 49 the payout
       ratio was taken off the ROE, a fault: Ping An's book fell 40% a year) at today's P/B;
     - loss-makers: the next 12 months' consensus revenue at today's EV/sales;
@@ -245,9 +250,16 @@ def base(kind: str, price: float, val: dict, cons: dict, dividend: float) -> dic
         d = {"driver": "book", "growth": roe * (1 - payout), "roe": roe, "payout": payout, "now": val.get("pb")}
         target = price * (1 + d["growth"])
     elif kind not in LOSS_KINDS and (ni or 0) > 0 and (cons.get("ntm_eps") or 0) > 0:
-        eps = cons.get("eps0") or ni / shares
-        pe = val.get("pe_ttm") and val["pe_ttm"] * (ni / shares) / eps  # today's P/E on the growth's own basis (Amazon's
-        d = {"driver": "earnings", "growth": cons["ntm_eps"] / eps - 1, "now": pe, "forward_now": val.get("pe_fwd")}  # ex its stakes' gains)
+        ntm, ahead, eps = cons["ntm_eps"], cons.get("ntm12_eps"), cons.get("eps0")
+        if (ahead or 0) > 0:
+            d = {"driver": "earnings", "step": "forward", "growth": ahead / ntm - 1, "now": price * rate / ntm,
+                 "forward_now": val.get("pe_fwd")}
+        elif (eps or 0) > 0:  # today's P/E on the growth's own basis (Amazon's ex its stakes' gains)
+            pe = val.get("pe_ttm") and val["pe_ttm"] * (ni / shares) / eps
+            step = "fiscal" if cons.get("eps0_basis", "").startswith("the consensus's own") else "trailing"
+            d = {"driver": "earnings", "step": step, "growth": ntm / eps - 1, "now": pe, "forward_now": val.get("pe_fwd")}
+        else:  # on the consensus's own basis or not at all: no base case
+            return d | {"target": None, "dividend_yield": dividend / price}
         target = price * (1 + d["growth"])
     elif (revenue or 0) > 0 and (cons.get("ntm_revenue") or 0) > 0 and val.get("ev") and val["ev"] > 0:
         d = {"driver": "sales", "growth": cons["ntm_revenue"] / revenue - 1, "now": val["ev"] / revenue}
@@ -270,7 +282,9 @@ def base_line(b: dict) -> str:
     """The base case on one line, for the log and `research --value`."""
     pct = lambda x: "-" if x is None else f"{x:+.0%}"
     x = lambda v: "-" if v is None else f"{v:.1f}x"
-    what = {"earnings": f"next-12-month EPS vs trailing {pct(b.get('growth'))} at P/E {x(b.get('now'))} (forward {x(b.get('forward_now'))})",
+    step = {"forward": "next-12-month EPS a year on vs now", "fiscal": "next fiscal year's EPS vs this one's (consensus)"}.get(
+        b.get("step"), "next-12-month EPS vs trailing")
+    what = {"earnings": f"{step} {pct(b.get('growth'))} at P/E {x(b.get('now'))} (forward {x(b.get('forward_now'))})",
             "book": f"book {pct(b.get('growth'))} (ROE {pct(b.get('roe'))}, payout {pct(b.get('payout'))} of it) at P/B {x(b.get('now'))}",
             "sales": f"next-12-month revenue vs trailing {pct(b.get('growth'))} at EV/sales {x(b.get('now'))}",
             None: "no driver to carry forward"}[b.get("driver")]

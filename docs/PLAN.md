@@ -158,7 +158,9 @@
   the company's Damodaran industry (ten base cases) before its group. The alarm is unchanged (the value against its
   group, the 12-month base case): a widening to the value itself at 2x or 1/2 of the price came from a misread brief
   (the 2x-or-1/2 rule was said of the 12-month estimate, which stage 46's alarm already reads) and was removed after
-  the merge; it had put the alarm on two thirds of the companies. The moat reads returns without acquired goodwill (12 companies gain one, none loses);
+  the merge; it had put the alarm on two thirds of the companies. The 12-month base case holds today's forward P/E
+  on the next 12 months a year on and never sets reported profit against an adjusted forecast (second amendment:
+  the members' years had read Danaher's industry at +44.9%, now +10.7%; the US market's +20.8%, now +16.6%). The moat reads returns without acquired goodwill (12 companies gain one, none loses);
   a lender whose interest expense is above its revenue is a bank (Farmer Mac: 247.05 against 167.51). Keys that were
   whole clauses are split so DeepSeek's sentences don't repeat them. BACKTEST.md section 49c. Open: Edison's dividend
   model reads a payout of GAAP profit with its wildfire charges and recovery gain (1.44 of the price on the fresh set);
@@ -2938,9 +2940,13 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     lands near the price earned weight for matching the market, not for knowing when it is wrong). A large disagreement
     (the multiples as one voice outside the value's range against its group) names the assumption in dispute.
   - *12 个月目标价 (12-month target):* a conditional base case, next year's driver at today's multiple plus the dividend,
-    decomposed on the page: profitable operating companies, the next 12 months' consensus EPS against the trailing (on
-    the consensus's own basis) at today's P/E on that basis (Amazon's 35x, not the 20x its stakes' gains make of the
-    reported profit); banks and insurers, book a year on (the trailing ROE on the profit not paid out; stage 46's ROE
+    decomposed on the page: profitable operating companies, today's forward P/E held on the next 12 months' consensus
+    EPS a year on (since stage 49c's second amendment: no trailing figure enters, so nothing on another basis and no
+    depressed year; where the consensus doesn't reach a year past the next 12 months, Hong Kong's two Yahoo years, the
+    next 12 months against the trailing EPS on the consensus's own basis at today's P/E on that basis, Amazon's 35x,
+    not the 20x its stakes' gains make of the reported profit, or without one the consensus's own step from this
+    fiscal year to the next; reported profit is never set against an adjusted forecast, and with neither there is no
+    base case); banks and insurers, book a year on (the trailing ROE on the profit not paid out; stage 46's ROE
     less the payout ratio was a fault, fixed here: Ping An's book fell 40% a year) at today's P/B; loss-makers, the next 12 months' revenue at today's EV/sales (net debt as it is); an asset holder, none.
     The multiple stays at today's: on our panel prices closed no measurable share of the gap to a value that reads no
     price within a year (M1, backtest/converge.py: Frankel and Lee's V_h at the payout's two bounds, each market's
@@ -4466,7 +4472,8 @@ How they run (as stages 32-45's "How they run" above, with these differences):
       - Loss-makers: consensus revenue growth and EV/sales now and at the target.
       - In every case, which methods carry the gap.
     - **The base case:** today's multiple of the trailing driver applied to the driver a year on, plus the dividend. The
-      driver is the trailing P/E applied to the next 12 months' consensus EPS; P/B applied to book value a year on;
+      driver is the trailing P/E applied to the next 12 months' consensus EPS (since stage 49c's second amendment:
+      today's forward P/E on the next 12 months a year on; "12-month target" above); P/B applied to book value a year on;
       EV/sales applied to the next 12 months' revenue. The rating and its target follow the base case, with confidence
       低. The full target becomes the bull case (the bear case if it is down), with its decomposition.
     - **What survives:** a 买入 or 卖出 that the forecast itself carries stays; one that rests only on a change in the
@@ -4796,6 +4803,20 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     29), and no longer picked out an estimate that looks wrong. Back: McDonald's, Danaher, GE Vernova and the fresh
     set's Con Edison 卖出, New China Life (01336) 买入, each with its year's check agreeing (BACKTEST.md 49c,
     "Amendment").
+    Second amendment (2026-12-10): the members' 12-month base cases, which set the industry and group years, mixed
+    bases. A member's consensus (the snapshot's) has no reported quarters, so judge.base took its reported profit
+    per share against an adjusted forecast: Danaher's GAAP 6.16 against its consensus's 8.59 for this year read +50%
+    where the consensus says +8%, Waters +1,536%, Yum -48%; its industry's year +44.9%. Every US and HK member with an
+    earnings base case took that fallback (699 and 289), and 11 US and 62 HK research sheets of the bench's; CN's are
+    on reported profit, Eastmoney's own basis. Two changes, each measured alone: (B) reported profit is never set
+    against a forecast on another basis; without a trailing figure on the consensus's, the consensus's own step from
+    this fiscal year to the next, else no base case (the US members' year +20.8% -> +15.3%, Danaher's industry +44.9%
+    -> +10.4%); (F) what remained above +100% (13 US, 10 HK, 116 CN) grew from a depressed year at today's P/E on it
+    (Merck's FY2026 consensus with its acquired-research charge: +220%; CN's trailing year with last year's
+    fourth-quarter write-downs the forecasts leave out), so the base case holds today's forward P/E on the next 12
+    months a year on: US above +100% 13 -> 2, CN 116 -> 6, CN's median +37.4% -> +19.8% (value-weighted +17.7% ->
+    +14.6%: the consensus's own optimism and small companies' growth, not a fault); Hong Kong's Yahoo consensus has two
+    years, so its 10 stay, each under the base-case alarm. BACKTEST.md 49c, "Second amendment".
 
 50. **The score's measures: sectors, balance sheets, cyclicals** (R6, S3, S4). Each change alone, on the history and
     on today's snapshot, in this order, with the names that move and why (rule 12):

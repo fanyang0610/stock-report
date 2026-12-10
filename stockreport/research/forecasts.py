@@ -213,7 +213,9 @@ def trailing_eps(f: dict, k: dict) -> tuple[float | None, str]:
     the source's own four quarters that end with the trailing figures (within 20 days: 52-53-week years; a source run
     a quarter past the fact sheet, NVIDIA's Nasdaq actuals after its release, keeps the four that match).
     Eastmoney's 研报一致预期 forecasts reported profit to shareholders (归母净利润) per share: the trailing profit.
-    Without either, the trailing reported profit, said."""
+    Without either: (None, why). Reported profit isn't set against a forecast on another basis (stage 49c's second
+    amendment: the members' table took Danaher's GAAP 6.16 against its consensus's 8.59 for this year, +50% where the
+    consensus says +8%; Waters +1,540%); consensus_years then takes the consensus's own next-year growth."""
     c, v = f["consensus"], f["valuation"]
     reported = v["ttm"]["ni"] / k["shares"] if v["ttm"].get("ni") is not None else None
     if c["source"].startswith("Eastmoney"):
@@ -223,7 +225,7 @@ def trailing_eps(f: dict, k: dict) -> tuple[float | None, str]:
     if len(rows) == 4 and all(e is not None for _, e in rows) and abs((month_end(rows[-1][0]) - end).days) <= 20 \
             and 250 <= (month_end(rows[-1][0]) - month_end(rows[0][0])).days <= 290:
         return convert(yahoo.load_fx(), sum(e for _, e in rows), c["currency"], k["currency"]), f"{c['source']}'s last four quarters"
-    return reported, "reported (no trailing figures on the consensus's own basis)"
+    return None, "none on the consensus's own basis"
 
 
 def revenue_years(f: dict, k: dict, fy_month: int) -> tuple[dict, dict, list[dict]]:
@@ -327,7 +329,14 @@ def consensus_years(f: dict, k: dict, today: date) -> dict:
     gap = eps0 * k["shares"] - ni0 - written_down(f) * (1 - k["tax_marginal"]) if eps0 is not None and ni0 is not None and not basis.startswith("reported") else 0.0
     of_eps = lambda start, offset: forward(eps, fy_month, start, offset, profit, done)
     of_rev = lambda start, offset: forward(rev, fy_month, start, offset, shape)
+    if eps0 is None:  # no trailing figure on the consensus's basis: the next 12 months taken back a year at the
+        # consensus's own growth from this fiscal year to the next, so the base case's growth is that step, one basis
+        # throughout, a full year (centred on this fiscal year's end rather than today); without both, no base case
+        y1, y2, ntm = str(label(today, fy_month)), str(label(today, fy_month) + 1), of_eps(today, 0)
+        if ntm and (eps.get(y1) or 0) > 0 and (eps.get(y2) or 0) > 0:
+            eps0, basis = ntm * eps[y1] / eps[y2], f"the consensus's own growth FY{y1} -> FY{y2} (no trailing figure on its basis)"
     out = {"eps": [], "revenue": [], "from": base.isoformat(), "ntm_eps": of_eps(today, 0), "ntm_revenue": of_rev(today, 0),
+           "ntm12_eps": of_eps(today, 12),  # the next 12 months' a year on: the base case's step (judge.base)
            "eps0": eps0, "eps0_basis": basis, "basis_gap": gap, "revenue_source": rev_source, "revenue_rejected": rejected, "revenue_years": rev,
            "freshness": c.get("freshness"), "remaining": rest and rest | {"year": year}, "split": how,
            "split_profit": "own" if own else "reported" if done else "revenue", "reported_months": x["months"] if x else None,
