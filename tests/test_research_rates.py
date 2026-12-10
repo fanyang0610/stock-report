@@ -266,14 +266,14 @@ def test_members_and_companies_are_valued_by_the_same_functions(monkeypatch):
     monkeypatch.setattr(rating, "methods", methods)
     monkeypatch.setattr(judge, "main_order", lambda f, kind: (["dcf", "pe_own"], None))
     got = market.value_member({"valuation": {"price": 60.0}}, DAY, full=False)
-    assert got == {"type": "ordinary", "main": "dcf", "ratio": 0.5}
+    assert got == {"type": "ordinary", "main": "dcf", "ratio": 0.5, "track": None, "edge": None, "moat_years": None}  # no graded moat in the method
     assert seen == ["setup", ("methods", frozenset(rating.ABSOLUTE))]  # rating.build's own two steps, nothing else
     monkeypatch.setattr(rating, "appraise", lambda *a: seen.append("appraise") or {"value": 30.0, "bear": 24.0, "bull": 36.0})
     monkeypatch.setattr(judge, "base", lambda *a: seen.append("base") or {"target": 66.0, "dividend_yield": 0.02})
     monkeypatch.setattr(value, "next_dividend", lambda f, k, cons: 1.2)
     got = market.value_member({"valuation": {"price": 60.0}}, DAY)  # in full: rating.appraise and judge.base, as build
     assert got == {"type": "ordinary", "main": "dcf", "ratio": 0.5, "bear": 0.4, "bull": 0.6, "target": 1.1, "dividend": 0.02,
-                   "required": 0.08}
+                   "required": 0.08, "track": None, "edge": None, "moat_years": None}
     assert seen[-2:] == ["appraise", "base"]
 
 

@@ -223,7 +223,7 @@ def test_a_list_card_shows_the_research_reports_numbers(build):
     u = judge.uncertainty(member["ratio"], member["bear"], member["bull"])
     assert u == pytest.approx(v["uncertainty"]) and judge.stars(1 / (member["ratio"] / 0.6), u) == v["rating"]
     assert member["required"] == build.k["market_return"]  # the year's check reads the same required return
-    assert market.value_member(SHEET, DAY, full=False).keys() == {"type", "main", "ratio"}
+    assert market.value_member(SHEET, DAY, full=False).keys() == {"type", "main", "ratio", "track", "edge", "moat_years"}
 
 
 def test_page_one_says_what_each_number_means(build):
