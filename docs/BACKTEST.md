@@ -7788,6 +7788,9 @@ research's moat on invested capital in CN and HK.
   is research's 买入, a margin of safety against an intrinsic value that compares each company with its own group, not
   the value family's top. So HK's history says the stand-in lagged, not that research's 买入 does: that part can only
   be tracked forward. Nothing explains it further on this data; the rule isn't called proven in any market.
+- **HK again after 49c's second amendment:** the pool's share fell to 15 of 362 rated members; the rule's ten then
+  +11.4% a year over the fund in the choosing years and -2.7% in the check (7.5 names a date), the steps as above. US
+  and CN wait for their post-amendment counts (Status "Stage 51").
 - **The risk check (entry 51 (c)).** Limits per sector (the score's sector, the shared exposure the data carry): none,
   4, 3, 2. Near the market's risk: the overlapping portfolio's annualized volatility at most 1.2 times the fund's and
   its worst 12 months no worse than 1.2 times the fund's worst (ten equal names of typical large-company volatility,

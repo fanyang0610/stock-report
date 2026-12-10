@@ -216,7 +216,8 @@ def member(market: str, r: dict, t: dict, today: date) -> dict | None:
 
 def value_member(f: dict, today: date, full: bool = True) -> dict:
     """One member by a company's rules (rating.appraise and judge.base, the code a research report runs): its type, its
-    main method, its intrinsic value over the price and, in full, its range's ends, its 12-month base case over the price
+    main method, its intrinsic value over the price, its graded moat (value.moat: the share of years beaten, the median's
+    edge over the stable cost, the years read) and, in full, its range's ends, its 12-month base case over the price
     and the market's required return the base case is checked against (stage 49 (f): what stage 51's lists read). None
     where no discounted method gives a value."""
     from stockreport.research import judge, rating
@@ -224,7 +225,9 @@ def value_member(f: dict, today: date, full: bool = True) -> dict:
     found = rating.methods(f, k, kind, cons, today, only=rating.ABSOLUTE)
     main = next((m for m in judge.main_order(f, kind)[0] if m in rating.ABSOLUTE and m in found), None)
     price = f["valuation"]["price"]
-    out = {"type": kind, "main": main, "ratio": found[main]["value"] / price if main else None}
+    moat = (found[main].get("moat") or {}) if main else {}  # the main method's graded moat: stage 51's moat case
+    out = {"type": kind, "main": main, "ratio": found[main]["value"] / price if main else None,
+           "track": moat.get("track"), "edge": moat.get("edge"), "moat_years": moat.get("n")}
     if full and main:
         a = rating.appraise(f, k, kind, cons, today, found, main)
         b = judge.base(kind, price, f["valuation"], cons, value.next_dividend(f, k, cons))
@@ -262,7 +265,7 @@ def values(market: str, today: date) -> pd.DataFrame:
         row = {"code": r["code"], "name": r.get("name"), "mcap": number(r.get("mcap")), "financial": False, "china": bool(cn),
                "industry": (source["dam"].get(r["code"]) or {}).get("industry"),  # Damodaran's: the year's group (49c)
                "type": None, "main": None, "ratio": None, "bear": None, "bull": None, "target": None, "dividend": None,
-               "required": None,
+               "required": None, "track": None, "edge": None, "moat_years": None,
                "near": None, "snapshot": day, "premium": at}
         try:
             if f := member(market, r, source, today):

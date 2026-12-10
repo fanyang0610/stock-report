@@ -101,6 +101,21 @@
   卖出 more often than a 买入), and whether the value against its group predicts the year (the research record will
   tell).
 
+- **Stage 51: Buy, 10 per market, two ways in (S1, S2, S3, S5, S6), built 2026-12-10, not done.** On its branch with
+  stage 50 and 49c's second amendment. Built: the two cases, the strength, the order, the buffer, the US limit of 2 (the
+  risk check), the history (BACKTEST.md section 51), the cards, the 预期 lines, the record's Buy group, the first build
+  after the merge a review, the docs' 10 / 10 / 10; 648 tests pass. **Not done, (d):** the pool (research's rule read
+  from the members' table) and each finalist's own research report disagree. On 2026-12-09's snapshot every finalist
+  built was rated 持有 by its report: HK 0 of 6 (15 rated 买入 by the table, 7 with a case), CN 0 of 7 (23 and 17;
+  stopped there). The member sheet types 6 of the 13 differently (中国重汽, 比亚迪, 纽威 fast growers in the table,
+  ordinary in the report; 南山铝业 cyclical / ordinary; 中国飞鹤 and 丽珠 ordinary / income: 飞鹤's price over value
+  0.59 against 2.25), its scenario range is narrower (a level lower: 中国太平, 中国中车, 南山铝业, 安井, 传音, 春风),
+  its consensus gives the banks a different base case (中银香港 +16.9% against +9.1%, 兴业 +14.3% against +11.3%), and
+  three report-only blocks (the quality screen: 比亚迪, 南山铝业, 安井) are by design. The US reports couldn't be built
+  in the worktree (SEC_USER_AGENT is in .env, which the stage's brief reserves for DeepSeek). Open: the members' table
+  has to read each company as its report does (type, range, consensus) before the Buy list can stand; the comparison
+  is in the stage's notes.
+
 - **Stage 50: the score's measures: sectors, balance sheets, tax, cyclicals (R6, S3, S4), 2026-12-09.** On its branch
   from 49b, not merged: stages 50-53 are merged together, so WeChat shows nothing new yet; when merged, the names change
   at the month's first report (lists.standing). (a) US peers are Damodaran's sectors, not Nasdaq's (tobacco with
@@ -2141,8 +2156,8 @@ worried about. DeepSeek reads the stock's non-routine filings of the last 90 day
 passages code cut from its latest periodic report, and free headlines, at temperature 0 with a fixed checklist and
 JSON out, one call per name; every finding quotes its source and code checks the quote (quotes.py). It never reads,
 writes or changes a number (rule 2). The same call writes the note and the company line ("Report"). It reviews what the cards show first, in their order (every
-market's 20 Buy names, then the 10 Hold, then the 10 Sell; stage 5, small point (a) of the last review), then the
-benches (the next name of each sector held, the next 5 Hold names), up to 10 calls at a time, within a 20-second
+market's Buy names (10 since stage 51), then the 10 Hold, then the 10 Sell; stage 5, small point (a) of the last
+review), then the benches (the Buy's 3, the next 5 Hold names), up to 10 calls at a time, within a 20-second
 budget; each review is cached per stock and redone only
 for a name new to a list, a new filing or headline, or a review over 7 days old. A name not reviewed in time shows
 审核进行中 and is finished in the background; if DeepSeek is down, the report goes out marked 审核暂不可用. The 06:30
@@ -3854,8 +3869,8 @@ skill turns out different. The quality to expect is DeepSeek's on a fixed bundle
   then one thing changed at a time (rule 12). Unexplained, it is said and the rule isn't called proven.
 - **The fresh-eyes review** at the end of each stage (.claude/agents/stage-reviewer.md): catches what I missed, and
   spot-checks a few Buy, Hold and Sell names against their filings and news for common sense.
-- **The live scorecard** (`track`, stage 8): the first report of each month starts a cohort per market (its 20 Buy, 10
-  Hold and 10 Sell, equal amounts within each), held 12 months against each rating's basket and broad group ("What to
+- **The live scorecard** (`track`, stage 8): the first report of each month starts a cohort per market (its Buy names,
+  20 to stage 51 and 10 after, its 10 Hold and 10 Sell, equal amounts within each as the way a list is measured), held 12 months against each rating's basket and broad group ("What to
   expect") and the index fund with dividends; month-end values kept as observed (data/cohort_marks.csv).
   One line on each market page (实盘记录, figures that change once a month); `track` prints every cohort. It catches
   live data faults and builds the method's own record, where the history can't (forward E/P, revisions, EBIT/EV and the
@@ -4940,6 +4955,47 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     - Today's 10 per market, each card read for sense and checked against its research report.
     - The history rerun into expect.json in the worktree.
     - The closing steps; stage 52's card.
+    **Built 2026-12-10, not done:** (d) fails (Status "Stage 51"; BACKTEST.md section 51). Decisions so far:
+    (a) **The cases** ("Lists", Buys (stage 51)): the moat is research's graded moat over at least 8 of its last 10
+    years (beaten in most, its median above the stable cost); banks, insurers and brokers read through it too (ROE
+    against the cost of equity: the published deposit-franchise measures (Drechsler, Savov and Schnabl's deposit beta),
+    funding cost, credit losses and capital aren't in the tables the build keeps, so a bank's durability is its return
+    through the cycle, said on its card; adding them is a data step of its own, Open). The recovery is cheap on the
+    8-year scaled profit in its sector's cheaper half, safe on distress, and turning (revisions up, or the latest year's
+    margin or revenue up); revisions down break it. **The cyclical flag the 低估修复 case reads:** neither. Its normal
+    earnings are the 8-year scaled profit for every company, so research's type (value.kind_of) and the score's
+    (cycle.flags) don't decide it; the value test is research's own, which reads value.kind_of. **No case, no Buy:** a
+    买入 name with neither case has no thesis (cheap, but neither durable nor turning: the value trap's profile the
+    stage exists to keep out), so a market with fewer such names shows fewer than ten; the entry's "always ten while
+    the market has ten usable names" is read with "usable" as having a case.
+    (b) **Ranking:** the strength of the case (each case's measures as percentiles among the pool, equal weights);
+    the margin of safety against stage 49's appraisal and its uncertainty is the pool's test, not a ranking measure,
+    as (a) says (stage 49b (d): the DCF's spread is two to four times a year's moves and closes no measurable share in
+    a year). Changed from the candidates note before any result: the margin of safety left the ranking (as above); the
+    forward EPS growth gave way to 5-year revenue growth (the same measure in the history and live); the turn reads
+    revenue, not operating cash flow (only the US annual tables carry cash flow). The members' table carries each
+    member's graded moat (market.value_member), so the pool and the cases cost nothing beyond it; the finalists'
+    research reports are the run's added time (Status).
+    (c) **The risk check:** CN and HK are near the market's risk with no limit; the US's ten run 1.3-1.5 times the
+    fund's volatility at every limit, so the fallback, 2 a sector (`buy_cap`); it doesn't bring the US list to the
+    market's risk, and the page says so. The buffer: the first 8, then current Buys within 12. The bench: 3, in order.
+    (d) **One assessment:** each finalist's research report is built in the review (rating.build); a name stays only
+    where it rates 买入 with the same case, and the card's value, bear value, cash, what the price assumes and what would
+    change the call are that report's. The first build after the merge is a review (lists.standing: lists without a
+    case predate the rule), so the page never shows December's 20 under the new words.
+    (e) **History:** what needs dated forecasts (research's 买入, the year's check, revisions, forward growth) and the
+    distress screen can't be rebuilt; the value family's top share stands in for the pool, ROE for the moat (US and HK
+    from 5 years). The cases filter is small and never clearly negative; ordering by the case's strength against the
+    score is inconsistent (US +5.0 / -5.5, CN +3.7 / -4.0, HK -4.0 / -0.4 a year): not proven. **HK does worse than the
+    old rule** (-3.0 and -11.4 points a year against its ten best scores): the stand-in for the pool explains it (-12.7
+    and -12.0 at that step), and the stand-in isn't the live pool, so that part is tracked, not judged. Adopted in
+    every market on the entry's method, none called proven. The 预期 lines say what is rebuilt and that research's
+    rating is only tracked (expectations.REBUILT, buy_note); the forward record's Buy group is each review's names with
+    a case (data/buy_candidates.csv).
+    (f) **Cards:** the case and its evidence; the value against the market and the buy level; the bear value; the cash
+    (compare.cash_line); what the price assumes (the reverse DCF on the real price); what would change the call
+    (compare.wrong_line). A Buy's research report shows the list's case line.
+    (g) AGENTS.md and "Goal" / "Lists" say 10 / 10 / 10 and the two cases.
 
 52. **Hold and Sell: 10 each, each with its case** (S5).
     (a) **What each means, decided before any backtest** (the second review's). Both lists answer one question: what

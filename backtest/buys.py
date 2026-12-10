@@ -33,7 +33,7 @@ from stockreport.score import ranked
 CAPS = (None, 4, 3, 2)
 CHOOSE, CHECK = ("2000", "2021-12-31"), ("2022", "2025-12-31")
 LIMIT = 1.2  # ten equal names of typical large-company volatility (30%) and correlation (0.3): about 1.1 the market's
-SHARE = {"us": 65 / 724, "cn": 47 / 794, "hk": 23 / 374}
+SHARE = {"us": 65 / 724, "cn": 47 / 794, "hk": 15 / 362}  # 买入 of the rated members, after 49c's second amendment
 YEARS = {"cn": 8, "us": 5, "hk": 5}
 N = 10
 

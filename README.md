@@ -104,7 +104,7 @@ flowchart LR
         F[fetch/<br>free data per market] --> U[universe<br>800 largest liquid stocks]
         U --> S[signals<br>value · quality · momentum]
         S --> SC[score<br>one score per market]
-        SC --> L[lists<br>Buy 20 · Hold 10 · Sell 10]
+        SC --> L[lists<br>Buy 10 · Hold 10 · Sell 10]
         L --> SRC[review sources<br>filings · report passages · news]
     end
     subgraph reply["On a WeChat message (listener)"]

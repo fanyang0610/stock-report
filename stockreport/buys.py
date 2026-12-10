@@ -54,7 +54,8 @@ RECOVERY = ["p_ep8", "safety", "turn"]
 def pool(market: str, today: date, t: pd.DataFrame | None = None) -> pd.DataFrame:
     """Each member's research rating from the members' table (the module's docstring): code, rating, fair (the value
     against its group's centre over the price), level, discount, expected and bar (the base case's year and the bar it
-    is checked against), state (why a 买入 by the table became 持有: alarm, year)."""
+    is checked against), state (why a 买入 by the table became 持有: alarm, year), and its graded moat (track, edge,
+    years: market.value_member's)."""
     from stockreport.research import combine, judge
     from stockreport.research import market as members
     t = members.values(market, today) if t is None else t
@@ -85,7 +86,8 @@ def pool(market: str, today: date, t: pd.DataFrame | None = None) -> pd.DataFram
         if rating == "买入" and expected is not None and expected < bar:
             rating, state = "持有", "year"
         out |= {"rating": rating, "state": state, "fair": fair, "level": u["level"], "discount": u["discount"],
-                "expected": expected, "bar": bar, "main": r["main"], "type": r["type"]}
+                "expected": expected, "bar": bar, "main": r["main"], "type": r["type"], "track": r.get("track"),
+                "edge": r.get("edge"), "years": r.get("moat_years")}
     return pd.DataFrame(rows).set_index("code")
 
 
@@ -150,35 +152,15 @@ def safe(df: pd.DataFrame) -> pd.Series:
     return fin | (df["distress"][~fin].rank(pct=True) <= MIDDLE).reindex(df.index, fill_value=False)
 
 
-def candidates(df: pd.DataFrame, market: str, today: date, rated: pd.DataFrame, moat: pd.DataFrame,
-               current: pd.Index, out: pd.Index = pd.Index([])) -> pd.DataFrame:
+def candidates(df: pd.DataFrame, market: str, today: date, rated: pd.DataFrame, current: pd.Index,
+               out: pd.Index = pd.Index([])) -> pd.DataFrame:
     """The day's Buy candidates in order: the scored snapshot `df` (by code) less `out` (your vetoes), the pool (`rated`
-    by pool()), the cases and the order, with the sector cap of config."""
+    by pool(), with each member's graded moat), the cases and the order, with the sector cap of config."""
     n, cap = CONFIG["lists"]["buys"], CONFIG["lists"]["buy_cap"].get(market) or None
     rec = record(market, today.isoformat())
     d = df.assign(safe=safe(df)).join(rec)
     ok = d.index.isin(rated.index[rated["rating"] == "买入"]) & lists.buyable(d, market).to_numpy() & ~d.index.isin(out)
-    return order(cases(d[ok], moat), current, n, cap)
-
-
-def moats(market: str, today: date, codes) -> pd.DataFrame:
-    """The graded moat of each of `codes` (track, edge, years: value.moat's, the main method's), valued as the members'
-    table values a member (market.member, rating.setup, rating.methods)."""
-    from stockreport.research import judge, rating, sheet
-    from stockreport.research import market as members
-    snap = sheet.snapshot(market, today)
-    t, rows = members.tables(market, today, snap), {}
-    for r in snap[snap["code"].isin(codes)].to_dict("records"):
-        try:
-            f = members.member(market, r, t, today)
-            k, kind, _, cons = rating.setup(f, today)
-            found = rating.methods(f, k, kind, cons, today, only=rating.ABSOLUTE)
-            main = next((m for m in judge.main_order(f, kind)[0] if m in rating.ABSOLUTE and m in found), None)
-            m = (found[main].get("moat") or {}) if main else {}
-            rows[r["code"]] = {"track": m.get("track"), "edge": m.get("edge"), "years": m.get("n")}
-        except Exception as e:  # as market.values: a member whose figures don't fit a method
-            log.debug("%s %s moat: %s: %s", market, r["code"], type(e).__name__, e)
-    return pd.DataFrame.from_dict(rows, orient="index", columns=["track", "edge", "years"])
+    return order(cases(d[ok], rated[["track", "edge", "years"]]), current, n, cap)
 
 
 def passes(case: str, v: dict) -> bool:
@@ -251,7 +233,7 @@ def choose(df: pd.DataFrame, market: str, today: date, current: pd.Index, out: p
     cfg = CONFIG["lists"]
     rated = pool(market, today)
     codes = rated.index[rated["rating"] == "买入"]
-    c = candidates(df, market, today, rated, moats(market, today, codes), current, out)
+    c = candidates(df, market, today, rated, current, out)
     log.info("%s Buy: %d members rated 买入, %d with a case", market.upper(), len(codes), len(c))
     save(market, today, c.index)
     return confirm(c, market, today, cfg["buys"] + cfg["buy_bench"])

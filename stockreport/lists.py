@@ -55,7 +55,8 @@ def standing(market: str, today: date) -> pd.DataFrame | None:
     """Between reviews, the rows the ratings stand on: the lists CSV of the market's newest earlier report when that
     report is of today's month (the review's build, carried day to day, with its benches and its `rated` day). None:
     today's build is a review, the month's first report (no report yet this month; or that report's lists predate
-    the calendar or are gone, so the ratings are reviewed rather than guessed)."""
+    the calendar or are gone, so the ratings are reviewed rather than guessed; or they predate stage 51's Buy, no
+    `case`, so the page never shows the old 20 under the new rule's words)."""
     log_ = reports(market, today)
     if log_.empty or (last := log_["date"].max())[:7] != today.isoformat()[:7]:
         return None
@@ -64,6 +65,9 @@ def standing(market: str, today: date) -> pd.DataFrame | None:
                        encoding="utf-8-sig") if path.exists() else None
     if rows is None or "rated" not in rows or rows["rated"].isna().all():
         log.warning("%s: no review rows in %s; today's build is a review", market.upper(), path)
+        return None
+    if "case" not in rows:
+        log.warning("%s: %s predates stage 51's Buy; today's build is a review", market.upper(), path)
         return None
     return rows
 

@@ -534,12 +534,14 @@ def test_the_review_is_the_months_first_report(tmp_path, monkeypatch):
     pd.DataFrame({"date": ["2026-10-30", "2026-11-02"], "market": "cn", "bucket": "buy",
                   "ticker": "600519"}).to_csv(tmp_path / "picks.csv", index=False)
     (tmp_path / "2026-11-02").mkdir()
-    rows = pd.DataFrame({"list": ["buy"], "code": ["600519"], "rated": ["2026-11-02"]})
+    rows = pd.DataFrame({"list": ["buy"], "code": ["600519"], "rated": ["2026-11-02"], "case": ["moat"]})
     rows.to_csv(tmp_path / "2026-11-02" / "cn_lists.csv", index=False)
     monkeypatch.setattr(lists, "PICKS", tmp_path / "picks.csv")
     monkeypatch.setattr(lists, "REPORTS", tmp_path)
     assert lists.standing("cn", date(2026, 11, 9))["code"].tolist() == ["600519"]  # November's report rated: it stands
     assert lists.standing("cn", date(2026, 11, 2)) is None  # the month's first report is the review
+    rows.drop(columns="case").to_csv(tmp_path / "2026-11-02" / "cn_lists.csv", index=False)
+    assert lists.standing("cn", date(2026, 11, 9)) is None  # lists from before stage 51's Buy: reviewed
     assert lists.standing("cn", date(2026, 12, 1)) is None and lists.standing("us", date(2026, 11, 9)) is None
     rows.drop(columns="rated").to_csv(tmp_path / "2026-11-02" / "cn_lists.csv", index=False)
     assert lists.standing("cn", date(2026, 11, 9)) is None  # lists from before the calendar: reviewed, not guessed

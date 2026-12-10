@@ -78,7 +78,7 @@
 
 <section class="overview">
   <h1>{{ r.title }} {{ r.date }}{% if r.test %} <span class="tag test">测试数据</span>{% endif %}</h1>
-  <div class="sub">{% for m in r.markets %}{{ m.short }}数据 {{ m.data_date }}{% if not loop.last %} · {% endif %}{% endfor %} · 每个市场：买入 20 / 持有 10 / 卖出 10</div>
+  <div class="sub">{% for m in r.markets %}{{ m.short }}数据 {{ m.data_date }}{% if not loop.last %} · {% endif %}{% endfor %} · 每个市场：买入 10 / 持有 10 / 卖出 10</div>
   {% if r.test %}<div class="test-banner">测试数据：本报告所有公司、价格和评分均为虚构，仅用于测试微信发送与手机打开效果。</div>{% endif %}
 
   <h3>今天要做什么</h3>
@@ -108,7 +108,7 @@
   {% if m.stale %}<p class="warn">{{ m.stale }}</p>{% endif %}
   <div class="expect"><b>预期（历史模拟）：</b>{{ m.expect.line }}</div>
   {% if m.expect.table %}
-  <table class="compare"><thead><tr><th></th><th class="num">买入 20</th><th class="num">持有 10</th><th class="num">卖出 10</th></tr></thead>
+  <table class="compare"><thead><tr><th></th><th class="num">买入 10</th><th class="num">持有 10</th><th class="num">卖出 10</th></tr></thead>
     <tbody>{% for label, cells in m.expect.table %}<tr{% if loop.first %} class="say"{% endif %}><td>{{ label }}</td>{% for c in cells %}<td class="num">{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
   <p class="small muted">{{ m.expect.note }}</p>
   {% endif %}

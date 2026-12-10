@@ -5,8 +5,8 @@ passages.py). On request DeepSeek reads them with the card, one call per name at
 checklist, JSON out. It screens: every finding quotes one of those lines and code checks the quote (quotes.py); a hard
 red flag must also name its subject in the quote (KINDS) without denying it (DENIAL), and from a passage say it
 plainly (passages.strict). It comments: the note, and the company's line where the business text needs one
-(notes.line). The names on the cards are reviewed first, in their order (the 20 Buy, the 10 Hold, the 10 Sell), then
-the benches (the next name of each sector held, the next Hold names), `workers` calls at a time within `budget`
+(notes.line). The names on the cards are reviewed first, in their order (the 10 Buy, the 10 Hold, the 10 Sell), then
+the benches (the Buy's next names in order, the next Hold names), `workers` calls at a time within `budget`
 seconds; each review is cached per stock (data/review/<market>/<code>.json) and redone only for a name new to its
 list or renamed, a new filing, passage or headline, a line still missing, or a review over `keep_days` old. apply()
 turns the findings into the lists."""
@@ -358,8 +358,8 @@ def line(state: dict, found: list[dict]) -> str:
 def apply(rows: pd.DataFrame, market: str, states: dict | None, confirmed: dict | None = None) -> pd.DataFrame:
     """The lists after the review (states: code -> state; confirmed: code -> your confirm verdict in force). A Buy or
     Hold name with a hard red flag is removed (list 'removed', with the reason and the list it came from) and the next
-    name of its bench not blocked takes its place (of its sector first, else the next; its 'replaces' names the removed
-    one; a Buy name the next in order). Sell names keep their place, the finding on their card. Your confirm keeps
+    name of its bench not blocked takes its place (a Hold name's of its sector first, else the next; a Buy name's the
+    next in order, stage 51; its 'replaces' names the removed one). Sell names keep their place, the finding on their card. Your confirm keeps
     a name as the lists have it, and its card says so. Every row gets its review line and AI note. Without states (the
     build), only the bench rows are dropped."""
     rows, confirmed = rows.assign(review="", note="", replaces=None), confirmed or {}
