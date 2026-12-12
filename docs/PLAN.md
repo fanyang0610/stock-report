@@ -182,6 +182,22 @@
   model reads a payout of GAAP profit with its wildfire charges and recovery gain (1.44 of the price on the fresh set);
   NextEra's capex is outside SEC's standard data; the frozen bench sheets lack depreciation, so U4 shows only live.
 
+- **Stage 49d: one appraisal for the lists' table and the research report, 2026-12-13, merged into main the same day.**
+  Stage 51's check found its Buy
+  finalists 买入 in the members' table and 持有 in their own reports. The rules were the same; the inputs weren't: the
+  table valued a light sheet made of the daily tables. Now the daily build keeps every member's valuation inputs
+  (keep.py: each company weekly or on a new filing, 40-45 minutes a day, a background process the build starts once its
+  report is written), and
+  the table and the report compose, value and rate a company with the same functions on them. They agree on rating, type
+  and level on all 121 sampled companies (the rating: 89 before), and the report's rating code gives the table's rating
+  on all 1,971 members; a fresh draw of 90 others, on the final code, agrees on all 90 ratings. Own values didn't move (but two, each a fault); the groups' centres did, so of the 121 reports eight
+  changed rating (兴业银行, 丽珠集团, 上港集团, Microsoft and América Móvil to 买入; 国博电子 and NetApp to 持有; 乐舒适 to
+  卖出). Members rated 买入: CN 19, HK 10, US 35. The first build after the merge downloads the inputs once, about 8
+  hours in the background; until nine in ten are kept the last table stands. Faults fixed on the way, Hong Kong's
+  statements losing 1-2% of their lines among them, are in entry 49d; BACKTEST.md section 49d. Open, a
+  task of its own: Yahoo's revenue line has been empty since 2026-12-08, so revenue has no second source and most of the 39
+  US companies without a rating (Exxon, Novartis, HSBC) are without one for that; its OperatingRevenue stands in.
+
 - **Stages 32-45 (the fix plan from the method review of 2026-11-29): adopted 2026-11-29; all done.** All are on main
   (43-45 merged 2026-12-06, with data/history/expect.json and the stage 43-44 backtest files; the files they replaced
   are in data/backtest/before_stage45_merge_2026-12-06). The review is
@@ -202,8 +218,8 @@
     trade older than the market's day the stock is 停牌, shown with its last trading date, and keeps its rating. Splits
     and 送转 after the bars' last day restate the bars' 52-week levels; a split is never compared as a gap. Known gap:
     US and HK splits come from Yahoo's split table, fetched with the bars, so a split after stale bars isn't known until
-    they refresh (its bars' figures still carry their date; a US line's share count follows Tencent's market value,
-    facts.units); stage 33's backup bars close it. A sheet with a price problem is built again on the next request,
+    they refresh (its bars' figures still carry their date; the share count of a US line that isn't one ordinary share
+    is the screening's, restated by the same table: facts.units); stage 33's backup bars close it. A sheet with a price problem is built again on the next request,
     not reused all day.
     `quote_check` compares Tencent only on the price's own date. Page 1, the header and the text show the price's
     date; the returns, 52-week range and unusual moves say 截至 the bars' date where it is older.
@@ -2433,7 +2449,10 @@ index bars have no volume).
 A stock outside the screening's universe (small, illiquid, newly listed, 北交所) is fetched on demand, and the report
 says why the screening doesn't cover it. Per-stock data is cached (data/research/<market>/<code>/, small extracted
 tables; raw files under the Storage rules), checked against a second source where the screening's cross-checks have
-one (financial-data's rule).
+one (financial-data's rule). **Since stage 49d** every member of each market's snapshot has such a folder with what a
+valuation reads (research/keep.py, a background process each morning's build starts after its report): a company never kept first, then one whose snapshot
+shows a newer period than was asked for, then the oldest, each at least once a week; the statements and their second
+source once a month unless a report was filed. A report reads the same folder and refreshes what is past its own ages.
 
 ### The method
 #### Code computes every number, DeepSeek writes the words
@@ -2660,8 +2679,7 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
       0.64 with Hostess's goodwill is 1.24 without, Global Payments' 0.22 is 0.78. Where capital without goodwill isn't
       positive in 3 of 5 years, the capital with it (stage 47's), then the industry's: a business run on its
       customers' money needs little capital (Live Nation's prepaid tickets: the industry's 1.39 at its 3% margin made
-      growth destroy value). Limit: CN and HK members' capital (the members' table) has no goodwill line, so theirs
-      is as before. Since stage 49c the moat's return series reads the same capital (value.organic_returns: each
+      growth destroy value). (Until stage 49d the members' table had no goodwill line for CN and HK.) Since stage 49c the moat's return series reads the same capital (value.organic_returns: each
       year's return times its capital over its capital less goodwill, with goodwill where that isn't positive), as
       practitioners net all of it or none: a moat is the business's own return, not the premium it paid for one;
       the issuer's other line (rating.long_line) too.
@@ -2694,8 +2712,8 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
       8.16 against 85.39: 60.98). Its blocks read the same cash (judge.checks: the quality screen's 5-year free cash
       flow, the checklist's three negative years and the uncovered dividend take operating cash flow less depreciation),
       so the page doesn't call growth capex cash lost while the value says it isn't. Limits: a company whose statements
-      carry no depreciation (PSEG) takes the general FCFE and the blocks as before; the members' table has no ASC 980
-      answer (it reads no 10-K per member), so its utilities take the two industries' rule.
+      carry no depreciation (PSEG) takes the general FCFE and the blocks as before. (Until stage 49d the members'
+      table had no ASC 980 answer; it reads each filer's now.)
     - **The reinvestment floor never rises above the record's highest share** (dcf.fcff): stage 47's floor follows
       the year before's share down by at most the record's largest fall; on a comparable company's path a one-year
       rebound (02189's: four falling years, then +87%, 165% of revenue reinvested by the rule) had set it for every
@@ -3342,12 +3360,16 @@ section 49). Stages 39-48's rules it replaced, word for word: docs/archive/METHO
 - **不评级** only for stage 42b's reasons: no trustworthy price, an audit opinion or a hard red flag (rating.flags), no
   revenue (pre_revenue), no discounted value, or no centre (no members' values for the day). Every other company with a
   price, revenue and a forecast is rated (the spot checks: NVDA, AMZN, LLY, TSMC; BACKTEST.md 49).
-- **The members' table** (market.values, every member of the day's snapshot, about a tenth more time than the value
-  alone): type, main method, value over price, its range's ends over price, the 12-month base case over price, the
-  dividend yield, the loss share and the error group, by the functions a research report runs (rating.setup, methods,
-  appraise; judge.base), so a list card and a research report built from the same sheet on the same day show the same
-  numbers (tests/test_stage49.py). The level's widening by an earnings red flag needs the company's own checks, which
-  the members' sheets lack: stage 51 rates its Buy names with rating.build.
+- **The members' table** (market.values, every member of the day's snapshot): type, main method, value over price, its
+  range's ends over price, the 12-month base case over price, the dividend yield, the loss share and the error group,
+  and **since stage 49d** the group it is rated in (`place`: an ADR priced in Hong Kong has its size group there, as in
+  its report, and counts in the US centres by its size here: `group`), the checks that act (`widen`, `block`), the group's centre, the year's bar, the level, the
+  rating and what moved it. One appraisal for both reports: a member's sheet is facts.build's own, composed from its
+  kept inputs at the snapshot's price, with no request; rating.read values it and judge.verdict rates it, as they do a
+  research report's (tests/test_stage49.py compares the two through every step). So the lists read `rating` here and
+  need no report built. What can still differ: a report refreshes its own inputs (the table's are up to a week old,
+  its price the morning's; a share count changed since; an A+H issuer's other line outside the snapshot at its last
+  month-end close), and only a report reads a HK or CN company's filings list, for a report announced late.
 
 **Kept from stage 42b: one rule types a listing**
 - **One rule types a listing, for its report and for its market's members** (facts.kind_of, which market.form calls):
@@ -3451,17 +3473,16 @@ whose cash flows are far away (V1).
 - **One set of rules** (V2; research/market.py, rating.setup): every member of the market is valued by the functions that value
   a researched company, and the market's value over price is the sum of their values over the sum of their market
   values. Nothing is a simpler rule, and the aggregate's own cash flows (a return on book, the largest fifth's growth
-  and a share of the members' excess) are gone. A member's fact sheet comes from the daily tables: a US member's fiscal
-  years and balance sheet are its own statements as a report reads them (us.parse_statements, kept by the weekly SEC step),
-  and the others' stand-ins are listed in market.py. Valuing a market takes no request and one to two minutes, after
-  each day's snapshot. The result is saved with its snapshot's and the premium's dates and reused only when both match and
+  and a share of the members' excess) are gone. Until stage 49d a member's fact sheet came from the daily tables, with
+  stand-ins for what they lack (now backtest/light.py, for the frozen test sets only); since then it is a report's own
+  (above). Valuing a market takes no request, after each day's snapshot. The result is saved with its snapshot's and the premium's dates and reused only when both match and
   no file of the rules (research/*.py, config.toml) is newer (market.rules_changed), so a stock and its market are valued
   at one rate and by one set of rules, on the day the code changes too. A sample can't stand in for the members: from the bench's, the 90%
-  range of the ratio is 0.69-0.97 (US), 0.96-2.75 (HK) and 0.88-5.33 (CN). **What is left between the aggregate and the members'
-  full sheets** (development companies, value-weighted): non-financials 0.96 (0.91-1.02) of them in the US, 0.96
+  range of the ratio is 0.69-0.97 (US), 0.96-2.75 (HK) and 0.88-5.33 (CN). **What was left until stage 49d between the aggregate and the
+  members' full sheets** (development companies, value-weighted): non-financials 0.96 (0.91-1.02) of them in the US, 0.96
   (0.81-1.09) in HK and 0.87 (0.77-0.93) in CN; financials 1.00, 0.91 and 0.97 on 3-4 companies a market. CN's is mostly
-  the long-term stakes the daily tables don't have. So a CN stock looks about 15% cheaper against its market than
-  full sheets would show, and a US or HK one about 4%.
+  the long-term stakes the daily tables don't have. So a CN stock looked about 15% cheaper against its market than
+  full sheets showed, and a US or HK one about 4%.
   - Financials' book growth (growth.books) is their economy's growth ahead at any size, then falls to stable growth. The
     size fifth's rate was revenue growth, and stage 38's history has no financials. Over nominal GDP, the US's largest
     third of financials grew -1.3% a year and the smallest 7.4%, and CN's 7.1% and 3.8%, so size gives no one rule. Half
@@ -4470,6 +4491,7 @@ How they run (as stages 32-45's "How they run" above, with these differences):
 | 49 Intrinsic value and the 12-month target; every large company rated | R7, R8, R9, S6 | Opus 5.5, xhigh | decides what a rating and a target mean; the appraisal both reports share; the untouched check | no (moved to 49b) |
 | 49b The valuation's open faults; the clean out-of-sample test | R1, R3, R8 (stage 49's open) | Opus 5.5, high | measured fixes to the DCF's inputs and the base case; the final rule's untouched test | yes, with 47-49 |
 | 49c Utilities' cash flows; the year against its industry; the moat without goodwill; lenders | stage 49b's open | Opus 5.5, high | measured fixes to the dividend model's cover, the main method, the year's check and types | yes |
+| 49d One appraisal: the members' table reads every company by the report's rules and inputs | stage 51's check | Opus 5.5, xhigh | the lists and the reports stop disagreeing on the same company; stage 51 waits for it | yes |
 | 50 The score's measures: sectors, balance sheets, cyclicals | R6, S3, S4 | Opus 5.5, high | measured fixes, one at a time, on the history | no |
 | 51 Buy: 10 per market, two ways in | S1, S2, S3, S5, S6 | Opus 5.5, xhigh | a new selection method; what you buy rests on it | no |
 | 52 Hold and Sell: 10 each, each with its case | S5 | Opus 5.5, high | their meaning is set; the rules follow and are compared on the history | no |
@@ -4833,6 +4855,123 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     months a year on: US above +100% 13 -> 2, CN 116 -> 6, CN's median +37.4% -> +19.8% (value-weighted +17.7% ->
     +14.6%: the consensus's own optimism and small companies' growth, not a fault); Hong Kong's Yahoo consensus has two
     years, so its 10 stay, each under the base-case alarm. BACKTEST.md 49c, "Second amendment".
+
+49d. **One appraisal: the members' table reads every company by the report's rules and inputs** (inserted 2026-12-12
+    between 49c and 50; written before any run. Stage 51 waits for it). Rule 12 throughout: the cause before a change, one
+    change at a time, candidates named before runs. Opus 5.5 xhigh.
+    **The fault** (stage 51's check, its branch claude/musing-carson-2f8c4f). Every Buy finalist whose research report
+    was built is 买入 in the members' table and 持有 in its report: HK 0 of 6 and CN 0 of 7 agree, so today's Buy lists
+    would be empty. 6 of the 13 are typed differently (中国飞鹤 "ordinary" at price over value 0.59 in the table, "income"
+    at 2.25 in its report), 6 sit one uncertainty level lower in the table, and 中银香港's base case is +16.9% against
+    +9.1%. 49 (f) and 51 (d) ask for one appraisal both reports share, so this is a fault, not a choice. Every stock's
+    value is also read against the centre of these members' values: where the members' light sheets read higher than full
+    ones, each report comes out expensive against its own market.
+    **Where the two can differ, read in the code** (market.member and value_member against facts.build and rating.build),
+    to be confirmed by putting the report's input into the member's sheet one at a time:
+    1. Accounts: a CN or HK member (and a US one without SEC statements) has margins taken back from net profit, capital
+       as one share of total assets on Yahoo's one balance sheet, no goodwill, no stakes valued apart, and no free cash
+       flow, dividends or share counts by year, so the income type, the normal year, the moat and the sales to capital
+       read other figures.
+    2. The consensus: no analysts' range (one scenario less, a narrower range), no dated brokers (CN), no reported
+       quarters (the basis of the EPS and what is left of the fiscal year).
+    3. The level: the report widens it for an M-score and earnings signals the table can't compute.
+    4. One-off years (oneoff.restate) are restated in the report only.
+    5. The base case: the member's valuation has no dividend yield, so a bank's payout reads 0 and its book grows at its
+       whole return on equity (the likely cause of 中银香港's +16.9%, not its consensus); no enterprise value, so no
+       loss-maker has a base case.
+    6. An A+H issuer's other line (its type, its longer record, its A line's consensus and dividends) is report-only.
+    7. US: rate regulation (ASC 980), write-downs and gains in the trailing year, a released quarter, 20-F filers'
+       trailing figures.
+    8. The second source: a figure over 5% off Yahoo's is left out of the report's sheet and stays in the table's.
+    9. Damodaran's industry through the issuer's other line or similar companies, report-only.
+    10. The error group (size rank and loss share) is counted in two places.
+    **Confirmed** (one input group at a time, stage 51's 13 finalists, its saved sheets, no request): with all the report's
+    inputs in the member's sheet, its type, method, value, range, level and base case equal the report's on 13 of 13, so
+    the cause is the inputs alone: the years' accounts (飞鹤's, 丽珠's and 南山铝业's type; 春风动力's and 传音's value),
+    the consensus (比亚迪, 中国重汽 and 纽威 read as fast growers without the analysts' count; the missing range scenario),
+    the dividend yield (中银香港 16.7% -> 9.8%, 兴业 14.3% -> 11.6%), the M-score and earnings signals (the level).
+    **Candidates and their cost** (counted on the sample's report builds):
+    - A: the report's whole download for every member every day: 20-35 requests and 30-75 seconds a company, over 20
+      hours a day. Out.
+    - C: the full appraisal on a shortlist. Out: the centres would still come from light sheets, so a full value would
+      be read against light ones, and the light sheet errs both ways (飞鹤 0.54 against 2.20), so no pre-screen is safe.
+    - B, chosen: one composer on kept inputs. Only what the valuation reads is kept (8-11 requests a company), refreshed
+      per filing or weekly: about 20 minutes a day for the three markets. (Measured: 40-45 minutes, below.)
+    **The design:**
+    1. facts.inputs downloads what the valuation reads (statements, second source, dividends and splits, the US filing
+       facts, the consensus, Yahoo's estimates) into the company's research folder; facts.gather adds what only the
+       report's pages read (bars, flows, segments, filings). The report's downloads and rules don't change.
+    2. facts.build with a snapshot row composes a member's sheet from that folder, with no request, at the day's
+       screening price. The light sheet (market.member and the tables behind it) is deleted.
+    3. One function (judge.verdict) turns a value, its range, its base case and its checks into the rating; rating.build
+       and the members' table both call it. The table gains the checks and the rating; no column is renamed.
+    4. The refresh runs in the daily build after the report is written, so the morning report isn't later: members
+       without inputs first, then those with a newer report than their folder, then the oldest (statements and the second
+       source monthly unless a report was filed; the rest weekly).
+       **Changed 2026-12-13, before the merge:** the daily build starts it as a process of its own (keep.start, as the
+       listener starts the review), one at a time, and it stops at midnight. Inside the build, a Mac asleep during the
+       first 8 hours would have kept the morning's launchd job open into the next day, and launchd starts no second one:
+       that day's report would have been missed. Hong Kong goes before the US, whose table reads Hong Kong's for the
+       ADRs priced there, and each market is valued again after its refresh, so a report filed the day before is in the
+       table the same day, not the next.
+    **What it touches, settled before the code:**
+    - The first run has about 2,000 companies to fetch (about 3.5 hours by the estimate, 8 measured one market after another: once, after that morning's report). Until nine
+      in ten members have inputs, the last saved table stands.
+    - A refused source: the kept inputs stand whatever their age; the refresh stops asking that source (yahoo.check).
+      Yahoo gets about 520 more requests a day on about 3,200 (measured: 2.0-2.8 a company, about 690).
+    - An A+H issuer's other line outside the members is kept too.
+    - The frozen test sets hold members' light data only, so the light sheet moves to backtest/ for them. Their companies'
+      own sheets are full, so no absolute value moves; what moves is the centre. It is measured by moving each frozen
+      centre by today's change in its group, and on the live sample's reports before and after.
+    - WeChat waits for none of it (checked in code and timed, 2026-12-12): the refresh starts at the end of `run`, after the
+      report is written, and its lock is its own (as the listener's, the review's and the research queue's are). The
+      keyword reply's text was ready in 1.0 s and its PDF in 2.0 s, with three refreshes running (no DeepSeek key here:
+      its review adds at most `review.budget`, 20 s). Each table is written under the process's own temporary name and
+      renamed into place, the members' table too: 13,138 writes by two processes, 70 of them killed, and 52,383 reads
+      beside them, all whole. A research report asked for while the refresh was on the same company came out; with the
+      refresh then killed, every kept table read whole and the last members' table stood. Faults fixed on the way: the
+      members' table was written in place, two processes shared one temporary name (fetch.write), and the reply's
+      disk-size count failed if a temporary file went while it counted (cleanup.size_of).
+    - A US line's share count (2026-12-13, found by building the sample's reports from their own downloads). Two faults:
+      the refresh asked for the statements without the line's quote, which tells a multi-class company's share class
+      (us.with_classes), so Visa, Berkshire and eight others had no count; and for a line that isn't one ordinary share
+      (an ADR, a class) the report took the count from Tencent's market value and the table from the screening's. The
+      screening's, checked against SEC's counts (crosscheck.us_shares), is closer to the true depositary ratios on 35
+      ADRs: a median 0.1% off against 0.7%, with Toyota, Eni and Diageo about 10% off in Tencent's. Both read it now.
+    - Hong Kong's statements, downloaded twice, differed by a line or two (2026-12-13): the pages were sorted by date alone,
+      so a page's edge repeated some of a date's lines and lost as many (1-2% of a balance sheet's, in every HK report
+      until now). Sorted by date and item, none is lost (four companies, twice each).
+    - An ADR of a Chinese company is priced in Hong Kong: its report reads its size group there, the table had its US one
+      (NetEase: 51-200 against 1-50; ten companies). The table's `place` column is the report's (market.place).
+    - A company whose download fails is asked again the next day, after the others; five failures in a row stop the day's
+      refresh (the source refuses us, not the company), and those that failed last time come last so they can't cause it.
+      (The review found the five that stop a refresh weren't recorded as failed, so they would have come first, and
+      stopped it, every day. They are recorded now.)
+    - A forecast in a currency without an exchange rate (YPF's revenue in pesos) became "not a number" and so did its
+      value: 卖出 in its report, no rating in the table (2026-12-13, found by running the report's rating code on every
+      member). Such a forecast isn't read now (forecasts.revenue_years), and a method that gives no number is no method.
+    - Still report-only: a report announced late and results out since the last refresh (the filings list is read per
+      report). Named where it happens.
+    - Stage 51's branch adds its moat columns in market.value_member and market.values: both keep their names and shape.
+    **Measured.** The sample, fixed now: stage 51's 13 finalists, its US candidates, and 30 members per market drawn at
+    random from the latest snapshot (seed 49). Agreement on type, main method, level, value over price, base case and
+    rating, before and after; the members' 买入 counts before and after; if research ratings change (the centres will
+    move), the bench, the held-out set and the fresh 42b set again, every moved rating listed with its reason.
+    **Kept:** the table's columns (stage 51 added its moat columns on its branch), only added to.
+    Done when: agreement is measured and no difference is left unexplained except the quality screen; this entry, its
+    status line and BACKTEST.md section 49d; the tests pass; the stage review run and its findings checked; committed
+    (`Release: minor`); the question to merge into main.
+    **Done 2026-12-13.** The table and the report give the same rating, type and level on all 121 companies of the sample
+    (the finalists were 13 of 31 on the rating, the random names 76 of 90), each report built from its own download; and
+    the report's rating code run on every one of the 1,971 members gives the table's rating on all. On the final code, a
+    fresh draw of 30 other members a market (seed 50) agrees on all 90 ratings (one value differs:
+    中国信达's, from the lost line below). 买入 among the members: CN 21 -> 19, HK 19 -> 10, US 38 -> 35. BACKTEST.md section 49d. Open: Yahoo has
+    sent no revenue line since 2026-12-08 for any company, so revenue has no second source and most of the 39 US companies
+    without a rating (Exxon, Novartis, HSBC: about 5% of that market's value) are without one for that; OperatingRevenue
+    stands in on a copy (BACKTEST.md section 49d), a task of its own. HK's ten 买入 names leave stage 51 none to spare. For stage
+    52: Hong Kong has seven mainland brokers, under the ten a centre needs, so they are read against all its mainland
+    financials, mostly banks (中信证券's H line 卖出 at 1.90 against 3.39, its A line 持有), in both reports, as since stage
+    49.
 
 50. **The score's measures: sectors, balance sheets, cyclicals** (R6, S3, S4). Each change alone, on the history and
     on today's snapshot, in this order, with the names that move and why (rule 12):
@@ -5220,7 +5359,7 @@ above).
 - Stage 9 (research): data/research/<market>/<code>/ keeps one stock's extracted tables and its fact sheet (~140-320
   KB; statements, consensus and filing titles reused 7 days, prices, quotes and flows 1 day); a folder not touched for
   400 days is deleted by `cleanup`. data/research/damodaran (~140 KB, refreshed after each January and July update) and
-  listings.csv.gz (~330 KB, weekly), and gdp.csv (2 KB, monthly; stage 38). Stage 39: damodaran/premium.csv (a row a month) and the date it was last tried, members_<market>.csv.gz (each market's members and their values, ~12 KB for HK, replaced at each snapshot), fundamentals/us_statements.csv.gz (~0.8 MB: the US filers' fiscal years as a report reads them, weekly) and fundamentals/cn_revenue.csv.gz (~15 KB: CN's revenue forecasts, weekly). SEC companyfacts and Damodaran's 22 MB company list are parsed in memory, never
+  listings.csv.gz (~330 KB, weekly), and gdp.csv (2 KB, monthly; stage 38). Stage 39: damodaran/premium.csv (a row a month) and the date it was last tried, members_<market>.csv.gz (each market's members and their values, ~12 KB for HK, replaced at each snapshot). Stage 49d: a folder for every member (about 2,000, 20-60 KB each: some 100 MB in all) and kept_<market>.csv (when each was refreshed, for which period); fundamentals/us_statements.csv.gz and cn_revenue.csv.gz are no longer fetched (a copy left there is unread). SEC companyfacts and Damodaran's 22 MB company list are parsed in memory, never
   stored.
 - Phase 11, since 2026-11-07: data/passages/<market>/ keeps the passages cut from each periodic report read (a few KB each, at most 45 a day, deleted after 400 days; data/deepdive/ before); filing documents are read in memory and never stored; data/verdicts.csv is tiny.
 - History tables (Phase 7, data/history/, kept; cleanup doesn't touch them), for valuations v2/v3 and the backtest:
@@ -5308,7 +5447,7 @@ Probed with one paced request per source; no model was built. What each market g
   | HK-listed shares (v7 quote) | the H-share float behind the sectors' places | rarely | the last saved |
   | FX, `<CUR>=X` (US and HK) | gap companies' figures, estimate and reporting currencies to the quote's | slightly | the ECB's reference rates (api.frankfurter.dev: within 0.3% of Yahoo's for CNY, HKD, EUR, GBP, JPY, AUD, CAD, CHF, SGD on 2026-11-27), else the last saved rate with its date (no TWD, CLP, COP, PEN, KZT, VND) |
   | daily `<CUR>CNY=X` history (HK) | each past report period's rate | no (past days) | its saved days |
-  | US estimate trend; HK consensus and reporting currency (quoteSummary, weekly) | revisions; HK forward E/P and the reporting currency; since stage 39 the revenue forecasts that value each market's members for research (the same requests; without them, no forecasts for those members) | yes | no second free source: Nasdaq's forecasts are EPS only and have no history, Eastmoney's 研报一致预期 has no HK rows (data/history/hk_consensus.csv.gz is our own weekly snapshot of Yahoo's table, fetch.snapshot). The weekly rows stay; a row older than `fetch.trend_max_days` (14) gives no revision (the middle, as any missing component), and the run says how many |
+  | US estimate trend; HK consensus and reporting currency (quoteSummary, weekly) | revisions; HK forward E/P and the reporting currency; the revenue forecasts beside them are kept but, since stage 49d, unread (a member's own summary has them) | yes | no second free source: Nasdaq's forecasts are EPS only and have no history, Eastmoney's 研报一致预期 has no HK rows (data/history/hk_consensus.csv.gz is our own weekly snapshot of Yahoo's table, fetch.snapshot). The weekly rows stay; a row older than `fetch.trend_max_days` (14) gives no revision (the middle, as any missing component), and the run says how many |
   | fundamentals timeseries (weekly) | US gap companies' figures, EBIT/EV, debt, cash, accruals in every market; US cross-checks | yes | the weekly rows, under the 200-day freshness rule as before |
   | annual results, monthly closes and splits (Sundays) | long-run components, own-history P/B, issuance | slowly | the saved tables (a skipped week) |
   | research: quoteSummary | the street's targets and ratings (shown); US revenue forecasts and an HK line's EPS consensus (the value); HK reporting currency; the profile | value inputs: yes | its cache up to `research.statements` days; older or missing: the profile stays, the rest is left out and said on page 1, and a value input Yahoo alone gives (US revenue forecasts, an HK line's consensus that isn't its A line's, CN revenue forecasts where Eastmoney has none) gives 不评级 with the reason (facts.unavailable). An HK reporting currency comes from the daily build's saved consensus table, else the report stops and says so. A second source of US revenue forecasts needs a free key (your account): Equibles' analyst-estimates API (100 calls a day; its AAPL page showed FY2027 revenue 528.24B from 34 analysts on 2026-11-29, TSMC's in TWD) or Alpha Vantage's EARNINGS_ESTIMATES (25 a day; its demo call gave IBM's 2026-27 revenue, 24 analysts). A research report needs one call. Equibles is wired (research/us.equibles, used only while Yahoo's summary is missing); your key is in the main checkout's .env since 2026-11-30, and a call that day read NVDA's FY2027 and FY2028 revenue (423.8bn, 726.2bn USD) |
@@ -5426,7 +5565,7 @@ Probed with one paced request per source; no model was built. What each market g
     and SECURITY_TYPE_CODE "058001001" without a SECUCODE (RESEARCH_EXPENSE, TOTAL_OPERATE_INCOME: 6,735 rows for 2025, 6,277 with R&D; none is 0); HK RPT_HKF10_FN_INCOME_PC's items 研发费用 / 研究及开发费用 beside 营业额 / 营运收入 / 经营收入总额
     (799 of 2,939 companies have an R&D line; the others are unknown); US SEC frames, the largest of
     ResearchAndDevelopmentExpense, …ExcludingAcquiredInProcessCost and …SoftwareExcludingAcquiredInProcessCost for
-    CY2025, over us_frames' revenue (2,018 of 4,700 tickers). Stage 39: the same page's `yctj_list` gives the panel's revenue forecasts (a stock no analyst covers still has the list, with its past years: 601698 on 2026-12-01, so a page without it keeps the saved row) for valuing CN's members (eastmoney.update_revenue: a seventh of the 1,200 largest stocks a day, one second apart; 674 of 714 had forecasts on 2026-12-01, no refusal at 1.2 seconds apart). Damodaran's home page (pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm) gives the month's implied premium in a sentence, with the Treasury yield it is over and his other measures; when it can't be read, the last saved one stands, with its date. The weekly SEC step also keeps each filer's statements from the companyfacts it reads already (sec.STATEMENTS; no statements for Exxon and Canadian National). Dated broker forecasts (stage 37): the F10 ProfitForecast page's
+    CY2025, over us_frames' revenue (2,018 of 4,700 tickers). Stage 39: the same page's `yctj_list` gives the panel's revenue forecasts (a stock no analyst covers still has the list, with its past years: 601698 on 2026-12-01, so a page without it keeps the saved row) for valuing CN's members (eastmoney.update_revenue, a seventh of the 1,200 largest stocks a day, until stage 49d, whose refresh reads each member's own panel; 674 of 714 had forecasts on 2026-12-01, no refusal at 1.2 seconds apart). Damodaran's home page (pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm) gives the month's implied premium in a sentence, with the Treasury yield it is over and his other measures; when it can't be read, the last saved one stands, with its date. Until stage 49d the weekly SEC step also kept each filer's statements from the companyfacts it reads (no statements for Exxon and Canadian National). Dated broker forecasts (stage 37): the F10 ProfitForecast page's
     `ycmx` rows (PUBLISH_DATE, ORG_CODE, EPS and PARENT_NETPROFIT by estimated year, no revenue; up to 30 rows seen); its
     `jgyc` row 近六月平均 repeats RPT_WEB_RESPREDICT's consensus, so that is a plain six-month average.
   - The score's EBIT (stage 28): RPT_HKF10_FN_INCOME_PC (one row per item) filtered by REPORT_DATE and STD_ITEM_NAME (除税前溢利, 融资成本, 利息收入, 应占联营公司溢利, 应占合营公司溢利), market-wide: one row per company and report in hk_ebit.csv.gz (~0.24 MB, 800 days kept). The periods of the last 400 days are refetched (~70 pages, ~90 s; 800 days the first time) when the main indicators are: weekly, daily in March, April and August. Amounts in CNY at each period end's rate, like the main indicators: back to the reporting currency, then HKD at today's rate (universe.hk_fundamentals).

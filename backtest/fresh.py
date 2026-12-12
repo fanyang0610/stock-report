@@ -56,7 +56,8 @@ def draw(seed: str = "42b") -> pd.DataFrame:
     taken = set(zip(s["market"], s["code"]))
     if seed != "42b":
         taken |= {(p.parent.name, p.name) for m in ("cn", "hk", "us") if (bench.DATA / "research" / m).exists()
-                  for p in (bench.DATA / "research" / m).iterdir() if p.is_dir()}
+                  for p in (bench.DATA / "research" / m).iterdir() if (p / "facts.json").exists()}  # (every member has
+        # a folder since stage 49d; a report leaves its fact sheet)
     orgs = {org[k] for k in taken if k in org}
     rows = []
     for m in ("cn", "hk", "us"):

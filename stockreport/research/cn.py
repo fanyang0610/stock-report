@@ -210,7 +210,8 @@ def optional(report: str, filter_str: str, sort: str, page_size: int) -> list[di
 
 
 def flows(code: str, today: date) -> dict:
-    """The money and holder signals of the report's sections 5, 10 and 11, from a-stock-data's endpoints."""
+    """The money and holder signals of the report's sections 5, 10 and 11, from a-stock-data's endpoints (分红 apart:
+    dividends, which the valuation reads too)."""
     year_ago, f = (today - timedelta(days=365)).isoformat(), f'(SECURITY_CODE="{code}")'
     half = (today - timedelta(days=183)).isoformat()
     margin = optional("RPTA_WEB_RZRQ_GGMX", f'(SCODE="{code}")', "DATE", 250) or []
@@ -223,8 +224,6 @@ def flows(code: str, today: date) -> dict:
     buybacks = optional("RPTA_WEB_GETHGLIST_NEW", f'(DIM_SCODE="{code}")', "UPD", 5)
     board = since(optional("RPT_DAILYBILLBOARD_DETAILSNEW", f + f"(TRADE_DATE>='{year_ago}')", "TRADE_DATE", 100), "TRADE_DATE", year_ago)
     survey = since(optional("RPT_ORG_SURVEYNEW", f, "NOTICE_DATE", 50), "NOTICE_DATE", half)  # one row per meeting
-    divs = optional("RPT_SHAREBONUS_DET", f, "EX_DIVIDEND_DATE", 100)
-    dividend_rows = lambda rows: None if rows is None else dividend_list(rows)
     each = lambda rows, fn: None if rows is None else [fn(r) for r in rows]
     return {
         "margin": {"balance": m(0), "date": margin[0]["DATE"][:10] if margin else None, "balance_60d": m(59),
@@ -245,8 +244,7 @@ def flows(code: str, today: date) -> dict:
                                               "start": (b.get("REPURSTARTDATE") or "")[:10], "end": (b.get("REPURENDDATE") or "")[:10]}),
         "dragon_tiger_1y": None if board is None else {"days": len({b["TRADE_DATE"][:10] for b in board}),
                                                        "net": sum(num(b.get("BILLBOARD_NET_AMT")) or 0 for b in board)},
-        "surveys_6m": None if survey is None else {"events": len(survey), "institutions": sum(num(s.get("SUM")) or 0 for s in survey)},
-        "dividends": dividend_rows(divs)}
+        "surveys_6m": None if survey is None else {"events": len(survey), "institutions": sum(num(s.get("SUM")) or 0 for s in survey)}}
 
 
 def dividend_list(rows: list[dict]) -> list[dict]:

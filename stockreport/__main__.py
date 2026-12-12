@@ -140,6 +140,8 @@ def run(markets: list[str]) -> int:
           f"({len(summary.encode('utf-8'))} bytes)")
     cleanup()
     print(f"Done in {time.monotonic() - started:.0f}s" + (f"; failed: {', '.join(crashed)}" if crashed else ""))
+    from stockreport.research import keep
+    keep.start()  # after the report, which waits for nothing: the members' valuation inputs, then their values
     return 1 if crashed else 0
 
 
@@ -263,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     research.add_argument("--value", action="store_true", help="value and rate it (stage 10: data/research/<market>/<code>/valuation.json)")
     research.add_argument("--model", help="DeepSeek model for the words (default: config.toml's research_words.model)")
     research.add_argument("--queue", action="store_true", help="answer the WeChat research requests the listener queued")
+    research.add_argument("--keep", action="store_true", help="refresh what the members' valuations read, then value them (`run` starts it)")
     clean = sub.add_parser("cleanup", help="apply the storage retention periods")
     clean.add_argument("--dry-run", action="store_true", help="only list what would be deleted")
     args = parser.parse_args(argv)
@@ -286,12 +289,14 @@ def main(argv: list[str] | None = None) -> int:
         print(verdicts.add(args.code, args.action, args.until, args.reason, date.today()))
         return 0
     if args.command == "research":
-        setup_logging(console=not args.queue)
-        from stockreport.research import facts, jobs, rating, report
+        setup_logging(console=not (args.queue or args.keep))
+        from stockreport.research import facts, jobs, keep, rating, report
         if args.queue:
             return jobs.work()
+        if args.keep:
+            return keep.work()
         if not args.code:
-            parser.error("research needs a code (or --queue)")
+            parser.error("research needs a code (or --queue, --keep)")
         market = facts.market_of(args.code)
         if args.facts or args.value:
             print(rating.show(rating.build(market, args.code)) if args.value else facts.show(facts.build(market, args.code)))

@@ -7,6 +7,7 @@ import logging
 import re
 import time
 from datetime import date, timedelta
+from functools import lru_cache
 
 import pandas as pd
 
@@ -188,8 +189,14 @@ def parse_summary(payload: dict, today: date) -> dict:
         "country": profile.get("country"), "business": (profile.get("longBusinessSummary") or "")[:600]}
 
 
+@lru_cache(maxsize=1)
+def summary_client(hour: int):
+    """Yahoo's cookie and crumb, taken once an hour: the daily refresh (keep.py) asks for hundreds of summaries."""
+    return yahoo.crumb_http()
+
+
 def summary(market: str, code: str, today: date) -> dict:
-    http = yahoo.crumb_http()
+    http = summary_client(int(time.time() // 3600))
     resp = http.get(yahoo.SUMMARY.format(symbol=symbol(market, code)), ok=(200, 404),
                     params={"modules": SUMMARY_MODULES, "crumb": http.crumb})
     return parse_summary(resp.json() if resp.status_code == 200 else {}, today)
@@ -221,8 +228,14 @@ def yahoo_prices(market: str, code: str, today: date) -> dict[str, pd.DataFrame]
     if daily is None or daily.empty:
         raise NoBars(f"no Yahoo prices for {code}")
     index, _ = yahoo.chart(http, (INDEX[market][1], INDEX[market][0], start))
+    return {"daily": pd.concat([daily, index])} | actions(market, code, today)
+
+
+def actions(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
+    """11 years of dividends (split-adjusted, by ex-date), splits and monthly closes as traded, with the first trading
+    day: one request, the part of prices() a valuation reads (facts.inputs)."""
     first = int(time.mktime(date(today.year - 11, today.month, 1).timetuple()))
-    payload = http.get(yahoo.URL.format(symbol=symbol(market, code)), params={
+    payload = yahoo.make_http().get(yahoo.URL.format(symbol=symbol(market, code)), params={
         "period1": first, "period2": int(time.time()), "interval": "1mo", "events": "div,split"}).json()
     monthly, splits = yahoo.parse_monthly(code, payload)
     res = payload["chart"]["result"][0]
@@ -230,7 +243,7 @@ def yahoo_prices(market: str, code: str, today: date) -> dict[str, pd.DataFrame]
                          for d in (res.get("events") or {}).get("dividends", {}).values()], columns=["code", "ex_date", "dps"])
     since = res["meta"].get("firstTradeDate")
     listed = date.fromtimestamp(since).isoformat() if since else None
-    return {"daily": pd.concat([daily, index]), "dividends": divs, "monthly": monthly.assign(listed=listed), "splits": splits}
+    return {"dividends": divs, "monthly": monthly.assign(listed=listed), "splits": splits}
 
 
 def price_facts(daily: pd.DataFrame, code: str, index_code: str) -> dict:

@@ -77,7 +77,9 @@ def test_cn_consensus_and_flows(monkeypatch):
     assert c["eps"]["2026"] == pytest.approx(66.815) and c["analysts"] == 42 and c["target_high"] == 2030
     f = cn.flows("600519", date(2026, 11, 8))
     assert f["margin"]["balance"] > 0 and f["pledge"]["ratio"] == pytest.approx(0.14)
-    assert f["dividends"][0]["dps"] == pytest.approx(28.02423) and f["holders"][0]["count"] == 278364
+    assert f["holders"][0]["count"] == 278364
+    monkeypatch.setattr(cn, "get", lambda report, *a, **k: rec["RPT_SHAREBONUS_DET"])
+    assert cn.dividends("600519")[0]["dps"] == pytest.approx(28.02423)
 
 
 def test_hk_statements_back_in_the_reporting_currency(monkeypatch):
@@ -214,6 +216,9 @@ def test_an_adr_counts_shares_in_its_own_units():
     assert facts.units(355.63, 14.53e9, {"mcap": 5168e9}, None) == 1.0
     assert facts.units(413.35, 25.93e9, {}, 2141.6e9) == pytest.approx(5.0, rel=0.01)  # Nasdaq's value when Tencent fails
     assert facts.units(413.35, 25.93e9, {}, None) == 1.0
+    # a stock of the screening: its count, checked against SEC's, before Tencent's (Toyota's was 10% off: stage 49d)
+    assert facts.units(176.0, 13.03e9, {"mcap": 206.5e9}, None, {"mcap": 229.4e9, "price": 176.0}) == pytest.approx(10.0, rel=0.001)
+    assert facts.units(413.35, 25.93e9, {"mcap": 2143.8e9}, None, {"mcap": float("nan"), "price": 413.35}) == pytest.approx(5.0, rel=0.01)
 
 
 def xbrl(ni: dict, eps: dict) -> "ET.Element":

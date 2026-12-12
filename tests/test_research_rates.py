@@ -7,7 +7,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from stockreport.fetch import eastmoney
+from backtest import light
 from stockreport.research import compare, damodaran, dcf, fade, growth, judge, market, rating, value
 
 DAY = date(2026, 12, 1)
@@ -203,21 +203,24 @@ def test_the_market_is_the_sum_of_its_members(monkeypatch):
 
 
 def test_saved_values_are_used_only_for_their_snapshot_and_premium(monkeypatch, tmp_path):
-    now, calls = {"premium": "2026-11-01", "snap": "2026-11-30", "works": True}, []
+    now, calls = {"premium": "2026-11-01", "snap": "2026-11-30", "works": True, "kept": 1.0}, []
     monkeypatch.setattr(market, "SAVED", str(tmp_path / "members_{}.csv.gz"))
     monkeypatch.setattr(market.damodaran, "mature", lambda: {"date": now["premium"]})
     monkeypatch.setattr(market.sheet, "snapshot", lambda m, today: pd.DataFrame({"code": ["000001"], "mcap": [5.0], "snap_date": now["snap"]}))
-    monkeypatch.setattr(market, "tables", lambda m, today, snap: {"dam": {}})
-    monkeypatch.setattr(market, "china", lambda snap, m: pd.Series([True]))
-    monkeypatch.setattr(market, "member", lambda m, r, t, today: {"kind": "general", "valuation": {"ttm": {"ni": 1.0, "revenue": 10.0}}})
+    monkeypatch.setattr(market.keep, "share", lambda m, codes: now["kept"])
+    monkeypatch.setattr(market, "rated", lambda m, today, t: t)
+    monkeypatch.setattr(market, "member", lambda m, code, today: {"kind": "general", "market": m, "valuation": {"report_currency": "CNY"}})
 
     def value_member(f, today):
         calls.append(1)
         if not now["works"]:
             raise RuntimeError("a table is missing")
-        return {"type": "ordinary", "main": "dcf", "ratio": 0.5}
+        return {"type": "ordinary", "main": "dcf", "ratio": 0.5, "near": 0.0}
     monkeypatch.setattr(market, "value_member", value_member)
     read = market.values.__wrapped__
+    now["kept"] = 0.5  # too few kept and no table yet: no market's values, none saved
+    assert read("cn", DAY).empty and not calls and not (tmp_path / "members_cn.csv.gz").exists()
+    now["kept"] = 1.0
     assert read("cn", DAY)["ratio"].tolist() == [0.5] and read("cn", DAY)["code"].tolist() == ["000001"]
     assert len(calls) == 1  # the second read is the saved table
     now["premium"] = "2026-12-01"  # a new month's rate: the market is valued again at it, as its stocks are
@@ -235,6 +238,8 @@ def test_saved_values_are_used_only_for_their_snapshot_and_premium(monkeypatch, 
     os.utime(tmp_path / "members_cn.csv.gz", (0, market.rules_changed() - 60))  # saved before the rules last changed:
     read("cn", DAY)  # valued by other rules than a stock is now, so the market is valued again
     assert len(calls) == 6
+    now |= {"snap": "2026-12-03", "kept": 0.5}  # half the members' inputs are kept (the first days): the last table stands
+    assert read("cn", DAY)["snapshot"].tolist() == ["2026-12-02"] and len(calls) == 6
 
 
 def test_a_thin_group_takes_a_wider_one(monkeypatch):
@@ -252,12 +257,12 @@ def test_a_thin_group_takes_a_wider_one(monkeypatch):
     assert market.worth("hk", DAY) is None
 
 
-def test_members_and_companies_are_valued_by_the_same_functions(monkeypatch):
+def test_members_and_companies_are_valued_by_the_same_functions(monkeypatch, tmp_path):
     seen = []
 
     def setup(f, today):
         seen.append("setup")
-        return {"k": 1, "market_return": 0.08}, "ordinary", "why", {"eps": []}
+        return {"k": 1, "market_return": 0.08}, "ordinary", "why", {"eps": [], "ntm_revenue": 12.0}
 
     def methods(f, k, kind, cons, today, only=None, **kw):
         seen.append(("methods", frozenset(only)))
@@ -265,20 +270,22 @@ def test_members_and_companies_are_valued_by_the_same_functions(monkeypatch):
     monkeypatch.setattr(rating, "setup", setup)
     monkeypatch.setattr(rating, "methods", methods)
     monkeypatch.setattr(judge, "main_order", lambda f, kind: (["dcf", "pe_own"], None))
-    got = market.value_member({"valuation": {"price": 60.0}}, DAY, full=False)
-    assert got == {"type": "ordinary", "main": "dcf", "ratio": 0.5, "track": None, "edge": None, "moat_years": None}  # no graded moat in the method
-    assert seen == ["setup", ("methods", frozenset(rating.ABSOLUTE))]  # rating.build's own two steps, nothing else
+    f = {"code": "X", "market": "us", "kind": "general", "damodaran": {"country": "United States"}, "checks": {}, "history": [],
+         "valuation": {"price": 60.0, "ttm": {"ni": 1.0, "revenue": 5.0}, "fx_quote_to_report": 2.0}}
+    monkeypatch.setattr(rating.oneoff, "restate", lambda f: seen.append("restate") or f)
+    monkeypatch.setattr(market, "folder", lambda m, c: tmp_path)
     monkeypatch.setattr(rating, "appraise", lambda *a: seen.append("appraise") or {"value": 30.0, "bear": 24.0, "bull": 36.0})
     monkeypatch.setattr(judge, "base", lambda *a: seen.append("base") or {"target": 66.0, "dividend_yield": 0.02})
     monkeypatch.setattr(value, "next_dividend", lambda f, k, cons: 1.2)
-    got = market.value_member({"valuation": {"price": 60.0}}, DAY)  # in full: rating.appraise and judge.base, as build
+    got = market.value_member(f, DAY)
     assert got == {"type": "ordinary", "main": "dcf", "ratio": 0.5, "bear": 0.4, "bull": 0.6, "target": 1.1, "dividend": 0.02,
-                   "required": 0.08, "track": None, "edge": None, "moat_years": None}
-    assert seen[-2:] == ["appraise", "base"]
+                   "required": 0.08, "status": None, "near": 0.0, "ntm_revenue": 6.0, "widen": None, "block": None,
+                   "track": None, "edge": None, "moat_years": None}  # no graded moat in the method
+    assert seen == ["restate", "setup", ("methods", frozenset(rating.ABSOLUTE)), "appraise", "base"]  # rating.read: build's steps
 
 
-def test_a_members_sheet_gives_back_the_figures_it_was_built_from(monkeypatch):
-    monkeypatch.setattr(market.damodaran, "load", lambda name: pd.DataFrame())
+def test_a_light_members_sheet_gives_back_the_figures_it_was_built_from(monkeypatch):
+    monkeypatch.setattr(light.damodaran, "load", lambda name: pd.DataFrame())
     years = [{"year": 2016 + i, "rev": 100.0 + 10 * i, "ni": 8.0 + i, "core": 8.0 + i, "assets": 200.0 + 10 * i} for i in range(10)]
     t = {"fx": {"CNY": 7.1, "HKD": 7.8, "USD": 1.0}, "dam": {"600001": {"industry": "Retail (General)", "country": "China"}},
          "balance": {"600001": {"currency": "CNY", "debt": 30.0, "cash": 10.0, "minority": 2.0, "pref": None, "equity": 100.0, "assets": 200.0}},
@@ -287,7 +294,7 @@ def test_a_members_sheet_gives_back_the_figures_it_was_built_from(monkeypatch):
     r = {"code": "600001", "name": "x", "price": 10.0, "mcap": 400.0, "revenue_ttm": 200.0, "np_ttm": 18.0, "ebit": 26.0, "by": 0.25,
          "rev_growth": 0.05, "gross_margin": 0.4, "e1_year": 2026.0, "eps_e1": 0.5, "eps_e2": 0.6, "eps_e3": 0.7, "period": "2026-09-30",
          "dps_ttm": 0.2, "financial": False}
-    f = market.member("cn", r, t, DAY)
+    f = light.member("cn", r, t, DAY)
     v = f["valuation"]
     assert v["shares"] == pytest.approx(40.0) and v["book_common"] == pytest.approx(100.0) and f["kind"] == "general"
     assert value.sheet.ebit("cn", v["ttm"]) == pytest.approx(26.0)  # the lines add up to the snapshot's operating profit
@@ -297,17 +304,17 @@ def test_a_members_sheet_gives_back_the_figures_it_was_built_from(monkeypatch):
     # on 24), plus the trailing year's operating profit less pretax profit (26 - 24) as a share of its revenue
     assert last["ebit_margin"] == pytest.approx(17 / 190 / (18 / 24) + 2 / 200)
     assert last["equity"] == pytest.approx(290.0 * (100 + 30 - 10) / 200)  # invested capital's share of total assets today
-    assert last["roe"] == 0.17 and market.member("cn", r | {"price": None}, t, DAY) is None
+    assert last["roe"] == 0.17 and light.member("cn", r | {"price": None}, t, DAY) is None
     assert market.form("cn", {"industry": "Bank (Money Center)"}, {"financial": True}) == "bank"  # no class of its own: his
     assert market.form("cn", {}, {"financial": True, "industry": "证券Ⅱ"}) == "broker"
     assert market.form("cn", {}, {"financial": True, "industry": "保险Ⅱ"}) == "insurer"
     assert market.form("cn", {"industry": "R.E.I.T."}, {}) == "reit" and market.form("cn", {"industry": "Software"}, {}) == "general"
 
 
-def test_a_member_that_reports_in_another_currency_than_its_price(monkeypatch):
+def test_a_light_member_that_reports_in_another_currency_than_its_price(monkeypatch):
     """A Hong Kong stock priced in HKD that reports in CNY: the snapshot's amounts are in HKD and Yahoo's balance sheet in
     its own currency, and the sheet's are all in CNY."""
-    monkeypatch.setattr(market.damodaran, "load", lambda name: pd.DataFrame())
+    monkeypatch.setattr(light.damodaran, "load", lambda name: pd.DataFrame())
     years = [{"year": 2016 + i, "rev": 100.0 + 10 * i, "ni": 8.0, "core": 8.0, "assets": 200.0} for i in range(10)]
     t = {"fx": {"USD": 1.0, "CNY": 7.0, "HKD": 8.0}, "dam": {"00001": {"industry": "Retail (General)", "country": "China"}},
          "balance": {"00001": {"currency": "USD", "debt": 10.0, "cash": 4.0, "minority": 1.0, "equity": 100.0, "assets": 200.0}},
@@ -316,7 +323,7 @@ def test_a_member_that_reports_in_another_currency_than_its_price(monkeypatch):
     r = {"code": "00001", "name": "x", "price": 10.0, "mcap": 400.0, "revenue_ttm": 200.0, "np_ttm": 16.0, "ebit": 24.8, "by": 0.5,
          "report_currency": "CNY", "currency": "HKD", "e1_year": "2026", "eps_e1": 0.5, "period": "2026-06-30",
          "fy_period": "2025-12-31", "financial": False}
-    f = market.member("hk", r, t, DAY)
+    f = light.member("hk", r, t, DAY)
     v, rate = f["valuation"], 7 / 8  # HKD to CNY
     assert (v["quote_currency"], v["report_currency"]) == ("HKD", "CNY") and v["fx_quote_to_report"] == pytest.approx(rate)
     assert v["market_cap_report"] == pytest.approx(400 * rate) and v["book_common"] == pytest.approx(200 * rate)
@@ -326,45 +333,6 @@ def test_a_member_that_reports_in_another_currency_than_its_price(monkeypatch):
     assert v["price"] == 10.0 and v["shares"] == pytest.approx(40.0)  # a price stays in HKD
     assert f["consensus"]["currency"] == "HKD" and f["consensus"]["revenue_currency"] == "CNY"  # forecasts.py converts them
     assert f["history"][-1]["period"] == "2025-12-31"
-
-
-def test_members_revenue_forecasts_in_one_shape(monkeypatch, tmp_path):
-    rows = [{"YEAR": 2025, "YEAR_MARK": "A", "TOTAL_OPERATE_INCOME": 90.0}, {"YEAR": 2026, "YEAR_MARK": "E", "TOTAL_OPERATE_INCOME": 100.0},
-            {"YEAR": 2027, "YEAR_MARK": "E", "TOTAL_OPERATE_INCOME": 120.0}, {"YEAR": 2028, "YEAR_MARK": "E", "TOTAL_OPERATE_INCOME": None}]
-    row = eastmoney.revenue_row("600001", {"yctj_list": rows})  # the year reported isn't a forecast
-    assert row == {"code": "600001", "rev_year": 2026, "rev_currency": "CNY", "rev_e1": 100.0, "rev_e2": 120.0, "rev_e3": None}
-    assert eastmoney.revenue_row("600002", {"yctj_list": None}) == {"code": "600002"}  # kept, so it isn't asked for every day
-    with pytest.raises(KeyError):  # a page without the panel (changed or blocked): the row saved before stays
-        eastmoney.revenue_row("600001", {"status": -1})
-    path = tmp_path / "t.csv"
-    monkeypatch.setattr(market.eastmoney, "CN_REVENUE", path)
-    assert market.revenue_forecasts("cn") == {}  # not fetched yet
-    pd.DataFrame([row, {"code": "600002"}]).to_csv(path, index=False)
-    assert market.revenue_forecasts("cn") == {"600001": {"years": {"2026": {"revenue": 100.0}, "2027": {"revenue": 120.0}}, "currency": "CNY"}}
-    monkeypatch.setattr(market.yahoo, "US_TREND", tmp_path / "old.csv")
-    pd.DataFrame([{"code": "A", "eps_e2": 1.0}]).to_csv(tmp_path / "old.csv", index=False)
-    assert market.revenue_forecasts("us") == {}  # a table from before stage 39
-
-
-def test_cn_revenue_forecasts_are_read_a_seventh_of_the_stocks_a_day(monkeypatch, tmp_path):
-    asked = []
-
-    class Http:
-        def __init__(self, **kw): ...
-
-        def get(self, url, params):
-            asked.append(params["code"])
-            rows = [{"YEAR": 2026, "YEAR_MARK": "E", "TOTAL_OPERATE_INCOME": 100.0}]
-            return type("R", (), {"json": lambda self: {"yctj_list": rows}})()
-    monkeypatch.setattr(eastmoney, "Http", Http)
-    monkeypatch.setattr(eastmoney, "CN_REVENUE", tmp_path / "cn_revenue.csv.gz")
-    codes = [f"{600000 + i}" for i in range(13)] + ["000001"]
-    for day in range(1, 8):
-        eastmoney.update_revenue(date(2026, 12, day), codes)
-        assert len(asked) == 2 * day  # 14 stocks, 2 a day
-    assert sorted(asked) == sorted([f"SH{c}" for c in codes[:13]] + ["SZ000001"])  # each once in the week
-    t = pd.read_csv(tmp_path / "cn_revenue.csv.gz", dtype={"code": str})
-    assert len(t) == 14 and (t["rev_e1"] == 100.0).all()
 
 
 def test_the_analysts_comparison_is_on_the_ratings_basis():

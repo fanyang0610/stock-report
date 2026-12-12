@@ -185,10 +185,12 @@ def lag(f: dict) -> dict | None:
     return {"year": y, "price_3m": ret, "revision_3m": now / before - 1, "gap": gap} if far else None
 
 
-NOT_RESULTS = re.compile(r"说明会|說明會|董事會|董事会|会议|會議|利润分配|利潤分配|股息|派息|年報|中期報告|延期披露|推迟披露|无法按期|未能按期|延遲|押後")  # an 'earnings'
-# filing that isn't new results: a results meeting's notice, a board meeting's date, a dividend (events.py's earnings
-# patterns are broad), and HK's annual and interim report documents, which follow the period's results announcement
-# (腾讯's 2025 年報 of 04-09 after its 業績公佈 of 03-18; an HK quarterly report, 比亚迪's 季度報告, is the release itself)
+NOT_RESULTS = re.compile(r"说明会|說明會|董事會|董事会|会议|會議|利润分配|利潤分配|股息|派息|年報|中期報告|延期披露|推迟披露|无法按期|未能按期|延遲|押後|"
+                         r"业绩承诺|业绩补偿")
+# An 'earnings' filing that isn't new results: a results meeting's notice, a board meeting's date, a dividend (events.py's
+# earnings patterns are broad), what the seller of a business acquired promised or pays back (业绩承诺, 业绩补偿), and HK's
+# annual and interim report documents, which follow the period's results announcement (腾讯's 2025 年報 of 04-09 after its
+# 業績公佈 of 03-18; an HK quarterly report, 比亚迪's 季度報告, is the release itself)
 
 
 def release(f: dict, filings: list[dict], today: date) -> dict | None:
@@ -276,6 +278,37 @@ def follow(b: dict, price: float, dividend: float, u: dict) -> str:
         return "持有"
     paid = b["target"] + dividend
     return stars(price / paid if paid > 0 else math.inf, u)
+
+
+def verdict(price: float, worth: float, bear: float, bull: float, centre: float, widen: int, block: bool, b: dict,
+            dividend: float, bar: float, late: bool = False) -> dict:
+    """The rating from a company's own figures and its market's (stage 49d: one function for a research report,
+    rating.build, and for the members' table the lists read, market.rated): the value (`worth`) against its group's
+    `centre`, through the table at its level (`widen` steps up); then, in order,
+    - a failed check (`block`) turns 买入 into 持有;
+    - under the alarm a 买入 or 卖出 stands only where the 12-month base case `b` gives the same (follow);
+    - the year's own figures mustn't point the other way: the base case's return, the dividend in, against `bar` (its
+      industry's year, else its group's, else the market's required return), as the horizon is the year held;
+    - a periodic report announced as `late` and not filed: no 买入.
+    `state`: what moved it (blocked, alarm, year; else resolved), `first` the rating before the alarm or the year."""
+    fair, target = worth / centre, b["target"]  # a stock priced like its market comes out at its price
+    u = uncertainty(worth, bear, bull, widen)
+    over = price / fair if fair > 0 else math.inf
+    rating, state, first = stars(over, u), "resolved", None
+    if rating == "买入" and block:
+        rating, state = "持有", "blocked"
+    alarm = extreme(fair / price) or extreme(target / price if target is not None else None)
+    if alarm and rating in ("买入", "卖出") and follow(b, price, dividend, u) != rating:
+        state, first, rating = "alarm", rating, "持有"
+    expected = (target - price + dividend) / price if target is not None else None
+    excess = round(expected - bar, 9) if expected is not None else None  # its industry's median company is its own bar:
+    # a tie, not a year below it by the last digit
+    if excess is not None and (rating == "买入" and excess < 0 or rating == "卖出" and excess > 0):
+        state, first, rating = "year", rating, "持有"
+    held = late and rating == "买入"
+    return {"rating": "持有" if held else rating, "state": state, "first": first, "held": "late" if held else None,
+            "uncertainty": u, "fair_relative": fair, "price_to_fair": over, "alarm": alarm, "expected_return": expected,
+            "excess_return": excess}
 
 
 def base_line(b: dict) -> str:

@@ -7595,6 +7595,155 @@ clearly worse. New China Life stays 买入 (+21.3% against +15.5%). Con Edison's
 (no depreciation for U4); live it is 持有 on its dividend model. Open: Hong Kong's base case keeps the fiscal step
 until a third consensus year is read.
 
+## 49d. Stage 49d: one appraisal for the lists' table and the research report (2026-12-12 and 13)
+Stage 51's check found every Buy finalist it tested 买入 in the members' table and 持有 in its own research report. The
+cause, the design and what it touches are in PLAN.md entry 49d, written before the code; the rules are in "Rating"
+(the members' table) and "Storage". Snapshot of 2026-12-07 at the closes of 2026-12-11. Nothing here is out of sample: no
+rule of valuation was chosen on these figures. Commands:
+
+    uv run python -m stockreport run                                # refreshes the kept inputs, then values the members
+    uv run python -m backtest.bench values --label after49d         # and --heldout; backtest.fresh values --label after49d
+
+### The cause: two sets of inputs
+The table valued a light sheet made of the daily tables; the report a full one. With the report's inputs put into the
+light sheet one group at a time on stage 51's 13 finalists, type, method, value, range, level and base case came out equal
+on 13 of 13, so the rules were already the same and the inputs alone differed: the years' accounts, the analysts' count and
+range, the dividend yield, the earnings flags. Now one function downloads a valuation's inputs (facts.inputs), one composes
+the sheet (facts.build), one values it (rating.read) and one rates it (judge.verdict), for both.
+
+### Agreement, before and after
+Stage 51's finalists and 30 members a market drawn at random (seed 49). After: every report built from its own download in
+a data folder that had none of the refresh's files, so a fault of the refresh would show.
+
+| the table and the report agree on | | rating | type | level |
+|---|---|---|---|---|
+| CN finalists (7) | before -> after | 1 -> 7 | 4 -> 7 | 3 -> 7 |
+| HK finalists (6) | | 3 -> 6 | 3 -> 6 | 4 -> 6 |
+| US finalists (18) | | 9 -> 18 | 17 -> 18 | 9 -> 18 |
+| CN random (30) | | 26 -> 30 | 23 -> 30 | 13 -> 30 |
+| HK random (30) | | 24 -> 30 | 24 -> 30 | 16 -> 30 |
+| US random (30) | | 26 -> 30 | 27 -> 30 | 18 -> 30 |
+
+A sample can't show every case, so the rating step was also run on every member: the report's own code (rating.build) on
+each kept sheet, with no request, against the table's row. All 1,971 agree on
+rating, type, value, level, centre and bar (three US companies have no share count in either; Norfolk Southern, under a
+takeover, is 评级暂停 in both). The first pass found one
+more fault, YPF's, below. That check shares the kept inputs, so it says nothing of the downloads; and the sample above had
+been used to find faults, so it isn't a test any more. Hence a fresh draw on the final code: 30 other members a market
+(seed 50), each report from its own download: the rating and the type agree on 90 of 90, the level on 89, the value within
+1% on all that have one but 中国信达 (01359: 4.60 of the price in the table, 0.55 in its report, 持有 in both). Its cause is
+Yahoo's lost revenue line, next.
+
+**What can still differ**, each by design or by the clock: a HK or CN report announced late or released since the last
+refresh (its filings list is read per report); analysts' figures and prices newer than the kept ones (they are refreshed
+weekly, the report's daily); a share count changed since the snapshot (美的 cancelled 1.9% between this snapshot's day
+and the report's); an A+H issuer's other line outside the snapshot, at its last month-end close in the table. The quality screen no longer differs: it is in the table (`block`).
+
+### Found, not fixed here: Yahoo's revenue line has been empty since 2026-12-08
+Yahoo's fundamentals timeseries sends no TotalRevenue and no DilutedEPS for any company since 2026-12-08 (it also failed
+for the US and Hong Kong on 12-01, for a day): in the live daily tables revenue is there for 98-99% of the companies
+asked on 12-07 and for none asked on 12-08 and 12-09. Two effects, in the live reports since that day, whatever this stage
+does:
+- **No second source for revenue.** 中国信达's kept file is of 12-07 and has Yahoo's revenue, 85% off Eastmoney's, so its
+  latest year's is left out (the cross-check's rule); its report downloaded the file today, without the line, and kept it.
+- **No trailing revenue for US filers of annual 20-F and 40-F reports**, and a few others SEC's file doesn't cover: most of
+  the 39 US companies without a rating below.
+
+Tried on a copy: Yahoo still sends OperatingRevenue, the same figure in 199 of 207 company-years of the 52 companies whose
+kept files have both (Alibaba's is 4% lower, Novo's 2.4 times as high: the two need a rule). With it 10 of 12 of those US
+companies rate (Exxon, HSBC, Novartis, TotalEnergies, Phillips 66, CN Rail, L3Harris, UBS, Sanofi and PulteGroup 持有; Royal
+Bank of Canada and Loews still lack a line). A separate task: it changes the daily screening's source too, and the
+files kept since 12-08 have to be asked for again (one or two requests a company).
+
+### Faults found on the way, each with its own cause
+- **The refresh lost ten US companies' share counts** (Visa, Berkshire, Constellation, Tyson, Ryan, Ares, Hershey, Formula
+  One, Warner Music, Coca-Cola Consolidated): it asked without the line's quote, which tells a multi-class filer's
+  class. Reports reading the kept file would have failed too. The first "after" sample hid it, because its reports reused
+  the refresh's files; hence the clean folder above.
+- **A US line's share count** where it isn't one ordinary share (64 companies): market value over price, from Tencent in a
+  report and from the screening in the table. Against 35 ADRs' true ratios the screening's is a median 0.1% off (mean
+  1.3%), Tencent's 0.7% (2.2%; Toyota, Eni and Diageo about 10%; Ares 27% below the screening's). Both read the
+  screening's. América Móvil's level turned on it (a half-range of 19.9% against 20.1%).
+- **An ADR priced in Hong Kong** was rated in its US size group in the table (NetEase 卖出 against its report's 持有): ten
+  companies. New column `place`.
+- **Hong Kong's statements lost 1-2% of their lines** in every report, others each time: pages sorted by date alone.
+  Sorted by date and item, and every member's statements asked for again: a figure changed in about four of five, and
+  three names moved in or out of 买入 (李宁 02331 and 06031 in, 青岛银行 03866 out).
+- **A company that is its own industry's median** was below its own bar by the last digit (600018): compared to 9
+  decimals.
+- **An earn-out notice read as new results** (业绩承诺, 业绩补偿; 000034): its report dropped the newer forecasts and read
+  0.24 of the price where the table read 0.18.
+- **A forecast in a currency without a rate** (YPF's revenue, in pesos) made its value "not a number": 卖出 in its report,
+  no rating in the table. Not read now; 持有 in both.
+- **Five companies that always fail would have stopped every day's refresh at the same place** (found by the stage's
+  review): the five failures in a row that end a day's refresh weren't recorded, so they came first again. Recorded now,
+  they come last.
+- **The refresh inside the daily build** would have kept launchd's job open on a Mac that slept, and the next day's report
+  would have been missed: it is a process of its own now, until midnight, one at a time (tried on a copy of the live
+  data: it outlives the build, a second one waits, no company is asked twice).
+- **Infinite margins** (03858, 02171) and **an equity tag of 0** (Brookfield Infrastructure, whose report crashed) now read
+  as missing.
+
+### The members' ratings
+| | 买入 | 持有 | 卖出 | 不评级 | 买入 in both |
+|---|---|---|---|---|---|
+| CN (794), before -> after | 21 -> 19 | 724 -> 750 | 18 -> 21 | 31 -> 4 | 7 |
+| HK (388) | 19 -> 10 | 335 -> 351 | 10 -> 16 | 24 -> 11 | 3 |
+| US (789) | 38 -> 35 | 693 -> 661 | 37 -> 45 | 21 -> 48 | 16 |
+
+Of the members that would be 买入, a failed check holds 66 in CN, 31 in HK and 58 in the US, nearly all the quality screen, which the old table
+couldn't compute. **Hong Kong has exactly ten 买入 names, so stage 51's 10 a market has none to spare there.** Not rated: 48 of the
+US's 789; 39 for want of a figure (revenue 24, operating profit 6, a bank's or an insurer's lines 6, a
+share count 3), about 5% of the market's value, most of them for the lost revenue line above and not this stage (the old
+code gives the same reason on the five tried); seven have no revenue yet, one is under investigation and one under a
+takeover.
+
+### The research reports' ratings that moved
+Own values didn't move, but 000034's (above) and América Móvil's count; the centres did, as they are now medians of full
+sheets. On the 121 reports:
+
+| company | value / price | its group's centre | base case + dividend | the bar | rating |
+|---|---|---|---|---|---|
+| 兴业银行 601166 | 4.29 | 2.42 -> 2.48 | +11.3% | 14.2% -> 9.6% | 持有 -> 买入: its year no longer below its industry's |
+| 丽珠集团 000513 | 1.67 | 0.81 -> 0.88 | +28.0% | 18.8% -> 21.2% | 持有 -> 买入: no longer twice its group, out of the alarm |
+| 上港集团 600018 | 1.81 | 0.84 -> 0.99 | +6.0% | 23.2% -> 6.0% | 持有 -> 买入: out of the alarm; it is its industry's median |
+| 国博电子 688375 | 0.42 | 0.81 -> 0.88 | +28.8% | 45.2% -> 33.3% | 卖出 -> 持有: under half its group, so under the alarm |
+| 乐舒适 02698 | 0.63 | 0.79 -> 1.16 | +20.1% | 21.8% -> 23.7% | 持有 -> 卖出: far below its group's new centre |
+| Microsoft | 0.95 | 0.64 -> 0.58 | +22.3% | 22.6% -> 22.3% | 持有 -> 买入: it is its industry's median |
+| América Móvil | 0.70 | 0.57 -> 0.55 | +15.1% | 12.9% -> 13.4% | 持有 -> 买入: the count puts its range at 低 |
+| NetApp | 0.82 | 0.54 -> 0.58 | +15.6% | 14.0% -> 11.5% | 买入 -> 持有: less above its group |
+| Brookfield Infrastructure | | | | | crashed -> 不评级 (no trailing revenue) |
+
+### The older sets
+On the same inputs the new code changes nothing: 282 companies, no rating, state, type, method, level, value or target
+moved (after49d against after49c4). Their frozen members have light data only, so the centres' move was put on them: each
+group's centre and year moved by today's change in that group (the light table against the full one, one snapshot).
+No value, target, type or method moved. Ratings moved on 6 of the bench's 160, 2 of the held-out set's 62 and none of the
+fresh set's 60:
+
+| company (its price on the set's date) | its group's centre | rating |
+|---|---|---|
+| 安集科技 688019 | 0.81 -> 0.89 | 持有 -> 卖出: further below its group |
+| 中国银河 601881 | 1.20 -> 1.25 | 持有 -> 买入: its year no longer below its industry's |
+| 中国神华 601088 | 0.64 -> 0.93 | 买入 -> 持有: priced like its group |
+| TANH | 1.59 -> 2.13 | 持有 -> 卖出: further below its group |
+| 三一重工 06031 | 1.77 -> 1.68 | 持有 -> 买入: further above its group |
+| 新华保险 01336 | 3.19 -> 3.39 | 买入 -> 持有: less above its group |
+| 兴业银行 601166 (held-out) | 2.35 -> 2.41 | 持有 -> 买入: its year no longer below its industry's |
+| Microsoft (held-out) | 0.68 -> 0.61 | 持有 -> 买入: further above its group |
+
+### Cost, and what WeChat waits for
+- The first download: CN 796 companies in 2 h 25 min (7,847 requests), HK 439 in 1 h 45 min (5,039), US 789 in 4 h 7 min
+  (6,627): 8.3 hours once, one market after another. Then weekly or on a new filing: 5.9, 3.8 and 12.7 s a company,
+  40-45 minutes a day, about 690 Yahoo requests on the 3,200 the build made already. Valuing the members takes no
+  request: CN 3 min, HK 1.5, US 3.
+- The first day was rehearsed on a copy of the live data (the old tables, no inputs kept): nine reports in the three
+  markets came out, reading the old table's centres, and BP was refused as before.
+- It starts after the morning's report is written, and its lock is its own. With three downloads running the keyword's text was
+  ready in 1.0 s and its PDF in 2.0 s (without DeepSeek's review, at most 20 s more). 13,138 writes by two processes, 70
+  killed, beside 52,383 reads: every file whole.
+- data/ takes 1.2 GB and reports/ 168 MB with every company kept, of the 2 GB allowed.
+
 ## 50. Stage 50: the score's measures: sectors, balance sheets, tax, cyclicals (2026-12-09; backtest/measures.py, stockreport/cycle.py)
 
 Each change alone, in the entry's order, each against the one before it: on the history (the month-end frames, the

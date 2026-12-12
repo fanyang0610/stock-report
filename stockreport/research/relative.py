@@ -280,20 +280,9 @@ def implied(f: dict, today: date, near: float | None = None) -> dict:
 @lru_cache(maxsize=6)
 def ahead(market: str, today: date) -> pd.Series:
     """Each member's revenue over the next 12 months in the quote currency, from its fact sheet's consensus as the
-    company's own is (forecasts.consensus_years)."""
-    s = members(market, today).reset_index()
-    source, out = markets.tables(market, today, s), {}
-    for r in s.to_dict("records"):
-        if not source["revenue"].get(r["code"]):
-            continue
-        try:
-            f = markets.member(market, r, source, today)
-            v = f["valuation"]
-            got = forecasts.consensus_years(f, {"currency": v["report_currency"], "shares": v["shares"]}, today)["ntm_revenue"]
-            out[r["code"]] = got / v["fx_quote_to_report"] if got else math.nan
-        except (TypeError, KeyError, ValueError):  # a member whose figures don't fit has none, as in market.values
-            continue
-    return pd.Series(out, dtype=float)
+    company's own is (forecasts.consensus_years), in the members' table."""
+    t = markets.values(market, today)  # (none in a table saved before stage 49d)
+    return t.set_index("code")["ntm_revenue"].dropna().astype(float) if "ntm_revenue" in t else pd.Series(dtype=float)
 
 
 def closest(g: pd.DataFrame, me: dict, n: int = peers.CLOSEST) -> pd.DataFrame:

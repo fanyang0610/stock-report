@@ -13,9 +13,17 @@ log = logging.getLogger(__name__)
 
 
 def size_of(path: Path) -> int:
+    """The bytes under `path`. A file that goes while it is counted (a temporary one of the members' refresh, which runs
+    for an hour after each morning's report) counts as none: the keyword reply counts too."""
     if path.is_file():
         return path.stat().st_size
-    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file()) if path.exists() else 0
+    total = 0
+    for p in path.rglob("*") if path.exists() else ():
+        try:
+            total += p.stat().st_size if p.is_file() else 0
+        except FileNotFoundError:
+            pass
+    return total
 
 
 def month_ends(today: date) -> set[Path]:
@@ -37,7 +45,7 @@ def expired(today: date) -> list[Path]:
         out += [p for p in sorted(folder.glob("????-??-??*")) if p.name[:10] < cutoff and p not in kept]
     cutoff = (today - timedelta(days=keep["research"])).isoformat()
     for stock in sorted((DATA / "research").glob("[a-z][a-z]/*")):  # by its newest file: the last time it was built
-        newest = max((f.stat().st_mtime for f in stock.iterdir()), default=0)
+        newest = max((f.stat().st_mtime for f in stock.iterdir() if f.suffix != ".tmp"), default=0)  # (one being written may go)
         if stock.is_dir() and date.fromtimestamp(newest).isoformat() < cutoff:
             out.append(stock)
     return out

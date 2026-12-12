@@ -20,7 +20,7 @@ from datetime import date
 
 import numpy as np
 
-from stockreport import review
+from stockreport import research, review
 from stockreport.signals import MIN_ANALYSTS
 from stockreport.fetch import yahoo
 from stockreport.research import combine, comparables, dcf, fade, folder, forecasts, growth, judge, load, oneoff, peers, relative, save, sheet, stamp, texts, value
@@ -342,11 +342,14 @@ def other_lines(f: dict, today: date):
         if o["market"] not in ("cn", "hk"):
             continue
         try:
+            if research.KEPT.get():  # the market's members are being valued: composed from its kept tables too
+                yield o, markets.member(o["market"], o["code"], today)
+                continue
             path = folder(o["market"], fact_sheet.normal(o["market"], o["code"])) / "facts.json"
             yield o, load(path) if path.exists() and load(path)["built"][:10] == today.isoformat() else \
                 fact_sheet.build(o["market"], o["code"], today)
         except Exception as e:
-            log.warning("%s: its %s line %s couldn't be read: %s", f["code"], o["market"].upper(), o["code"], e)
+            log.log(research.level(), "%s: its %s line %s couldn't be read: %s", f["code"], o["market"].upper(), o["code"], e)
 
 
 def shared_peers(f: dict, today: date) -> dict:
@@ -443,8 +446,7 @@ def setup(f: dict, today: date) -> tuple[dict, str, str, dict]:
 
 def appraise(f: dict, k: dict, kind: str, cons: dict, today: date, found: dict, main: str) -> dict:
     """The intrinsic value today and its range: the main method with one input moved at a time, combined as independent
-    effects (judge.scenarios). One function for a researched company (build) and a market member (market.value_member),
-    so a list card and a research report built from the same sheet on the same day show the same numbers."""
+    effects (judge.scenarios)."""
     iv = found[main]["value"]
     def at(e: float = 1.0, s: int = 0, **scenario) -> float:  # a case it can't value: the base (a value of 0 stands)
         x = methods(f, k | scenario, kind, cons, today, e, s, only={main}).get(main) or {}
@@ -483,6 +485,28 @@ def disputed(kind: str, main: str, need: dict, ours: dict) -> dict:
     return {"assumption": key, "words": DISPUTE[key], "ours": ours}
 
 
+def read(f: dict, today: date, only: set | None = None) -> dict:
+    """All a fact sheet says before any market: its one-offs restated (stage 48), the inputs, type and consensus, its
+    methods (or `only` these), the main one's value and range, the 12-month base case and the skills' checks. One
+    function for a researched company (build) and for every member of its market (market.value_member), so the lists and
+    a research report read one company one way (stage 49d)."""
+    f = oneoff.restate(f)  # a trailing year above the year's forecast, investigated
+    (k, kind, why, cons), v = setup(f, today), f["valuation"]
+    near = combine.loss_share(value.priced_in(f), v["ttm"].get("ni"), v["ttm"].get("revenue"), kind)  # how far a loss-
+    # maker: no step at 0
+    status, reason = flags(f) if kind != "pre_revenue" else ("不评级", why)
+    found = {} if status == "不评级" else methods(f, k, kind, cons, today, only=only)
+    order, fcfe_payout = judge.main_order(f, kind)  # an income stock paying far from its FCFE: the FCFE model
+    main = next((m for m in order if m in ABSOLUTE and m in found and np.isfinite(found[m]["value"])), None)  # the
+    # intrinsic value's method; one whose figures gave no number has no value to rate (it read as 卖出)
+    out = {"f": f, "k": k, "kind": kind, "why": why, "cons": cons, "near": near, "status": status, "reason": reason,
+           "found": found, "fcfe_payout": fcfe_payout, "main": main, "dividend": value.next_dividend(f, k, cons)}
+    if main:
+        out |= {"appraisal": appraise(f, k, kind, cons, today, found, main), "acts": judge.checks(f, kind),
+                "base": judge.base(kind, v["price"], v, cons, out["dividend"])}
+    return out
+
+
 def build(market: str, code: str, today: date | None = None) -> dict:
     from stockreport.research import facts as fact_sheet
     today = today or date.today()
@@ -490,15 +514,13 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     f = load(path) if path.exists() else None
     if not f or f["built"][:10] != today.isoformat() or (f.get("quote") or {}).get("problem"):  # a price problem: try again
         f = fact_sheet.build(market, code, today)
-    f = oneoff.restate(f)  # stage 48: a trailing year above the year's forecast, investigated
-    (k, kind, why, cons), v = setup(f, today), f["valuation"]
+    x = read(f, today)
+    f, k, kind, why, cons, near, found, main = (x[key] for key in ("f", "k", "kind", "why", "cons", "near", "found", "main"))
+    v, status, reason = f["valuation"], x["status"], x["reason"]
     priced, (fin, home) = value.priced_in(f), value.group_of(f)
-    near = combine.loss_share(priced, v["ttm"].get("ni"), v["ttm"].get("revenue"), kind)  # how far a loss-maker: no step at 0
-    group = relative.group_of(f, today)  # its error group: its size in its form, or near a loss the loss group
-    group = "loss" if group == "loss" or near >= 0.5 else combine.size(group)
+    group = markets.place(f, today, near)  # its error group: its size in its form, or near a loss the loss group
     k["groups"] = {key: (markets.worth(priced, today, key == "financial", home) or {}).get("centre")  # the forms' centres:
                    for key in ("financial", "other")}  # page 1 says the gap between them
-    status, reason = flags(f) if kind != "pre_revenue" else ("不评级", why)
     filings = folder(market, f["code"]) / "filings.json"
     filings = load(filings) if filings.exists() else []
     out = {"code": f["code"], "market": market, "name": f["name"], "built": stamp(), "price": v["price"],
@@ -508,33 +530,26 @@ def build(market: str, code: str, today: date | None = None) -> dict:
            "forecast_year": judge.forecast_year(f, cons),  # the year the record scores against its filing
            "cash_flows": {key: v["ttm"].get(key) for key in ("ocf", "capex", "da")},  # the trailing year's: profit to cash
            "one_off": f.get("one_off")}
-    found = {} if status == "不评级" else methods(f, k, kind, cons, today)
     turning = (k.get("cycle_share") or 0.0) if kind == "cyclical" else 0.0
     if turning and found:  # a cyclical turning into a growth company: its operating multiples beside its value too
         found |= methods(f, k, "ordinary", cons, today, only={"pe_own", "pe_peers", "evs_peers"})
-    order, fcfe_payout = judge.main_order(f, kind)  # an income stock paying far from its FCFE: the FCFE model
-    main = next((m for m in order if m in ABSOLUTE and m in found), None)  # the intrinsic value's method
     # its group's centre (stage 49): members valued by the same method, in its market, home and error group
     k["market"] = markets.worth(priced, today, fin, home, group, main) if main else None
-    price, dividend = v["price"], value.next_dividend(f, k, cons)
+    price, dividend = v["price"], x["dividend"]
     reg = regression(f, today, 1 + k["cost_equity"] - dividend / price, near) if not status else {}
     ratio = (k["market"] or {}).get("centre")  # its market's centre: the value-weighted median value over price
     if status or main is None or not ratio:  # 不评级: what can't be valued at all, or no market to set it against
         why = reason or ("没有一种折现方法算得出内在价值" if main is None else "同一套规则下大盘的估值没有算出（缺少当天的市场数据），无法对照")
         return finish(out | {"rating": status or "不评级", "reason": why, "methods": found, "regression": reg})
-    a = appraise(f, k, kind, cons, today, found, main)
-    iv, bear, bull = a["value"], a["bear"], a["bull"]
-    fair = iv / ratio  # the value against its market: a stock priced like its market comes out at its price
-    acts = judge.checks(f, kind)
-    widened = [x["check"] for x in acts["widen"]] + (["group"] if combine.failed(priced, main, group) else [])
-    u = judge.uncertainty(iv, bear, bull, len(widened))
-    over = price / fair if fair > 0 else float("inf")
-    rating, state, first = judge.stars(over, u), "resolved", None
-    if rating == "买入" and acts["block"]:
-        state, rating = "blocked", "持有"
-    b = judge.base(kind, price, v, cons, dividend)
-    target = b["target"]
-    expected = (target - price + dividend) / price if target is not None else None
+    a, b, acts = x["appraisal"], x["base"], x["acts"]
+    iv, bear, bull, target = a["value"], a["bear"], a["bull"], b["target"]
+    widened = [w["check"] for w in acts["widen"]] + (["group"] if combine.failed(priced, main, group) else [])
+    basis, bar = next((name, y) for name, y in (("industry", markets.industry_year(priced, today, (f.get("damodaran") or {}).get("industry"))),
+                                         ("group", k["market"].get("year")), ("market", k["market_return"])) if y is not None)
+    # its industry's year (stage 49c), else its group's (49b): the consensus's shared optimism and outlook cancel;
+    # else the market's required return
+    vd = judge.verdict(price, iv, bear, bull, ratio, len(widened), bool(acts["block"]), b, dividend, bar, bool(out["late"]))
+    fair, over, u, rating = vd["fair_relative"], vd["price_to_fair"], vd["uncertainty"], vd["rating"]
     # the multiples beside the value (stage 49 (a)): computed, shown, averaged into nothing
     revenue = v["ttm"].get("revenue") or 0.0
     margin = k["ebit"] / revenue if k.get("ebit") is not None and revenue > 0 else None
@@ -566,23 +581,11 @@ def build(market: str, code: str, today: date | None = None) -> dict:
              "range": {"ok": u["level_scenarios"] in ("low", "medium", "high"), "level": u["level_scenarios"]},
              "agreement": {"ok": agree, "voice": vo["value"] if vo else None}}
     alarm = None
-    if judge.extreme(fair / price) or judge.extreme(target / price if target is not None else None):
+    if vd["alarm"]:
         alarm = {"value_over_price": fair / price, "target_over_price": target / price if target is not None else None, "street": street}
         log.warning("%s ALARM value against its market %.2fx the price; %s", code, fair / price, judge.base_line(b))
-        if rating in ("买入", "卖出") and judge.follow(b, price, dividend, u) != rating:  # a gap a year's prices nearly
-            state, first, rating = "alarm", rating, "持有"  # never close: the year's own figures have to agree
-    basis, bar = next((name, y) for name, y in (("industry", markets.industry_year(priced, today, (f.get("damodaran") or {}).get("industry"))),
-                                         ("group", k["market"].get("year")), ("market", k["market_return"])) if y is not None)
-    # its industry's year (stage 49c), else its group's (49b): the consensus's shared optimism and outlook cancel;
-    # else the market's required return
-    excess = expected - bar if expected is not None else None
-    if excess is not None and (rating == "买入" and excess < 0 or rating == "卖出" and excess > 0):  # the horizon is the
-        state, first, rating = "year", rating, "持有"  # year held (entry 49 (c)): its own figures mustn't point the other way
     fails = sum(not x["ok"] for x in items.values())
     confidence = "低" if fails >= 2 or alarm or out["late"] else "高" if fails == 0 else "中"
-    before = rating
-    if out["late"]:  # the report that would confirm the figures isn't filed: no 买入
-        rating = "持有" if rating == "买入" else rating
     sections = None
     if judge.exposed(f):  # China-based and listed abroad: the annual report says whether it runs through a VIE
         try:
@@ -596,13 +599,13 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     if seen["implied"] and street:
         seen["implied"] = reverse(f, k, kind, cons, found, street / (1 + k["cost_equity"] - dividend / price), margin=True)
     out |= {"main": main, "methods": found, "rows": rows, "group": group, "margin": margin, "regression": reg,
-            "fcfe_payout": fcfe_payout, "acts": acts, "scenarios": a["cases"], "widened": widened,
-            "rating": rating, "state": state, "first": first, "held": "late" if rating != before else None, "confidence": confidence,
+            "fcfe_payout": x["fcfe_payout"], "acts": acts, "scenarios": a["cases"], "widened": widened,
+            "rating": rating, "state": vd["state"], "first": vd["first"], "held": vd["held"], "confidence": confidence,
             "confidence_items": items, "uncertainty": u, "alarm": alarm, "dispute": dispute, "voice": vo,
             "fair_value": iv, "fair_relative": fair, "bear": bear, "bull": bull, "price_to_fair": over,
             "fair_excess": fair / price - 1, "market_view": {"company": iv / price, "market": ratio, "method": main},
-            "target": target, "base": b, "expected_return": expected,
-            "excess_return": excess, "year_bar": bar, "year_basis": basis,
+            "target": target, "base": b, "expected_return": vd["expected_return"],
+            "excess_return": vd["excess_return"], "year_bar": bar, "year_basis": basis,
             "market_return": k["market_return"], "dividend_next": dividend, "reverse": rev, "sensitivity": sensitivity(f, k, found),
             "tail": judge.tail(f, sections, fair, price, u, rating),
             "forecast_lag": judge.lag(f),  # the price far from where the consensus moved: page 1 says the implied

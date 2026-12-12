@@ -117,7 +117,10 @@ flowchart LR
 
 - **Daily build.** At 06:30 a launchd job fetches each market's data, scores every stock, builds the lists, gathers
   the sources the review will read, and renders an unreviewed PDF. A few minutes on weekdays, ~30 minutes on Sundays
-  when fundamentals refresh.
+  when fundamentals refresh. After the report is written it starts a background process that refreshes what a research
+  report's valuation reads, for every company (each weekly, sooner when it reports: 40-45 minutes a day, about 8 hours
+  the first time), and values the whole market the way a research report does, so the lists and the reports agree. No
+  reply waits for it.
 - **Keyword reply.** The listener polls the WeChat bot. On the keyword it runs the results review (cached, about 10
   seconds), re-renders the PDF and sends it.
 - **Any other message** goes to the router: exact codes and full names are matched without AI; otherwise DeepSeek
@@ -320,6 +323,7 @@ stockreport/            the app
   baskets.py            each rating's basket, broad group and interval (shared by the history run and track)
   deliver.py            WeChat sending; listener.py answers messages
   research/             single-stock research: data and fact sheet, valuation (value.py, dcf.py, fade.py, market.py),
+                        every company's inputs kept for it (keep.py),
                         rating (rating.py, judge.py), words (words.py, texts.py), report, router, background queue
   track.py, history.py  scorecard and multi-year tables; crosscheck.py second-source checks; cleanup.py retention
 bridge/wechat.mjs       Node helper for the WeChat bot

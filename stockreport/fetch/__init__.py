@@ -3,6 +3,7 @@
 import gzip
 import json
 import logging
+import os
 import random
 import threading
 import time
@@ -86,26 +87,22 @@ def each(make_http, fn, items: list, workers: int):
 
 
 def upsert_each(path: Path, make_http, fn, todo: list, today: date, workers: int, label: str,
-                history: Path | None = None, statements: Path | None = None) -> None:
+                history: Path | None = None) -> None:
     """Rows from fn(http, item) for every item, stamped `fetched` = today and upserted into the
     per-stock table every 100 items, so an interrupted fetch keeps what it got. With `history`, fn
-    returns (row, yearly rows) or (row, yearly rows, full statement rows): the yearly rows go to that table and the
-    statements' to `statements` first, each replacing the company's earlier rows (a year no longer reported on the company's basis would otherwise
-    stay)."""
-    rows, years, full = [], [], []
+    returns (row, yearly rows): the yearly rows go to that table first, replacing the company's earlier ones (a year no
+    longer reported on the company's basis would otherwise stay)."""
+    rows, years = [], []
     for i, got in enumerate(each(make_http, fn, todo, workers), 1):
-        row, more, *sheets = got if history and got else (got, [])
+        row, more = got if history and got else (got, [])
         if row:
             rows.append(row | {"fetched": today.isoformat()})
             years += [r | {"fetched": today.isoformat()} for r in more]
-            full += [r | {"fetched": today.isoformat()} for r in (sheets[0] if sheets else [])]
         if rows and (i % 100 == 0 or i == len(todo)):
             if years:
                 merge(history, pd.DataFrame(years), ["code", "fy_end"], whole="code")
-            if full and statements:
-                merge(statements, pd.DataFrame(full), ["code", "period"], whole="code")
             merge(path, pd.DataFrame(rows), ["code"])
-            rows, years, full = [], [], []
+            rows, years = [], []
             log.info("%s: %d of %d", label, i, len(todo))
 
 
@@ -146,9 +143,10 @@ def stale(path: Path, codes: list[str], today: date, days: int | None = None, sp
 
 
 def write(df: pd.DataFrame, path: Path) -> None:
-    """Gzipped CSV, written atomically."""
+    """Gzipped CSV, written atomically, under a name of its own: the daily refresh of the members' inputs and a research
+    report may write one company's table at the same time."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
     df.to_csv(tmp, index=False, compression="gzip")
     tmp.replace(path)
 
@@ -206,7 +204,6 @@ def steps(market: str, today: date) -> list:
                 ("CSI 300 float factors", index.update),
                 ("Yahoo fundamentals", lambda: yahoo.update_gaps(today, [c for c in eastmoney.cn_largest() if c[0] in "036"], "cn")),
                 ("R&D shares", lambda: rd.update("cn", today)),
-                ("revenue forecasts", lambda: eastmoney.update_revenue(today, [c for c in eastmoney.cn_largest() if c[0] in "036"])),
                 ("consensus snapshot", lambda: snapshot(DATA / "fundamentals" / "cn_consensus.csv.gz", "cn", today))]
     if market == "us":
         from stockreport.fetch import frames, fred, nasdaq, rd, sec, tencent, yahoo

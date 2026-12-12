@@ -235,7 +235,7 @@ def own_multiples(monthly: pd.DataFrame, a: pd.DataFrame, quote: str, report: st
         fx = yahoo.load_fx()
         rate = rate.fillna(fx.get(report, np.nan) / fx.get(quote, np.nan))
     cap = df["close"] * df["shares"] * rate
-    return pd.DataFrame({"month": df["month"], "pe": cap / df["ni"].where(df["ni"] > 0), "pb": cap / df["equity"],
+    return pd.DataFrame({"month": df["month"], "pe": cap / df["ni"].where(df["ni"] > 0), "pb": cap / df["equity"].where(df["equity"] != 0),
                          "ps": cap / df["revenue"]})
 
 
