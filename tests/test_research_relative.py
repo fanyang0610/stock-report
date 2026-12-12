@@ -318,13 +318,12 @@ def test_a_fifth_of_growth_is_its_place_among_the_members(members):
 
 
 def test_the_members_sales_ahead_are_their_own_consensus_in_the_quote_currency(members, monkeypatch):
-    members["hk"] = market(3).rename_axis("code")
-    monkeypatch.setattr(relative.markets, "tables", lambda m, today, s: {"revenue": {"C0": {"years": {}}, "C1": {"years": {}}}})
-    monkeypatch.setattr(relative.markets, "member", lambda m, r, source, today:
-                        None if r["code"] == "C1" else {"valuation": {"report_currency": "CNY", "shares": 1.0, "fx_quote_to_report": 0.9}})
-    monkeypatch.setattr(relative.forecasts, "consensus_years", lambda f, k, today: {"ntm_revenue": 90.0})
+    monkeypatch.setattr(relative.markets, "values", lambda m, today: pd.DataFrame({"code": ["C0", "C1"], "ntm_revenue": [100.0, None]}))
     relative.ahead.cache_clear()
-    assert relative.ahead("hk", TODAY).to_dict() == pytest.approx({"C0": 100.0})  # C1 can't be built, C2 has no forecast
+    assert relative.ahead("hk", TODAY).to_dict() == {"C0": 100.0}  # C1 has no forecast
+    relative.ahead.cache_clear()
+    monkeypatch.setattr(relative.markets, "values", lambda m, today: pd.DataFrame({"code": ["C0"]}))  # saved before stage 49d
+    assert relative.ahead("hk", TODAY).empty
     relative.ahead.cache_clear()
 
 

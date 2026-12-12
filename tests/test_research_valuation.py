@@ -670,6 +670,8 @@ def test_revenue_consensus_from_the_eps_brokers_and_stale_estimates_rejected(mon
     assert rejected == [{"year": "2026", "source": "Eastmoney", "revenue": 3.0e9, "reported": 3.29e9}]
     june = {"progress": {"period": "2026-03-31", "months": 9, "revenue": 5.0}}
     assert forecasts.progress_year(june, 6)[0] == "2026" and forecasts.progress_year({}, 6) is None  # a June year's
+    pesos = {"consensus": {"currency": "USD", "yahoo_years": {"2026": {"revenue": 3.7e13}}, "revenue_currency": "ARS"}}
+    assert forecasts.revenue_years(pesos, {"currency": "CNY"}, 12) == ({}, {}, [])  # no rate (YPF, stage 49d): no forecast
 
 
 def test_a_young_company_takes_its_industrys_sales_to_capital():

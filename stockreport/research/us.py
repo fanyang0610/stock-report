@@ -131,7 +131,7 @@ def with_securities(st: pd.DataFrame, second: pd.DataFrame | None, large: float)
     cross-check's large gap: a line missing, not a difference of definition) takes the second source's, said."""
     if second is None or not len(second) or "cash" not in second or "securities" not in st:
         return st, []
-    st, years = st.copy(), []
+    st, years = st.astype({"cash": float}), []
     ends = pd.to_datetime(second["period"])
     for i, row in st[(st["months"] == 12) & st["securities"].isna() & st["cash"].notna()].iterrows():
         near = second[((ends - pd.Timestamp(row["period"])).abs() <= pd.Timedelta(days=10)) & second["cash"].notna()]

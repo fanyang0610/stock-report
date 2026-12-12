@@ -5,7 +5,6 @@ same way before and after each later change (stages 37-41) and decides nothing b
   uv run python -m backtest.bench facts [--max N]     # their fact sheets, built once and frozen (network, paced, resumable)
   uv run python -m backtest.bench values [--label L]  # today's values on the development companies (frozen inputs)
   uv run python -m backtest.bench inputs37 [--market M] [--part i/n]  # stage 37's inputs added once beside the frozen fact sheets
-  uv run python -m backtest.bench inputs39 [--market cn]  # stage 39's, once: the US members' statements, CN's revenue forecasts
   uv run python -m backtest.bench past [--label L]    # the yearly past tests on development companies and years
 Stage 42 adds --heldout to `values` and `past`, once. No other run reads the held-out companies or years.
 """
@@ -246,52 +245,6 @@ def inputs37(market: str | None = None, part: str = "0/1") -> None:
             print(m, code, x.get("since"), len(x.get("brokers") or []), (x.get("progress") or {}).get("months"), flush=True)
 
 
-def inputs39_cn() -> None:
-    """Stage 39's other input: the revenue forecasts the daily build now keeps for CN (eastmoney.CN_REVENUE), of the
-    frozen snapshot's non-financial members. One request a stock, one after another, stopping at a refusal; resumable."""
-    from stockreport.fetch import Http, eastmoney, merge
-    from stockreport.research import cn  # noqa: F401  (eastmoney.revenue_row imports it late)
-    guard()
-    out = FROZEN / "fundamentals" / "cn_revenue.csv.gz"
-    snap = pd.read_csv(FROZEN / "snapshots" / FREEZE / "cn.csv.gz", dtype={"code": str})
-    done = set(pd.read_csv(out, dtype={"code": str}, usecols=["code"])["code"]) if out.exists() else set()
-    todo = [c for c, fin in zip(snap["code"], snap["financial"].astype(bool)) if not fin and c not in done and c[0] in "036"]
-    http, rows, none = Http(min_interval=1.2, headers={"Referer": "https://emweb.securities.eastmoney.com/"}), [], 0
-    for i, code in enumerate(todo, 1):
-        row = eastmoney.revenue_row(code, http.get(eastmoney.F10, params={"code": ("SH" if code[0] in "69" else "SZ") + code}).json())
-        rows.append(row | {"fetched": FREEZE})
-        none += "rev_year" not in row
-        if i % 50 == 0 or i == len(todo):
-            merge(out, pd.DataFrame(rows), ["code"])
-            rows = []
-            print(f"{i} of {len(todo)}; without revenue forecasts: {none}", flush=True)
-
-
-def inputs39() -> None:
-    """Stage 39's input, added once beside the frozen ones: the statements the weekly SEC step now keeps for valuing the
-    market's members (sec.STATEMENTS), of the frozen snapshot's US non-financial members. One request a company (its
-    companyfacts, parsed and not kept), one after another, stopping at a refusal; resumable."""
-    from stockreport.fetch import merge, sec
-    from stockreport.research import sheet, us  # noqa: F401  (sec.statements imports it late: loaded before any request)
-    guard()
-    out, today = FROZEN / "fundamentals" / "us_statements.csv.gz", date.fromisoformat(FREEZE)
-    snap = pd.read_csv(FROZEN / "snapshots" / FREEZE / "us.csv.gz", dtype={"code": str})
-    cik = pd.read_csv(FROZEN / "fundamentals" / "us_cik.csv.gz", dtype={"code": str}).drop_duplicates("code").set_index("code")["cik"]
-    done = set(pd.read_csv(out, dtype={"code": str}, usecols=["code"])["code"]) if out.exists() else set()
-    todo = [c for c, fin in zip(snap["code"], snap["financial"].astype(bool)) if not fin and c in cik.index and c not in done]
-    http, rows, none = sec.make_http(), [], []
-    for i, code in enumerate(todo, 1):
-        got = sec.facts(http, (code, int(cik[code]), today))[2]
-        rows += [r | {"fetched": today.isoformat()} for r in got]
-        none += [] if got else [code]
-        if rows and (i % 25 == 0 or i == len(todo)):
-            merge(out, pd.DataFrame(rows), ["code", "period"], whole="code")
-            rows = []
-            print(f"{i} of {len(todo)}; without statements: {len(none)}", flush=True)
-        time.sleep(0.5)
-    print("no statements:", " ".join(none) or "none")
-
-
 def upgraded(path) -> dict:
     """A frozen fact sheet with stage 37's inputs (inputs37), stage 47's (each EPS year's number of estimates, from
     the frozen consensus.json), stage 49b's (an ADR's industry from its home line) and stage 49c's (a US utility's
@@ -421,9 +374,11 @@ MEMBERS = {"shift": 0.0}  # what value.rate adds to every yield now; with each m
 def market_members() -> None:
     """Each market's members valued by today's code from the frozen tables, once for each shift of the yields (a minute
     or two a market): never read from a saved file nor saved."""
+    from backtest import light
     from stockreport.research import market as markets
     from stockreport.research import sheet
     markets.SAVED, plain = None, markets.values.__wrapped__
+    light.frozen()
 
     def values(m: str, today):
         snap = sheet.snapshot(m, today)
@@ -434,7 +389,7 @@ def market_members() -> None:
     markets.values = values
 
 
-HOOKS = {"rating": ["build", "finish", "methods", "load", "save", "texts"], "value": ["rate"], "market": ["values", "worth", "SAVED"],
+HOOKS = {"rating": ["build", "finish", "methods", "load", "save", "texts"], "value": ["rate"], "market": ["values", "worth", "SAVED", "member"],
          "facts": ["build", "normal"]}  # what value_one patches or calls: a later stage that renames one fails here
 
 
@@ -822,8 +777,6 @@ def main(argv: list[str]) -> None:
         facts(int(opt("--max")) if opt("--max") else None, flag("--retry"), opt("--market"), opt("--part", "0/1"), flag("--others"))
     elif cmd == "inputs37":
         inputs37(opt("--market"), opt("--part", "0/1"))
-    elif cmd == "inputs39":
-        (inputs39_cn if opt("--market") == "cn" else inputs39)()
     elif cmd == "values":
         values(flag("--heldout"), opt("--label", "before"))
     elif cmd == "values-child":

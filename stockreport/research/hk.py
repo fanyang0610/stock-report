@@ -78,7 +78,8 @@ def statements(code: str, currency: str) -> pd.DataFrame:
     rows = []
     for part in ("INCOME", "BALANCE", "CASHFLOW"):
         rows += datacenter(f"RPT_HKF10_FN_{part}_PC", sec, "REPORT_DATE,DATE_TYPE_CODE,STD_ITEM_NAME,AMOUNT",
-                           sort="REPORT_DATE", sort_type="-1", page_size=500, max_pages=20)
+                           sort="REPORT_DATE,STD_ITEM_CODE", sort_type="-1,1", page_size=500, max_pages=20)  # by date
+    # alone a page's edge fell inside a date, in another order each call: 1-2% of the lines twice, as many missing
     if not rows:
         return pd.DataFrame(columns=STATEMENT)
     main = datacenter("RPT_HKF10_FN_MAININDICATOR", f'(SECUCODE="{code}.HK")', "REPORT_DATE,ISSUED_COMMON_SHARES,"

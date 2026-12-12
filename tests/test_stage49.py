@@ -7,9 +7,10 @@ import re
 from datetime import date
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
-from stockreport.research import charts, combine, compare, judge, market, oneoff, rating, value
+from stockreport.research import charts, combine, compare, judge, market, rating, value
 
 DAY = date(2026, 11, 30)
 HOME = Path(__file__).parent / "data/research_report/600519"
@@ -48,20 +49,20 @@ def build(monkeypatch, tmp_path):
     monkeypatch.setattr(rating, "setup", lambda f, today: (dict(k), world.get("kind", "ordinary"), "why", dict(cons)))
     monkeypatch.setattr(rating, "methods", methods)
     monkeypatch.setattr(rating, "reverse", reverse)
-    def worth(m, today, fin=None, home=None, group=None, main=None):
+    def worth(m, today, fin=None, home=None, group=None, main=None, t=None):
         world.setdefault("asked", []).append((group, main))
         return None if world["centre"] is None else {"centre": world["centre"], "ratio": world["centre"], "valued": 600,
                                                      "snapshot": "2026-11-30", "financial": fin, "china": home, "group": group,
                                                      "main": main}
     monkeypatch.setattr(rating.markets, "worth", worth)
-    monkeypatch.setattr(rating.markets, "industry_year", lambda *a: world.get("industry_year"))  # stage 49c
+    monkeypatch.setattr(rating.markets, "industry_year", lambda *a, **kw: world.get("industry_year"))  # stage 49c
     monkeypatch.setattr(rating.comparables, "needs", lambda *a: [])
     monkeypatch.setattr(rating.growth, "books", lambda m: {"base": 0.04, "half": None})
     monkeypatch.setattr(rating.value, "next_dividend", lambda f, k, cons: 50.0)
     for name, got in {"implied": 0.07, "sensitivity": {}, "base_rates": {}}.items():
         monkeypatch.setattr(rating, name, lambda *a, got=got: got)
     monkeypatch.setattr(rating, "finish", lambda out: out)
-    monkeypatch.setattr(rating.relative, "group_of", lambda f, today: world.get("group", "1-10"))
+    monkeypatch.setattr(rating.markets, "place", lambda f, today, near: "loss" if near >= 0.5 else world.get("group", "1-50"))
     monkeypatch.setattr(rating.relative, "implied", lambda f, today, near=None: {"value": world["multiples"], "low": None, "high": None})
     monkeypatch.setattr(rating.judge, "checks", lambda f, kind: world.get("checks", {"block": [], "widen": []}))
     monkeypatch.setattr(rating.judge, "late", lambda f, filings, today: world.get("late"))
@@ -212,18 +213,34 @@ def test_not_rated_only_where_nothing_can_be_valued(build):
 
 
 def test_a_list_card_shows_the_research_reports_numbers(build):
-    """market.value_member (what stage 51's lists read) and rating.build on the same sheet and day: one set of figures."""
+    """market.value_member (what the lists read) and rating.build on the same sheet and day: one set of figures."""
     v = build()
-    member = market.value_member(oneoff.restate(SHEET), DAY)
+    member = market.value_member(SHEET, DAY)
     assert member["main"] == v["main"] and member["type"] == v["type"]
     assert member["ratio"] == pytest.approx(v["fair_value"] / PRICE)
     assert (member["bear"], member["bull"]) == (pytest.approx(v["bear"] / PRICE), pytest.approx(v["bull"] / PRICE))
     assert member["target"] == pytest.approx(v["target"] / PRICE) and member["dividend"] == pytest.approx(50.0 / PRICE)
-    # the rating from the card's figures and its market's centre is the report's (the level's widening aside)
-    u = judge.uncertainty(member["ratio"], member["bear"], member["bull"])
-    assert u == pytest.approx(v["uncertainty"]) and judge.stars(1 / (member["ratio"] / 0.6), u) == v["rating"]
     assert member["required"] == build.k["market_return"]  # the year's check reads the same required return
-    assert market.value_member(SHEET, DAY, full=False).keys() == {"type", "main", "ratio"}
+
+
+M, B = ({"check": c, "why": "x"} for c in ("beneish", "quality_screen"))
+
+
+@pytest.mark.parametrize("world", [
+    {}, {"centre": 1.0}, {"centre": 1.6}, {"centre": 2.5}, {"centre": 2.5, "industry_year": 0.30}, {"iv": 3000.0}, {"iv": 400.0},
+    {"centre": 1.6, "industry_year": 0.20}, {"industry_year": 0.20}, {"checks": {"block": [B], "widen": []}},
+    {"checks": {"block": [], "widen": [M]}}, {"checks": {"block": [], "widen": [M, M]}}, {"group": "201+"},
+    {"checks": {"block": [B], "widen": [M]}, "group": "201+"}, {"centre": None}, {"no_dcf": True}])
+def test_the_members_table_rates_as_the_report_does(build, world):
+    """Stage 49d: every step of the rating (the blocks, the widened level, the alarm, the year) gives the members' table
+    the report's answer, with what moved it."""
+    v = build(**world)
+    row = dict.fromkeys(market.COLUMNS) | {"code": "600519", "financial": False, "priced": "cn", "place": world.get("group", "1-50")} \
+        | market.value_member(SHEET, DAY)
+    got = market.rated("cn", DAY, pd.DataFrame([row])).iloc[0]
+    assert (got["rating"], got["state"]) == (v["rating"], v.get("state"))
+    if v.get("uncertainty"):
+        assert got["level"] == v["uncertainty"]["level"] and got["bar"] == pytest.approx(v["year_bar"])
 
 
 def test_page_one_says_what_each_number_means(build):

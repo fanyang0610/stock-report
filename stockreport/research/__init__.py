@@ -5,7 +5,10 @@ the listings name resolution reads, and the fact sheet (`research CODE --facts`)
 import json
 import logging
 import math
+import os
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date
 from pathlib import Path
 
@@ -52,8 +55,29 @@ def folder(market: str, code: str) -> Path:
     return path
 
 
+KEPT: ContextVar[bool] = ContextVar("kept", default=False)
+
+
+@contextmanager
+def kept():
+    """While a market's members are valued (market.values): every company's tables are read as the daily build keeps them
+    (keep.refresh), whatever their age, and nothing is downloaded; a table that isn't kept is missing."""
+    token = KEPT.set(True)
+    try:
+        yield
+    finally:
+        KEPT.reset(token)
+
+
+def level() -> int:
+    """A missing table's log level: a warning in a report; not while a market's members are read, where it is common."""
+    return logging.DEBUG if KEPT.get() else logging.WARNING
+
+
 def fresh(path: Path, days: int) -> bool:
-    """A cached table written within `days` days (0: today only)."""
+    """A cached table written within `days` days (0: today only); any, while the kept tables are read (kept)."""
+    if KEPT.get():
+        return path.exists()
     return path.exists() and (date.today() - date.fromtimestamp(path.stat().st_mtime)).days <= days
 
 
@@ -62,6 +86,8 @@ def cached(path: Path, days: int, make):
     stale cache when there is one (rule 4: never fail the whole report)."""
     if fresh(path, days):
         return load(path)
+    if KEPT.get():
+        raise FileNotFoundError(f"{path} isn't kept")
     try:
         value = make()
     except Exception as e:
@@ -77,7 +103,9 @@ def save(path: Path, value) -> None:
     if isinstance(value, pd.DataFrame):
         write(value, path)
     else:
-        path.write_text(json.dumps(clean(value), ensure_ascii=False, indent=1))
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")  # as fetch.write: whole or not at all
+        tmp.write_text(json.dumps(clean(value), ensure_ascii=False, indent=1))
+        tmp.replace(path)
 
 
 def load(path: Path):

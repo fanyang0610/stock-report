@@ -246,6 +246,8 @@ def revenue_years(f: dict, k: dict, fy_month: int) -> tuple[dict, dict, list[dic
             if not table.get(y):
                 continue
             x = convert(fx, table[y], cur, k["currency"])
+            if not math.isfinite(x):  # in a currency without a rate (YPF's in pesos): no forecast to read
+                continue
             if y in done and x < done[y]:
                 rejected.append({"year": y, "source": name, "revenue": x, "reported": done[y]})
                 continue

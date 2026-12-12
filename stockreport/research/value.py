@@ -155,8 +155,12 @@ def group_of(f: dict) -> tuple[bool, bool | None]:
     form (banks, insurers and brokers on book; the rest), and in Hong Kong those of its home (China-based or not), so
     Link isn't set against mainland issuers nor 茅台 against banks priced at 0.8 times book. China-based:
     Damodaran's country is China or the cash flows are CNY (a red chip incorporated in Hong Kong), as for the members."""
-    china = country_of(f) == "China" or f["valuation"]["report_currency"] == "CNY"
-    return f["kind"] in FINANCIAL, china if priced_in(f) == "hk" else None
+    return f["kind"] in FINANCIAL, china_based(f) if priced_in(f) == "hk" else None
+
+
+def china_based(f: dict) -> bool:
+    """Its home is China: Damodaran's country, or the accounts are in CNY (a red chip incorporated in Hong Kong)."""
+    return country_of(f) == "China" or f["valuation"]["report_currency"] == "CNY"
 
 
 def inputs(f: dict) -> dict:

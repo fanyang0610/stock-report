@@ -4,21 +4,10 @@ centre is the value-weighted median of its members' value over price (stage 49: 
 valued below it; the ratio of sums, also kept, is pulled up by the few valued far above their price). There is no
 second, simpler set of rules, and the discount rate is never solved from prices. The intrinsic value stays absolute
 (stage 47); the rating reads it against this centre (stage 49, combine.py).
-- A member's fact sheet (member) comes from the daily build's tables, so valuing a market takes no request. A US member's
-  fiscal years and balance sheet are its own statements as a research report reads them (us.parse_statements, kept by
-  the weekly SEC step: sec.STATEMENTS), through the report's own function (sheet.history). The others, and a US filer
-  without those, have the trailing figures, Yahoo's debt, cash and minorities, and up to ten fiscal years. All have the
-  analysts' profit forecasts (and revenue ones, where the build has them). Where the tables lack a figure the sheet
-  stands in for it:
-  - invested capital in past years: today's share of total assets (equity + debt - cash) times each year's assets;
-  - operating margins before today where the history table has no operating income (CN, HK, and a US filer that doesn't
-    report one): a year's net profit is taken back to operating profit through the trailing year's own bridge, as a
-    consensus year's is (value.consensus_ebit): grossed up at its effective tax rate, plus its operating profit less
-    pretax profit as a share of revenue;
-  - a US company's pretax profit: its profit before the marginal rate's tax, and its interest isn't known;
-  - none for: long-term stakes valued apart (their income is out of EBIT), a source's own basis of its EPS, how the
-    year's revenue falls by month, and an A+H issuer's other line.
-  How far these move the total is measured on the bench's fact sheets (backtest/rules.py; BACKTEST.md section 38).
+- A member's fact sheet is a research report's own (member: facts.build), composed from the same tables, which the daily
+  build keeps for every member (keep.py), at the snapshot's price: one appraisal, so the lists and a report rate one
+  company one way (stage 49d; until then a lighter sheet from the daily tables typed and rated many differently). It is
+  rated by the report's own function too (rated: judge.verdict). Valuing a market takes no request.
 - A sample of fact sheets can't stand in for the members: on the bench's, the 90% range of the value-weighted ratio is
   0.69-0.97 for the US's non-financials, 0.96-2.75 for HK's and 0.88-5.33 for CN's.
 - A stock is set against its group (worth): the members valued in its form (banks, insurers and brokers on book; the
@@ -34,17 +23,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from stockreport import history
 from stockreport.config import DATA, ROOT
-from stockreport.fetch import eastmoney, sec, yahoo
-from stockreport.research import combine, damodaran, fade, sheet, value
-from stockreport.research.checks import FINANCIAL
+from stockreport.fetch import write, yahoo
+from stockreport.research import combine, damodaran, folder, keep, kept, load, sheet, value
 from stockreport.research.forecasts import convert
 
 log = logging.getLogger(__name__)
 QUOTE = {"us": "USD", "cn": "CNY", "hk": "HKD"}
 SAVED: str | None = str(DATA / "research" / "members_{}.csv.gz")  # each market's values on its latest snapshot (None: no file)
-YEARS = 11
 
 
 def china(snap: pd.DataFrame, market: str) -> pd.Series:
@@ -67,169 +53,47 @@ def form(market: str, dam: dict, row: dict, lends: bool = False) -> str:
                          not lines or any(number(x) is not None for x in lines), lends)
 
 
-def income_lines(market: str, snap: pd.DataFrame) -> pd.DataFrame:
-    """CN and HK members' trailing pretax profit and interest in the quote currency, from the statements behind their
-    operating profit (op_ttm) and scaled as it is (Eastmoney's HK amounts are in CNY). None for a member whose operating
-    profit is another source's."""
-    from stockreport import universe
-    rows = universe.load_results("ebit") if market == "cn" else \
-        pd.read_csv(eastmoney.HK_EBIT, dtype={"code": str, "period": str, "start": str, "date_type": str})
-    if "start" in rows:
-        rows = rows.sort_values("start").drop_duplicates(["code", "period"], keep="last")
-    rows = rows.assign(ebit=sheet.ebit(market, rows), interest=rows["interest"].fillna(0.0))
-    t = universe.ttm(rows, ["ebit", "pretax", "interest"]).reindex(snap["code"])
-    scale = snap.set_index("code")["op_ttm"] / t["ebit_ttm"].where(t["ebit_ttm"] != 0)
-    return pd.DataFrame({"pretax": t["pretax_ttm"] * scale, "interest": t["interest_ttm"] * scale})
-
-
-def revenue_forecasts(market: str) -> dict:
-    """Each member's revenue forecasts, by code: their currency and {fiscal year: {"revenue"}}, from what the weekly
-    requests bring (the US and HK: Yahoo's estimate trend; CN: Eastmoney's panel). None from a table fetched before
-    they were kept (stage 39)."""
-    path = {"us": yahoo.US_TREND, "hk": yahoo.CONSENSUS, "cn": eastmoney.CN_REVENUE}[market]
-    t = pd.read_csv(path, dtype={"code": str}).drop_duplicates("code", keep="last") if path.exists() else pd.DataFrame()
-    if not {"rev_e1", "rev_year"} <= set(t.columns):
-        return {}
-    out = {}
-    for r in t[t["rev_year"].notna()].to_dict("records"):
-        years = {str(int(r["rev_year"]) + i): {"revenue": v} for i in range(3) if (v := number(r.get(f"rev_e{i + 1}"))) and v > 0}
-        out[r["code"]] = {"years": years, "currency": r["rev_currency"] if isinstance(r.get("rev_currency"), str) else None}
-    return out
-
-
-def tables(market: str, today: date, snap: pd.DataFrame) -> dict:
-    """What member() reads beside the snapshot's row, by code."""
-    y = pd.read_csv(yahoo.gaps_path(market), dtype={"code": str}).drop_duplicates("code", keep="last").set_index("code")
-    past = history.YEARS[market]().sort_values(["code", "year"])
-    if market == "us":
-        a = history.us_annual(today)
-        past = past.merge(a[["code", "year", "op_income", "capex", "div"]], on=["code", "year"], how="left")
-    past = past[past["code"].isin(snap["code"])]
-    crowd = snap["industry"].map(snap["industry"].value_counts()) >= 3  # sheet.peers: the industry, else the sector
-    st = pd.read_csv(sec.STATEMENTS, dtype={"code": str}) if market == "us" and sec.STATEMENTS.exists() else pd.DataFrame(columns=["code"])
-    st = st[st["code"].isin(snap["code"])]
-    return {"statements": {c: g.sort_values("period").tail(YEARS).reset_index(drop=True) for c, g in st.groupby("code")},
-            "peers": {c: {"by": "industry" if n else "sector", "group": i if n else x}
-                      for c, n, i, x in zip(snap["code"], crowd, snap["industry"], snap["sector"])},
-            "balance": y.to_dict("index"), "roe": fade.return_table(market).to_dict("index"), "fx": yahoo.load_fx(),
-            "past": {c: g.tail(YEARS).to_dict("records") for c, g in past.groupby("code")},
-            "lines": income_lines(market, snap).to_dict("index") if market != "us" else {},
-            "revenue": revenue_forecasts(market),
-            "dam": {c: damodaran.industry_of(market, c) or (damodaran.industry_abroad(n, None) if market == "us" and
-                                                              isinstance(n, str) else {})
-                    for c, n in zip(snap["code"], snap["name"] if "name" in snap else [None] * len(snap))}}  # ADRs: stage 49b
-
-
 def number(x) -> float | None:
     return float(x) if x is not None and x == x and np.isfinite(float(x)) else None
 
 
-def member(market: str, r: dict, t: dict, today: date) -> dict | None:
-    """A member's fact sheet from the daily tables, in its reporting currency, with the fields the valuation reads (the
-    module's docstring has the stand-ins). None without a price, a share count or revenue."""
-    quote, code = QUOTE[market], r["code"]
-    cur = next((c for c in (r.get("report_currency"), r.get("currency")) if isinstance(c, str)), quote)
-    fx, dam, b = t["fx"], t["dam"].get(code) or {}, t["balance"].get(code) or {}
-    rate = number(convert(fx, 1.0, quote, cur))
-    if not rate or not number(r.get("price")) or not number(r.get("mcap")) or number(r.get("revenue_ttm")) is None:
-        return None
-    of = lambda key: None if number(r.get(key)) is None else number(r[key]) * rate  # the snapshot's amounts: quote currency
-    held = lambda key: None if number(b.get(key)) is None else convert(fx, number(b[key]), b.get("currency"), cur)
-    kind, shares = form(market, dam, r), r["mcap"] / r["price"]
-    country = dam.get("country") or (r.get("country") if market == "us" else None)
-    tax = value.MARGINAL_TAX.get(country or value.COUNTRY[market], 0.25)
-    ebit, ni, line = of("ebit"), of("np_ttm"), t["lines"].get(code) or {}
-    pretax, interest = (None if number(line.get(x)) is None else number(line[x]) * rate for x in ("pretax", "interest"))
-    st = t["statements"].get(code)
-    st = st if st is not None and kind == "general" and (st["currency"] == cur).all() and pd.notna(st["revenue"].iloc[-1]) else None
-    if st is not None:
-        pretax, interest = (number(st[x].iloc[-1]) for x in ("ttm_pretax", "ttm_interest"))
-    if market == "us" and pretax is None and ni is not None:
-        pretax = ni / (1 - tax) if ni > 0 else ni
+@lru_cache(maxsize=2)
+def rows(market: str, today: date) -> dict[str, dict]:
+    """The latest snapshot's rows by code."""
+    snap = sheet.snapshot(market, today)
+    return {r["code"]: r for r in snap.to_dict("records")}
+
+
+@lru_cache(maxsize=16)
+def member(market: str, code: str, today: date) -> dict:
+    """A member's fact sheet (facts.build), composed from the tables the daily build keeps for it (keep.refresh) at the
+    latest snapshot's price: no request. An A+H issuer's line outside the snapshot too, for its history."""
     from stockreport.research import facts
-    if kind == "general" and facts.lender(of("revenue_ttm"), interest):  # a lender (stage 49c), as a fact sheet types it
-        kind = form(market, dam, r, True)
-        st = st if kind == "general" else None
-    ttm = {"revenue": of("revenue_ttm"), "ni": ni, "pretax": pretax, "interest": interest}
-    if ebit is not None:  # the lines sheet.ebit adds up, so that it gives this EBIT back
-        ttm |= {"op_income": ebit} if market == "us" else {"op_income": ebit - (interest or 0.0)} if market == "cn" else \
-            {"pretax": pretax if pretax is not None else ebit - (interest or 0.0),
-             "invest_income": (pretax if pretax is not None else ebit - (interest or 0.0)) + (interest or 0.0) - ebit}
-    taken = min(max(1 - ni / pretax, 0.0), 0.5) if pretax and pretax > 0 and ni is not None else tax  # as value.inputs
-    bridge = (ebit - pretax) / ttm["revenue"] if None not in (ebit, pretax) and ttm["revenue"] > 0 else 0.0
-    operating = lambda net: (net / (1 - taken) if net > 0 else net) + bridge  # a net margin back to an operating one
-    debt, cash = held("debt") or 0.0, held("cash") or 0.0
-    share = None  # invested capital's share of total assets, on Yahoo's one balance sheet
-    if all(number(b.get(x)) is not None for x in ("equity", "assets")) and b["assets"] > 0:
-        share = (b["equity"] + (number(b.get("debt")) or 0.0) - (number(b.get("cash")) or 0.0)) / b["assets"]
-    end = str(r.get("fy_period") or "")[:10] if market == "hk" else None
-    rows = []
-    for x in t["past"].get(code) or []:
-        rev, profit, assets = number(x.get("rev")), number(x.get("core")), number(x.get("assets"))
-        margin = number(x["op_income"]) / rev if market == "us" and rev and number(x.get("op_income")) is not None else None
-        if margin is None and rev and profit is not None:
-            margin = operating(profit / rev)
-        capital = assets * share if assets and share and share > 0 else None
-        fcf, paid = (number(x.get(c)) for c in ("fcf", "div")) if market == "us" else (None, None)
-        rows.append({"period": f"{int(x['year'])}{end[4:] if end else '-12-31'}", "revenue": rev, "ni": number(x.get("ni")),
-                     "ebit_margin": margin, "net_margin": profit / rev if rev and profit is not None else None,
-                     "roe": number((t["roe"].get(code) or {}).get(str(int(x["year"])))),
-                     "roic": margin * rev * (1 - tax) / capital if margin is not None and capital else None,
-                     "equity": capital, "debt": 0.0, "cash": 0.0, "fcf": fcf,
-                     "div_paid": paid, "dps": abs(paid) if paid is not None else None,  # the year's dividends as one
-                     "shares": 1.0 if paid is not None else None})  # share's: value.payout_5y multiplies the two
-    if market == "us" and rows:  # the fiscal year end, from the snapshot's next one
-        rows = [x | {"period": x["period"][:4] + str(r.get("e1_year"))[4:7] + "-28"} if isinstance(r.get("e1_year"), str) else x
-                for x in rows]
-    balance = {"debt": debt, "cash": cash, "minority": held("minority"), "pref": held("pref"), "nonop": 0.0}
-    if st is not None:  # as facts.build: the latest fiscal year's balance sheet, and dividends as declared
-        rows = sheet.history(st, {}, kind, market)
-        rows = [x | {"dps": abs(x["div_paid"]) / x["shares"] if x.get("div_paid") is not None and x.get("shares") else None} for x in rows]
-        balance = {x: number(st[x].iloc[-1]) for x in balance}
-    rows = [{c: None if isinstance(v, float) and not np.isfinite(v) else v for c, v in x.items()} for x in rows]  # a year
-    if not rows:  # without revenue has no margin
-        return None
-    revs = [x.get("revenue") for x in rows]
-    pace = lambda n: (revs[-1] / revs[-1 - n]) ** (1 / n) - 1 if len(revs) > n and (revs[-1] or 0) > 0 and (revs[-1 - n] or 0) > 0 else None
-    growth, rev = number(r.get("rev_growth")), ttm["revenue"]
-    first = str(r.get("e1_year") or "")[:4].split(".")[0]
-    eps = {str(int(first) + i): number(r.get(f"eps_e{i + 1}")) for i in range(3)} if first.isdigit() else {}
-    ahead = t["revenue"].get(code) or {}
-    gross = number(r.get("gross_margin"))
-    dps = number(r.get("dps_ttm")) or 0.0
-    return {
-        "code": code, "market": market, "name": r.get("name"), "kind": kind, "damodaran": dam,
-        "home": country if market == "us" else None, "built": today.isoformat(), "other_listings": [], "listings": [],
-        "valuation": {"price": r["price"], "quote_currency": quote, "report_currency": cur, "fx_quote_to_report": rate,
-                      "shares": shares, "market_cap": r["mcap"], "market_cap_report": r["mcap"] * rate, "ttm": ttm,
-                      "book_common": of("mcap") * r["by"] if number(r.get("by")) else None, "pb": number(r.get("pb")),
-                      "dps_12m": dps, "own_history": {"pe": {}, "pb": {}}, "eps_growth_consensus": number(r.get("fwd_growth")),
-                      "balance": balance | {"period": rows[-1]["period"] if st is not None else str(r.get("period")),
-                                            "float_in_business": False}},
-        "summary": {"rev_cagr_3y": pace(3), "rev_cagr_5y": pace(5), "fy_latest": rows[-1]["period"], "roe_latest": rows[-1].get("roe")},
-        "latest": {"period": str(r.get("period")), "revenue": rev, "revenue_prior": rev / (1 + growth) if growth is not None and growth > -1 else None,
-                   "gp": gross * rev if gross is not None else None, "notice": None},
-        "history": rows, "peers": t["peers"].get(code) or {}, "progress": None, "checks": {"income": {}},
-        "consensus": {"source": "Eastmoney 研报一致预期 (the snapshot's)" if market == "cn" else "snapshot", "eps": {y: e for y, e in eps.items() if e is not None}, "currency": quote,
-                      "yahoo_years": ahead.get("years") or {}, "revenue_currency": ahead.get("currency")}}
+    with kept():
+        return facts.build(market, code, today, rows(market, today).get(code))
 
 
-def value_member(f: dict, today: date, full: bool = True) -> dict:
-    """One member by a company's rules (rating.appraise and judge.base, the code a research report runs): its type, its
-    main method, its intrinsic value over the price and, in full, its range's ends, its 12-month base case over the price
-    and the market's required return the base case is checked against (stage 49 (f): what stage 51's lists read). None
-    where no discounted method gives a value."""
+def value_member(f: dict, today: date) -> dict:
+    """One member as a research report reads it before its market (rating.read, the same code): its type, its main method,
+    its intrinsic value over the price, its range's ends, its 12-month base case over the price, the dividend, the
+    market's required return, the checks that act (`widen`, `block`), a report announced late, and the revenue of its
+    next 12 months in its quote currency (relative.ahead)."""
     from stockreport.research import judge, rating
-    k, kind, _, cons = rating.setup(f, today)
-    found = rating.methods(f, k, kind, cons, today, only=rating.ABSOLUTE)
-    main = next((m for m in judge.main_order(f, kind)[0] if m in rating.ABSOLUTE and m in found), None)
-    price = f["valuation"]["price"]
-    out = {"type": kind, "main": main, "ratio": found[main]["value"] / price if main else None}
-    if full and main:
-        a = rating.appraise(f, k, kind, cons, today, found, main)
-        b = judge.base(kind, price, f["valuation"], cons, value.next_dividend(f, k, cons))
-        out |= {"bear": a["bear"] / price, "bull": a["bull"] / price, "target": None if b["target"] is None else b["target"] / price,
-                "dividend": b["dividend_yield"], "required": k["market_return"]}  # the year's check (rating.build)
+    with kept():  # an A+H issuer's other line is read from its kept tables too
+        x = rating.read(f, today, only=rating.ABSOLUTE)
+    v, main, dividend = x["f"]["valuation"], x["main"], x["dividend"]
+    price, ntm = v["price"], x["cons"].get("ntm_revenue")
+    out = {"type": x["kind"], "main": main, "ratio": None, "status": x["status"], "near": x["near"],
+           "ntm_revenue": ntm / v["fx_quote_to_report"] if ntm else None}
+    if main:
+        a, b, acts = x["appraisal"], x["base"], x["acts"]
+        out |= {"ratio": a["value"] / price, "bear": a["bear"] / price, "bull": a["bull"] / price,
+                "target": None if b["target"] is None else b["target"] / price, "dividend": dividend / price,
+                "required": x["k"]["market_return"], "widen": ",".join(w["check"] for w in acts["widen"]) or None,
+                "block": ",".join(w["check"] for w in acts["block"]) or None}
+    filings = folder(f["market"], f["code"]) / "filings.json"
+    if f["market"] == "us" and filings.exists():  # kept for the US only (facts.inputs)
+        out["late"] = bool(judge.late(f, load(filings), today))
     return out
 
 
@@ -238,49 +102,101 @@ def rules_changed() -> float:
     return max(p.stat().st_mtime for p in [ROOT / "config.toml", *Path(__file__).parent.glob("*.py")])
 
 
+LEAST_KEPT = 0.9  # the members whose inputs are kept, at least, for a market to be valued
+COLUMNS = ["code", "name", "mcap", "financial", "china", "industry", "type", "main", "ratio", "bear", "bull", "target", "dividend",
+           "required", "near", "snapshot", "premium", "priced", "home", "status", "widen", "block", "late", "ntm_revenue"]
+
+
 @lru_cache(maxsize=6)
-def values(market: str, today: date) -> pd.DataFrame:
-    """Every member of the latest snapshot: its market value, form, home, type, main method, value over price, its range's
-    ends and 12-month base case over price (value_member: every member, a tenth more time than the value alone,
-    measured 2026-12-07: about 3.3 minutes for the three markets). Read
-    from the saved table when it is of that snapshot, that premium and these rules (a stock and its market are valued at
-    one rate and by one set of rules, on the day the code changes too), else valued (a minute or two a market) and saved."""
+def values(market: str, today: date, anew: bool = False) -> pd.DataFrame:
+    """Every member of the latest snapshot as a research report reads it (value_member), and its rating (rated). Read from
+    the saved table when it is of that snapshot, that premium and these rules (a stock and its market are valued at one
+    rate and by one set of rules, on the day the code changes too), else valued and saved. Until the inputs of
+    LEAST_KEPT of the members are kept (the first days of a new installation: keep.refresh), the last saved table
+    stands, or none does: the centres of a few members aren't the market's. `anew`: valued whatever is saved (the
+    inputs were just refreshed: keep.work)."""
     snap = sheet.snapshot(market, today)
     if snap.empty:
         return pd.DataFrame()
-    day, path, at = snap["snap_date"].iloc[0], SAVED.format(market) if SAVED else None, damodaran.mature()["date"]
-    if path:
+    day, path, at, t = snap["snap_date"].iloc[0], SAVED.format(market) if SAVED else None, damodaran.mature()["date"], None
+    if path and Path(path).exists():
+        t = pd.read_csv(path, dtype={"code": str, "premium": str})
+        if (t["snapshot"].iloc[0], t["premium"].iloc[0]) == (day, at) and Path(path).stat().st_mtime > rules_changed() and not anew:
+            return t
+    have = keep.share(market, snap["code"])
+    if have < LEAST_KEPT:
+        log.warning("%s: the inputs of %.0f%% of the members are kept: %s", market, 100 * have,
+                    "no members' values yet" if t is None else f"the last members' values stand ({t['snapshot'].iloc[0]})")
+        return pd.DataFrame() if t is None else t
+    out, failed, placed = [], 0, {}
+    for r in snap.to_dict("records"):
+        row = dict.fromkeys(COLUMNS) | {"code": r["code"], "name": r.get("name"), "mcap": number(r.get("mcap")),
+                                        "financial": False, "china": False, "snapshot": day, "premium": at}
         try:
-            t = pd.read_csv(path, dtype={"code": str, "premium": str})
-            if len(t) and (t["snapshot"].iloc[0], t["premium"].iloc[0]) == (day, at) and Path(path).stat().st_mtime > rules_changed():
-                return t
-        except FileNotFoundError:
-            pass
-    source, home, rows, failed = tables(market, today, snap), china(snap, market), [], 0
-    for (_, r), cn in zip(snap.iterrows(), home):
-        r = r.to_dict()
-        row = {"code": r["code"], "name": r.get("name"), "mcap": number(r.get("mcap")), "financial": False, "china": bool(cn),
-               "industry": (source["dam"].get(r["code"]) or {}).get("industry"),  # Damodaran's: the year's group (49c)
-               "type": None, "main": None, "ratio": None, "bear": None, "bull": None, "target": None, "dividend": None,
-               "required": None,
-               "near": None, "snapshot": day, "premium": at}
-        try:
-            if f := member(market, r, source, today):
-                row["financial"] = f["kind"] in FINANCIAL
-                row["near"] = combine.loss_share(market, f["valuation"]["ttm"].get("ni"), f["valuation"]["ttm"].get("revenue"), f["kind"])
-                row |= value_member(f, today)
+            f = member(market, r["code"], today)
+            financial, home = value.group_of(f)
+            row |= {"financial": financial, "china": value.china_based(f), "home": home, "priced": value.priced_in(f),
+                    "industry": (f.get("damodaran") or {}).get("industry")} | value_member(f, today)  # the year's group
+            if row["priced"] != market:  # an ADR of a Chinese company: rated in its size group in Hong Kong (place)
+                placed[r["code"]] = place(f, today, row["near"])
         except Exception as e:  # a member whose figures don't fit a method is left out, as a stock of the lists is
             failed += 1
             log.debug("%s %s: %s: %s", market, r["code"], type(e).__name__, e)
-        rows.append(row)
+        out.append(row)
     if failed:
-        log.warning("%s: %d of %d members couldn't be valued", market, failed, len(rows))
-    t = pd.DataFrame(rows)
+        log.warning("%s: %d of %d members couldn't be valued", market, failed, len(out))
+    t = pd.DataFrame(out)
     rank = t.groupby("financial")["mcap"].rank(ascending=False, method="first")  # by market value in its form
-    t["group"] = [combine.group(r, n) for r, n in zip(rank, t["near"])]
+    t["group"] = [combine.group(r, n) for r, n in zip(rank, t["near"])]  # whose centre it counts in
+    t["place"] = [placed.get(c, g) for c, g in zip(t["code"], t["group"])]  # whose centre it is rated against
+    t = rated(market, today, t)
     if path and t["ratio"].notna().any():  # never save a day on which every member failed (a missing table)
-        t.to_csv(path, index=False)
+        write(t, Path(path))  # whole or not at all: a research report may be reading it
     return t
+
+
+def rated(market: str, today: date, t: pd.DataFrame) -> pd.DataFrame:
+    """The table with each member's rating by a research report's own rule (judge.verdict) and what it rests on: its
+    group's centre, the year's bar, the level, the rating and what moved it (stage 49d: the lists and the reports read
+    one appraisal). Only a report can add a periodic report announced late (HK and CN: no bulk list of filings)."""
+    from stockreport.research import judge
+    out, years, centres = [], {}, {}
+    for r in t.astype(object).where(t.notna(), None).to_dict("records"):
+        row = dict.fromkeys(("centre", "bar", "level", "rating", "state"))
+        out.append(row)
+        if r["type"] is None or r["main"] and r["ratio"] is None:  # its figures don't fit a method (values)
+            continue
+        key = (r["priced"], r["financial"], r["home"], r["place"], r["main"])
+        if key not in centres:
+            centres[key] = (worth(r["priced"], today, *key[1:], t=t if r["priced"] == market else None) or {}) if r["main"] else {}
+        w, at = centres[key], (r["priced"], r["industry"])
+        if r["status"] or not w.get("centre"):
+            row["rating"] = r["status"] or "不评级"
+            continue
+        if at not in years:
+            years[at] = industry_year(at[0], today, at[1], t=t if r["priced"] == market else None)
+        bar = next(y for y in (years[at], w.get("year"), r["required"]) if y is not None)
+        widen = len(r["widen"].split(",")) if r["widen"] else 0
+        v = judge.verdict(1.0, r["ratio"], r["bear"], r["bull"], w["centre"], widen + combine.failed(r["priced"], r["main"], r["place"]),
+                          bool(r["block"]), {"target": r["target"]}, r["dividend"], bar, bool(r["late"]))
+        row |= {"centre": w["centre"], "bar": bar, "level": v["uncertainty"]["level"], "rating": v["rating"], "state": v["state"]}
+    return t.assign(**pd.DataFrame(out, index=t.index, dtype=object).to_dict("series"))
+
+
+def place(f: dict, today: date, near: float) -> str | None:
+    """A stock's error group (combine.group) as the table gives its members': its place by market value in its form, a
+    member's own or, for an issuer whose line here is another (an ADR's Hong Kong line), that line's; else where its
+    market value would stand."""
+    from stockreport.research import relative
+    market = value.priced_in(f)
+    t = values(market, today)
+    if t.empty:
+        return combine.group(None, near)
+    form = t[t["financial"].astype(bool) == value.group_of(f)[0]]
+    own = form[form["code"].isin(relative.lines(f, market))]
+    v = f["valuation"]
+    mcap = own["mcap"].max() if len(own) else convert(yahoo.load_fx(), v["market_cap"], v["quote_currency"], QUOTE[market])
+    return combine.group(1 + int((form["mcap"] > mcap).sum()), near)
 
 
 def year(ok: pd.DataFrame) -> float | None:
@@ -299,27 +215,28 @@ def year(ok: pd.DataFrame) -> float | None:
     return float(by["r"][by["mcap"].cumsum() >= by["mcap"].sum() / 2].iloc[0])
 
 
-def industry_year(market: str, today: date, industry: str | None) -> float | None:
+def industry_year(market: str, today: date, industry: str | None, t: pd.DataFrame | None = None) -> float | None:
     """The year of a stock's industry (stage 49c): its Damodaran industry's members in its market, by year() (at least
     ten base cases). The base case is the consensus's growth at today's multiple: what an industry's companies share,
     their outlook and their analysts' optimism, cancels within it, where the DCF group set a utility's +15% against
     megacaps' growth. None without the industry or ten base cases (rating.build then reads the group's)."""
-    t = values(market, today)
+    t = values(market, today) if t is None else t
     if not industry or t.empty or "industry" not in t:
         return None
     return year(t[(t["industry"] == industry) & t["mcap"].notna()])
 
 
 def worth(market: str, today: date, financial: bool | None = None, home: bool | None = None, group: str | None = None,
-          main: str | None = None) -> dict | None:
+          main: str | None = None, t: pd.DataFrame | None = None) -> dict | None:
     """The value over price of a stock's group: its members' values over their market values. A group with fewer than
     ten members with a value (Damodaran's floor for an average) takes its home's across forms, then the market's: in
     Hong Kong where a company is based moves the ratio more than how it is valued (2026-11-30: 1.97 for mainland
     non-financials, 0.89 for the others; until stage 39 a thin group took its form's, which set HSBC against mainland
     banks). Stage 49: `main`, the members valued by the same main method (each method has its own gap to prices: US
     members' DCF 0.38 of their price, the dividend model 0.72), and `group`, its error group (combine.group); thin, the
-    method's across groups, then the form's group, then the form's. None without a snapshot or a value."""
-    t = values(market, today)
+    method's across groups, then the form's group, then the form's. `t`: the members' table while it is being made
+    (rated). None without a snapshot or a value."""
+    t = values(market, today) if t is None else t
     if t.empty:
         return None
     tries = [(financial, home, group, main), (financial, home, None, main)] if main is not None else []

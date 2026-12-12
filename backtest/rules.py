@@ -1,5 +1,5 @@
 """Stage 39's measurements (PLAN.md "Rating" and "Forecast"; docs/BACKTEST.md section 38): how a member valued from the daily
-tables (research/market.py) compares with its fact sheet, and what each cash-flow rule adds to a market's value at the
+tables (backtest/light.py) compares with its fact sheet, and what each cash-flow rule adds to a market's value at the
 standard rate. Everything is read from the bench's frozen inputs, with the network blocked; no held-out company is
 valued on its own.
 
@@ -18,7 +18,7 @@ import httpx
 import numpy as np
 import pandas as pd
 
-from backtest import bench
+from backtest import bench, light
 from stockreport.config import CONFIG
 from stockreport.research import comparables, damodaran, dcf, facts, fade, growth, market, rating, sheet, value
 from stockreport.research.checks import FINANCIAL
@@ -30,6 +30,7 @@ MARKETS = ("us", "cn", "hk")
 def offline() -> None:
     logging.disable(logging.WARNING)
     market.SAVED = None  # today's code on the frozen tables, never a saved result
+    light.frozen()
 
     def refuse(*a, **k):
         raise bench.Stop("network in a frozen run")
@@ -63,7 +64,7 @@ def compare_sheets() -> pd.DataFrame:
     rows = []
     for m in MARKETS:
         snap = sheet.snapshot(m, TODAY)
-        src, by = market.tables(m, TODAY, snap), {r["code"]: r for r in snap.to_dict("records")}
+        src, by = light.tables(m, TODAY, snap), {r["code"]: r for r in snap.to_dict("records")}
         for mk, code, weight in development():
             path = bench.FROZEN / "research" / m / code / "facts.json"
             if mk != m or code not in by or not path.exists():
@@ -74,8 +75,8 @@ def compare_sheets() -> pd.DataFrame:
             try:
                 row["full"], row["type_full"], row["main_full"] = ratio(f)
                 row["no_revenue"], _, _ = ratio(f, drop=True)
-                light = market.member(m, by[code], src, TODAY)
-                row["light"], row["type_light"], row["main_light"] = ratio(light) if light else (None, None, None)
+                f_light = light.member(m, by[code], src, TODAY)
+                row["light"], row["type_light"], row["main_light"] = ratio(f_light) if f_light else (None, None, None)
             except Exception as e:
                 row["error"] = f"{type(e).__name__}: {e}"[:120]
             rows.append(row)
@@ -192,12 +193,12 @@ def effects() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     shares_rd, rows, flows, index = rd.load(), [], [], []
     for m in MARKETS:
         snap = sheet.snapshot(m, TODAY)
-        src = market.tables(m, TODAY, snap)
+        src = light.tables(m, TODAY, snap)
         group = {True: [], False: []}
         for r in snap.sort_values("mcap", ascending=False).to_dict("records"):
             if bench.held(m, r["code"]):
                 continue
-            f = market.member(m, r, src, TODAY)
+            f = light.member(m, r, src, TODAY)
             if f is not None and (f["kind"] in FINANCIAL or len(group[False]) < LARGE):
                 group[f["kind"] in FINANCIAL].append((r["mcap"], f))
         for fin, members in group.items():
