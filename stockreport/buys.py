@@ -1,14 +1,9 @@
 """Buy (stage 51; PLAN.md "Lists", Buy): ten names per market, each with an investment case, ranked by the strength of
 its case, as a sell-side analyst's buy list (no sector places and no amounts: no portfolio).
 
-- The pool (pool()): the members research rates 买入 on the day, by research's own rule read from the members' table
-  (market.values; the steps of rating.build a member's sheet carries): the price over the value against its group's
-  centre (market.worth with its form, home, error group and main method) at or below 1 - its level's discount
-  (judge.uncertainty, a level up where its group's error failed its limits: combine.failed); under the alarm (2x or
-  0.5x) the 12-month base case through the same table (judge.follow); the year's check (the base case's return with
-  the dividend at least its industry's year, else its group's, else the required return). What a member's sheet lacks
-  (the skills' blocks, an earnings red flag, a late report) the finalist's own research report applies (confirm()).
-  Then what can be bought (lists.buyable) and isn't vetoed.
+- The pool (pool()): the members research rates 买入 on the day, read from the members' table (market.values: each
+  member's research report's own appraisal and rule, stage 49d), then what can be bought (lists.buyable) and isn't
+  vetoed. A table without ratings (saved before stage 49d) gives no review: the newest earlier lists stand (rule 4).
 - The cases (cases()), each tested by the type's own measures:
   - 护城河，价格合理 (moat): research's graded moat (value.moat, the main method's: the return on capital without
     acquired goodwill against the WACC; banks, insurers and brokers the return on equity against the cost of equity),
@@ -30,7 +25,9 @@ its case, as a sell-side analyst's buy list (no sector places and no amounts: no
 - The order (order()): the strength, then the larger market value, then the code; the buffer (lists.buffered, sized for
   10); at most `buy_cap` names per sector (the risk check, BACKTEST.md section 51); then the bench.
 - One assessment (confirm()): each finalist in order gets its research report built the same day; it stays only where
-  research rates it 买入 and its own sheet passes the same case, so a card and the report show one value and one case."""
+  research rates it 买入 and its own sheet passes the same case, so a card and the report show one value and one case.
+  Since stage 49d the table is the report's appraisal, so a finalist fails here only on what the table can't read: a
+  HK or CN report announced late, results released since the inputs were last kept."""
 
 import logging
 from datetime import date
@@ -51,44 +48,20 @@ MOAT = ["track", "edge", "gpa", "held", "growth"]
 RECOVERY = ["p_ep8", "safety", "turn"]
 
 
-def pool(market: str, today: date, t: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Each member's research rating from the members' table (the module's docstring): code, rating, fair (the value
-    against its group's centre over the price), level, discount, expected and bar (the base case's year and the bar it
-    is checked against), state (why a 买入 by the table became 持有: alarm, year), and its graded moat (track, edge,
-    years: market.value_member's)."""
-    from stockreport.research import combine, judge
+def pool(market: str, today: date, t: pd.DataFrame | None = None) -> pd.DataFrame | None:
+    """Each member's research rating from the members' table (market.values: the report's own appraisal and rule, stage
+    49d): code, rating, state (what moved it: blocked, alarm, year), fair (the value against its group's centre over the
+    price), level, expected and bar (the base case's year and the bar it is checked against), main, type, and its
+    graded moat (track, edge, years). None: a table without ratings (saved before stage 49d, kept until the new
+    inputs are; or none at all)."""
     from stockreport.research import market as members
     t = members.values(market, today) if t is None else t
-    years, rows = {}, []
-    for r in t.to_dict("records"):
-        out = {"code": r["code"], "rating": None}
-        rows.append(out)
-        if not (r.get("ratio") and r.get("main") and all(pd.notna(r.get(x)) for x in ("bear", "bull"))):
-            continue
-        priced = "hk" if market == "us" and r["china"] else market  # value.priced_in: offshore Chinese equity in HK
-        home = bool(r["china"]) if priced == "hk" else None
-        w = members.worth(priced, today, bool(r["financial"]), home, r["group"], r["main"]) or {}
-        if not w.get("centre"):
-            continue
-        fair = r["ratio"] / w["centre"]
-        u = judge.uncertainty(r["ratio"], r["bear"], r["bull"], int(combine.failed(priced, r["main"], r["group"])))
-        rating, state = judge.stars(1 / fair, u), None
-        target = r["target"] if pd.notna(r.get("target")) else None
-        div = r["dividend"] if pd.notna(r.get("dividend")) else 0.0
-        if (judge.extreme(fair) or judge.extreme(target)) and rating == "买入" and \
-                judge.follow({"target": target}, 1.0, div, u) != rating:
-            rating, state = "持有", "alarm"
-        key = (priced, r.get("industry") if isinstance(r.get("industry"), str) else None)
-        if key not in years:
-            years[key] = members.industry_year(priced, today, key[1])
-        bar = next(y for y in (years[key], w.get("year"), r["required"]) if y is not None)
-        expected = target - 1 + div if target is not None else None
-        if rating == "买入" and expected is not None and expected < bar:
-            rating, state = "持有", "year"
-        out |= {"rating": rating, "state": state, "fair": fair, "level": u["level"], "discount": u["discount"],
-                "expected": expected, "bar": bar, "main": r["main"], "type": r["type"], "track": r.get("track"),
-                "edge": r.get("edge"), "years": r.get("moat_years")}
-    return pd.DataFrame(rows).set_index("code")
+    if "rating" not in t:
+        return None
+    t = t.set_index("code")
+    return pd.DataFrame({"rating": t["rating"], "state": t["state"], "fair": t["ratio"] / t["centre"], "level": t["level"],
+                         "expected": t["target"] - 1 + t["dividend"].fillna(0), "bar": t["bar"], "main": t["main"],
+                         "type": t["type"], "track": t["track"], "edge": t["edge"], "years": t["moat_years"]})
 
 
 def record(market: str, day: str, years: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -232,6 +205,9 @@ def choose(df: pd.DataFrame, market: str, today: date, current: pd.Index, out: p
     """A review's Buy names and bench in order (n + `buy_bench`), each confirmed by its research report built today."""
     cfg = CONFIG["lists"]
     rated = pool(market, today)
+    if rated is None:  # rule 4: the market's newest earlier lists stand, with their date
+        raise RuntimeError(f"{market.upper()} members' table has no research ratings yet (saved before stage 49d); "
+                           "the report keeps the newest earlier lists")
     codes = rated.index[rated["rating"] == "买入"]
     c = candidates(df, market, today, rated, current, out)
     log.info("%s Buy: %d members rated 买入, %d with a case", market.upper(), len(codes), len(c))

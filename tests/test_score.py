@@ -269,6 +269,20 @@ def test_buys_go_by_the_cases_strength_then_size_then_code_with_the_buffer_and_t
     assert buys.order(got, pd.Index([first.index[5]]), 4, None).index[3] == first.index[3]  # sixth: it goes
 
 
+def test_the_buys_pool_is_the_members_tables_own_rating_and_an_older_table_keeps_the_last_lists():
+    from stockreport import buys
+    t = pd.DataFrame({"code": ["A", "B"], "rating": ["买入", "持有"], "state": [None, "year"], "ratio": [1.2, 0.9],
+                      "centre": [2.0, 1.5], "level": ["low", "medium"], "target": [1.3, 1.1], "dividend": [0.03, np.nan],
+                      "bar": [0.1, 0.12], "main": "dcf", "type": "ordinary", "track": [0.8, None], "edge": [0.03, None],
+                      "moat_years": [10, None]})
+    got = buys.pool("cn", date(2026, 12, 13), t)
+    assert got.at["A", "rating"] == "买入" and got.at["B", "state"] == "year"  # read, never re-rated
+    assert got.at["A", "fair"] == pytest.approx(0.6) and got.at["A", "expected"] == pytest.approx(0.33)
+    assert got.at["B", "expected"] == pytest.approx(0.1) and got.at["A", "years"] == 10
+    old = t.drop(columns=["rating", "state", "centre", "level", "bar"])  # saved before stage 49d
+    assert buys.pool("cn", date(2026, 12, 13), old) is None
+
+
 def test_the_buys_record_reads_the_last_years_public_by_the_day():
     from stockreport import buys
     rows = [{"code": "A", "year": y, "avail": f"{y + 1}-04-30", "rev": 100.0 * 1.1 ** (y - 2015), "core": 10.0 + 2 * (y == 2025),

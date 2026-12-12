@@ -1582,10 +1582,12 @@ momentum drive the score (fixed in stage 1 after the stage review).
   sectors are older than these stages and the cap of 2 a sector limits them.
 - **Buys (stage 51; BACKTEST.md section 51):** 10 names per market, each with an investment case, ranked by the case's
   strength, as a sell-side analyst's buy list: no sector places, no amounts (stockreport/buys.py).
-  - **The pool:** the members research rates 买入 on the day by its own rule, read from the members' table (stage 49:
-    price over the value against its group's centre at or below 1 − its level's discount; the alarm's base case; the
-    year's check against its industry), then what can be bought (the screen, HK's small caps and partnerships, below)
-    and isn't vetoed. The margin of safety is this test, not a ranking measure (stage 51 (a): stage 49b (d) found the
+  - **The pool:** the members research rates 买入 on the day, read from the members' table, which since stage 49d is
+    each member's research report's own appraisal and rule (price over the value against its group's centre at or
+    below 1 − its level's discount; the skills' blocks; the alarm's base case; the year's check against its
+    industry), then what can be bought (the screen, HK's small caps and partnerships, below) and isn't vetoed. A table
+    saved before stage 49d has no ratings: that day isn't a review, and the newest earlier lists stand with their date
+    (rule 4) until the new inputs are kept. The margin of safety is this test, not a ranking measure (stage 51 (a): stage 49b (d) found the
     DCF's spread around its group two to four times a year's price moves, closing no measurable share within a year).
   - **护城河，价格合理 (moat):** research's graded moat (value.moat on the main method: the return on capital without
     acquired goodwill against the WACC; banks, insurers and brokers the ROE against the cost of equity) read over at
