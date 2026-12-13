@@ -48,6 +48,27 @@ FIELDS = {"revenue": "TotalRevenue", "np": "NetIncomeCommonStockholders", "gp": 
           "cash": "CashCashEquivalentsAndShortTermInvestments", "minority": "MinorityInterest",
           "pref": "PreferredStockEquity", "other_equity": "OtherEquityInterest",
           "wc": "ChangeInWorkingCapital", "da": "DepreciationAndAmortization", "dep": "ReconciledDepreciation"}
+STANDIN = ("TotalRevenue", "OperatingRevenue")  # since 2026-12-08 Yahoo sends no TotalRevenue for any company; its
+# OperatingRevenue was the same figure in 199 of 207 company-years of 52 companies whose files had both (BACKTEST.md
+# section 49d). Where it isn't (Novo's gross sales before rebates, 2.4 times its revenue; Alibaba's 4% lower) the
+# filer's own figure disagrees and the cross-checks leave Yahoo's out (sheet.crosscheck, facts.trailing_or_annual).
+
+
+def asked(types: str) -> str:
+    """The timeseries types with each TotalRevenue's stand-in (STANDIN) asked beside it."""
+    t = types.split(",")
+    return ",".join(t + [x.replace(*STANDIN) for x in t if x.endswith(STANDIN[0])])
+
+
+def standin(result: list[dict]) -> list[dict]:
+    """Yahoo's timeseries items, an empty TotalRevenue series taken from its OperatingRevenue (STANDIN)."""
+    got = {i["meta"]["type"][0]: [v for v in i.get(i["meta"]["type"][0]) or [] if v] for i in result}
+    for name, values in list(got.items()):
+        if name.endswith(STANDIN[1]) and values and not got.get(total := name.replace(STANDIN[1], STANDIN[0])):
+            got[total] = values
+    return [{"meta": {"type": [n]}, n: v} for n, v in got.items() if not n.endswith(STANDIN[1])]
+
+
 ANNUAL_AGE_DAYS = 550  # the accruals' fiscal year: its end, the filing ~4 months later, then a year
 BALANCE = ["equity", "liabilities", "assets", "shares", "debt", "cash", "minority", "pref", "other_equity"]
 MAX_AGE_DAYS = 200  # same freshness rule as SEC
@@ -231,7 +252,7 @@ def parse_timeseries(code: str, payload: dict, today: date) -> dict:
     quarter before), and growth: TTM vs a year earlier, else the fiscal year, else the quarter vs the same quarter a
     year earlier, else the last two fiscal years (semiannual reporters)."""
     series = {}
-    for item in payload["timeseries"]["result"]:
+    for item in standin(payload["timeseries"]["result"]):
         name = item["meta"]["type"][0]
         series[name] = sorted((v["asOfDate"], v["reportedValue"]["raw"], v.get("currencyCode"))
                               for v in item.get(name) or [] if v)
@@ -272,7 +293,7 @@ def parse_timeseries(code: str, payload: dict, today: date) -> dict:
 
 def timeseries(client: Http, job: tuple[str, str, date]) -> dict:
     code, symbol, today = job
-    types = ",".join(f + FIELDS[k] for f in ("trailing", "quarterly", "annual") for k in FIELDS)
+    types = asked(",".join(f + FIELDS[k] for f in ("trailing", "quarterly", "annual") for k in FIELDS))
     payload = client.get(TIMESERIES.format(symbol=symbol), params={
         "type": types, "period1": int(time.time()) - 5 * 365 * 86400, "period2": int(time.time())}).json()
     return parse_timeseries(code, payload, today)
@@ -409,7 +430,7 @@ def cny_per(currency: pd.Series, day: pd.Series) -> pd.Series:
 def parse_annual(code: str, payload: dict) -> list[dict]:
     """One row per fiscal year (asOfDate) in the reporting currency, columns as in the SEC history."""
     by = {}
-    for item in payload["timeseries"]["result"]:
+    for item in standin(payload["timeseries"]["result"]):
         name = item["meta"]["type"][0]
         key = next((k for k, t in ANNUAL_FIELDS.items() if "annual" + t == name), None)
         for v in item.get(name) or []:
@@ -421,7 +442,7 @@ def parse_annual(code: str, payload: dict) -> list[dict]:
 
 
 def annual_series(client: Http, code: str) -> list[dict]:
-    types = ",".join("annual" + t for t in ANNUAL_FIELDS.values())
+    types = asked(",".join("annual" + t for t in ANNUAL_FIELDS.values()))
     payload = client.get(TIMESERIES.format(symbol=code.replace(".", "-")), params={
         "type": types, "period1": int(time.time()) - HISTORY_YEARS * 365 * 86400, "period2": int(time.time())}).json()
     return parse_annual(code, payload)

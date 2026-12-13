@@ -63,24 +63,38 @@ def optional(path, days_: int, make, what: str):
 
 def newer_years(st: pd.DataFrame, second: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     """The statements with the second source's (Yahoo's) fiscal years newer than the filer's own (TSMC's FY2025 20-F
-    wasn't in SEC's data in November 2026); those years are a single source (facts' crosscheck says which)."""
-    last = st.loc[st["months"] == 12, "period"].max() if len(st) else ""
+    wasn't in SEC's data in November 2026); those years are a single source (facts' crosscheck says which). None where
+    that source's revenue isn't the filer's (same_revenue)."""
+    a = st[st["months"] == 12] if len(st) else st
+    last = a["period"].max() if len(a) else ""
     new = second[second["period"] > last] if len(second) and "period" in second else second.iloc[:0]
-    if new.empty:
+    if new.empty or len(a) and not same_revenue(a.loc[a["period"].idxmax()], second):
         return st, []
     return pd.concat([st, new.assign(months=12).reindex(columns=st.columns)], ignore_index=True), list(new["period"])
 
 
-def trailing_or_annual(st: pd.DataFrame, t: dict | None) -> dict:
+def trailing_or_annual(st: pd.DataFrame, t: dict | None, second: pd.DataFrame | None = None) -> dict:
     """A 20-F filer's trailing twelve months: the second source's (Yahoo's, from the quarterly results it files as
-    6-Ks), as the screening counts them, when they end after its last fiscal year in the statements' currency; else
-    that fiscal year (us.from_annual). TSMC on 2026-11-13: the twelve months to September 2026, P/E 27 where its 2025
-    year gave 42, and the consensus years start in October 2026, not January."""
+    6-Ks), as the screening counts them, when they end after its last fiscal year in the statements' currency and that
+    source's revenue is the filer's (its figure for the filer's last fiscal year within the cross-check's large gap:
+    Yahoo's stand-in line, fetch/yahoo.STANDIN, is Novo's gross sales, 2.4 times its revenue); else that fiscal year
+    (us.from_annual). TSMC on 2026-11-13: the twelve months to September 2026, P/E 27 where its 2025 year gave 42, and
+    the consensus years start in October 2026, not January."""
     a = st[st["months"] == 12]
     if t and len(a) and t.get("ni") is not None and t.get("revenue") and t["period"] > a["period"].max() \
-            and t.get("currency") == a["currency"].dropna().iloc[-1]:
+            and t.get("currency") == a["currency"].dropna().iloc[-1] and same_revenue(a.iloc[-1], second):
         return t
     return us.from_annual(st)
+
+
+def same_revenue(year: pd.Series, second: pd.DataFrame | None) -> bool:
+    """The second source's revenue for the filer's fiscal `year` (period ends within 10 days) within the cross-check's
+    large gap of the filer's own; True where the second source has no such year to compare (as before)."""
+    if second is None or not len(second) or "revenue" not in second or pd.isna(year.get("revenue")):
+        return True
+    near = second[(pd.to_datetime(second["period"]) - pd.Timestamp(year["period"])).abs() <= pd.Timedelta(days=10)]
+    near = near["revenue"].dropna()
+    return near.empty or abs(near.iloc[-1] / year["revenue"] - 1) <= CONFIG["crosscheck"]["large"]
 
 
 PROFIT = ("op_income", "pretax", "interest")
@@ -195,14 +209,16 @@ def listed_value(code: str) -> float | None:
     return nasdaq.load_list().drop_duplicates("code").set_index("code")["mcap"].get(code) if nasdaq.LIST.exists() else None
 
 
-def predates(path, key: str) -> bool:
+def predates(path, key: str, empty: bool = False) -> bool:
     """A cache written before a field it must carry existed (stage 13: the US statements' non-operating assets, Nasdaq's
     quarters the consensus's basis is measured on): refetched however fresh, else stage 13's rules run on GAAP. An empty
-    one (a 20-F filer's latest.json) never carries it: kept."""
+    one (a 20-F filer's latest.json) never carries it: kept. `empty`: a JSON one with the field empty too (Yahoo's
+    trailing figures without revenue, kept while it sent no TotalRevenue, 2026-12-08 on; its stand-in since:
+    yahoo.STANDIN); otherwise an empty field is the company's answer (no progress figures)."""
     if research.KEPT.get() or not path.exists():  # a member's kept table is read as it is (research.kept)
         return False
     if path.suffix == ".json":
-        return bool(x := load(path)) and key not in x
+        return bool(x := load(path)) and (x.get(key) is None if empty else key not in x)
     return key not in pd.read_csv(path, nrows=0).columns
 
 
@@ -247,7 +263,8 @@ def inputs(market: str, code: str, today: date, accounts: int, weekly: int, dail
     f, S = folder(market, code), days("statements")
     street, why = street_of(f, market, code, today, daily)
     g = {"street": street, "street_missing": why, "single": False, "filings": []}
-    g["second"] = optional(f / "second.csv.gz", accounts, lambda: sources.annual(market, code), f"{code} Yahoo annual figures")
+    g["second"] = optional(f / "second.csv.gz", -1 if predates(f / "second.csv.gz", "revenue") else accounts,  # (yahoo.STANDIN)
+                           lambda: sources.annual(market, code), f"{code} Yahoo annual figures")
     if g["second"] is None:
         g["second"], g["second_missing"] = pd.DataFrame(columns=["period", "currency", "months"]), True
     if market == "cn":
@@ -281,8 +298,8 @@ def inputs(market: str, code: str, today: date, accounts: int, weekly: int, dail
             g["statements"], g["from_second"] = newer_years(g["statements"], g["second"])  # SEC's data for months
             g["foreign"] = True
             t = f / "trailing.json"
-            g["latest"] = trailing_or_annual(g["statements"], optional(t, -1 if predates(t, "quarters") else weekly, lambda: sources.trailing(
-                market, code), f"{code} Yahoo trailing figures"))
+            g["latest"] = trailing_or_annual(g["statements"], optional(t, -1 if predates(t, "quarters") or predates(t, "revenue", True) else weekly, lambda: sources.trailing(
+                market, code), f"{code} Yahoo trailing figures"), g["second"])
         elif sheet.ebit("us", g["latest"]) is None:  # SEC has neither an operating income nor a pretax profit for the
             g["statements"], g["latest"], g["profit_from_second"] = with_profit(  # trailing year (PulteGroup's own tags)
                 g["statements"], g["latest"], g["second"], optional(f / "trailing.json", weekly, lambda: sources.trailing(

@@ -179,6 +179,33 @@ def test_yahoo_fundamentals_for_sec_gaps():
     assert yahoo.parse_timeseries("BHP", s["BHP"], date(2027, 4, 28))["yahoo"] == "no recent TTM"  # 302 days
 
 
+def test_an_empty_revenue_line_takes_yahoos_operating_revenue():
+    """Since 2026-12-08 Yahoo sends no TotalRevenue: its OperatingRevenue stands in, the reply's shape otherwise kept
+    (ASML's real 2026-10-17 reply with its TotalRevenue moved to OperatingRevenue and the TotalRevenue left empty)."""
+    s = load("us_yahoo_timeseries_sample.json")["ASML"]
+    moved = []
+    for item in s["timeseries"]["result"]:
+        name = item["meta"]["type"][0]
+        if name.endswith("TotalRevenue"):
+            other = name.replace("TotalRevenue", "OperatingRevenue")
+            moved += [{"meta": {"type": [other]}, other: item[name]}, {"meta": {"type": [name]}, name: []}]
+        else:
+            moved.append(item)
+    got = yahoo.parse_timeseries("ASML", {"timeseries": {"result": moved}}, date(2026, 10, 17))
+    assert got["revenue_ttm"] == pytest.approx(35.3275e9) and got["rev_yoy"] == pytest.approx(35.3275 / 32.1614 - 1, abs=1e-3)
+    assert yahoo.asked("annualTotalRevenue,annualNetIncome") == "annualTotalRevenue,annualNetIncome,annualOperatingRevenue"
+
+
+def test_a_20f_filers_trailing_year_needs_the_second_sources_revenue_to_be_its_own():
+    from stockreport.research import facts
+    st = pd.DataFrame([{"period": "2025-12-31", "months": 12, "currency": "DKK", "revenue": 309e9, "ni": 102e9}])
+    t = {"period": "2026-09-30", "currency": "DKK", "revenue": 754e9, "ni": 105e9}
+    gross = pd.DataFrame([{"period": "2025-12-31", "revenue": 729e9}])  # Novo's OperatingRevenue: gross sales
+    assert facts.trailing_or_annual(st, t, gross)["period"] == "2025-12-31"  # its own fiscal year instead
+    same = gross.assign(revenue=310e9)
+    assert facts.trailing_or_annual(st, t | {"revenue": 320e9}, same)["period"] == "2026-09-30"
+
+
 def test_timeseries_net_income_and_shares_for_the_cross_checks():
     row = yahoo.parse_timeseries("SOFI", load("us_yahoo_timeseries_sofi_sample.json"), date(2026, 10, 19))  # real reply
     assert row["revenue_ttm"] == pytest.approx(4305695000) and row["ni_ttm"] == pytest.approx(636264000)

@@ -82,7 +82,7 @@ def symbol(market: str, code: str) -> str:
 def parse_annual(payload: dict) -> pd.DataFrame:
     """Fiscal years (period, currency) x SECOND's keys; outflows (capex, dividends, buybacks) as positive amounts."""
     by = {}
-    for item in payload["timeseries"]["result"]:
+    for item in yahoo.standin(payload["timeseries"]["result"]):
         name = item["meta"]["type"][0]
         key = next((k for k, t in SECOND.items() if "annual" + t == name), None)
         for v in item.get(name) or []:
@@ -94,7 +94,7 @@ def parse_annual(payload: dict) -> pd.DataFrame:
 
 
 def annual(market: str, code: str) -> pd.DataFrame:
-    types = ",".join("annual" + t for t in SECOND.values())
+    types = yahoo.asked(",".join("annual" + t for t in SECOND.values()))
     payload = yahoo.make_http().get(yahoo.TIMESERIES.format(symbol=symbol(market, code)), params={
         "type": types, "period1": int(time.time()) - 11 * 365 * 86400, "period2": int(time.time())}).json()
     return parse_annual(payload)
@@ -109,7 +109,7 @@ def parse_trailing(payload: dict) -> dict:
     else none; the same a year earlier for the year-on-year lines; the equity and ordinary shares at that date. {}
     without a trailing profit."""
     series = {}
-    for item in payload["timeseries"]["result"]:
+    for item in yahoo.standin(payload["timeseries"]["result"]):
         name = item["meta"]["type"][0]
         series[name] = sorted((v["asOfDate"], v["reportedValue"]["raw"], v.get("currencyCode")) for v in item.get(name) or [] if v)
     near = lambda name, day: [x for x in series.get(name, []) if abs((date.fromisoformat(x[0]) - day).days) <= 20]
@@ -135,7 +135,7 @@ def parse_trailing(payload: dict) -> dict:
 
 
 def trailing(market: str, code: str) -> dict:
-    types = ",".join(f + SECOND[k] for f in ("trailing", "quarterly") for k in TRAILING + ["equity", "shares"])
+    types = yahoo.asked(",".join(f + SECOND[k] for f in ("trailing", "quarterly") for k in TRAILING + ["equity", "shares"]))
     payload = yahoo.make_http().get(yahoo.TIMESERIES.format(symbol=symbol(market, code)), params={
         "type": types, "period1": int(time.time()) - 3 * 365 * 86400, "period2": int(time.time())}).json()
     return parse_trailing(payload)
