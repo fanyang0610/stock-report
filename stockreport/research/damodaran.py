@@ -253,6 +253,11 @@ def industry_of(market: str, code: str) -> dict:
     return industry_row(row["industry"], row["sector"], row["region"]) | {"country": row["country"]}
 
 
+def fund_house(market: str, code: str) -> bool:
+    """He files it with the asset managers, whose accounts consolidate the funds they run (us.with_second)."""
+    return (FOLDER / "companies.csv.gz").exists() and industry_of(market, code).get("industry") == "Investments & Asset Management"
+
+
 def industry_row(industry: str, sector: str, region: str) -> dict:
     region = {"United States": "US", "China": "China"}.get(region, "Global")
     stats = lambda reg: (t := load(f"industries_{reg}"))[t["industry"] == industry]

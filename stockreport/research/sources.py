@@ -80,7 +80,10 @@ def symbol(market: str, code: str) -> str:
 
 
 def parse_annual(payload: dict) -> pd.DataFrame:
-    """Fiscal years (period, currency) x SECOND's keys; outflows (capex, dividends, buybacks) as positive amounts."""
+    """Fiscal years (period, currency) x SECOND's keys; outflows (capex, dividends, buybacks) as positive amounts.
+    `revenue_line`: the line standing in for the total revenue (yahoo.STANDIN), where one does. An equity of 0 is no
+    figure: Yahoo's line holds shareholders' equity and reads 0 for a partnership, whose capital is its partners'
+    (Enterprise Products, MPLX, Brookfield Infrastructure)."""
     by = {}
     for item in yahoo.standin(payload["timeseries"]["result"]):
         name = item["meta"]["type"][0]
@@ -89,7 +92,11 @@ def parse_annual(payload: dict) -> pd.DataFrame:
             if v and key:
                 row = by.setdefault(v["asOfDate"], {"period": v["asOfDate"], "currency": v.get("currencyCode")})
                 val = v["reportedValue"]["raw"]
+                if key == "equity" and val == 0:
+                    continue
                 row[key] = abs(val) if key in ("capex", "div_paid", "buyback") else val
+                if item.get("line"):
+                    row["revenue_line"] = item["line"]
     return pd.DataFrame([by[k] for k in sorted(by)]).assign(months=12)
 
 
@@ -153,7 +160,8 @@ def parse_summary(payload: dict, today: date) -> dict:
     trend = {t["period"]: t for t in res.get("earningsTrend", {}).get("trend", [])}
     est = {p: {"end": t.get("endDate"), "eps": raw(t.get("earningsEstimate"), "avg"), "eps_low": raw(t.get("earningsEstimate"), "low"),
                "eps_high": raw(t.get("earningsEstimate"), "high"), "analysts": raw(t.get("earningsEstimate"), "numberOfAnalysts"),
-               "revenue": raw(t.get("revenueEstimate"), "avg"), "eps_90d": raw(t.get("epsTrend"), "90daysAgo")}
+               "revenue": raw(t.get("revenueEstimate"), "avg"), "revenue_ago": raw(t.get("revenueEstimate"), "yearAgoRevenue"),
+               "eps_90d": raw(t.get("epsTrend"), "90daysAgo")}
            for p, t in trend.items() if p in ("0y", "+1y")}
     rec = (res.get("recommendationTrend", {}).get("trend") or [{}])[0]
     since = (today - timedelta(days=180)).isoformat()
@@ -170,6 +178,7 @@ def parse_summary(payload: dict, today: date) -> dict:
         "analysts": raw(fd, "numberOfAnalystOpinions"),
         "ratings": {k: rec.get(k) for k in ("strongBuy", "buy", "hold", "sell", "strongSell")} if rec else None,
         "estimates": est, "est_currency": ((trend.get("0y") or {}).get("earningsEstimate") or {}).get("earningsCurrency"),
+        "rev_currency": ((trend.get("0y") or {}).get("revenueEstimate") or {}).get("revenueCurrency"),
         "surprises": [{"quarter": raw(h, "quarter") and date.fromtimestamp(raw(h, "quarter")).isoformat(),
                        "actual": raw(h, "epsActual"), "estimate": raw(h, "epsEstimate")}
                       for h in res.get("earningsHistory", {}).get("history", [])],

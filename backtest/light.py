@@ -126,7 +126,7 @@ def member(market: str, r: dict, t: dict, today: date) -> dict | None:
     if market == "us" and pretax is None and ni is not None:
         pretax = ni / (1 - tax) if ni > 0 else ni
     from stockreport.research import facts
-    if kind == "general" and facts.lender(of("revenue_ttm"), interest):  # a lender (stage 49c), as a fact sheet types it
+    if kind == "general" and facts.lender({"revenue": of("revenue_ttm"), "interest": interest}):  # a lender (stage 49c), as a fact sheet types it
         kind = markets.form(market, dam, r, True)
         st = st if kind == "general" else None
     ttm = {"revenue": of("revenue_ttm"), "ni": ni, "pretax": pretax, "interest": interest}

@@ -195,7 +195,7 @@ def eps_so_far(f: dict, k: dict, year: str, x: dict) -> tuple[str, int, float] |
 
 
 def written_down(f: dict) -> float:
-    """The trailing twelve months' write-downs a US 10-Q or 10-K tags (us.UNUSUAL "impairments", pre-tax), added back
+    """The trailing twelve months' write-downs a US 10-Q or 10-K tags (us.IMPAIRMENTS, pre-tax), added back
     wherever a recurring rate is read from the trailing year (stage 49b): the effective tax rate, the interest cover and
     the consensus's basis gap (consensus_years), after tax at the marginal rate as companies' adjusted figures take it
     out (part of a write-down is deductible, part not: Smucker's FY2026 10-K reconciles 65.3m of tax on the part that
@@ -228,10 +228,27 @@ def trailing_eps(f: dict, k: dict) -> tuple[float | None, str]:
     return None, "none on the consensus's own basis"
 
 
+def on_our_basis(f: dict, fy_month: int, first: float | None, ago: dict, rate) -> float:
+    """What takes Yahoo's revenue forecasts to the company's own accounts: 1, or the last reported year's revenue over
+    the same year as the analysts count it (Yahoo's year-ago figure), whichever the first forecast year (`first`)
+    follows on from more closely. Analysts often forecast another line than the accounts': Diageo's and Altria's sales
+    without excise (19.6bn for 27.8bn), InterContinental's own fees without its hotels' costs (2.5bn for 5.2bn), Nasdaq's
+    and Cboe's without what they pass on, Roblox's bookings. Read as the accounts' revenue, such a forecast was a fall
+    of 12-50% in a year, beside a margin from the accounts (stage 51). The nearer one, as Yahoo's year-ago figure is
+    sometimes wrong itself (Sony's and Toyota's, 6% and 36% of their revenue). `rate`: the estimates' currency to the
+    accounts'."""
+    ours = next((x["revenue"] for x in reversed(f.get("history") or []) if x.get("revenue") and x.get("period")
+                 and str(label(fiscal(x["period"]), fy_month)) == ago.get("year")), None)
+    theirs = rate(ago["revenue"]) if ago.get("revenue") else None
+    if not (first and ours and theirs and first > 0 and ours > 0 and theirs > 0) or not math.isfinite(first * theirs):
+        return 1.0
+    return ours / theirs if abs(math.log(first / theirs)) < abs(math.log(first / ours)) else 1.0
+
+
 def revenue_years(f: dict, k: dict, fy_month: int) -> tuple[dict, dict, list[dict]]:
     """Revenue by fiscal year in the reporting currency: the EPS consensus's own brokers' where they publish it (CN:
-    Eastmoney's, the panel whose EPS the margin divides; cn.revenue_consensus), else Yahoo's, else Equibles' (US, with
-    its key: stage 33); an estimate below what
+    Eastmoney's, the panel whose EPS the margin divides; cn.revenue_consensus), else Yahoo's on the accounts' basis
+    (on_our_basis), else Equibles' (US, with its key: stage 33); an estimate below what
     the company has already reported for that fiscal year is rejected, the other source's taken if it isn't, and
     said."""
     c, fx = f["consensus"], yahoo.load_fx()
@@ -241,11 +258,14 @@ def revenue_years(f: dict, k: dict, fy_month: int) -> tuple[dict, dict, list[dic
                ("Equibles", c.get("revenue_second") or {}, c.get("revenue_second_currency") or k["currency"])]
     p = progress_year(f, fy_month)
     done, rev, src, rejected = {p[0]: p[1]['revenue']} if p else {}, {}, {}, []
+    ago, rate = c.get("revenue_ago") or {}, lambda x: convert(fx, x, sources[1][2], k["currency"])
+    first = sources[1][1].get(str(int(ago["year"]) + 1)) if ago.get("year") else None
+    basis = {"Yahoo": on_our_basis(f, fy_month, rate(first), ago, rate)} if first else {}
     for y in sorted({y for _, t, _ in sources for y, v in t.items() if v}):
         for name, table, cur in sources:
             if not table.get(y):
                 continue
-            x = convert(fx, table[y], cur, k["currency"])
+            x = convert(fx, table[y], cur, k["currency"]) * basis.get(name, 1.0)
             if not math.isfinite(x):  # in a currency without a rate (YPF's in pesos): no forecast to read
                 continue
             if y in done and x < done[y]:
@@ -258,8 +278,9 @@ def revenue_years(f: dict, k: dict, fy_month: int) -> tuple[dict, dict, list[dic
 
 def profit_years(c: dict, eps: dict, rev: dict, src: dict, g0: float | None, first: int, stable: float | None) -> None:
     """The years past the revenue forecasts that only the EPS forecast reaches (Nasdaq's third and fourth), each with
-    MIN_ANALYSTS estimates or more: their revenue goes on the fade (value.growth_path's equal steps from the last
-    revenue forecast's growth `g0` to the `stable` rate by the tenth fiscal year), never faster than their profit grows
+    MIN_ANALYSTS estimates or more: their revenue goes on the fade (equal steps from the last revenue forecast's growth
+    `g0` to the `stable` rate by the tenth fiscal year: how analysts' own third year follows their second; what companies
+    did after a forecast's last year is value.growth_path's), never faster than their profit grows
     where it is a profit in both years; their EPS sets the margin. Measured on the analysts' own third revenue year
     (Eastmoney's, CN and HK; backtest/forecast.py `split`): the median error of its growth 0.009 and the 90th
     percentile 0.033, against 0.037 and 0.159 for revenue growing as the profit does (net margin held: a margin

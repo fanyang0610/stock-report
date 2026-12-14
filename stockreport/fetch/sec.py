@@ -206,7 +206,7 @@ def ttm(vals: dict, end: str, short_year: bool = False) -> float | None:
 
 
 def occurred(vals: dict, end: str) -> float | None:
-    """An item a filer tags only in the periods it occurs in (a write-down, a gain on a sale: us.UNUSUAL): its trailing
+    """An item a filer tags only in the periods it occurs in (a write-down, a gain on a sale: us.IMPAIRMENTS, us.UNUSUAL): its trailing
     12 months to `end` as ttm() gives them, else the quarters ending in the year to `end` that are tagged, a fiscal
     year's last quarter as the year less its nine months; a quarter with nothing tagged had none (stage 49b: Smucker's
     961.7m of write-downs in its quarter to 2026-01-31 read as none, as its later 10-Qs tag no zero). None when nothing

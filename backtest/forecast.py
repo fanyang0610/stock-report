@@ -2,6 +2,8 @@
 rests on. On the history tables stage 38's growth model and stage 37's margin fade read (research/growth.py, fade.py):
 
   uv run python -m backtest.forecast fade      # (b) growth after the years a forecast covers: the fade against outcomes
+  uv run python -m backtest.forecast persist   # stage 51: how much of a year's growth gap is left after it, and revenue
+                                               # 6-8 years on by those shares against F1's equal steps
   uv run python -m backtest.forecast margins   # (c) where a margin went after it rose well above its 8-year median
   uv run python -m backtest.forecast reinvest  # (d) how far a slowdown released capital in companies' own histories
   uv run python -m backtest.forecast split     # (a) the revenue of a year only the EPS forecast reaches, against the
@@ -15,6 +17,7 @@ year 10), with stage 38's comparable companies' mean as the reference; margins M
 (the same shares for gaps that rose while revenue grew). The split of an EPS-only year was chosen after the first
 spot checks (Amazon's revenue +32% from its EPS): every rule tested is in the table, the chosen one with the others."""
 
+import hashlib
 import json
 import sys
 from datetime import date
@@ -96,6 +99,43 @@ def fade_table(market: str, sample: int = 1500) -> pd.DataFrame:
         out.append(row)
     failed = d.loc[d["dev"], "failed"].mean()
     return pd.DataFrame(out).assign(years=h, forecast_years=n, stable=round(g_s, 4), failed_share=round(float(failed), 3))
+
+
+def persist() -> pd.DataFrame:
+    """Revenue over GDP 6-8 years after a large company's year of growth 3 points or more from the economy's, F1's equal
+    steps against the shares kept by how long the gap has lasted (growth.persistence). Each half of the companies is
+    predicted with the other half's shares, HK with CN's. The prediction over the outcome: the median error and the
+    median size of the error in logs, and the sums over all companies."""
+    rows = []
+    for market in ("us", "cn", "hk"):
+        d = gr.gaps(market)
+        ts = [c for c in d if c.startswith("t")]
+        half = d["code"].map(lambda c: int(hashlib.sha256(str(c).encode()).hexdigest(), 16) % 2)
+        done, f1 = d[ts].sum(axis=1), d["gap"] * sum(1 - t / 8 for t in range(1, len(ts) + 1))
+        ours = pd.Series(np.nan, index=d.index)
+        for h in (0, 1):
+            src = gr.gaps("cn") if market == "hk" else d[half != h]
+            for up in (True, False):
+                part, kept = src[(src["gap"] > 0) == up], []
+                for n in range(1, gr.SPELLS + 1):
+                    g = part[part["spell"] == n]
+                    kept.append(sum(gr.shares(g)[:len(ts)]) if g["code"].nunique() >= gr.COMPANIES / 2 or not kept else kept[-1])
+                at = (half == h) & ((d["gap"] > 0) == up)
+                ours[at] = d.loc[at, "gap"] * d.loc[at, "spell"].map(lambda n: kept[n - 1])
+        x = d["gap"]
+        groups = {"3-10% above": x.between(0, 0.1), "10-20% above": x.between(0.1, 0.2), "20%+ above": x > 0.2,
+                  "20%+ above, 3 years or more": (x > 0.2) & (d["spell"] >= 3), "5 years above": (x > 0) & (d["spell"] == 5),
+                  "3-10% below": x.between(-0.1, 0), "10-20% below": x.between(-0.2, -0.1), "20%+ below": x < -0.2}
+        for name, at in groups.items():
+            if d.loc[at, "code"].nunique() < 50:
+                continue
+            row = {"market": market, "years": len(ts), "growth in the year": name, "companies": d.loc[at, "code"].nunique()}
+            for k, v in (("F1", f1), ("shares", ours)):
+                e = (v - done)[at]
+                row |= {f"{k}: median error": round(float(e.median()), 2), f"{k}: median |error|": round(float(e.abs().median()), 2),
+                        f"{k}: summed": round(float(np.exp(v[at]).sum() / np.exp(done[at]).sum()), 2)}
+            rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def growing(market: str, m: pd.DataFrame) -> pd.DataFrame:
@@ -240,6 +280,12 @@ def main(argv: list[str]) -> None:
     cmd = argv[0] if argv else ""
     if cmd == "fade":
         print(md(pd.concat([fade_table(m) for m in ("cn", "us", "hk")])))
+    elif cmd == "persist":
+        for area in ("USA", "CHN"):
+            for side, by_spell in gr.persistence(area).items():
+                for n, kept in enumerate(by_spell, 1):
+                    print(area, side, f"{n} years", [round(x, 2) for x in kept])
+        print(md(persist()))
     elif cmd == "margins":
         print(md(pd.concat([margins(m, side) for side in ("above", "below") for m in ("cn", "us", "hk")])))
         for m in ("cn", "us", "hk"):  # the shares the forecast reads today (stage 37), every gap of each size, for comparison

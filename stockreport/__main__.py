@@ -80,7 +80,7 @@ def build_market(market: str, today: date) -> None:
     prev, current = lists.standing(market, today), lists.rated(market, today)
     chosen = None if prev is not None else \
         buys.choose(df, market, today, current["buy"], pd.Index(list(lists.vetoed(market, today, df))))  # a review
-    out_lists = lists.build(df, market, today, current, prev, chosen)
+    out_lists = lists.build(df, market, today, current, prev, chosen, None if prev is not None else buys.pool(market, today))
     try:  # the results review's sources and passages (no DeepSeek: the review runs when you ask for a report)
         review.gather(market, out_lists, today)
     except Exception:

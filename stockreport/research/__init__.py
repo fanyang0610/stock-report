@@ -24,12 +24,15 @@ ROOT = DATA / "research"
 # shares and perpetual securities (pref), which book value per common share leaves out. invest_income, fv_change and
 # interest_income are the income of the non-operating assets (nonop: stakes and financial investments at book, cash
 # apart) that sheet.ebit takes out of operating profit where a market's tables carry them. securities (US): the short-term
-# investments SEC's standard tags carry, already in cash (empty: none tagged; us.with_securities). impairments (US): the
-# year's tagged write-downs, pre-tax (us.IMPAIRMENTS; sheet.history's operating profit is before them, stage 49b).
+# investments SEC's standard tags carry, already in cash (empty: none tagged; us.with_second). impairments (US): the
+# year's tagged write-downs, pre-tax (us.IMPAIRMENTS; sheet.history's operating profit is before them, stage 49b). deposits
+# (US, CN): what customers have deposited (facts.lender, stage 51). minority_profit (US): the profit that belongs to the
+# other owners of the subsidiaries (HK, CN: pretax - tax - ni, sheet.history; stage 51, value.minorities).
 KEYS = ["revenue", "cogs", "gp", "sga", "rd", "op_income", "interest", "pretax", "tax", "ni", "ni_core", "eps", "da",
         "ocf", "capex", "div_paid", "buyback", "sbc", "assets", "cur_assets", "cur_liab", "cash", "receivables",
         "inventory", "ppe", "goodwill", "intangibles", "liabilities", "debt", "lt_debt", "equity", "pref", "minority",
-        "retained", "shares", "contract_liab", "cip", "invest_income", "fv_change", "interest_income", "nonop", "securities", "impairments"]
+        "retained", "shares", "contract_liab", "cip", "invest_income", "fv_change", "interest_income", "nonop", "securities",
+        "impairments", "deposits", "minority_profit"]
 STATEMENT = ["period", "months", "currency", "notice"] + KEYS
 # When each market's annual report is due: what a company without one is told (NoAnnual).
 ANNUAL_DUE = {"cn": "A股年报在次年 4 月 30 日前发布", "hk": "港股年报在财年结束后 4 个月内发布",

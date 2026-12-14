@@ -51,6 +51,8 @@ def test_quality_screen_exemption_b():
 def test_income_counts_raises_and_cuts():
     out = checks.income(YEARS, {"2021": 1.0, "2022": 1.0, "2023": 1.2, "2024": 1.1, "2025": 1.3}, price=26, yields={})
     assert (out["raises"], out["holds"], out["cuts"]) == (2, 1, 1) and out["yield"] == pytest.approx(0.05)
+    out = checks.income(YEARS, {"2021": 0.0401, "2022": 0.03995, "2023": 0.0398, "2024": 0.05, "2025": 0.0499}, price=26, yields={})
+    assert (out["raises"], out["holds"], out["cuts"]) == (1, 3, 0)  # 招金矿业: 0.04 a year, translated at each year's rate
 
 
 def test_ttm_from_year_to_date():
@@ -77,6 +79,11 @@ def test_crosscheck_leaves_out_a_large_gap():
     out, kept = sheet.crosscheck(a, second, financial=False)
     assert out["revenue"]["status"] == "agree" and out["equity"]["status"] == "large gap"
     assert "cash" in out["left_out"] and pd.isna(kept.loc[0, "assets"]) and kept.loc[0, "revenue"] == 294.9
+    # Yahoo's operating revenue standing in for the total is another line: a gap to it leaves the company's own figure in
+    line = second.assign(revenue=270.0)
+    for other, status, left in ((line, "large gap", None), (line.assign(revenue_line="OperatingRevenue"), "definition", 294.9)):
+        out, kept = sheet.crosscheck(a, other, financial=False)
+        assert out["revenue"]["status"] == status and (kept.loc[0, "revenue"] == left if left else pd.isna(kept.loc[0, "revenue"]))
     q = sheet.quote_check({"price": 10.0, "mcap": 100.0}, {"price": 10.2, "mcap": 100.0})
     assert q["price"]["status"] == "differ" and q["market_cap"]["status"] == "agree"
 

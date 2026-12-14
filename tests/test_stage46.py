@@ -24,11 +24,6 @@ def test_novos_base_case_is_next_years_earnings_at_todays_multiple():
     assert "today's multiple" in judge.base_line(b)
 
 
-def test_the_alarm_is_twice_the_price_or_half_and_nothing_between():
-    assert judge.extreme(2.0) and judge.extreme(0.5) and judge.extreme(2.41)
-    assert not judge.extreme(1.9) and not judge.extreme(0.51) and not judge.extreme(None)
-
-
 def test_a_bank_by_its_book_a_loss_maker_by_its_sales_an_asset_holder_by_neither():
     price = 100.0
     bank = {"ttm": {"ni": 12.0, "revenue": 90.0}, "shares": 1.0, "book_common": 100.0, "pb": 1.0, "pe_ttm": 8.0, "pe_fwd": 8.0,
@@ -111,10 +106,10 @@ def test_the_record_scores_each_horizon_and_the_forecast_year(monkeypatch, tmp_p
     base = {"market": "us", "code": "AAPL", "name": "Apple", "rating": "买入", "price": 100.0, "currency": "USD", "target": 130.0,
             "expected_return": 0.32, "market_return": 0.08, "forecast_year": {"year": 2026, "eps": 8.0, "eps_currency": "USD", "revenue": 400e9,
                                                                                 "revenue_currency": "USD"},
-            "alarm": {"x": 1}, "late": None, "provisional": {"date": "2026-11-17"}}
+            "place": 0.62, "late": None, "provisional": {"date": "2026-11-17"}}
     record.add(base, date(2025, 11, 10))
     row = record.load().iloc[0]
-    assert (row["alarm"], row["late"], row["provisional"], row["cons_year"]) == (1, 0, 1, 2026)
+    assert (row["place"], row["late"], row["provisional"], row["cons_year"]) == (0.62, 0, 1, 2026)
     assert record.due(row.to_dict(), date(2026, 2, 1)) == []  # not three months yet
     assert record.due(row.to_dict(), date(2026, 5, 20)) == [3, 6]
     df = record.settle(date(2026, 12, 4))

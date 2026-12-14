@@ -6271,6 +6271,9 @@ A limit of the test: the analysts' third year is Eastmoney's, CN and HK companie
 tested this way (no US revenue consensus past Yahoo's second year).
 
 ### (b) The fade against outcomes (`fade`)
+(Since stage 51 F1 no longer sets the path: growth after the forecasts keeps the share companies have kept, section 51,
+"How long fast growth lasts".)
+
 Stage 38's history, the first n years' realized growth taken as a perfect forecast (n = 3 CN, 2 US and HK, the
 consensus's reach), then each rule to year 10 (HK 7) against what the company did; failures kept at their last revenue.
 Median log error of the year-10 revenue, and revenue summed over all companies predicted over done (90% range):
@@ -7963,3 +7966,214 @@ research's moat on invested capital in CN and HK.
   fund (unproven), CN +7.3% (above), HK +2.1% (unproven). Each 预期 line says which parts are rebuilt
   and that research's rating is tracked only from the first list (expectations.REBUILT, buy_note).
 
+
+### Amended 2026-12-13: one ranking for the rating and the three lists (entry 51 (h)-(m))
+
+Everything above is the rule until this amendment (the pool: research's 买入 behind a margin of safety; the order: the
+case's strength). Since it, the members' ranking decides. What follows measures its weights, its history and the
+valuation fixes found on the way.
+
+  uv run python -m backtest.rank                  # what each part of the estimate has earned in a year
+  uv run python -m backtest.buys run us|cn|hk     # the Buy's steps and limits under the ranking
+  uv run python -m backtest.qvm run us|cn|hk      # 预期: the three lists from the ranking's bands
+
+**The frames.** This section's earlier tables were run on frames copied before stage 50 finished (data/ isn't in git),
+so they measured the score before stage 50's changes. From here the frames are stage 50's final ones, and their rank
+correlations are its own (US 0.009, CN 0.079, HK 0.080). The two tables aren't comparable line by line; every live
+figure comes from here.
+
+**The ranking's weights** (config [rating]). The slope of the 12-month log return, less its date's mean, on each part's
+percentile, date by date; the interval resamples blocks of 24 months (baskets.figure).
+
+| | the score alone (month-ends) | 95% | rank correlation | the gap alone (yearly dates) | the two's correlation | weights: score, gap |
+|---|---|---|---|---|---|---|
+| CN | +0.075 (81) | +0.028 to +0.129 | +0.079 | +0.038 (4) | 0.50 | **0.066, 0.017** |
+| US | +0.017 (94) | -0.033 to +0.068 | +0.009 | +0.010 (5) | 0.44 | **0.010, 0.017** |
+| HK | +0.107 (109) | +0.039 to +0.171 | +0.080 | +0.074 (6) | 0.49 | **0.099, 0.017** |
+
+- Read it as: the best-scored CN company against the worst earned about 7.5% more over the next year.
+- Each weight is what the part earned beside the other (alone = own + correlation x the other's): the two overlap by
+  half, and adding both in full would count the overlap twice.
+- **The gap has one weight for the three markets,** the mean over all 15 dates (9 above 0), because 4-6 dates a market
+  can't tell markets apart. It isn't proven: by year -0.29, -0.02, -0.35, +0.06, +0.34, +0.14 (2017-2022). Its sign
+  rests on Frankel and Lee's study, which found the gap pays over two to three years more than in one; the size is
+  ours. At most it moves an estimate by 0.85% of a year's return.
+- **A correction on the way.** The first version read each market's joint regression on its own few dates: CN 0.016, US
+  0.023, HK 0.020. That gave the gap its largest weight in the US, where alone it earned least, only because the US
+  score had lost 5% a year on those five dates. Changed for that reason, before today's lists were read.
+- The US score's interval crosses 0: the US pages say its ranking has no measured skill.
+
+**The Buy's history under the ranking.** The value gap can't be rebuilt, so the score's part ranks alone in the live bands
+(买入: the top 53%); the moat's fair price is stood in for by the cheaper half on the value family. 12-month excess over
+the fund, a year:
+
+| | US choose 2019-21 | US check 2022-25 | CN choose | CN check | HK choose | HK check |
+|---|---|---|---|---|---|---|
+| old top 10 (sector places) | -7.9% | -0.3% | +4.1% | +2.3% | +11.6% | +8.5% |
+| by score, no places | -5.0% | +2.9% | +3.9% | +2.0% | +16.7% | +9.9% |
+| + only with a case | +3.1% | +1.3% | +4.0% | +2.0% | +18.7% | +10.4% |
+| + the moat at a fair price: **the rule** | +3.4% | +1.2% | **+4.0%** | **+2.0%** | **+19.3%** | **+10.5%** |
+| the rule, 2 a sector (live in the US) | **+0.8%** | **+1.5%** | +4.3% | +2.5% | +19.4% | +8.3% |
+| volatility over the fund's, the live rule | 1.03 | 1.23 | 1.11 | 1.01 | 1.07 | 0.83 |
+
+- **HK's contradiction above is gone, and its cause confirmed.** The first rule trailed the old one by 3.0 and 11.4 points;
+  that gap was its stand-in for the pool, the cheapest 4-6% on the value family. Ranking the whole field ends it: the
+  rule now leads the old one by 7.7 and 2.0.
+- **The US limit.** By the rule set before the first run the choosing dates now need no limit (1.04 times the fund's
+  volatility without one), and on the check dates none helps (1.23-1.25 at every limit). The limit of 2 stays as the
+  approved design sets it: it cost 2.6 points a year on the choosing dates and gained 0.3 on the check dates, neither
+  beyond chance, and it keeps ten names out of one sector.
+
+**The three lists against their baskets and the fund** (12 months, a year, after costs; 95% intervals):
+
+| | US | CN | HK |
+|---|---|---|---|
+| Buy over its basket | +2.4% (-1.6 to +5.8) | +2.2% (-0.1 to +4.6) | +6.4% (-1.0 to +12.5) |
+| Buy over the fund | +1.2% (-0.1 to +2.5) | +2.9% (-1.8 to +7.3) | **+14.1% (+8.1 to +20.2)** |
+| Hold over its basket | -0.1% (-3.5 to +2.8) | +1.4% (-4.2 to +7.2) | **-3.9% (-7.5 to -0.1)** |
+| Hold over the fund | **-5.7% (-10.3 to -1.6)** | +1.8% (-11.7 to +14.3) | -3.2% (-10.3 to +2.8) |
+| Hold's volatility over the fund's | 0.8 | 0.9 | 0.7 |
+| Sell over its basket | -0.2% (-7.7 to +9.3) | +1.5% (-2.6 to +5.4) | +5.3% (-1.5 to +14.5) |
+| Sell over the fund | -3.1% (-10.3 to +7.3) | +2.4% (-3.9 to +8.4) | +6.7% (-3.8 to +21.4) |
+| a typical Sell over the fund | **-9.3% (-12.6 to -5.4)** | **-13.1% (-19.2 to -7.3)** | **-10.0% (-16.2 to -3.9)** |
+
+- **Buy leads its basket and its fund in every market; only HK's lead over the fund has an interval clear of zero, and that
+  is less than proof.** 7.7 points of HK's 14.1 are its basket's own lead over the fund, the other 6.4 (the selection)
+  include zero, the delisted names are missing (below), and HK's check years had been read before the rule was
+  redesigned. The page gives the basket's part beside the total. The US lead is small and its score has no skill of its
+  own there; the cases carry it (the step "+ only with a case"), and the live US ranking leans on the value gap (0.017
+  against the score's 0.010), which this history can't rebuild: its weight comes from Frankel-Lee values, not from the
+  DCF (the page says so).
+- **Sell: the typical name lags the fund by 9 to 13 points a year in every market, the list's average doesn't in CN and
+  HK.** The two don't conflict: ten volatile names include a few that double, and an average counts them in full
+  (Harvey and Siddique's skewness; stage 43's losses say the same). The 预期 line gives both, so "expected to lag" is
+  said of a typical name and never of a fall.
+- HK's history leaves out the names delisted before 2023, and these frames hold restated figures: the levels flatter the
+  lists (qvm.py's docstring), the comparison with the basket less so.
+
+**Values near zero** (entry 51 (m)), every member before and after the two fixes, on 2026-12-13's snapshot:
+
+| | valued | value under a tenth of the price | median value over price | spread (p75 - p25 of its log) | moved by over 5% of the price | ratings changed |
+|---|---|---|---|---|---|---|
+| US | 710 | 40 -> 33 | 0.64 -> 0.64 | 0.83 -> 0.81 | 26 (25 up) | 16 of 735 |
+| CN | 781 | 100 -> 95 | 0.89 -> 0.90 | 1.47 -> 1.45 | 40 (30 up) | 6 of 795 |
+| HK | 375 | 24 -> 23 | 1.50 -> 1.56 | 1.32 -> 1.30 | 30 (19 up) | 4 of 393 |
+
+Uber 0.00 -> 0.86 of its price, Marvell 0.00 -> 1.17, Salt Lake Industry 0.08 -> 1.33, Lilly 0.21 -> 0.23. The rest near
+zero have three other causes, none of them a one-line fault: companies priced on businesses their accounts don't show
+yet (Tesla, the loss-making chip makers); heavy builders whose capital is spent before its revenue arrives (China's
+nuclear and wind generators, its contractors), where the floor counts the spending and no forecast counts the plant;
+and companies with a lender inside (GM, CNH: the finance arm's debt taken off in full). By its place, such a value
+counts as the bottom of the ranking, at most 0.85% of a year's return; the page shows it as the long-run case. The two
+structural ones are named for stage 53.
+
+**Values far above the price** (entry 51 (n)), every member at each step on 2026-12-13's snapshot: V/P is the
+intrinsic value over the price; "spread" the p75 less the p25 of its log.
+
+| | step | median V/P | under a tenth | over 3 times | over 5 times | spread | moved by over 5% of the price |
+|---|---|---|---|---|---|---|---|
+| HK (375 valued) | figures read wrongly (cycle average, dividend path, currency, missing debt, deposits) | 1.56 -> 1.56 | | 90 -> 86 | 32 -> 32 | 1.30 -> 1.20 | |
+| | the subsidiaries' other owners, the company's own tax | 1.56 -> 1.48 | 27 -> 26 | 86 -> 82 | 32 -> 24 | 1.20 -> 1.21 | 141 (23 up) |
+| | how long fast growth lasts | 1.48 -> 1.40 | 26 -> 24 | 82 -> 76 | 24 -> 22 | 1.21 -> 1.21 | 174 (42 up) |
+| CN (781) | figures read wrongly | 0.90 -> 0.89 | | 63 -> 57 | 13 -> 12 | | |
+| | other owners, own tax | 0.89 -> 0.85 | 97 -> 98 | 57 -> 47 | 12 -> 8 | 1.44 -> 1.40 | 220 (42 up) |
+| | how long fast growth lasts | 0.85 -> 0.80 | 98 -> 103 | 47 -> 43 | 8 -> 6 | 1.40 -> 1.48 | 250 (18 up) |
+| US (710) | figures read wrongly | 0.64 -> 0.64 | | 10 -> 6 | 4 -> 1 | | |
+| | other owners, own tax | 0.64 -> 0.64 | 35 -> 34 | 6 -> 4 | 1 -> 1 | 0.81 -> 0.81 | 59 (11 up) |
+| | how long fast growth lasts | 0.64 -> 0.62 | 34 -> 34 | 4 -> 4 | 1 -> 1 | 0.81 -> 0.80 | 71 (9 up) |
+
+- Figures read wrongly: Infosys 39.6 -> 0.66, Weyerhaeuser 35.5 -> 0.75, Genmab 4.2 -> 0.67, Synchrony 5.1 -> 2.4, Ford
+  1.33 -> 0.56, American Express 1.40 -> 0.94, 洋河 8.5 -> 0.70, 中国中铁 H 2.19 -> 0.25; up: Pfizer 0.39 -> 0.82, 新奥能源
+  0.17 -> 2.79.
+- Other owners and own tax: 复星国际 12.6 -> 5.1, 中航科工 11.2 -> 3.8, 联想控股 17.5 -> 10.4, 天齐锂业 H 14.1 -> 7.1,
+  深圳控股 7.2 -> 1.1, 华润置地 6.4 -> 4.1, KKR 3.6 -> 1.8, Equinor 2.9 -> 1.2, Equitable 3.7 -> 2.6.
+- How long fast growth lasts: 迪哲医药 12.5 -> 3.6, 基石药业 8.3 -> 2.3, 剑桥科技 7.8 -> 5.3, 新易盛 5.3 -> 3.8, 建滔积层板
+  3.5 -> 2.2, 沪电股份 2.3 -> 1.7, CRDO 2.0 -> 1.2, Ciena 1.0 -> 0.5, ASML 1.1 -> 0.8; up: 滔搏 4.4 -> 6.3, Apollo 0.9 ->
+  1.5. NVIDIA unchanged at 1.9.
+- None of these was chosen by a list or a return: each is a line read wrongly, or a path that history contradicts. The
+  history above rests on the score alone and doesn't move. The ratings are ranks, so their shares can't move either.
+
+**How long fast growth lasts** (`uv run python -m backtest.forecast persist`). Each half of the companies is predicted from
+the other half's shares (HK from China's); revenue 8 years on (HK 7) against what the company did, as logs, and summed
+over the group (predicted over done; 1 is right). "Equal steps" is the rule of stages 47-50.
+
+| | growth in the year, against the economy's | companies | median error: equal steps, measured | typical size of the error | summed |
+|---|---|---|---|---|---|
+| US | 3-10 points above | 676 | +0.16, +0.03 | 0.29, 0.27 | 1.07, 0.93 |
+| | 10-20 above | 405 | +0.37, +0.09 | 0.47, 0.33 | 1.24, 0.92 |
+| | 20 or more above | 355 | **+1.01, +0.24** | 1.03, 0.56 | 56, 0.99 |
+| | 5 years running above | 158 | +0.10, 0.00 | 0.32, 0.33 | 1.31, 1.01 |
+| | 3-10 below | 604 | +0.02, +0.12 | 0.27, 0.26 | 0.93, 1.03 |
+| | 10-20 below | 331 | -0.29, -0.08 | 0.43, 0.33 | 0.63, 0.79 |
+| | 20 or more below | 215 | -1.04, -0.49 | 1.05, 0.64 | 0.27, 0.46 |
+| CN | 3-10 above | 1604 | +0.08, -0.08 | 0.43, 0.45 | 0.81, 0.69 |
+| | 10-20 above | 1597 | +0.35, -0.01 | 0.57, 0.48 | 1.04, 0.73 |
+| | 20 or more above | 1861 | **+1.31, +0.37** | 1.33, 0.68 | 67, 1.07 |
+| | 5 years running above | 387 | +0.50, +0.18 | 0.71, 0.62 | 2.55, 1.02 |
+| | 3-10 below | 1563 | -0.16, -0.01 | 0.47, 0.43 | 0.60, 0.70 |
+| | 10-20 below | 1377 | -0.43, -0.08 | 0.63, 0.51 | 0.42, 0.60 |
+| | 20 or more below | 1207 | -1.09, -0.29 | 1.15, 0.64 | 0.21, 0.45 |
+| HK | 3-10 above | 168 | +0.40, +0.24 | 0.44, 0.39 | 1.32, 1.11 |
+| | 10-20 above | 164 | +0.57, +0.19 | 0.62, 0.39 | 1.47, 1.00 |
+| | 20 or more above | 190 | **+1.64, +0.59** | 1.64, 0.74 | 79, 1.44 |
+| | 20 or more below | 135 | -0.71, +0.20 | 0.81, 0.57 | 0.34, 0.81 |
+
+The gain is largest where the old rule erred most, after a very fast or a very bad year, and the typical error is
+smaller or the same in 16 of 18 groups. It still overshoots after a year 20 points above the economy (1.3 to 1.8 times
+at the median) and stays too low after a steep fall, less so than before.
+
+**Lines read on another basis, write-downs and pipelines** (the last fixes of entry 51 (n)), every member before and after:
+
+| | valued | median V/P | under a tenth | over 3 times | moved by over 5% of the price | ratings changed |
+|---|---|---|---|---|---|---|
+| US | 710 -> 709 | 0.62 -> 0.63 | 34 -> 31 | 4 -> 4 | 49 (43 up) | 23 of 735 |
+| CN | 781 | 0.80 | 103 | 43 | 0 | 0 |
+| HK | 375 | 1.40 | 24 | 76 -> 75 | 12 (2 up) | 0 |
+
+Shell 0.60 -> 0.83, Halliburton 0.29 -> 0.56, MKS 0.36 -> 0.98, Agnico Eagle 0.52 -> 0.79, Diageo 0.41 -> 0.59, Williams 0.08 ->
+0.87 (0.01 on the first two fixes alone: off its cycle's average, its DCF counted the pipelines' new capital as earning
+less than it costs); down: Dow 0.86 -> 0.62, Roblox 0.51 -> 0.35. One member lost its value: Brookfield Infrastructure,
+whose equity no source gives.
+
+**A typical year is the reinvestment floor's ceiling too** (entry 51 (m), completed 2026-12-14 on reading 招金矿业's report),
+every member before and after:
+
+| | median V/P | under a tenth | over 3 times | over 5 times | spread | moved by over 5% of the price | ratings changed |
+|---|---|---|---|---|---|---|---|
+| US | 0.63 -> 0.65 | 31 -> 26 | 4 -> 4 | 1 -> 1 | 0.77 -> 0.76 | 67, all up | 20 of 735 |
+| CN | 0.80 -> 0.85 | 103 -> 87 | 43 -> 44 | 6 -> 6 | 1.48 -> 1.32 | 222, all up | 4 of 795 |
+| HK | 1.40 -> 1.47 | 24 -> 22 | 75 -> 76 | 22 -> 23 | 1.21 -> 1.10 | 129, all up | 2 of 393 |
+
+招金矿业 0.05 -> 0.43, 理想汽车 0.39 -> 1.27, 一汽解放 0.14 -> 1.22, 剑桥科技 0.05 -> 0.78, 大唐发电 H 0.65 -> 1.76, ONEOK 0.21 ->
+0.49, Vodafone 0.40 -> 0.80, Fidelity National Financial 0.97 -> 2.60. The lists: Franklin Templeton for Ovintiv (US Buy),
+Haleon for Kinder Morgan (US Hold), 浙能电力 for 华能蒙电 (CN Hold), 康方生物 for 招金矿业 (HK Sell).
+
+**The methods' error groups** (combine.IV_ERRORS: which values carry no extra range) measured again on the final values:
+in HK the DCF now passes at every size (before this last fix at places 51-200 only), in CN its places 51-200 and the
+cyclicals' 201+ and loss groups; in the US the cyclicals at 51-200 (ten companies) fail, at 1.37 of their centre against
+the 1.25 allowed. The limits are stage 40's, unchanged, and no fix was chosen by them.
+
+**Today's ratings and lists** (the snapshot of 2026-12-13, built 2026-12-14). Each market's members by rating:
+
+| | ranked | 买入 | 持有 | 卖出 | not rated |
+|---|---|---|---|---|---|
+| US | 708 | 375 (53%) | 248 (35%) | 85 (12%) | 27 |
+| CN | 781 | 414 (53%) | 273 (35%) | 94 (12%) | 14 |
+| HK | 375 | 199 (53%) | 131 (35%) | 45 (12%) | 18 |
+
+Each market has ten Buys (buyable, with a case: 172 names in the US, 240 in CN and 41 in HK have one), ten Holds and ten
+Sells, with three next Buys and five spare Holds. All 114 names' own research reports, built the same day, give the
+table's rating; their values differ from the table's by more than 3% at 24 of them (at most 10%, but for one near 0: the report reads the
+day's price and the latest quarter, the table the snapshot's).
+
+- US Buy: NVIDIA, Steel Dynamics, CVS, Equinor, TSMC, Target, Best Buy, Franklin Templeton, PayPal, EMCOR. Hold: Itaú, Sun Life, Ambev,
+  Diageo, Veeva, PACCAR, CPKC, Haleon, PSEG, Exelon. Sell: Tesla, Palo Alto, Rocket, Cloudflare, Rocket Lab,
+  Robinhood, Baker Hughes, Natera, Targa, Alcon.
+- CN Buy: 中国化学, 中国重汽, 视源股份, 东航物流, 万华化学, 华新建材, 生益科技, 中远海控, 璞泰来, 德业股份. Hold: 交通银行, 中信银行,
+  中国神华, 招商港口, 大唐发电, 浙能电力, 中国外运, 中国中免, 中材科技, 昆仑万维. Sell: 南方航空, 中国国航, 百利天恒, 上纬新材, 沪硅产业,
+  芯源微, 张江高科, 常山北明, 光启技术, 联影医疗.
+- HK Buy: 兖矿能源, 中国太平, 长实集团, 德翔海运, 中国海外发展, 建滔集团, 建滔积层板, 中远海控, 先声药业, 长飞光纤光缆. Hold:
+  九龙仓集团, 信和置业, 交通银行, 中信银行, 中国中车, 周大福创建, 蜜雪集团, 阿里巴巴, 中国神华, 腾讯音乐. Sell: 晶泰控股, 理想汽车,
+  地平线机器人, 国富量子, 怡俊集团, 小鹏集团, 英诺赛科, 中环智算, 中国儒意, 康方生物.
+- Eli Lilly 持有 (0.24 of its price, 0.41 against its market), Novo Nordisk 买入 (1.33 and 2.33), NVIDIA 买入 (1.97 and
+  3.45). Until this stage all three were 持有 on the alarm.

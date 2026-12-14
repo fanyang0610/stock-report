@@ -1,11 +1,12 @@
 """Stage 51's history (docs/BACKTEST.md section 51): the parts of the Buy rule (stockreport/buys.py) that need no dated
 forecasts, rebuilt each month of the qvm frames, with each sector limit, against the old Buy and the index fund.
 
-What can't be rebuilt: the pool (research's 买入 rests on the consensus's forecasts: none dated before 2025-06 in CN and
-none in the US or HK), the revisions, the distress screen (no history of its inputs) and research's moat on invested
-capital (the tables have no yearly invested capital in CN and HK). Stand-ins, named before any result:
-- the pool: H0 every name that can be bought (no value test); H1 the value family's top share of the date's names, the
-  share today's pool is of the members (2026-12-09: US 65 of 724, CN 47 of 794, HK 23 of 374);
+What can't be rebuilt: research's value of each company (it rests on the consensus's forecasts: none dated before
+2025-06 in CN and none in the US or HK), the revisions, the distress half (no history of its inputs) and research's
+moat on invested capital (the tables have no yearly invested capital in CN and HK). Stand-ins, named before any result:
+- the ranking: the score's part of the estimate alone (lists.estimated), in the live bands (买入: the top 53%);
+- the moat's fair price (its value against its group's centre at or above the price): the cheaper half of the date's
+  names on the value family;
 - the moat: the return on equity (fade.return_table, public by the date: history.YEARS's day) against today's cost of
   equity (fade.hurdle) in most of at least YEARS of its last 10 years (CN 8 as live; the US and HK tables start in 2015,
   so 5 there, research's own minimum, and the history starts when 5 are public);
@@ -33,7 +34,6 @@ from stockreport.score import ranked
 CAPS = (None, 4, 3, 2)
 CHOOSE, CHECK = ("2000", "2021-12-31"), ("2022", "2025-12-31")
 LIMIT = 1.2  # ten equal names of typical large-company volatility (30%) and correlation (0.3): about 1.1 the market's
-SHARE = {"us": 65 / 724, "cn": 47 / 794, "hk": 15 / 362}  # 买入 of the rated members, after 49c's second amendment
 YEARS = {"cn": 8, "us": 5, "hk": 5}
 N = 10
 
@@ -56,11 +56,10 @@ def moat_at(r: pd.DataFrame, day: str, hurdle: float) -> pd.DataFrame:
     return out[g["year"].max() >= int(day[:4]) - buys.STALE_YEARS]
 
 
-def month_lists(f: pd.DataFrame, market: str, cap: int | None, pooled: bool, by: str = "strength",
-                need_case: bool = True) -> tuple[dict, dict]:
-    """Each formation date's ten (code -> equal weight) and its candidates. `pooled`: the value stand-in for the pool
-    (else every name that can be bought); `need_case`: only names with a case; `by`: the case's strength (the rule) or
-    the score (the steps from the old rule). A date with no name has no list."""
+def month_lists(f: pd.DataFrame, market: str, cap: int | None, need_case: bool = True, fair: bool = True) -> tuple[dict, dict]:
+    """Each formation date's ten (code -> equal weight) and its candidates, in order of the score's estimate.
+    `need_case`: only names with a case; `fair`: the moat case asks for a fair price (its stand-in). A date with no
+    name has no list."""
     r, hurdle, need = returns(market), fade.hurdle(market), YEARS[market]
     years = history.YEARS[market]()
     out, group, current = {}, {}, pd.Index([])
@@ -70,15 +69,13 @@ def month_lists(f: pd.DataFrame, market: str, cap: int | None, pooled: bool, by:
         moat = moat_at(r, day, hurdle)
         if (moat["years"] >= need).sum() < 50:  # too few companies with the years yet
             continue
-        x = g.assign(safe=True).join(buys.record(market, day, years))  # no distress history: strength not tested
-        ok = lists.buyable(x, market).to_numpy().copy()
-        if pooled:
-            ok &= (x["f_value"].rank(pct=True) >= 1 - SHARE[market]).to_numpy()
-        c = buys.cases(x[ok], moat.assign(years=moat["years"].where(moat["years"] < need, buys.MOAT_YEARS)))
+        x = lists.estimated(g).assign(safe=True).join(buys.record(market, day, years))  # no distress history: not tested
+        ok = lists.buyable(x, market).to_numpy() & (x["rating"] == "买入").to_numpy()
+        gap = x["f_value"].rank(pct=True).ge(0.5).reindex(moat.index, fill_value=False).astype(float) if fair else 1.0
+        c = buys.cases(x[ok].drop(columns="gap", errors="ignore"),
+                       moat.assign(years=moat["years"].where(moat["years"] < need, buys.MOAT_YEARS), gap=gap))
         if not need_case:
             c = c.assign(case=c["case"].fillna("none"))
-        if by == "score":
-            c = c.assign(strength=c["score"])
         o = buys.order(c, current, N, cap)
         if len(o):
             out[d] = pd.Series(1 / min(len(o), N), index=o.index[:N])
@@ -151,21 +148,18 @@ def run_market(market: str) -> None:
     paths, cost, result = qvm.Paths(market, dates), COST[market], {}
     old = old_buys(f, market)
     rules = {"old 20": old, "old top 10": qvm.largest(old, N)}
-    steps = {"by score, no places": dict(pooled=False, need_case=False, by="score"),  # one change at a time
-             "+ value stand-in": dict(pooled=True, need_case=False, by="score"),
-             "+ only with a case": dict(pooled=True, need_case=True, by="score"),
-             "H0 (no value test)": dict(pooled=False, need_case=True, by="strength")}
+    steps = {"by score, no places": dict(need_case=False), "+ only with a case": dict(fair=False)}  # one change at a time
     for name, kw in steps.items():
         rules[name] = month_lists(f, market, None, **kw)[0]
     for cap in CAPS:
-        name = f"H1 cap {cap or '-'}"
-        rules[name], group = month_lists(f, market, cap, True)
+        name = f"rule cap {cap or '-'}"
+        rules[name], group = month_lists(f, market, cap)
         sectors = [f.loc[(f["date"] == d) & f["code"].isin(w.index), "sector"].value_counts().iloc[0]
                    for d, w in rules[name].items()]
         print(f"{market} {name}: {len(rules[name])} dates from {min(rules[name])}; candidates a date "
               f"{np.mean([len(x) for x in group.values()]):.0f}; names a date {np.mean([len(w) for w in rules[name].values()]):.1f}; "
               f"most in one sector {np.mean(sectors):.1f} on average, max {max(sectors)}")
-    first = min(rules["H1 cap -"])
+    first = min(rules["rule cap -"])
     print(f"\n==== {market.upper()} Buy history (formation dates from {first}; 12 months; round trip {cost:.1%})")
     for span_name, span in (("choose", CHOOSE), ("check", CHECK)):
         print(f"-- {span_name} {span[0]}..{span[1]}")
@@ -174,7 +168,7 @@ def run_market(market: str) -> None:
             s = summary(paths, {d: w for d, w in picks.items() if d >= first}, cost, span)
             result[span_name][name] = s
             print(line(name, s))
-    fits = [c for c in CAPS if near(result["choose"].get(f"H1 cap {c or '-'}", {}))]
+    fits = [c for c in CAPS if near(result["choose"].get(f"rule cap {c or '-'}", {}))]
     result["limit"] = (fits[0] or 0) if fits else 2
     print(f"-- the loosest limit near the market's risk on the choosing dates: {result['limit'] or 'none needed'}")
     path = qvm.EXPECT

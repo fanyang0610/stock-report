@@ -1,6 +1,6 @@
 """Research stage 12, part 3, and stage 46: the research record (PLAN.md "Track record"). Every report's rating, price and
 target go to data/research/log.csv when it is built: one row per listing a day (the day's last build; an A+H report logs
-both lines), with whether the alarm or a late filing acted, and the consensus year's EPS and revenue.
+both lines), with its place in the market's ranking, whether a filing was late, and the consensus year's EPS and revenue.
 `track` settles each row once per horizon, as observed, never recomputed:
 - at 3, 6 and 12 months: the return with dividends from the report day's close to the last close on or before the
   horizon's date, and the index fund's with dividends over the same closes (track.FUND). Each rating's return beside the
@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 LOG = ROOT / "log.csv"
 KEPT = ["date", "market", "code", "name", "rating", "price", "currency", "target", "expected_return", "market_return", "type",
         "fair_value", "fair_relative"]  # since stage 49: the target is the base case; the intrinsic value and its market's
-NOTES = ["alarm", "late", "provisional", "cons_year", "cons_end", "cons_eps", "cons_eps_cur", "cons_revenue", "cons_revenue_cur"]  # 1 / 0 for the first three
+NOTES = ["place", "late", "provisional", "cons_year", "cons_end", "cons_eps", "cons_eps_cur", "cons_revenue", "cons_revenue_cur"]  # late, provisional: 1 / 0
 HORIZONS = {3: ("end_3", "stock_3", "fund_3"), 6: ("end_6", "stock_6", "fund_6"), 12: ("end", "stock_return", "fund_return")}
 SETTLED = ["end", "stock_return", "fund_return", "hit_end", "hit_any", "end_3", "stock_3", "fund_3", "end_6", "stock_6", "fund_6",
            "actual_eps", "actual_revenue", "eps_error", "revenue_error"]
@@ -56,7 +56,7 @@ def add(v: dict, today: date) -> None:
     """Log one listing's valuation (valuation.json's fields) as of today, replacing an earlier build of the same day."""
     y = v.get("forecast_year") or {}
     row = {k: v.get(k) for k in KEPT[1:]} | {"date": today.isoformat()} | {
-        "alarm": int(bool(v.get("alarm"))), "late": int(bool(v.get("late"))), "provisional": int(bool(v.get("provisional"))),
+        "place": v.get("place"), "late": int(bool(v.get("late"))), "provisional": int(bool(v.get("provisional"))),
         "cons_year": y.get("year"), "cons_end": y.get("end"), "cons_eps": y.get("eps"), "cons_eps_cur": y.get("eps_currency"),
         "cons_revenue": y.get("revenue"), "cons_revenue_cur": y.get("revenue_currency")}
     df = load()
@@ -188,7 +188,7 @@ def show(today: date) -> str:
         return "Research reports: none logged yet (data/research/log.csv)."
     counts = ", ".join(f"{k} {n}" for k, n in df["rating"].value_counts().items())
     m = matured(df)
-    lines = [f"Research reports: {len(df)} logged since {df['date'].min()} ({counts}); {int((df['alarm'] == 1).sum())} with the alarm, "
+    lines = [f"Research reports: {len(df)} logged since {df['date'].min()} ({counts}); "
              f"{int((df['late'] == 1).sum())} with a late filing; each is settled at 3, 6 and 12 months against the index fund with "
              f"dividends (510300 / SPY / 2800.HK).",
              f"  matured: 3 months {m[3]}, 6 months {m[6]}, 12 months {m[12]}. Nothing is proven until enough have matured; "

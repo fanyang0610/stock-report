@@ -292,15 +292,25 @@ def test_an_h_line_takes_its_a_lines_consensus():
     assert alone["source"] == "Yahoo" and alone["eps"]["2027"] == 8.88 and "reports" not in alone
 
 
-def test_us_cash_with_securities_under_the_filers_own_tag():
+def test_us_cash_and_debt_under_the_filers_own_tags():
     # NVIDIA FY2026: no short-term investments in SEC's standard tags (its own nvda: tag holds 51.95bn), Yahoo's cash and
     # short-term investments 62.56bn; a year whose securities are tagged, or within the large gap, keeps SEC's cash
     st = pd.DataFrame({"period": ["2024-01-28", "2025-01-26", "2026-01-25", "2026-01-25"], "months": [12, 12, 12, 9],
                        "cash": [26.0, 43.2, 10.6, 10.6], "securities": [18.7, None, None, None]})
-    second = pd.DataFrame({"period": ["2024-01-31", "2025-01-31", "2026-01-31"], "cash": [40.0, 44.0, 62.56]})
-    out, years = us.with_securities(st, second, 0.05)
-    assert years == ["2026-01-25"] and out["cash"].tolist() == [26.0, 43.2, 62.56, 10.6]
-    assert us.with_securities(st, None, 0.05)[1] == []
+    second = pd.DataFrame({"period": ["2024-01-31", "2025-01-31", "2026-01-31"], "cash": [40.0, 44.0, 62.56],
+                           "cur_assets": [44.3, 80.1, 125.6]})
+    out, used = us.with_second(st, second, 0.05)
+    assert used["cash"] == ["2026-01-25"] and out["cash"].tolist() == [26.0, 43.2, 62.56, 10.6]
+    assert us.with_second(st, None, 0.05)[1] == {"cash": [], "debt": []}
+    # KKR 2025: no current assets on its balance sheet, so Yahoo's 133bn (its insurer's bonds) isn't cash. A debt under the
+    # filer's own tags is Yahoo's long-term debt, and a debt SEC has stays; a fund house's (KKR) is its funds' loans: left
+    kkr = pd.DataFrame({"period": ["2024-12-31", "2025-12-31"], "months": [12, 12], "cash": [15.0, 17.2],
+                        "securities": [None, None], "debt": [50.0, None]})
+    yahoo = pd.DataFrame({"period": ["2024-12-31", "2025-12-31"], "cash": [120.0, 132.7], "cur_assets": [None, None],
+                          "lt_debt": [51.0, 53.6], "debt": [52.0, 54.5]})
+    out, used = us.with_second(kkr, yahoo, 0.05)
+    assert out["cash"].tolist() == [15.0, 17.2] and out["debt"].tolist() == [50.0, 53.6] and used["debt"] == ["2025-12-31"]
+    assert us.with_second(kkr, yahoo, 0.05, funds=True)[1] == {"cash": [], "debt": []}
 
 
 def us_segments(name: str) -> pd.DataFrame:

@@ -51,7 +51,7 @@ FIELDS = {"revenue": "TotalRevenue", "np": "NetIncomeCommonStockholders", "gp": 
 STANDIN = ("TotalRevenue", "OperatingRevenue")  # since 2026-12-08 Yahoo sends no TotalRevenue for any company; its
 # OperatingRevenue was the same figure in 199 of 207 company-years of 52 companies whose files had both (BACKTEST.md
 # section 49d). Where it isn't (Novo's gross sales before rebates, 2.4 times its revenue; Alibaba's 4% lower) the
-# filer's own figure disagrees and the cross-checks leave Yahoo's out (sheet.crosscheck, facts.trailing_or_annual).
+# filer's own figure stands and the cross-checks set Yahoo's aside (sheet.crosscheck, facts.trailing_or_annual).
 
 
 def asked(types: str) -> str:
@@ -61,12 +61,12 @@ def asked(types: str) -> str:
 
 
 def standin(result: list[dict]) -> list[dict]:
-    """Yahoo's timeseries items, an empty TotalRevenue series taken from its OperatingRevenue (STANDIN)."""
-    got = {i["meta"]["type"][0]: [v for v in i.get(i["meta"]["type"][0]) or [] if v] for i in result}
+    """Yahoo's timeseries items, an empty TotalRevenue series taken from its OperatingRevenue (STANDIN; "line" says so)."""
+    got, lines = {i["meta"]["type"][0]: [v for v in i.get(i["meta"]["type"][0]) or [] if v] for i in result}, {}
     for name, values in list(got.items()):
         if name.endswith(STANDIN[1]) and values and not got.get(total := name.replace(STANDIN[1], STANDIN[0])):
-            got[total] = values
-    return [{"meta": {"type": [n]}, n: v} for n, v in got.items() if not n.endswith(STANDIN[1])]
+            got[total], lines[total] = values, STANDIN[1]
+    return [{"meta": {"type": [n]}, "line": lines.get(n), n: v} for n, v in got.items() if not n.endswith(STANDIN[1])]
 
 
 ANNUAL_AGE_DAYS = 550  # the accruals' fiscal year: its end, the filing ~4 months later, then a year

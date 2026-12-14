@@ -145,8 +145,7 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
                          "moat": [item("品牌价值达583.80亿美元", [2])], "management": [], "model": "其他"},
         words.BULL: {"bull": [item("近5年营收年均增长{rev_cagr_5y}", [], "成长稳健")]},
         words.BEAR: {"bear": [item("市盈率{pe_ttm}，高于同行中位数{ind_pe}", [], "估值不低")]},
-        words.THESIS: {"conclusion": item("品牌和现金流强，现价{price}低于目标价{target}", []),
-                       "points": [item("护城河来自品牌", [2], "品牌")], "risks": [item("需求疲软，营收增长放缓到 3%", [1], "需求")],
+        words.THESIS: {"points": [item("护城河来自品牌", [2], "品牌")], "risks": [item("需求疲软，营收增长放缓到 3%", [1], "需求")],
                        "outlook": [], "catalysts": [], "change_view": [], "vs_street": item("我们用的资本成本{wacc}", []),
                        "vs_screening": item("筛选的价值评级{scr_value}", []), "moves": []}}
 
@@ -166,8 +165,7 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
     assert w["status"] == "done" and w["moat"][0]["text"] == "品牌价值达583.80亿美元"
     # the fake answers the repair round as the first, so its rewrite repeats a kept item: dropped too (2026-12-04)
     assert [d["why"] for d in w["dropped"]] == ["no source and no key", "repeats an earlier item", "figure not in a cited source: 3"]
-    assert v["rating"] in w["conclusion"]["raw"] or "{price}" in w["conclusion"]["raw"]
-    assert "{" not in w["conclusion"]["text"] and w["bear"][0]["text"].startswith("市盈率22.1倍")
+    assert w["bear"][0]["text"].startswith("市盈率22.1倍")
     doc = {"code": "600519", "market": "cn", "name": f["name"], "date": "2026-11-09", "lines": lines, "words": w,
            "sections": {"doc": "贵州茅台2025年年度报告", "date": "2026-04-17", "note": None, "parts": ["business"]},
            "screen": screen | {"keys": None}, "review": {"findings": []}, "timings": {}}
@@ -185,7 +183,7 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
     assert "<h2>预测与估值</h2>" not in pages[2]
     (home / "valuation.json").write_text(json.dumps(v, ensure_ascii=False))
     text = report.summary(f, v, doc)
-    assert len(text.encode("utf-8")) <= 4000 and f"评级：{v['rating']}" in text and "品牌和现金流强" in text
+    assert len(text.encode("utf-8")) <= 4000 and f"评级：{v['rating']}" in text and "护城河来自品牌" in text
     assert text.endswith("不构成投资建议。")  # the disclaimer is never the line cut (2026-12-04: 00700's text lost it)
     long = doc | {"words": w | {"points": [{"title": f"要点{i}", "text": "品牌和渠道" * 30, "src": []} for i in range(40)]}}
     cut = report.summary(f, v, long)
@@ -209,8 +207,8 @@ def test_a_point_that_repeats_an_earlier_one_is_dropped():
     assert not words.alike("数据中心芯片带来定价权", "大客户长期合作，续约率高")
 
 
-def test_the_conclusion_takes_the_codes_reason_and_alternatives_are_said_as_such():
-    assert "{rating_why}" in words.THESIS and "不要自己另找原因" in words.THESIS
+def test_the_rating_s_reason_is_the_codes_and_alternatives_are_said_as_such():
+    assert "{rating_why}" in words.THESIS and "不要自己另找评级的原因" in words.THESIS
     assert "用「或」" in words.SHARED  # implied growth or implied margin, not both (688795 wrote them as joint needs)
 
 
@@ -261,3 +259,42 @@ def test_a_direction_word_before_a_signed_figure_is_caught(text, shown, why):
     k = {"ret_12m": ("近 12 个月股价", shown), "gap_key": ("差距", shown)}
     got = words.check(text, [], k, [], set())
     assert (got or "").startswith(why) if why else got is None
+
+
+def test_a_figure_keeps_its_unit_and_a_key_its_meaning():
+    """Stage 51's reports: 理想汽车's revenue a tenth of itself, Baker Hughes' order guidance "raised to {target}"."""
+    k = {"target": ("12 个月目标价（基准情形，今天的倍数不变）", "54.84美元"), "fcf_yield": ("自由现金流收益率", "-5.9%"),
+         "rating_why": ("评级的原因", "预期一年回报排在前 3%，所以买入"), "rank": ("筛选排名", "第 5 名（共 393 只）")}
+    lines = [{"type": "业绩公告", "date": None, "text": "Total revenue decreased by 22.3% from RMB144.5 billion to RMB112.3 billion; 8,085,478"}]
+    why = lambda text: words.check(text, [1], k, lines, set())
+    assert "144.5" in why("营收从144.5亿元下降") and "144.5" in why("营收从144.5下降")
+    assert why("营收从1445亿元降到1,123亿元，降幅22.3%") is None and why("金额8,085,478") is None  # a table's unit is in its head
+    assert why("订单指引上调到{target}以上").startswith("key for another figure") and why("我们的目标价是{target}") is None
+    assert why("在成分股里排在前{rating_why}").startswith("a sentence inside") and why("排名靠前：{rating_why}") is None
+    assert words.fill("若{fcf_yield}由负转正", k) == "若自由现金流收益率（-5.9%）由负转正"
+    assert words.fill("自由现金流收益率{fcf_yield}", k) == "自由现金流收益率-5.9%" and words.fill("排名第{rank}", k) == "排名第 5 名（共 393 只）"
+
+
+def test_a_target_that_points_the_other_way_is_explained_and_a_value_of_nothing_has_a_report():
+    from stockreport.research import compare
+    v = {"rating": "卖出", "expected_return": 0.685, "market_return": 0.065}
+    assert "+68.5%" in compare.target_line(v) and "不计入评级" in compare.target_line(v)
+    assert compare.target_line(v | {"rating": "买入"}) is None and compare.target_line(v | {"rating": "持有"}) is None
+    nothing = {"rating": "卖出", "currency": "CNY", "fair_value": 0.0, "fair_relative": 0.0, "bear": 0.0, "bull": 1.2}
+    assert "1.20元" in compare.wrong_line(nothing)  # 南方航空: its value is 0, and its report failed on the division
+
+
+def test_an_amount_is_named_in_its_own_clause():
+    k = {"price": ("现价", "16.10港元"), "target": ("目标价", "27.01港元")}
+    assert words.check("目标价{price}，现价{target}。", [], k, [], set()).startswith("key for another figure")
+    assert words.check("目标价{target}，现价{price}。", [], k, [], set()) is None
+
+
+@pytest.mark.parametrize("text, gap, ok", [
+    ("内在价值（对照大盘）比现价{fair_excess}。", "低 72.5%", True), ("内在价值比现价高{fair_excess}。", "高 26.3%", True),
+    ("现价高出{fair_excess}。", "低 72.5%", False), ("现价比它高{fair_excess}。", "高 26.3%", False),
+    ("现价比它低{fair_excess}。", "高 26.3%", False), ("内在价值对照大盘是现价的{fair_excess}。", "高 69.9%", False)])
+def test_a_gap_that_names_its_side_follows_its_own_comparison(text, gap, ok):
+    """招金矿业's 现价高出低 72.5% and 长实集团's 是现价的高 69.9% (stage 51): the key says value against price, higher or lower."""
+    found = words.check(text, [], {"fair_excess": ("内在价值（对照大盘）比现价", gap)}, [], set())
+    assert (found is None) if ok else found.startswith("direction twice")

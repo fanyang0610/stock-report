@@ -182,6 +182,7 @@ def test_yahoo_fundamentals_for_sec_gaps():
 def test_an_empty_revenue_line_takes_yahoos_operating_revenue():
     """Since 2026-12-08 Yahoo sends no TotalRevenue: its OperatingRevenue stands in, the reply's shape otherwise kept
     (ASML's real 2026-10-17 reply with its TotalRevenue moved to OperatingRevenue and the TotalRevenue left empty)."""
+    from stockreport.research import sources
     s = load("us_yahoo_timeseries_sample.json")["ASML"]
     moved = []
     for item in s["timeseries"]["result"]:
@@ -193,6 +194,13 @@ def test_an_empty_revenue_line_takes_yahoos_operating_revenue():
             moved.append(item)
     got = yahoo.parse_timeseries("ASML", {"timeseries": {"result": moved}}, date(2026, 10, 17))
     assert got["revenue_ttm"] == pytest.approx(35.3275e9) and got["rev_yoy"] == pytest.approx(35.3275 / 32.1614 - 1, abs=1e-3)
+    annual = [{"meta": {"type": ["annualTotalRevenue"]}, "annualTotalRevenue": []}, {"meta": {"type": ["annualOperatingRevenue"]},
+               "annualOperatingRevenue": [{"asOfDate": "2025-12-31", "currencyCode": "CNY", "reportedValue": {"raw": 106.7e9}}]},
+              {"meta": {"type": ["annualStockholdersEquity"]}, "annualStockholdersEquity": [
+                  {"asOfDate": "2025-12-31", "currencyCode": "CNY", "reportedValue": {"raw": 0}}]}]
+    row = sources.parse_annual({"timeseries": {"result": annual}}).iloc[0]  # research's second source says which line it is
+    assert row["revenue"] == 106.7e9 and row["revenue_line"] == "OperatingRevenue"
+    assert "equity" not in row  # a partnership's: Yahoo's line reads 0, which is no figure
     assert yahoo.asked("annualTotalRevenue,annualNetIncome") == "annualTotalRevenue,annualNetIncome,annualOperatingRevenue"
 
 

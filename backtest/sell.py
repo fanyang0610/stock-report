@@ -26,7 +26,63 @@ from stockreport.score import DIGITS
 from stockreport.signals import MIDDLE
 
 CYCLICAL = {"有色金属", "钢铁", "基础化工", "建筑材料", "煤炭", "石油石化", "交通运输"}  # research/value.py's sectors, 申万 L1
-LIVE = lists.junk  # the rule since stage 43 (CN: a loss on its normal year, lists.cn_ep)
+
+
+def cn_ep(df: pd.DataFrame) -> pd.Series:
+    """The E/P CN's Sell measure ranks (stage 43): 扣非 TTM over the value; a loss-maker on its normal year's profit
+    (c_ep8: the 5-8-year average ROA × today's assets over the value, signals.long_run), so a trough year isn't read as
+    the dearest price (Damodaran, Investment Valuation ch. 22: normalize when the current year isn't a normal one); a
+    normal year that is a loss too, or unknown (under 5 fiscal years: a recent listing), at the bottom, every such loss
+    alike: its trailing year is a loss, and Liu, Stambaugh and Yuan sort every loss into the growth leg and give a loss
+    one dummy, whatever its size (ranking losses by size read a deeper loss for the price, a cheaper stock on sales and
+    book, as the dearer one). A missing E/P stays missing (the middle in junk())."""
+    col = lambda c: df[c] if c in df else pd.Series(np.nan, index=df.index)
+    ep, normal = col("c_ep"), col("c_ep8")
+    return ep.where(ep > 0, normal.where(normal > 0, 0.0)).where(ep.notna())
+
+
+def junk(df: pd.DataFrame, market: str = "") -> pd.Series:
+    """Sell's measure, the lower the more a Sell. The US and HK: the mean of the value family, the quality family and
+    safety (1 - the percentile of Campbell-Hilscher-Szilagyi's failure logit, signals.distress, outside the financial
+    sector; missing, as for the financial sector, at the middle): the short side of Novy-Marx's (2013) profitable value
+    and of Asness, Frazzini and Pedersen's quality minus junk (2019), whose safety includes the failure scores; Campbell,
+    Hilscher and Szilagyi (2008) found the likeliest to fail earn the least. CN (stage 29; losses stage 43): the mean of
+    E/P's percentile (cn_ep: 扣非 TTM, a loss on its normal year) and 1 - abnormal turnover's
+    (universe.abnormal_turnover), both across the scored market and missing at the middle: the short legs of Liu,
+    Stambaugh and Yuan's (2019) VMG and PMO, whose E/P subsumes the A-share ROE and volatility anomalies, while the
+    distress anomaly has no support in emerging markets (Eisdorfer, Goyal and Zhdanov 2018). Stage 43 rebuilt both
+    factors (correlation 0.99 with the published ones) and found their short legs lag over one month across the market
+    but not among the 400 largest over 12 months, and no candidate's weakest tenth lagged in both halves of any
+    market's history: the rule stands, its names aren't called expected to lag (docs/BACKTEST.md section 43). Weak
+    momentum doesn't count towards Sell: losers rebound when markets turn (Daniel and Moskowitz 2016); strong momentum
+    keeps a name off the list (lists.sells until stage 51).
+    Stage 51: Sell is the bottom of research's ranking (lists.sells); this measure stays here for this study."""
+    if market == "cn":
+        turn = df["abturn"] if "abturn" in df else pd.Series(np.nan, index=df.index)
+        return ((cn_ep(df).rank(pct=True).fillna(MIDDLE) + (1 - turn.rank(pct=True)).fillna(MIDDLE)) / 2).round(DIGITS)
+    risk = df["distress"].rank(pct=True)
+    return ((df["f_value"] + df["f_quality"] + (1 - risk).fillna(MIDDLE)) / 3).round(DIGITS)
+
+
+def ep_words(x: float, typical: float, normal: float = np.nan) -> str:
+    """E/P in words, for a CN Sell card, beside the scored market's median P/E (what it is ranked against); a loss with
+    its normal year's P/E (cn_ep) or the normal year's loss."""
+    usual = f"，全市场一般 PE {1 / typical:.1f}" if typical > 0 else ""
+    if x > 0:
+        return f"扣非市盈率在全市场偏高（PE {1 / x:.1f}{usual}）"
+    year = (f"按正常年份利润 PE {1 / normal:.1f}" if normal > 0 else "正常年份也亏损" if normal <= 0
+            else "没有足够年份的利润算正常年份")
+    return f"近 12 个月扣非亏损，{year}{usual}"
+
+
+def surge_words(x: float, typical: float) -> str:
+    """Abnormal turnover in words, for a CN Sell card, beside the scored market's median (the whole market's turnover
+    moves too: on 2026-11-27 its median was 0.8)."""
+    return f"近一个月换手率是过去一年平均的 {x:.1f} 倍（全市场一般 {typical:.1f} 倍）"
+
+
+
+LIVE = junk  # the rule of stages 43-50 (CN: a loss on its normal year, cn_ep)
 rank = lambda x: x.rank(pct=True)
 
 
@@ -77,13 +133,10 @@ def tail_rows(rows: pd.DataFrame, ret: str, pick) -> pd.Series:
 
 
 def live_lists(f: pd.DataFrame, junk=LIVE, market: str = "cn") -> dict[str, pd.Index]:
-    """Each month's Sell list under the live rules (qvm.month_lists) with `junk` as Sell's measure."""
-    lists.junk = junk
-    try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            return {d: w.index for d, w in qvm.month_lists(f, market)["sell"].items()}
-    finally:
-        lists.junk = LIVE
+    """Each month's Sell list under the live rules (qvm.month_lists). Since stage 51 those draw Sell from the ranking,
+    so `junk` no longer changes them: the stage-43 figures of these steps are in BACKTEST.md section 43."""
+    with contextlib.redirect_stdout(io.StringIO()):
+        return {d: w.index for d, w in qvm.month_lists(f, market)["sell"].items()}
 
 
 def on_lists(f: pd.DataFrame, picks: dict, ret: str, field=None) -> pd.Series:

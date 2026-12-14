@@ -19,8 +19,14 @@ K = {"ebit": 30.0, "shares": 10.0, "ind_margin": 0.1, "tax_effective": 0.25} | K
 CONS = {"eps": [2.25], "revenue": [100.0], "eps0": 2.25}
 
 
+@pytest.fixture(autouse=True)
+def economy(monkeypatch):
+    monkeypatch.setattr(value.growth_model, "economy", lambda area: {"ahead": 0.05, "now": 2026, "level": {y: 1.0 for y in range(2000, 2032)}})
+    monkeypatch.setattr(value.growth_model, "persistence", lambda area: {"above": [[0.5]] * 5, "below": [[0.5]] * 5})
+
+
 def sheet(margins):
-    return {"valuation": {"ttm": {"revenue": 100.0, "ni": 22.5, "pretax": 30.0}, "balance": {}}, "summary": {},
+    return {"valuation": {"ttm": {"revenue": 100.0, "ni": 22.5, "pretax": 30.0}, "balance": {}}, "summary": {}, "market": "cn",
             "history": [{"ebit_margin": x} for x in margins]}
 
 
@@ -122,7 +128,7 @@ def test_the_gaps_size_is_read_after_tax():
 
 def test_the_margins_words_name_the_gap_and_how_long_it_has_lasted():
     words = lambda margins: compare.margin_words(value.paths(sheet(margins), K, "ordinary", CONS, 0.02))
-    assert "差距 10.0 个百分点，已持续 3 年以上" in words([0.20] * 5 + [0.30] * 3)
+    assert "利润率比它高 10.0 个百分点，已持续 3 年以上" in words([0.20] * 5 + [0.30] * 3)
     assert "新出现" in words([0.20] * 8)
 
 

@@ -6,7 +6,7 @@ Stockopedia ranks each family before combining them, and a stock is judged again
 quant grades and MSCI's multi-factor indexes judge it. The score is the mean of the three. Grades A-E are fifths of
 each family among the peers; a card's why-line names its two strongest components, its key risk a loss, heavy debt, a
 30%+ fall in 6 months, or else its weakest component. The distress logit (signals.distress) goes with the score for
-the buys' screen (lists.screened)."""
+the recovery case's test (buys.safe) and a Sell's reasons (lists.sell_reasons)."""
 
 import numpy as np
 import pandas as pd
@@ -78,8 +78,8 @@ def score(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None, lines: 
 def reads_well(row: pd.Series, c: str, market: str) -> bool:
     """A component's words are the good ones: a positive figure, else above the peers' median."""
     key = "roe" if c == "gpa" and market == "us" and row["financial"] else c
-    if key == "iss":  # net issuance reads well at or below 0 (no new shares, or a buyback)
-        return bool(row["c_iss"] <= 0)
+    if key == "iss":  # net issuance reads well at or below 0 (no new shares, or a buyback), at the digits its words show
+        return bool(round(row["c_iss"], 3) <= 0)  # (招商港口's weakest point read 股本一年增加（+0.0%）)
     return bool(row[f"c_{key}"] > 0) if key in SIGNED else bool(row[f"p_{c}"] >= 0.5)
 
 

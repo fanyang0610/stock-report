@@ -1,18 +1,19 @@
-"""Research stages 15, 18, 41 and 49: the rating's table, levels, checks and blocks (PLAN.md "Rating"), the skills'
-checks acting on the rating, the 12-month base case, and discrete risks as a scenario, never in the discount rate.
-- The rating (stage 49): Morningstar's two-sided table (Uncertainty Rating Methodology Update FAQ, 2022) on price over
-  the intrinsic value against its market (combine.py): 5 stars at a 20 / 30 / 40 / 50 / 75% discount, 1 star at a
-  25 / 35 / 55 / 75 / 300% premium at low / medium / high / very high / extreme uncertainty: 买入 at or below 1 - the
-  discount, 卖出 at or above 1 + the premium, else 持有.
+"""Research stages 15, 18, 41, 49 and 51: the rating, the value's range and level, the skills' checks, the 12-month base
+case, and discrete risks as a scenario, never in the discount rate (PLAN.md "Rating").
+- The rating (stage 51): a rank within the company's market by one estimate of its expected return over the year held,
+  against its market (estimate): each part times the share of it prices realized within a year on our history
+  (config [rating]; backtest/rank.py). 买入 the top `buy_share` of the market's members, 卖出 the bottom `sell_share`,
+  持有 between: J.P. Morgan's definitions against its coverage's average return and its published distribution. No
+  pass-or-fail line moves it: the level, the checks, the alarm and the base case are evidence on the report. Until stage 51 it was Morningstar's two-sided table on the value against its market, with blocks, the
+  alarm's demotion and the year's check, which left 89% of the members 持有.
 - The level: Morningstar's "the distance between the bull and bear cases in relation to the fair value estimate was used
   to assign an uncertainty rating": the lowest level whose 5-star discount covers the range's half-width (Morningstar
   publishes no cut-offs: code's reading); an earnings red flag moves it one level up, and so does a group whose error
   against the market failed its limits (combine.failed). The scenarios (each input at its own quartile, combined as
-  independent, the root of the sum of squares) are the value's range.
-- Blocks: a failed quality screen (quality-screen's purpose is to drop the inferior before buying; Asness, Frazzini and
-  Pedersen 2019: low-quality stocks earn less), the checklist's quick veto (3 straight years of negative free cash flow)
-  or a recurring uncovered dividend (income-investment's blocking gate, for the income type: a REIT's free cash flow
-  isn't measured) turns 买入 into 持有.
+  independent, the root of the sum of squares) are the value's range. It says how sure the value is (Hold's list
+  reads the narrowest).
+- The checks (checks): a failed quality screen, the checklist's quick veto (3 straight years of negative free cash
+  flow) and a recurring uncovered dividend, shown with the report; until stage 51 they turned 买入 into 持有.
 - The tail (investment-research's terminal-value tool: delisting or a VIE's failure is a yearly hazard, which a higher
   rate would misplace in time): a China-based issuer listed in the US or HK whose annual report describes a VIE /
   contractual-arrangement structure, and a China-based issuer listed in the US (the HFCAA). The value if it happens
@@ -24,7 +25,10 @@ import math
 import re
 from datetime import date, timedelta
 
+import numpy as np
+
 from stockreport import events
+from stockreport.config import CONFIG
 from stockreport.research import forecasts, value
 from stockreport.research.checks import FINANCIAL
 
@@ -37,9 +41,30 @@ UNCOVERED = 3  # dividends above free cash flow in most of the last 5 years: "re
 CHINA = {"China", "Hong Kong"}
 
 
-def stars(price_over_fair: float, u: dict) -> str:
-    """买入 / 持有 / 卖出 from price over the value against its market, by the level's discount and premium."""
-    return "买入" if price_over_fair <= 1 - u["discount"] + 1e-12 else "卖出" if price_over_fair >= 1 + u["premium"] - 1e-12 else "持有"
+def share_below(x: float, sorted_: np.ndarray) -> float:
+    """x's place among a market's members, sorted: the share below it, ties counted half (a member's own place is the
+    same read from the table or from its report)."""
+    return float((np.searchsorted(sorted_, x, "left") + np.searchsorted(sorted_, x, "right")) / 2 / len(sorted_))
+
+
+def estimate(market: str, score_pct: float | None, gap_pct: float | None) -> dict:
+    """A company's expected return over the year held against its market (stage 51), in return units: the score's
+    percentile among its market's scored snapshot and the value model's gap's (its value against its group's centre
+    over the price) among the members', each centred (none, as for a company outside the snapshot: the middle) and
+    times its weight (config [rating]): the slope of the 12-month log return on it on our history, the gap's given the
+    score's (backtest/rank.py). Ranks, not the gap itself: a value of 0 or 20 times the price counts as the end of the
+    range, never as a figure the history never saw."""
+    cfg = CONFIG["rating"]
+    w = {"score": cfg["score_slope"][market], "gap": cfg["gap_slope"][market]}
+    at = {"score": 0.5 if score_pct is None else score_pct, "gap": 0.5 if gap_pct is None else gap_pct}
+    parts = {k: w[k] * (at[k] - 0.5) for k in w}
+    return {"total": round(sum(parts.values()), 12), "parts": parts, "at": at, "weights": w, "scored": score_pct is not None}
+
+
+def band(total: float, cuts: dict) -> tuple[str, float]:
+    """The rating of an estimate against its market's cut-offs (market.cuts_of) and its place among the members'."""
+    rating = "买入" if total >= cuts["buy"] else "卖出" if total <= cuts["sell"] else "持有"
+    return rating, share_below(total, cuts["estimates"])
 
 
 def scenarios(target: float, inputs: dict[str, tuple[float, float]]) -> tuple[float, float]:
@@ -51,12 +76,11 @@ def scenarios(target: float, inputs: dict[str, tuple[float, float]]) -> tuple[fl
 
 def uncertainty(value: float, bear: float, bull: float, widen: int = 0) -> dict:
     """The level from the bear-to-bull half-range over the value, `widen` levels up (an earnings red flag, a group whose
-    error failed its limits); with the price over fair value at which it is 买入 (buy) and 卖出 (sell)."""
+    error failed its limits)."""
     half = (max(bull, value, bear) - min(bull, value, bear)) / 2 / value if value > 0 else math.inf
     i = next((n for n, (_, d, _p) in enumerate(LEVELS) if half <= d + 1e-9), len(LEVELS) - 1)
-    name, d, p = LEVELS[min(i + int(widen), len(LEVELS) - 1)]
-    return {"level": name, "level_scenarios": LEVELS[i][0], "discount": d, "premium": p, "scenario_half_range": half,
-            "buy": 1 - d, "sell": 1 + p}
+    name = LEVELS[min(i + int(widen), len(LEVELS) - 1)][0]
+    return {"level": name, "level_scenarios": LEVELS[i][0], "scenario_half_range": half}
 
 
 def checks(f: dict, kind: str) -> dict:
@@ -107,12 +131,14 @@ def fcfe(f: dict) -> tuple[float, float] | None:
     its DCF's sales to capital), so the capex beyond depreciation, with the debt and the new shares that fund it at the
     regulated structure, adds no value and is no cash lost (Damodaran: capex equals depreciation where nothing grows).
     Dominion's FCFE with its debt was -12.0bn over 2021-25, the rest funded by new shares and asset sales; its
-    operating cash flow less depreciation 12.8bn against 11.0bn of dividends."""
+    operating cash flow less depreciation 12.8bn against 11.0bn of dividends. A year that reports no dividend counts
+    (stage 51): read as not reported, Constellation's 2021, before its spin-off, left its five years unmeasured and the
+    company on the dividend model, at 3 times its earnings for paying 13% of them."""
     h = f["history"][-6:]
     own = regulated_cash(f)
     if own is not None:
         return sum(own), sum(abs(x["div_paid"]) for x in h[-5:])
-    five = [x for x in h[-5:] if x.get("fcf") is not None and x.get("div_paid")]
+    five = [x for x in h[-5:] if x.get("fcf") is not None and x.get("div_paid") is not None]  # a year of none is reported
     if len(five) < 5:
         return None
     total = sum(x["fcf"] for x in five)
@@ -160,7 +186,7 @@ def main_order(f: dict, kind: str) -> tuple[list[str], float | None]:
     return ["dcf"] + [m for m in order if m != "dcf"], ratio
 
 
-LAG = 0.20  # a divergence this large could move a rating by itself (the low level's 20% discount): page 1 says so
+LAG = 0.20  # a divergence this large is said on page 1 (as wide as the low level's discount)
 
 
 def lag(f: dict) -> dict | None:
@@ -211,20 +237,7 @@ def release(f: dict, filings: list[dict], today: date) -> dict | None:
     return {"date": found[0][0].isoformat(), "title": found[0][1], "period": x["period"]} if found else None
 
 
-# The alarm (stages 46 and 49). A value twice the price or more against its market, or half or less, or a 12-month base
-# case that doubles or halves the price, is no central estimate. The threshold is the user's words (2026-12-06: a target
-# that doubles or halves the price in a year should trigger the alarm), and how rare such a move is: of the 400 largest
-# companies in each market's history frames (data/backtest/qvm_<market>.pkl, ret_12m, mcap_rank <= 400, measured
-# 2026-12-06) the share that rose 100% or more / fell 50% or more in the next 12 months was US 2.2% / 1.8%, CN 4.6% /
-# 2.9%, HK 4.6% / 4.7% (HK has survivors only). Since stage 49 it sets confidence 低 and page 1 leads with the assumption
-# in dispute; the rating isn't moved (the uncertainty level already widens the band), and the 12-month target is the
-# base case itself (base).
-ALARM_PRICE = 2.0   # value or target over the price at or above this, or at or below its inverse
 LOSS_KINDS = ("loss_making", "pre_revenue")
-
-
-def extreme(ratio: float | None) -> bool:
-    return ratio is not None and (ratio >= ALARM_PRICE or ratio <= 1 / ALARM_PRICE)
 
 
 def base(kind: str, price: float, val: dict, cons: dict, dividend: float) -> dict:
@@ -269,46 +282,19 @@ def base(kind: str, price: float, val: dict, cons: dict, dividend: float) -> dic
     return d | {"target": None if target is None else max(target, 0.0), "dividend_yield": dividend / price}
 
 
-def follow(b: dict, price: float, dividend: float, u: dict) -> str:
-    """The 12-month base case through the same table (stage 46's demotion in stage 49's terms): price over the target plus
-    the dividend, at the value's level. Under the alarm a 买入 or 卖出 stands only where this gives the same: a gap of
-    twice the price or half of it is one a year's prices nearly never close (stage 46: 2-5% of the 400 largest), so the
-    year's own figures have to carry it. No target (an asset holder): 持有."""
-    if b.get("target") is None:
-        return "持有"
-    paid = b["target"] + dividend
-    return stars(price / paid if paid > 0 else math.inf, u)
-
-
-def verdict(price: float, worth: float, bear: float, bull: float, centre: float, widen: int, block: bool, b: dict,
-            dividend: float, bar: float, late: bool = False) -> dict:
-    """The rating from a company's own figures and its market's (stage 49d: one function for a research report,
-    rating.build, and for the members' table the lists read, market.rated): the value (`worth`) against its group's
-    `centre`, through the table at its level (`widen` steps up); then, in order,
-    - a failed check (`block`) turns 买入 into 持有;
-    - under the alarm a 买入 or 卖出 stands only where the 12-month base case `b` gives the same (follow);
-    - the year's own figures mustn't point the other way: the base case's return, the dividend in, against `bar` (its
-      industry's year, else its group's, else the market's required return), as the horizon is the year held;
-    - a periodic report announced as `late` and not filed: no 买入.
-    `state`: what moved it (blocked, alarm, year; else resolved), `first` the rating before the alarm or the year."""
+def verdict(market: str, score_pct: float | None, price: float, worth: float, bear: float, bull: float, centre: float,
+            widen: int, b: dict, dividend: float, cuts: dict) -> dict:
+    """The rating from a company's own figures and its market's (one function for a research report, rating.build, and
+    the members' table the lists read, market.rated): the estimate, from its score's place and its value against its
+    group's `centre` over the price (`gap`), set against the market's members (`cuts`). Beside it, moving nothing: the
+    value's level (`widen` steps up) and the base case's return over the year, the dividend in."""
     fair, target = worth / centre, b["target"]  # a stock priced like its market comes out at its price
-    u = uncertainty(worth, bear, bull, widen)
-    over = price / fair if fair > 0 else math.inf
-    rating, state, first = stars(over, u), "resolved", None
-    if rating == "买入" and block:
-        rating, state = "持有", "blocked"
-    alarm = extreme(fair / price) or extreme(target / price if target is not None else None)
-    if alarm and rating in ("买入", "卖出") and follow(b, price, dividend, u) != rating:
-        state, first, rating = "alarm", rating, "持有"
+    est = estimate(market, score_pct, share_below(fair / price, cuts["gaps"]) if len(cuts["gaps"]) else None)
+    rating, place = band(est["total"], cuts)
     expected = (target - price + dividend) / price if target is not None else None
-    excess = round(expected - bar, 9) if expected is not None else None  # its industry's median company is its own bar:
-    # a tie, not a year below it by the last digit
-    if excess is not None and (rating == "买入" and excess < 0 or rating == "卖出" and excess > 0):
-        state, first, rating = "year", rating, "持有"
-    held = late and rating == "买入"
-    return {"rating": "持有" if held else rating, "state": state, "first": first, "held": "late" if held else None,
-            "uncertainty": u, "fair_relative": fair, "price_to_fair": over, "alarm": alarm, "expected_return": expected,
-            "excess_return": excess}
+    return {"rating": rating, "estimate": est, "place": place, "gap": fair / price, "members": len(cuts["estimates"]),
+            "uncertainty": uncertainty(worth, bear, bull, widen), "fair_relative": fair,
+            "price_to_fair": price / fair if fair > 0 else math.inf, "expected_return": expected}
 
 
 def base_line(b: dict) -> str:
@@ -328,13 +314,13 @@ def late(f: dict, filings: list[dict], today: date) -> dict | None:
     """A periodic report announced as late and not filed yet (stage 46), read from a filing's type or title
     (events.is_late), never its text: the notice's date and title. Filed since: a periodic report dated on or after the
     notice (events.is_report), or the fact sheet's own statements filed on or after it. Until then the figures are the
-    last period's and the company can't be read on its latest results: no 买入, confidence 低.
+    last period's and the company can't be read on its latest results: off the lists, confidence 低 (stage 51).
     The evidence: companies that file a notice of late filing (Form 12b-25) are weaker. Bartov and Konchitchki (2017,
     Accounting Horizons 31(4): 2,115 first-time late filers; read at its abstract and introduction) find returns of
     -2.93% around NT 10-Q notices and -1.96% around NT 10-K notices, a larger fall for firms that then miss the grace
     period, weak operating performance, and abnormal returns that keep drifting down after the filing: the delay signals
     poor performance not fully in the price at the announcement. 86% of their notices say the report will come inside
-    the grace period (5 days for a 10-Q, 15 for a 10-K), which is why the rule is no more than 'not 买入, low
+    the grace period (5 days for a 10-Q, 15 for a 10-K), which is why the rule is no more than 'off the lists, low
     confidence'. Alford, Jones and Zmijewski (1994, Journal of Accounting and Economics 17: 229-254, 'Extensions and
     violations of the statutory SEC form 10-K filing requirements', 1978-85) is the earlier study of the same notices;
     its abstract couldn't be read here (the page was blocked), so it is cited and not relied on. The HK and CN
@@ -372,9 +358,10 @@ def exposed(f: dict) -> bool:
     return value.country_of(f) in CHINA and f["market"] != "cn"
 
 
-def tail(f: dict, sections: dict | None, fair: float, price: float, u: dict, rating: str) -> list[dict]:
+def tail(f: dict, sections: dict | None, fair: float, rate, rating: str) -> list[dict]:
     """The discrete risks that apply, each with its value if it happens and the yearly chance at which the rating
-    would fall a step (`fair`: the value against its market; the tail's value against it, against the band)."""
+    would fall a step (`fair`: the value against its market; `rate`: the rating at another such value, its place in
+    the ranking moving with it; none: it doesn't fall even if the risk happens)."""
     if not exposed(f):
         return []
     out, hk = [], [o for o in f.get("other_listings") or [] if o["market"] == "hk"]
@@ -382,11 +369,13 @@ def tail(f: dict, sections: dict | None, fair: float, price: float, u: dict, rat
         out.append({"risk": "vie", "value": 0.0})
     if f["market"] == "us":
         out.append({"risk": "delisting", "value": None if hk else 0.0, "line": hk[0]["code"] if hk else None})
-    floor = {"买入": u["buy"], "持有": u["sell"]}.get(rating)  # the price over fair value at which it falls a step
+    step = {"买入": 0, "持有": 1, "卖出": 2}
+    falls = lambda p: step[rate((1 - p) * fair + p * x["value"])] > step[rating]
     for x in out:
         x["breakeven"] = None
-        if x["value"] is not None and floor is not None and fair > x["value"]:
-            # price / ((1 - p) fair + p value) = floor
-            p = (fair - price / floor) / (fair - x["value"])
-            x["breakeven"] = min(max(p, 0.0), 1.0)
+        if x["value"] is not None and rating in ("买入", "持有") and fair > x["value"] and falls(1.0):
+            lo, hi = 0.0, 1.0  # the chance at which it first falls a step
+            for _ in range(30):
+                lo, hi = (lo, (lo + hi) / 2) if falls((lo + hi) / 2) else ((lo + hi) / 2, hi)
+            x["breakeven"] = hi
     return out

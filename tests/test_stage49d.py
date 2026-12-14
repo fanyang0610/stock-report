@@ -118,14 +118,6 @@ def test_the_refresh_asks_with_the_lines_quote_as_a_report_does(monkeypatch, tmp
     assert asked["quote"] == {"price": 400.0, "mcap": 8e11, "date": "2026-12-11"}
 
 
-def test_the_company_that_is_its_industrys_median_meets_its_own_bar():
-    """上港集团, 2026-12-12: its year is the median of its industry, so the bar it is checked against is itself."""
-    year = 0.0277584123536598 + 0.0320416800691383
-    for bar in (year, year + 1e-16, year - 1e-16):
-        v = judge.verdict(1.0, 1.8, 1.5, 2.1, 1.0, 0, False, {"target": 1.0277584123536598}, 0.0320416800691383, bar)
-        assert (v["rating"], v["state"]) == ("买入", "resolved")
-
-
 @pytest.mark.parametrize("title, results", [("2026年三季度报告", True), ("2026年度业绩预告", True), ("关于关联共同投资进展暨实施业绩补偿的公告", False),
                                             ("关于某公司2025年度业绩承诺完成情况的公告", False)])
 def test_an_earn_out_isnt_new_results(title, results):
@@ -161,3 +153,17 @@ def test_an_adr_priced_in_hong_kong_is_rated_in_its_group_there(monkeypatch):
     t = market.values.__wrapped__("us", DAY).set_index("code")
     assert (t.loc["U59", "group"], t.loc["U59", "place"]) == ("51-200", "1-50")
     assert (t.loc["U58", "group"], t.loc["U58", "place"]) == ("51-200", "51-200")
+
+
+def test_a_price_problem_asks_for_its_quotes_again(monkeypatch, tmp_path):
+    """A quote saved before the open, read after it, is older than the market's day: the retry must not read it again."""
+    from stockreport.research import fresh, rating, save
+    monkeypatch.setattr(rating, "folder", lambda m, c: tmp_path)
+    monkeypatch.setattr(rating.markets, "rules_changed", lambda: 0.0)
+    monkeypatch.setattr(facts, "build", lambda m, c, t: {"fresh": fresh(tmp_path / "tencent.json", 0)})
+    save(tmp_path / "tencent.json", {"price": 5.15})
+    saved = {"built": f"{date.today()} 09:20", "quote": {"problem": None}}
+    save(tmp_path / "facts.json", saved)
+    assert rating.fact_sheet_of("cn", "600029", date.today()) == saved  # a sound price: the day's sheet
+    save(tmp_path / "facts.json", saved | {"quote": {"problem": "价格过期"}})
+    assert rating.fact_sheet_of("cn", "600029", date.today()) == {"fresh": False} and (tmp_path / "tencent.json").exists()

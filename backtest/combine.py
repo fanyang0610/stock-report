@@ -298,20 +298,20 @@ def steps() -> str:
 
 def relative_errors() -> str:
     """Stage 49: the intrinsic value's error against its market, ln((value / price) / the centre the rating reads: the
-    value-weighted median of the value over price of its members valued by the same main method, in Hong Kong its home,
-    and its error group, combine.group, thinner groups falling back as market.worth does), for the development members in
-    each market, main method and group (the loss group included), with stage 40's limits. A group that fails them
-    widens the uncertainty one level (combine.IV_ERRORS); nothing switches off. The first run read the form's centre
-    alone, the second the form's group (BACKTEST.md section 49)."""
+    value-weighted median of the value over price of its members valued by the same main method and, in Hong Kong, its
+    home, thinner groups falling back as market.worth does; until stage 51 its error group's too), for the development
+    members in each market, main method and error group (combine.group, the loss group included), with stage 40's
+    limits. A group that fails them widens the uncertainty one level (combine.IV_ERRORS); nothing switches off. The
+    first run read the form's centre alone, the second the form's group (BACKTEST.md section 49)."""
     spots, rows, constants = measured.spot(), [], {}
     for m in MARKETS:
         t = markets.values(m, TODAY)
         t = t[t["ratio"].notna()].set_index("code")
         t = t[measured.development(m, t.index, spots)].dropna(subset=["group"])
-        base = {(fin, home, g, mn): (markets.worth(m, TODAY, fin, home, g, mn) or {}).get("centre")
-                for fin, home, g, mn in {(bool(f), bool(h), g, mn) for f, h, g, mn in zip(t["financial"], t["china"], t["group"], t["main"])}}
-        t["e"] = [np.log(max(float(r), FLOOR) / base[(bool(f), bool(h), g, mn)])
-                  for r, f, h, g, mn in zip(t["ratio"], t["financial"], t["china"], t["group"], t["main"])]
+        base = {(fin, home, mn): (markets.worth(m, TODAY, fin, home, mn) or {}).get("centre")
+                for fin, home, mn in {(bool(f), bool(h), mn) for f, h, mn in zip(t["financial"], t["china"], t["main"])}}
+        t["e"] = [np.log(max(float(r), FLOOR) / base[(bool(f), bool(h), mn)])
+                  for r, f, h, mn in zip(t["ratio"], t["financial"], t["china"], t["main"])]
         for (fin, mn, g), x in t.groupby(["financial", "main", "group"]):
             q, s = x["e"].quantile([0.25, 0.5, 0.75]).to_numpy(), measured.spread(x["e"])
             ok = ("fewer than 10" if len(x) < 10 else "biased" if not measured.NARROW[0] <= s["value_over_price"] <= measured.NARROW[1]

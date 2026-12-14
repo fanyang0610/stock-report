@@ -7,9 +7,11 @@ import re
 from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
+from stockreport.config import CONFIG
 from stockreport.research import charts, combine, compare, judge, market, rating, value
 
 DAY = date(2026, 11, 30)
@@ -49,13 +51,11 @@ def build(monkeypatch, tmp_path):
     monkeypatch.setattr(rating, "setup", lambda f, today: (dict(k), world.get("kind", "ordinary"), "why", dict(cons)))
     monkeypatch.setattr(rating, "methods", methods)
     monkeypatch.setattr(rating, "reverse", reverse)
-    def worth(m, today, fin=None, home=None, group=None, main=None, t=None):
-        world.setdefault("asked", []).append((group, main))
+    def worth(m, today, fin=None, home=None, main=None, t=None):
+        world.setdefault("asked", []).append(main)
         return None if world["centre"] is None else {"centre": world["centre"], "ratio": world["centre"], "valued": 600,
-                                                     "snapshot": "2026-11-30", "financial": fin, "china": home, "group": group,
-                                                     "main": main}
+                                                     "snapshot": "2026-11-30", "financial": fin, "china": home, "main": main}
     monkeypatch.setattr(rating.markets, "worth", worth)
-    monkeypatch.setattr(rating.markets, "industry_year", lambda *a, **kw: world.get("industry_year"))  # stage 49c
     monkeypatch.setattr(rating.comparables, "needs", lambda *a: [])
     monkeypatch.setattr(rating.growth, "books", lambda m: {"base": 0.04, "half": None})
     monkeypatch.setattr(rating.value, "next_dividend", lambda f, k, cons: 50.0)
@@ -66,6 +66,13 @@ def build(monkeypatch, tmp_path):
     monkeypatch.setattr(rating.relative, "implied", lambda f, today, near=None: {"value": world["multiples"], "low": None, "high": None})
     monkeypatch.setattr(rating.judge, "checks", lambda f, kind: world.get("checks", {"block": [], "widen": []}))
     monkeypatch.setattr(rating.judge, "late", lambda f, filings, today: world.get("late"))
+    # the market's ranking (stage 51), set by the test: members' gaps 0.2-5 times their prices, estimates -5% to +5%,
+    # 买入 at +0.5% or above, 卖出 at -2% or below; the company's score among its snapshot's
+    cuts = lambda: world.get("cuts") or {"buy": 0.005, "sell": -0.02, "estimates": np.linspace(-0.05, 0.05, 101),
+                                         "gaps": np.geomspace(0.2, 5.0, 101)}
+    monkeypatch.setattr(market, "cuts", lambda m, today: cuts())
+    monkeypatch.setattr(market, "cuts_of", lambda estimates, gaps: cuts())
+    monkeypatch.setattr(market, "score_place", lambda m, today: {} if world.get("score") is None else {"600519": world["score"]})
 
     def run(**change):
         world.clear()
@@ -83,19 +90,26 @@ def test_the_intrinsic_value_is_the_types_discounted_method():
 
 
 def test_the_rating_reads_the_value_against_its_market(build):
-    v = build()  # 1,500 against a market whose centre is 0.6 of its price: 2,500 against its market
+    v = build(score=0.9)  # 1,500 against a market whose centre is 0.6 of its price: 2,500 against its market
     assert v["main"] == "dcf" and v["fair_value"] == pytest.approx(1500.0) and v["fair_relative"] == pytest.approx(2500.0)
-    assert v["price_to_fair"] == pytest.approx(PRICE / 2500.0)  # 0.58: under the medium level's 0.70
-    assert v["uncertainty"]["level"] == "medium" and (v["rating"], v["state"]) == ("买入", "resolved")
+    assert v["gap"] == pytest.approx(2500.0 / PRICE) and v["uncertainty"]["level"] == "medium"
     assert v["bear"] < v["fair_value"] < v["bull"] and v["widened"] == []
+    # the estimate: the score at 0.9 (CN's weight, config [rating]) and the gap 1.72 times, above 67% of the members'
+    e, w = v["estimate"], {k: CONFIG["rating"][f"{k}_slope"]["cn"] for k in ("score", "gap")}
+    assert e["at"]["gap"] == pytest.approx(judge.share_below(2500.0 / PRICE, np.geomspace(0.2, 5.0, 101)))
+    assert e["total"] == pytest.approx(w["score"] * 0.4 + w["gap"] * (e["at"]["gap"] - 0.5))
+    assert v["rating"] == "买入"
+    assert v["place"] == pytest.approx(judge.share_below(e["total"], np.linspace(-0.05, 0.05, 101)))
     # the multiples are shown beside the value and averaged into nothing
     assert {r["method"] for r in v["rows"]} == {"pe_own", "pe_peers", "evs_peers", "regression"}
     assert build(multiples=1.0)["fair_value"] == pytest.approx(1500.0)
-    # the same company in a market priced at its value (centre 1): price over value 0.97, 持有
-    assert build(centre=1.0)["rating"] == "持有" and build(centre=1.0)["fair_relative"] == pytest.approx(1500.0)
-    v = build(centre=1.6)  # 937.5 against its market: the price 1.55 times it, over 1.35, but its year returns 13.4%
-    assert (v["rating"], v["state"], v["first"]) == ("持有", "year", "卖出")  # against the market's 6.5%
-    assert (build(centre=2.5)["rating"], build(centre=2.5)["state"]) == ("持有", "alarm")  # 2.4 times: the alarm's
+    # a company outside the scored snapshot: its score at the middle; the gap's part alone
+    v = build()
+    assert not v["estimate"]["scored"] and v["estimate"]["parts"]["score"] == 0.0 and v["rating"] == "持有"
+    assert build(score=0.1)["rating"] == "卖出"  # -2.6% + the gap's +0.3%: under -2%
+    # a gap of 2.4 times or 20 times the price counts as the end of the members' range, never beyond it
+    far, farther = build(score=0.5, centre=0.25), build(score=0.5, iv=15000.0, centre=0.25)
+    assert far["estimate"]["parts"]["gap"] <= w["gap"] * 0.5 and farther["estimate"]["parts"]["gap"] == pytest.approx(w["gap"] * 0.5)
 
 
 def test_the_target_is_the_base_case_and_decomposes(build):
@@ -106,60 +120,54 @@ def test_the_target_is_the_base_case_and_decomposes(build):
     assert v["target"] == build(iv=3000.0)["target"]  # the value's gap isn't in the year's target (r = 0, BACKTEST.md 49)
 
 
-def test_the_value_is_read_against_its_error_groups_centre(build, monkeypatch):
-    v = build()  # the tenth largest: the 50 largest's centre among those its method values; near a loss: the loss group's
-    asked = [x for x in build.world["asked"] if x[1]]  # (the forms' centres beside it ask for neither)
-    assert asked == [("1-50", "dcf")] and v["inputs"]["market"]["group"] == "1-50"
-    assert "市值前 50、按现金流折现估值的" in compare.group_name(v)
+def test_the_value_is_read_against_its_forms_centre_by_method(build, monkeypatch):
+    # stage 51: a thin margin or a loss no longer picks the centre (SAIC, at 1% of its sales, was read against
+    # loss-makers valued at a quarter of their price and came out 29 times its group)
+    v = build()
+    asked = [x for x in build.world["asked"] if x]  # (the forms' centres beside it ask for no method)
+    assert asked == ["dcf"] and "按现金流折现估值的" in compare.group_name(v)
+    build.world["asked"].clear()
     monkeypatch.setattr(rating.combine, "loss_share", lambda *a: 0.6)
-    build()
-    assert [x for x in build.world["asked"] if x[1]] == [("loss", "dcf")]
+    near = build()
+    assert near["gap"] == v["gap"] and [x for x in build.world["asked"] if x] == ["dcf"]
     assert [combine.group(r, n) for r, n in ((50, 0.0), (51, 0.49), (201, None), (3, 0.5), (float("nan"), 0.0))] == \
         ["1-50", "51-200", "201+", "loss", None]
-
-
-def test_a_thin_group_takes_its_forms_centre(monkeypatch):
-    import pandas as pd
-    rows = [{"code": f"c{i}", "mcap": 100.0, "ratio": 1.0, "financial": False, "china": False, "group": "1-50", "snapshot": "x"} for i in range(12)] + \
-           [{"code": f"l{i}", "mcap": 10.0, "ratio": 0.2, "financial": False, "china": False, "group": "loss", "snapshot": "x"} for i in range(12)]
-    monkeypatch.setattr(market, "values", lambda m, today: pd.DataFrame(rows))
-    assert market.worth("us", DAY, False, None, "loss")["centre"] == 0.2 and market.worth("us", DAY, False, None, "1-50")["centre"] == 1.0
-    monkeypatch.setattr(market, "values", lambda m, today: pd.DataFrame(rows[:17]))  # 5 loss-makers: under ten
-    assert market.worth("us", DAY, False, None, "loss")["group"] is None and market.worth("us", DAY, False, None, "loss")["valued"] == 17
 
 
 def test_the_centre_is_its_methods(monkeypatch):
     # stage 49's fourth amendment: each method has its own gap to prices (US members: the DCF 0.38 of the price, the
     # dividend model 0.72), so a company is set against members valued by its own method; thin, the form's as before
     import pandas as pd
-    rows = [{"code": f"d{i}", "mcap": 100.0, "ratio": 0.4, "financial": False, "china": False, "group": "1-50", "main": "dcf",
+    rows = [{"code": f"d{i}", "mcap": 100.0, "ratio": 0.4, "financial": False, "china": False, "main": "dcf",
              "snapshot": "x"} for i in range(12)] + \
-           [{"code": f"m{i}", "mcap": 10.0, "ratio": 0.8, "financial": False, "china": False, "group": "201+", "main": "ddm",
+           [{"code": f"m{i}", "mcap": 10.0, "ratio": 0.8, "financial": False, "china": False, "main": "ddm",
              "snapshot": "x"} for i in range(12)]
     monkeypatch.setattr(market, "values", lambda m, today: pd.DataFrame(rows))
-    got = market.worth("us", DAY, False, None, "1-50", "ddm")  # no dividend-model member among the 50 largest: the method's
-    assert (got["centre"], got["main"], got["group"]) == (0.8, "ddm", None)
-    assert market.worth("us", DAY, False, None, "1-50", "dcf")["centre"] == 0.4
-    assert market.worth("us", DAY, False, None, "201+", "pb_roe")["centre"] == 0.8  # no such member: the form's 201+
+    got = market.worth("us", DAY, False, None, "ddm")
+    assert (got["centre"], got["main"], got["valued"]) == (0.8, "ddm", 12)
+    assert market.worth("us", DAY, False, None, "dcf")["centre"] == 0.4
+    thin = market.worth("us", DAY, False, None, "pb_roe")  # no such member: the form's
+    assert (thin["centre"], thin["main"], thin["valued"]) == (0.4, None, 24)
 
 
 def test_a_failed_group_widens_the_band_and_switches_nothing_off(build, monkeypatch):
     # stage 42b switched the methods of a failed size group off, leaving large companies 持有 with no target; now the
-    # group's error against its market only moves the level one up
+    # group's error against its market only moves the level one up, and since stage 51 the level moves no rating
     monkeypatch.setitem(combine.IV_ERRORS, "cn|dcf", combine.IV_ERRORS.get("cn|dcf", {}) | {"1-50": False})
-    v = build()
+    v = build(score=0.9)
     assert v["widened"] == ["group"] and (v["uncertainty"]["level"], v["uncertainty"]["level_scenarios"]) == ("high", "medium")
-    assert v["rating"] == "买入" and v["target"] is not None  # 0.58 is under the high level's 0.60 too
-    assert build(centre=0.8)["rating"] == "持有"  # 0.77: above the high level's 0.60
+    assert v["rating"] == "买入" and v["target"] is not None
     assert combine.failed("cn", "dcf", "201+") and not combine.failed("us", "dcf", "1-10") and combine.failed("us", "dcf", "x")
     assert combine.failed("us", "pb_roe", "1-50")  # not measured (thin): widens
 
 
-def test_blocks_and_a_late_filing_keep_a_buy_from_being_bought(build):
-    v = build(checks={"block": [{"check": "quality_screen"}], "widen": []})
-    assert (v["rating"], v["state"]) == ("持有", "blocked") and "质量检查" in compare.rating_why(v)
-    v = build(late={"date": "2026-11-20", "title": "NT 10-Q", "days": 10})
-    assert (v["rating"], v["held"], v["confidence"]) == ("持有", "late", "低") and "未按期披露" in compare.rating_why(v)
+def test_blocks_and_a_late_filing_are_evidence_not_the_rating(build, monkeypatch):
+    monkeypatch.setattr(compare, "views", lambda v, index: [])  # (the fixture's inputs are partial)
+    v = build(score=0.9, checks={"block": [{"check": "quality_screen", "why": "failed: roe_10y"}], "widen": []})
+    lines = compare.basis(SHEET, v | {"methods": {"dcf": {}}}, "沪深300")  # (the fixture's paths are partial)
+    assert v["rating"] == "买入" and any(x.startswith("去劣筛选") and "不给买入" not in x for x in lines)
+    v = build(score=0.9, late={"date": "2026-11-20", "title": "NT 10-Q", "days": 10})
+    assert (v["rating"], v["confidence"]) == ("买入", "低") and "不进每日的买入、持有、卖出清单" in compare.late_line(v)
     v = build(checks={"block": [], "widen": [{"check": "beneish"}]})
     assert v["widened"] == ["beneish"] and v["uncertainty"]["level"] == "high"
 
@@ -175,34 +183,16 @@ def test_confidence_from_its_four_items(build):
     assert "增长能持续多久" in compare.wrong_line(v)
 
 
-def test_under_the_alarm_the_years_own_figures_have_to_agree(build):
-    v = build(centre=0.3)  # 5,000 against its market, 3.4 times the price; next year's EPS +10% at today's P/E
-    assert v["alarm"]["value_over_price"] == pytest.approx(5000.0 / PRICE) and v["confidence"] == "低"
-    assert (v["rating"], v["state"], v["first"]) == ("持有", "alarm", "买入")  # the base case (0.88 of the price) doesn't
-    assert "基准情形" in compare.rating_why(v)  # carry a 买入 at the medium level's 0.70
-    assert compare.alarm_line(v).startswith("估值警报：内在价值（对照大盘）是现价的 3.4 倍") and compare.lead(v)[0] == compare.alarm_line(v)
-    build.cons["ntm_eps"] = 200.0  # next year's EPS 3.3 times this year's: the year's figures carry it
-    v = build(centre=0.3)
-    assert (v["rating"], v["state"]) == ("买入", "resolved") and v["alarm"]["target_over_price"] == pytest.approx(200 / 60)
+def test_no_line_moves_the_rating(build):
+    """Stage 51: neither a value far from the price (the alarm until then) nor a base case pointing the other way (the
+    year's check, removed with its bar) moves the rating: the gap counts by its place among the members', and the year is shown beside it."""
+    v = build(score=0.9, centre=0.3)  # 5,000 against its market, 3.4 times the price
+    assert v["rating"] == "买入" and "alarm" not in v and v["confidence"] != "低"
+    assert all("估值警报" not in x for x in compare.lead(v))
+    build.cons["ntm_eps"] = 55.0  # next year's EPS -8%: its year returns -4.9%, under the market's 6.5%
+    v = build(score=0.9)
+    assert v["rating"] == "买入" and v["expected_return"] < 0
     build.cons["ntm_eps"] = 66.0
-    u = {"discount": 0.3, "premium": 0.35}
-    assert judge.follow({"target": 150.0}, 100.0, 0.0, u) == "买入" and judge.follow({"target": 70.0}, 100.0, 2.0, u) == "卖出"
-    assert judge.follow({"target": None}, 100.0, 0.0, u) == "持有" and judge.follow({"target": 0.0}, 100.0, 0.0, u) == "卖出"
-
-
-def test_the_years_own_figures_mustnt_point_the_other_way(build):
-    """The horizon is the year held (entry 49 (c)): outside the alarm too, a 买入 needs the base case's return (with the
-    dividend) at or above the market's required return and a 卖出 at or below it; else 持有, and page 1 says why."""
-    v = build(centre=1.6)  # 卖出 by the value; next year's EPS +10% and a 3.4% dividend: 13.4% against 6.5%
-    assert (v["rating"], v["state"], v["first"]) == ("持有", "year", "卖出") and v["excess_return"] > 0
-    assert "方向相反" in compare.rating_why(v) and "高于大盘的要求回报" in compare.rating_why(v)
-    build.cons["ntm_eps"] = 57.0  # EPS -5% and the dividend: -1.6%, under the market's
-    assert (build(centre=1.6)["rating"], build(centre=1.6)["state"]) == ("卖出", "resolved")
-    build.cons["ntm_eps"] = 55.0  # a 买入 by the value whose year returns -4.9%
-    v = build()
-    assert (v["rating"], v["state"], v["first"]) == ("持有", "year", "买入") and "低于大盘的要求回报" in compare.rating_why(v)
-    build.cons["ntm_eps"] = 66.0
-    assert (build()["rating"], build()["state"]) == ("买入", "resolved")  # 13.4%: the year agrees
 
 
 def test_not_rated_only_where_nothing_can_be_valued(build):
@@ -220,7 +210,6 @@ def test_a_list_card_shows_the_research_reports_numbers(build):
     assert member["ratio"] == pytest.approx(v["fair_value"] / PRICE)
     assert (member["bear"], member["bull"]) == (pytest.approx(v["bear"] / PRICE), pytest.approx(v["bull"] / PRICE))
     assert member["target"] == pytest.approx(v["target"] / PRICE) and member["dividend"] == pytest.approx(50.0 / PRICE)
-    assert member["required"] == build.k["market_return"]  # the year's check reads the same required return
     assert member.keys() >= {"track", "edge", "moat_years"}  # stage 51's moat case reads the main method's moat
 
 
@@ -228,20 +217,21 @@ M, B = ({"check": c, "why": "x"} for c in ("beneish", "quality_screen"))
 
 
 @pytest.mark.parametrize("world", [
-    {}, {"centre": 1.0}, {"centre": 1.6}, {"centre": 2.5}, {"centre": 2.5, "industry_year": 0.30}, {"iv": 3000.0}, {"iv": 400.0},
-    {"centre": 1.6, "industry_year": 0.20}, {"industry_year": 0.20}, {"checks": {"block": [B], "widen": []}},
-    {"checks": {"block": [], "widen": [M]}}, {"checks": {"block": [], "widen": [M, M]}}, {"group": "201+"},
-    {"checks": {"block": [B], "widen": [M]}, "group": "201+"}, {"centre": None}, {"no_dcf": True}])
+    {}, {"score": 0.9}, {"score": 0.1}, {"centre": 1.0, "score": 0.6}, {"centre": 1.6}, {"centre": 2.5, "score": 0.3},
+    {"iv": 3000.0}, {"iv": 400.0, "score": 0.2},
+    {"checks": {"block": [B], "widen": []}}, {"checks": {"block": [], "widen": [M]}}, {"checks": {"block": [], "widen": [M, M]}},
+    {"group": "201+"}, {"checks": {"block": [B], "widen": [M]}, "group": "201+"}, {"centre": None}, {"no_dcf": True}])
 def test_the_members_table_rates_as_the_report_does(build, world):
-    """Stage 49d: every step of the rating (the blocks, the widened level, the alarm, the year) gives the members' table
-    the report's answer, with what moved it."""
+    """Stage 49d: the members' table gives the report's answer: the rating, the level, the estimate
+    and its place (stage 51), from one function on one sheet."""
     v = build(**world)
     row = dict.fromkeys(market.COLUMNS) | {"code": "600519", "financial": False, "priced": "cn", "place": world.get("group", "1-50")} \
         | market.value_member(SHEET, DAY)
     got = market.rated("cn", DAY, pd.DataFrame([row])).iloc[0]
-    assert (got["rating"], got["state"]) == (v["rating"], v.get("state"))
+    assert got["rating"] == v["rating"]
     if v.get("uncertainty"):
-        assert got["level"] == v["uncertainty"]["level"] and got["bar"] == pytest.approx(v["year_bar"])
+        assert got["level"] == v["uncertainty"]["level"]
+        assert got["estimate"] == pytest.approx(v["estimate"]["total"]) and got["rank_pct"] == pytest.approx(v["place"])
 
 
 def test_page_one_says_what_each_number_means(build):
@@ -250,8 +240,12 @@ def test_page_one_says_what_each_number_means(build):
     assert lines[0].startswith("内在价值 1,500.00元（现金流折现；区间 ")
     assert "不看股价" in lines[0] and any(x.startswith("12 个月目标价") and "倍数不向内在价值回归" in x for x in lines)
     assert any(x.startswith("对照大盘") and "0.60 倍" in x for x in lines) and any("只作对照" in x for x in lines)
-    why = compare.rating_why(v)
-    assert why.startswith(f"现价是内在价值（对照大盘）的 {PRICE / 2500:.2f} 倍") and "0.70 倍" in why
+    why = compare.rating_why(v)  # its place among the 101 members' estimates, and the bands
+    assert why == f"预期一年回报（对照大盘）在A股 101 家成分股里排在前 {1 - v['place']:.0%}：买入是前 53%、卖出是后 12%（J.P. Morgan 公布的评级分布），所以持有"
+    parts = compare.parts_line(build(score=0.9))
+    assert parts.startswith("排名的依据：评分（价值、质量、动量三类等权）高于 90% 的成分股，按历史每高 10 个百分位一年多赚 0.7%，计 +2.64%")
+    assert f"内在价值（对照大盘）是现价的 {2500 / PRICE:.2f} 倍" in parts and "美股" not in parts
+    assert compare.parts_line(build()).startswith("排名的依据：不在评分范围内（规模较小），评分按中位计")
     assert compare.cash_line(v).startswith("持有人能拿到的现金：未来 12 个月股息")
     assert compare.confidence_line(v).startswith("置信度高：")
     asset = v | {"target": None, "base": {"driver": None, "dividend_yield": 0.0}}

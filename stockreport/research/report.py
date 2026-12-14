@@ -29,8 +29,7 @@ NAMES_CN = {"dcf": "现金流折现（DCF）", "dcf_normal": "现金流折现（
             "ddm": "股息折现（两阶段）", "yield_own": "股息率 × 自身 5 年均值", "excess_return": "超额收益模型（账面权益）",
             "regression": "账面数字回归（同市场）"}
 CONFIDENCE = {"高": "分析师、历史、区间宽度、倍数一致四项都达标", "中": "四项里有一项不达标", "低": "四项里两项以上不达标"}
-ALARM_NOTE = "内在价值或目标价离现价太远（估值警报）"
-LATE_NOTE = "定期报告未按期披露，报告提交前不给买入"
+LATE_NOTE = "定期报告未按期披露，报告提交前不进每日名单"
 TYPES = {"ordinary": "普通盈利企业", "fast_grower": "快速成长企业", "loss_making": "亏损但有收入", "pre_revenue": "尚无收入（未盈利生物科技等）",
          "bank": "银行", "insurer": "保险", "broker": "券商 / 资管", "cyclical": "周期性企业", "income": "高股息成熟企业 / 公用事业",
          "reit": "房地产信托（REIT）", "holding": "控股公司 / 多元集团"}
@@ -85,11 +84,7 @@ def build(market: str, code: str, today: date | None = None, model: str | None =
     """The whole report from today's data: report.json, the PDF and the text summary."""
     today, code, t = today or date.today(), fact_sheet.normal(market, code), {}
     started = time.monotonic()
-    path = folder(market, code) / "facts.json"
-    f = load(path) if path.exists() else None
-    if not f or f["built"][:10] != today.isoformat() or "own_series" not in f["valuation"] or \
-            (f.get("quote") or {}).get("problem"):  # a conflicting or old price is looked up again, not kept all day
-        f = fact_sheet.build(market, code, today)
+    f = rating.fact_sheet_of(market, code, today)
     t["data"] = time.monotonic() - started
     lines, sec = texts.bundle(f, today)
     t["sources"] = time.monotonic() - started - t["data"]
@@ -189,8 +184,8 @@ def context(f: dict, v: dict, doc: dict) -> dict:
                    "football": charts.football(v, NAMES_CN) if v.get("fair_value") is not None else "",
                    "band": charts.band(val.get("own_series") or {}, "pb" if v.get("type") in ("bank", "insurer", "broker") else "pe",
                                        None)},
-        "rating_why": compare.rating_why(v),
-        "confidence_note": ALARM_NOTE if v.get("alarm") else LATE_NOTE if v.get("late") else CONFIDENCE.get(v.get("confidence"), ""),
+        "rating_why": compare.rating_why(v), "target_line": compare.target_line(v),
+        "confidence_note": LATE_NOTE if v.get("late") else CONFIDENCE.get(v.get("confidence"), ""),
         "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v) + f.get("data_notes", []), "price_date": compare.price_date(f),
         "bars_note": compare.bars_note(f), "long_margin": compare.long_margin, "closest": compare.closest, "cited": cited, "findings": finds, "sections": sec,
         "fmt": {"pct": pct, "money": money, "price": price, "times": times},
@@ -228,11 +223,11 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
         t = v.get("target")
         lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}，置信度{v['confidence']}　内在价值 {price(v['fair_value'], q)}"
                      f"（区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}；对照大盘 {price(v['fair_relative'], q)}）；现价 {price(v['price'], q)}（{day}）"
-                     + (f"；12 个月目标价 {price(t, q)}（{pct(t / v['price'] - 1, True, 0)}，今天的倍数不变），预期回报 {pct(v['expected_return'], True)}（含股息）"
+                     + (f"；12 个月目标价 {price(t, q)}（{pct(t / v['price'] - 1, True, 0)}，今天的倍数不变；含股息 {pct(v['expected_return'], True)}）"
                         if t is not None else "；没有 12 个月目标价（按资产估值）"))
         # the reason in one line; the full basis is page 1's (the live test of 2026-12-04: the basis took most of the 4,000
         # bytes and 00700's text lost its risks, the comparisons and the disclaimer)
-        lines += [f"评级原因：{x}" for x in (compare.rating_why(v),) if x]
+        lines += [f"评级原因：{x}" for x in (compare.rating_why(v),) if x] + [x for x in (compare.target_line(v),) if x]
         lines += [f"分歧：{v['dispute']['words']}（倍数在内在价值区间之外）"] if v.get("dispute") else []
     for o in doc.get("others") or []:  # the issuer's other line (A+H)
         x = (f"{MARKET_NAME[o['market']]} {o['code']}：{o['rating']}" + (
@@ -241,8 +236,6 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
         if number(o.get("premium")):
             x += f"；{MARKET_NAME[f['market']]}股价比{MARKET_NAME[o['market']]}{'高' if o['premium'] >= 0 else '低'} {abs(o['premium']):.0%}（按汇率折算）"
         lines.append(x)
-    if ok and w.get("conclusion"):
-        lines.append("结论：" + w["conclusion"]["text"])
     for title, field in (("要点", "points"), ("风险", "risks")):
         items = w.get(field) or []
         if ok and items:

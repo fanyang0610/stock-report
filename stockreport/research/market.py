@@ -11,7 +11,7 @@ second, simpler set of rules, and the discount rate is never solved from prices.
 - A sample of fact sheets can't stand in for the members: on the bench's, the 90% range of the value-weighted ratio is
   0.69-0.97 for the US's non-financials, 0.96-2.75 for HK's and 0.88-5.33 for CN's.
 - A stock is set against its group (worth): the members valued in its form (banks, insurers and brokers on book; the
-  rest) and, in Hong Kong, of its home (China-based or not). A member without a value (a REIT without a dividend, no
+  rest), by its main method and, in Hong Kong, of its home (China-based or not). A member without a value (a REIT without a dividend, no
   profit figures, before revenue) is left out of both sums, and `covered` says what share of the group's market value
   is left."""
 
@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from stockreport.config import DATA, ROOT
+from stockreport.config import CONFIG, DATA, ROOT
 from stockreport.fetch import write, yahoo
 from stockreport.research import combine, damodaran, folder, keep, kept, load, sheet, value
 from stockreport.research.forecasts import convert
@@ -91,7 +91,7 @@ def value_member(f: dict, today: date) -> dict:
         moat = x["found"][main].get("moat") or {}
         out |= {"ratio": a["value"] / price, "bear": a["bear"] / price, "bull": a["bull"] / price,
                 "target": None if b["target"] is None else b["target"] / price, "dividend": dividend / price,
-                "required": x["k"]["market_return"], "widen": ",".join(w["check"] for w in acts["widen"]) or None,
+                "widen": ",".join(w["check"] for w in acts["widen"]) or None,
                 "block": ",".join(w["check"] for w in acts["block"]) or None,
                 "track": moat.get("track"), "edge": moat.get("edge"), "moat_years": moat.get("n")}
     filings = folder(f["market"], f["code"]) / "filings.json"
@@ -106,8 +106,8 @@ def rules_changed() -> float:
 
 
 LEAST_KEPT = 0.9  # the members whose inputs are kept, at least, for a market to be valued
-COLUMNS = ["code", "name", "mcap", "financial", "china", "industry", "type", "main", "ratio", "bear", "bull", "target", "dividend",
-           "required", "near", "snapshot", "premium", "priced", "home", "status", "widen", "block", "late", "ntm_revenue",
+COLUMNS = ["code", "name", "mcap", "financial", "china", "type", "main", "ratio", "bear", "bull", "target", "dividend",
+           "near", "snapshot", "premium", "priced", "home", "status", "widen", "block", "late", "ntm_revenue",
            "track", "edge", "moat_years"]
 
 
@@ -139,9 +139,9 @@ def values(market: str, today: date, anew: bool = False) -> pd.DataFrame:
         try:
             f = member(market, r["code"], today)
             financial, home = value.group_of(f)
-            row |= {"financial": financial, "china": value.china_based(f), "home": home, "priced": value.priced_in(f),
-                    "industry": (f.get("damodaran") or {}).get("industry")} | value_member(f, today)  # the year's group
-            if row["priced"] != market:  # an ADR of a Chinese company: rated in its size group in Hong Kong (place)
+            row |= {"financial": financial, "china": value.china_based(f), "home": home, "priced": value.priced_in(f)} \
+                | value_member(f, today)
+            if row["priced"] != market:  # an ADR of a Chinese company: its size group is Hong Kong's (place)
                 placed[r["code"]] = place(f, today, row["near"])
         except Exception as e:  # a member whose figures don't fit a method is left out, as a stock of the lists is
             failed += 1
@@ -151,8 +151,8 @@ def values(market: str, today: date, anew: bool = False) -> pd.DataFrame:
         log.warning("%s: %d of %d members couldn't be valued", market, failed, len(out))
     t = pd.DataFrame(out)
     rank = t.groupby("financial")["mcap"].rank(ascending=False, method="first")  # by market value in its form
-    t["group"] = [combine.group(r, n) for r, n in zip(rank, t["near"])]  # whose centre it counts in
-    t["place"] = [placed.get(c, g) for c, g in zip(t["code"], t["group"])]  # whose centre it is rated against
+    t["group"] = [combine.group(r, n) for r, n in zip(rank, t["near"])]  # its size, or near a loss: how well values like
+    t["place"] = [placed.get(c, g) for c, g in zip(t["code"], t["group"])]  # its own are known (combine.failed)
     t = rated(market, today, t)
     if path and t["ratio"].notna().any():  # never save a day on which every member failed (a missing table)
         write(t, Path(path))  # whole or not at all: a research report may be reading it
@@ -160,31 +160,68 @@ def values(market: str, today: date, anew: bool = False) -> pd.DataFrame:
 
 
 def rated(market: str, today: date, t: pd.DataFrame) -> pd.DataFrame:
-    """The table with each member's rating by a research report's own rule (judge.verdict) and what it rests on: its
-    group's centre, the year's bar, the level, the rating and what moved it (stage 49d: the lists and the reports read
-    one appraisal). Only a report can add a periodic report announced late (HK and CN: no bulk list of filings)."""
+    """The table with each member's rating by a research report's own rule (judge.verdict; stage 51: a rank by its
+    estimate within the market) and what it rests on: its group's centre, its value against the centre over the
+    price (gap), the level, the estimate and its two parts, its place among the members (rank_pct) and the
+    rating (stage 49d: the lists and the reports read one appraisal). The market's cut-offs come from every rated
+    member's gap and estimate first (cuts_of)."""
     from stockreport.research import judge
-    out, years, centres = [], {}, {}
-    for r in t.astype(object).where(t.notna(), None).to_dict("records"):
-        row = dict.fromkeys(("centre", "bar", "level", "rating", "state"))
+    out, centres, pct = [], {}, score_place(market, today)
+    records = t.astype(object).where(t.notna(), None).to_dict("records")
+    for r in records:
+        row = dict.fromkeys(("centre", "gap", "level", "rating", "estimate", "e_score", "e_gap", "rank_pct"))
         out.append(row)
         if r["type"] is None or r["main"] and r["ratio"] is None:  # its figures don't fit a method (values)
             continue
-        key = (r["priced"], r["financial"], r["home"], r["place"], r["main"])
+        key = (r["priced"], r["financial"], r["home"], r["main"])
         if key not in centres:
             centres[key] = (worth(r["priced"], today, *key[1:], t=t if r["priced"] == market else None) or {}) if r["main"] else {}
-        w, at = centres[key], (r["priced"], r["industry"])
+        w = centres[key]
         if r["status"] or not w.get("centre"):
             row["rating"] = r["status"] or "不评级"
             continue
-        if at not in years:
-            years[at] = industry_year(at[0], today, at[1], t=t if r["priced"] == market else None)
-        bar = next(y for y in (years[at], w.get("year"), r["required"]) if y is not None)
-        widen = len(r["widen"].split(",")) if r["widen"] else 0
-        v = judge.verdict(1.0, r["ratio"], r["bear"], r["bull"], w["centre"], widen + combine.failed(r["priced"], r["main"], r["place"]),
-                          bool(r["block"]), {"target": r["target"]}, r["dividend"], bar, bool(r["late"]))
-        row |= {"centre": w["centre"], "bar": bar, "level": v["uncertainty"]["level"], "rating": v["rating"], "state": v["state"]}
+        row |= {"centre": w["centre"], "gap": r["ratio"] / w["centre"]}
+    gaps = np.sort([x["gap"] for x in out if x["gap"] is not None])
+    estimates = [judge.estimate(market, pct.get(r["code"]), judge.share_below(x["gap"], gaps))["total"]
+                 for r, x in zip(records, out) if x["gap"] is not None]
+    cuts = cuts_of(estimates, gaps)
+    for r, row in zip(records, out):
+        if row["gap"] is None:
+            continue
+        widen = (len(r["widen"].split(",")) if r["widen"] else 0) + combine.failed(r["priced"], r["main"], r["place"])
+        v = judge.verdict(market, pct.get(r["code"]), 1.0, r["ratio"], r["bear"], r["bull"], row["centre"], widen,
+                          {"target": r["target"]}, r["dividend"], cuts)
+        row |= {"level": v["uncertainty"]["level"], "rating": v["rating"], "estimate": v["estimate"]["total"],
+                "e_score": v["estimate"]["parts"]["score"], "e_gap": v["estimate"]["parts"]["gap"], "rank_pct": v["place"]}
     return t.assign(**pd.DataFrame(out, index=t.index, dtype=object).to_dict("series"))
+
+
+def cuts_of(estimates, gaps) -> dict:
+    """A market's cut-offs from its rated members (config [rating]): 买入 at or above the top `buy_share`'s lowest
+    estimate, 卖出 at or below the bottom `sell_share`'s highest; the sorted estimates and gaps, for a company's place."""
+    cfg, e = CONFIG["rating"], np.sort(np.asarray(estimates, float))
+    if not len(e):
+        return {"buy": np.inf, "sell": -np.inf, "estimates": e, "gaps": np.sort(np.asarray(gaps, float))}
+    return {"buy": float(np.quantile(e, 1 - cfg["buy_share"])), "sell": float(np.quantile(e, cfg["sell_share"])),
+            "estimates": e, "gaps": np.sort(np.asarray(gaps, float))}
+
+
+def cuts(market: str, today: date) -> dict | None:
+    """The market's cut-offs from its members' table (values); None without a rated one."""
+    t = values(market, today)
+    if not len(t) or "estimate" not in t or t["estimate"].isna().all():
+        return None
+    return cuts_of(t["estimate"].dropna().astype(float), t["gap"].dropna().astype(float))
+
+
+@lru_cache(maxsize=4)
+def score_place(market: str, today: date) -> dict[str, float]:
+    """Each scored company's percentile of the score among its market's latest snapshot (the score's own ranking,
+    score.py): what the estimate's score part reads."""
+    snap = sheet.snapshot(market, today)
+    if snap.empty or "score" not in snap:
+        return {}
+    return dict(zip(snap["code"], snap["score"].rank(pct=True)))
 
 
 def place(f: dict, today: date, near: float) -> str | None:
@@ -203,57 +240,31 @@ def place(f: dict, today: date, near: float) -> str | None:
     return combine.group(1 + int((form["mcap"] > mcap).sum()), near)
 
 
-def year(ok: pd.DataFrame) -> float | None:
-    """The group's year (stage 49b (c)): the value-weighted median of its members' 12-month base case return, the dividend
-    in (target / price - 1 + the dividend yield). The base case is the consensus's growth at today's multiple, and the
-    consensus is optimistic (CN: FY2026 forecasts of February-April cut by a median 8.7% by December; the US: Easton and
-    Sommers 2007), more so for companies few analysts follow; a stock's year read against its group's cancels the
-    share they have in common. None with fewer than ten base cases."""
-    if "target" not in ok:
-        return None
-    y = ok[ok["target"].notna()]
-    if len(y) < damodaran.MIN_FIRMS:
-        return None
-    r = (y["target"] - 1 + y["dividend"].fillna(0.0)).rename("r")
-    by = pd.concat([r, y["mcap"]], axis=1).sort_values("r")
-    return float(by["r"][by["mcap"].cumsum() >= by["mcap"].sum() / 2].iloc[0])
-
-
-def industry_year(market: str, today: date, industry: str | None, t: pd.DataFrame | None = None) -> float | None:
-    """The year of a stock's industry (stage 49c): its Damodaran industry's members in its market, by year() (at least
-    ten base cases). The base case is the consensus's growth at today's multiple: what an industry's companies share,
-    their outlook and their analysts' optimism, cancels within it, where the DCF group set a utility's +15% against
-    megacaps' growth. None without the industry or ten base cases (rating.build then reads the group's)."""
-    t = values(market, today) if t is None else t
-    if not industry or t.empty or "industry" not in t:
-        return None
-    return year(t[(t["industry"] == industry) & t["mcap"].notna()])
-
-
-def worth(market: str, today: date, financial: bool | None = None, home: bool | None = None, group: str | None = None,
-          main: str | None = None, t: pd.DataFrame | None = None) -> dict | None:
-    """The value over price of a stock's group: its members' values over their market values. A group with fewer than
-    ten members with a value (Damodaran's floor for an average) takes its home's across forms, then the market's: in
+def worth(market: str, today: date, financial: bool | None = None, home: bool | None = None, main: str | None = None,
+          t: pd.DataFrame | None = None) -> dict | None:
+    """The value over price of a stock's group: its members' values over their market values, by form (financials
+    apart), home (Hong Kong: mainland or not) and, since stage 49, main method (`main`: each method has its own gap to
+    prices: US members' DCF 0.38 of their price, the dividend model 0.72). A group with fewer than ten members with a
+    value (Damodaran's floor for an average) takes its form's, then its home's across forms, then the market's: in
     Hong Kong where a company is based moves the ratio more than how it is valued (2026-11-30: 1.97 for mainland
     non-financials, 0.89 for the others; until stage 39 a thin group took its form's, which set HSBC against mainland
-    banks). Stage 49: `main`, the members valued by the same main method (each method has its own gap to prices: US
-    members' DCF 0.38 of their price, the dividend model 0.72), and `group`, its error group (combine.group); thin, the
-    method's across groups, then the form's group, then the form's. `t`: the members' table while it is being made
-    (rated). None without a snapshot or a value."""
+    banks). Stage 51 took the size and near-loss groups out of it: the method already says what kind of value it is, the
+    gap's weight was measured on the form's centre (backtest/rank.py), and a company earning 1-3% on its sales (SAIC,
+    Cigna, the builders) counted as near a loss and was read against loss-makers worth a quarter of their price, which
+    put the thinnest margins at the top of every market. `t`: the members' table while it is being made (rated). None
+    without a snapshot or a value."""
     t = values(market, today) if t is None else t
     if t.empty:
         return None
-    tries = [(financial, home, group, main), (financial, home, None, main)] if main is not None else []
-    tries += [(financial, home, group, None), (financial, home, None, None)]
-    tries += [(None, home, None, None)] if None not in (financial, home) else []
-    for fin, hm, grp, mn in [*dict.fromkeys(tries), (None, None, None, None)]:
+    tries = [(financial, home, main)] if main is not None else []
+    tries += [(financial, home, None)] + ([(None, home, None)] if None not in (financial, home) else [])
+    for fin, hm, mn in [*dict.fromkeys(tries), (None, None, None)]:
         keep = pd.Series(True, index=t.index)
         for col, want in (("financial", fin), ("china", hm)):
             if want is not None:
                 keep &= t[col].astype(bool) == want
-        for col, want in (("group", grp), ("main", mn)):
-            if want is not None:
-                keep &= t[col] == want
+        if mn is not None:
+            keep &= t["main"] == mn
         g = t[keep]
         ok = g[g["ratio"].notna() & g["mcap"].notna()]
         if len(ok) >= damodaran.MIN_FIRMS:
@@ -264,6 +275,6 @@ def worth(market: str, today: date, financial: bool | None = None, home: bool | 
     by = ok.sort_values("ratio")
     half = by["mcap"].cumsum() >= by["mcap"].sum() / 2
     return {"ratio": total / float(ok["mcap"].sum()), "median": float(ok["ratio"].median()),
-            "centre": float(by["ratio"][half].iloc[0]), "year": year(ok), "members": len(g), "valued": len(ok),
-            "covered": float(ok["mcap"].sum() / g["mcap"].sum()), "financial": fin, "china": hm, "group": grp, "main": mn,
+            "centre": float(by["ratio"][half].iloc[0]), "members": len(g), "valued": len(ok),
+            "covered": float(ok["mcap"].sum() / g["mcap"].sum()), "financial": fin, "china": hm, "main": mn,
             "snapshot": g["snapshot"].iloc[0]}

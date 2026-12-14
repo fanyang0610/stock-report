@@ -114,7 +114,7 @@
   {% endif %}
   {% if m.live %}<p class="small">{{ m.live }}</p>{% endif %}
 
-  <h3>买入<span class="count">{{ m.buys | length }} 只，预计跑赢大盘：{{ m.field }}里个股研究评为买入、投资逻辑成立的，按逻辑强弱排序，持有 12 个月</span></h3>
+  <h3>买入<span class="count">{{ m.buys | length }} 只，预计跑赢大盘：{{ m.field }}里排名最靠前、投资逻辑成立的，按排名先后，持有 12 个月</span></h3>
   {% if m.changes %}<p class="small muted changes">与 {{ m.changes.since }} 的名单相比：{% if m.changes.new %}新进 {{ m.changes.new | length }} 只（标「新」）{% else %}没有新进{% endif %}{% if m.changes.gone %}；移出 {{ m.changes.gone | join("、") }}{% endif %}。</p>{% endif %}
   {% if m.cluster %}<p class="small">{{ m.cluster }}</p>{% endif %}
   {% for p in m.buys %}
@@ -142,7 +142,7 @@
   {% endif %}
   {% if m.vetoes %}<p class="small muted">不列入（你的否决）：{% for v in m.vetoes %}{{ v.ticker }} {{ v.name }} {{ v.reason }}{% if not loop.last %}；{% endif %}{% endfor %}</p>{% endif %}
 
-  <h3>持有<span class="count">{{ m.holds | length }} 只，不偏涨也不偏跌：{{ m.big }}里评分居中、股价最稳的，复查 {{ m.recheck }}</span></h3>
+  <h3>持有<span class="count">{{ m.holds | length }} 只，预计和大盘差不多：{{ m.big }}里评为持有、估值最有把握的，复查 {{ m.recheck }}</span></h3>
   <p class="small muted">{{ m.expect.hold }}</p>
   {% for p in m.holds %}
   <div class="card hold">
@@ -158,7 +158,7 @@
   {% else %}<p class="muted">今天没有符合条件的股票。</p>
   {% endfor %}
 
-  <h3>卖出<span class="count">{{ m.sells | length }} 只，规则排最弱（未证明会跑输）：{{ m.big }}里{{ m.sell_words }}，复查 {{ m.recheck }}</span></h3>
+  <h3>卖出<span class="count">{{ m.sells | length }} 只，预计跑输大盘：{{ m.big }}里排名最后的，复查 {{ m.recheck }}</span></h3>
   <p class="small muted">{{ m.expect.sell }}</p>
   {% for p in m.sells %}
   <div class="card sell">

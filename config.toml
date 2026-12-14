@@ -25,19 +25,28 @@ financial_industries_us = ["Major Banks", "Commercial Banks", "Savings Instituti
 financial_industries_hk = ["区域性银行", "综合性银行", "人寿与健康保险", "再保险", "多元化保险", "财产与意外伤害保险",
                            "投资银行业与经纪业", "综合性资本市场", "消费信贷", "特殊金融服务"]
 
+[rating]                      # stage 51: one ranking per market (PLAN.md entry 51 (i)-(j); backtest/rank.py)
+# each part's weight: the slope of the 12-month log return on its percentile among the market's members (Grinold and
+# Kahn: IC x volatility x score in return units), each beside the other (they correlate about 0.5). The score's: every
+# month-end (81-109); the US's is near 0 and its interval crosses 0 (no measured skill, said on its pages). The value
+# gap's: converge.py's Frankel-Lee value at 15 yearly dates over the three markets, one weight for all (too few to tell
+# markets apart, and too few for proof: the years differ far more than the weight)
+score_slope = { cn = 0.066, us = 0.010, hk = 0.099 }
+gap_slope = { cn = 0.017, us = 0.017, hk = 0.017 }
+buy_share = 0.53              # J.P. Morgan's published distribution (2026-10-03): Overweight 53%, Neutral 35%,
+sell_share = 0.12             # Underweight 12% of its coverage: the bands of each market's ranking
+
 [lists]                       # PLAN.md, "Lists"
-buys = 10                     # Buy: research's 买入 with an investment case, by the case's strength (buys.py, stage 51)
+buys = 10                     # Buy: research's 买入 with an investment case, by the estimate (buys.py, stage 51)
 buy_bench = 3                 # ... the next names confirmed by their research reports, for the review's removals
 buy_cap = { us = 2, cn = 0, hk = 0 }  # ... at most this many a sector (0: none): the risk check (BACKTEST.md section 51)
-screen = 0.05                 # Quantitative Value: the 5% most likely distressed or with the largest accruals not bought
 small_share = { hk = 0.05 }   # HK small caps not bought: the last 5% of value (Hang Seng's SmallCap band, lists.buyable)
-holds = 10                    # Hold: the steadiest prices among the largest names in the score's middle (lists.holds)
-middle = [0.4, 0.6]           # ... the middle fifth of the market's score (from the top: 40% to 60%)
+holds = 10                    # Hold: research's 持有 among the largest names, price and value closest first (lists.holds)
 bench = 5                     # Hold names next in line, for the review's removals
-sells = 10                    # Sell: expensive, low-quality and distressed names among the largest (lists.sells)
+sells = 10                    # Sell: the lowest of research's ranking among the largest names (lists.sells)
 per_sector = 2                # Hold and Sell names per sector
 largest = 400                 # CN and US: Hold and Sell come from the 400 largest by market value (HK: the small_share band)
-risky = 0.1                   # a Sell card names the failure logit's place when in the riskiest tenth (lists.sells)
+risky = 0.1                   # a Sell card names accruals, new shares or the failure logit in the worst tenth (lists.sell_reasons)
 buffer = 0.2                  # a rated name stays until it falls past 120% of its list's cut (MSCI Quality, CSI 300: lists.buffered)
 
 [cards]

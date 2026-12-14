@@ -42,6 +42,8 @@ STARTS = 3  # start years a window length needs: one start year is one episode (
 FAULT = 20.0  # one year's revenue 20 times the last (or a twentieth): a unit error or a reverse merger, not a growth path
 UNITS = 1e-3  # a filer's profit and equity both under this share of its revenue: its revenue is in the wrong units
 FIN_SIC, HEALTH_PLANS = (6000, 6499), 6324  # finance and insurance, as universe.FIN_SIC; hospital and medical plans
+LARGE = 1e9  # revenue in today's money (dollars, yuan) a company-year needs to say how growth fades: the members' sizes
+MIN_GAP, SPELLS = fade.MIN_GAP, 5  # 3 points over the economy's growth: smaller gaps are noise; the years a spell counts
 FALLEN = 0.5  # stopped reporting at under half its peak revenue: failed (else most likely bought)
 
 
@@ -151,6 +153,68 @@ def records(market: str) -> list[dict]:
         out.append({"size": np.concatenate(size), "grew": np.concatenate(grew), "code": np.concatenate(code)} if size else
                    {"size": np.array([]), "grew": np.array([]), "code": np.array([])})
     return out
+
+
+@lru_cache(maxsize=2)
+def gaps(market: str) -> pd.DataFrame:
+    """A large company's growth over its economy's in a year (`gap`, log), how many years running it had been MIN_GAP or
+    more on that side (`spell`, to SPELLS), and its growth over GDP in each of the next years (t1, t2...): the years
+    after a forecast's. Survivors, as the path describes them (the failures are in the comparable paths); a company-year
+    whose spell began before the table does is left out."""
+    p, e = panel(market), economy(AREA[market])
+    cols, p = list(p.columns), p.where(p > 0)
+    h = min(dcf.YEARS - 2, len(cols) - 1 - STARTS)  # two forecast years at the least
+    size = p.div(pd.Series({c: e["level"][int(c)] for c in cols}), axis=1) * e["level"][e["now"]]
+    over = np.log(size).diff(axis=1)
+    over, out = over.where(over.abs() < np.log(FAULT)), []
+    for i in range(1, len(cols) - h):
+        x, later = over[cols[i]].where(size[cols[i]] >= LARGE), over[cols[i + 1:i + h + 1]].set_axis([f"t{t}" for t in range(1, h + 1)], axis=1)
+        side, run, spell = np.sign(x), x.abs() >= MIN_GAP, (x.abs() >= MIN_GAP).astype(int)
+        for b in range(1, SPELLS):
+            run = run & ((over[cols[i - b]] * side >= MIN_GAP) if i - b >= 1 else True)
+            spell = spell + (run if i - b >= 1 else run * SPELLS)  # past the table's start: unknown, over SPELLS
+        ok = x.abs().ge(MIN_GAP) & later.notna().all(axis=1) & spell.le(SPELLS)
+        out.append(pd.DataFrame({"code": p.index, "start": cols[i], "gap": x, "spell": spell}).join(later)[ok])
+    return pd.concat(out, ignore_index=True)
+
+
+def shares(d: pd.DataFrame) -> list[float]:
+    """The share of the gap left in each later year: the median company's growth over GDP then, over the median gap."""
+    ts = [c for c in d if c.startswith("t")]
+    return fade.pav([float(min(max(d[t].median() / d["gap"].median(), 0.0), 1.0)) for t in ts])
+
+
+@lru_cache(maxsize=2)
+def persistence(area: str) -> dict:
+    """How growth above (and below) the economy's fades after a forecast's last year (stage 51; backtest/forecast.py
+    `persist`): {side: [the shares of the gap kept 1, 2... years on] for 1 to SPELLS years it has lasted}. As the
+    margin's (fade.margin_fade), how long it has lasted says how much of it stays. By economy, on its longest table
+    (CN's for HK's companies too, whose own starts in 2015); a spell with under COMPANIES companies takes the shorter
+    one's."""
+    d, out = gaps(next(m for m in ("us", "cn") if AREA[m] == area)), {}
+    for side, part in (("above", d[d["gap"] > 0]), ("below", d[d["gap"] < 0])):
+        rows = []
+        for n in range(1, SPELLS + 1):
+            g = part[part["spell"] == n]
+            rows.append(shares(g) if g["code"].nunique() >= COMPANIES or not rows else rows[-1])
+        out[side] = rows
+    return out
+
+
+def spell(area: str, revenue: dict[int, float], last: int) -> int:
+    """How many fiscal years running, to `last`, revenue grew MIN_GAP or more faster (or slower) than the economy, at
+    least 1 and at most SPELLS: forecast and reported years alike."""
+    e, n, side = economy(area), 0, 0
+    for y in range(last, last - SPELLS, -1):
+        a, b = revenue.get(y - 1), revenue.get(y)
+        if not a or not b or a <= 0 or b <= 0:
+            break
+        x = np.log(b / a) - np.log(level(e, y) / level(e, y - 1))
+        side = side or np.sign(x)
+        if x * side < MIN_GAP:
+            break
+        n += 1
+    return max(n, 1)
 
 
 @lru_cache(maxsize=1)

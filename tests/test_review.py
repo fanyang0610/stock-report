@@ -174,7 +174,7 @@ def test_a_hard_flag_removes_a_buy_or_a_hold_and_is_noted_on_a_sell_name():
     assert removed.at["buy", "code"] == "600576" and "立案告知书" in removed.at["buy", "reason"]
     assert removed.at["buy", "status"] == "由 688585 688585 替换"
     holds = out[out["list"] == "hold"]  # H1 off the Hold list; the next of its sector in Hold's bench takes its place
-    assert holds["code"].tolist() == ["H2", "H4"] and holds["rank"].tolist() == [1, 2]  # the steadiest first
+    assert holds["code"].tolist() == ["H2", "H4"] and holds["rank"].tolist() == [1, 2]  # the lists' order
     assert removed.at["hold", "code"] == "H1" and holds.set_index("code").at["H4", "replaces"] == "H1"
     sell = out[out["list"] == "sell"].iloc[0]
     assert sell["review"].startswith("审核：监管立案调查或欺诈认定") and len(out[out["list"] == "sell"]) == 1

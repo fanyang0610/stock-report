@@ -349,7 +349,7 @@ def test_the_closest_multiple_is_worth_today_on_its_basis_and_rolled_a_year(monk
     monkeypatch.setattr(rating.value, "one_off", lambda f: None)
     monkeypatch.setattr(relative, "multiple", lambda f, k, cons, kind, today: {"multiple": 20.0 if kind == "pe" else 3.0, "forward": forward})
     f, cons = company(), {"eps": [9.0], "ntm_eps": 9.0, "ntm_revenue": 9000.0}
-    k = {"shares": 100.0, "fx": 2.0, "cost_equity": 0.09, "g": 0.03, "debt": 5000.0, "minority": 500.0, "pref": 100.0, "cash": 600.0}
+    k = {"shares": 100.0, "fx": 2.0, "cost_equity": 0.09, "g": 0.03, "debt": 5000.0, "outside": 0.2, "pref": 100.0, "cash": 600.0}
     roll = 1 + 0.09 - 0.2 / 10
     at = lambda ebit, e=1.0, **more: rating.methods(f, k | {"ebit": ebit} | more, "ordinary", cons, TODAY, e, only={"pe_peers", "evs_peers"})
     pe = at(1000.0, 1.1)
@@ -357,7 +357,7 @@ def test_the_closest_multiple_is_worth_today_on_its_basis_and_rolled_a_year(monk
     assert pe["pe_peers"]["value"] == pytest.approx(20 * (9.0 if forward else 8.0) * 1.1 / 2)  # 9 a share ahead, 800 / 100 trailing
     assert pe["pe_peers"]["target"] == pytest.approx(pe["pe_peers"]["value"] * (1 + 0.09 - 0.2 * 1.1 / 10))
     evs = at(-1000.0)
-    worth = (3 * (9000.0 if forward else 8000.0) - 5000 - 500 - 100 + 600) / 100 / 2
+    worth = (3 * (9000.0 if forward else 8000.0) - 5000 - 100 + 600) * 0.8 / 100 / 2
     assert (evs["evs_peers"]["value"], evs["evs_peers"]["target"]) == pytest.approx((worth, worth * roll))
     assert at(-1000.0, debt=1e6)["evs_peers"]["target"] == 0.0  # owed more than it is worth: 0, not below
 

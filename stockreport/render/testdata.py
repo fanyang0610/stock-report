@@ -39,7 +39,7 @@ def test_report(today: date | None = None) -> dict:
         soft = {"review": "市场可能在担心：测试数据（新闻：「虚构的标题」）", "review_kind": "soft",
                 "review_shown": "市场可能在担心：测试数据（新闻：「虚构的标题」）"}
         holds = [_card(code, i, data_date, unit, "CBC", rank=i - 29,
-                       reason="测试数据：评分居中（全市场 800 只中第 400 名）；股价波动小（近一年年化 15%）")
+                       reason="测试数据：预期一年回报（对照大盘）在 700 家里排前 66%（前 53% 是买入，最后 12% 是卖出）；股价和价值相对接近")
                  | (soft if i % 3 == 0 else {}) for i in range(30, 40)]
         removed = _card(code, 21, data_date, unit, "AAA", reason="测试数据：被收购（虚构）", status=f"由 {buys[-1]['short']} 替换",
                         **{"from": "buy"})

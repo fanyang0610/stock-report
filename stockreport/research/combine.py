@@ -3,13 +3,11 @@ beside it, never averaged in (finding S6 and the second review: the multiples re
 a method lands to prices rewarded matching the market, not knowing when it is wrong).
 - The intrinsic value (rating.build) is the type's main discounted method's value today. The rating reads it against
   its market: (value / price) / the market's centre by the same rules (market.worth: the value-weighted median of its
-  members' value over price, its form and, in Hong Kong, its home), as the DCF's market-level gap is unexplained
-  (stage 47) and the Goal is the index fund.
-- The centre is its error group's (group: its size in its form, or a loss), as the error table measured the DCF's gap
-  to its market biased for loss-makers and the smallest (BACKTEST.md section 49: an IV at 0.24 of the market's centre
-  rated a group 卖出 by construction); a group of fewer than ten valued members takes its form's.
-- Its uncertainty level is its own scenarios' (judge.uncertainty), one level up where its group's error against the
-  centre failed stage 40's limits (IV_ERRORS): a failed group widens the band, it switches nothing off (entry 49 (e)).
+  members' value over price, by its form, its main method and, in Hong Kong, its home), as the DCF's market-level gap is
+  unexplained (stage 47) and the Goal is the index fund. Until stage 51 the centre was also its error group's (below).
+- Its uncertainty level is its own scenarios' (judge.uncertainty), one level up where its error group's values sit too
+  far from the centre or too widely around it for stage 40's limits (group: its size in its form, or near a loss;
+  IV_ERRORS): a failed group widens the band, it switches nothing off (entry 49 (e)).
 - The multiples (the closest companies' P/E and EV/Sales and the regression: other companies' prices on the same day)
   speak as one voice, since they read the same prices (entry 49 (d)): the closest companies' value, the P/E's share
   rising with the operating margin up to TAPER and EV/Sales taking the rest (share), averaged with the regression. The
@@ -25,12 +23,14 @@ TAPER = {"cn": 0.05, "hk": 0.06, "us": 0.09}  # the operating margin from which 
 # lowest fifth, where the closest P/E's error is EV/Sales' and above which it is lower (backtest/combine.py `margins`)
 # Whether the intrinsic value's error against its centre, ln((value / price) / its group's value over price), passed
 # stage 40's limits (ten companies, a median within 0.80-1.25, a middle half no wider than the widest level) for the
-# development members of each market, main method and error group on the bench's frozen day (backtest/combine.py
+# development members of each market, main method and error group (backtest/combine.py
 # `relative`; BACKTEST.md section 49). Only the groups that passed are listed: any other, thin ones included, widens.
-IV_ERRORS = {"cn|dcf": {"1-50": True}, "cn|pb_roe": {"1-50": True},
-             "hk|dcf": {"1-50": True, "51-200": True}, "hk|excess_return": {"1-50": True},
-             "us|dcf": {"1-50": True, "51-200": True, "201+": True}, "us|dcf_normal": {"51-200": True}, "us|ddm": {"201+": True},
-             "us|excess_return": {"1-50": True, "51-200": True}}  # stage 49b: the US's DCF 51-200 and 201+ and normal-year 51-200 pass
+# Measured again on 2026-12-13's members on stage 51's final values (the centre the method's alone).
+IV_ERRORS = {"cn|dcf": {"1-50": True, "51-200": True}, "cn|dcf_normal": {"201+": True, "loss": True},
+             "cn|excess_return": {"1-50": True}, "cn|pb_roe": {"1-50": True},
+             "hk|dcf": {"1-50": True, "51-200": True, "201+": True}, "hk|excess_return": {"1-50": True},
+             "us|dcf": {"1-50": True, "51-200": True, "201+": True},
+             "us|ddm": {"51-200": True, "201+": True}, "us|excess_return": {"1-50": True, "51-200": True}}
 
 
 def size(group: str | None) -> str | None:
@@ -40,7 +40,7 @@ def size(group: str | None) -> str | None:
 
 
 def group(rank: float | None, near: float | None) -> str | None:
-    """The group a company's value is read against (its market's centre) and its error measured in: the loss group near
+    """The group a company's value's error is measured in (IV_ERRORS): the loss group near
     a loss (loss_share 0.5 or more: the group it is closer to, so nothing steps at a profit of 0), else its place by
     market value among its form's members (the 50 largest, the next 150, the rest)."""
     if near is not None and near >= 0.5:

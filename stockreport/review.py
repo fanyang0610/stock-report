@@ -387,10 +387,7 @@ def apply(rows: pd.DataFrame, market: str, states: dict | None, confirmed: dict 
                                 "status": f"由 {replace['code']} {replace['name']} 替换" if replace else "候补已用完"})
             keep += [replace | {"replaces": b["code"]}] if replace else []
         keep = pd.DataFrame(keep).assign(list=kind) if keep else pd.DataFrame(columns=rows.columns)
-        if kind == "buy" and len(keep) and "strength" in keep:  # the case's strength, as buys.order (ties keep the order)
-            keep = keep.sort_values("strength", ascending=False, kind="stable")
-        elif len(keep):  # shown steadiest first (lists.holds puts a buffered current Hold ahead)
-            keep = keep.sort_values(["vol_1y", "code"], kind="stable")
+        keep = keep.sort_values("rank", kind="stable")  # the lists' own order: a bench name's rank follows the list's
         keep["rank"] = range(1, len(keep) + 1)
         out += [keep, pd.DataFrame(removed)]
     rest = rows[~rows["list"].isin(["buy", "next", "hold", "hold_next"])]

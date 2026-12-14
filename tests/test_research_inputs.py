@@ -272,6 +272,7 @@ def test_a_missing_operating_income_comes_from_the_second_source():
     gone = facts.unavailable("us", "PHM", {"no_profit": True}, {}, "general")
     assert gone and rating.flags({"unavailable": gone, "market": "us", "code": "PHM"})[0] == "不评级"
     assert facts.unavailable("us", "JPM", {"no_profit": True}, {}, "bank") == []  # valued on book
+    assert facts.unavailable("us", "BIP", {"no_equity": True}, {}, "general") == ["股东权益（SEC 和 Yahoo 都没有）"]  # stage 51
     f = {"kind": "general", "summary": {}, "valuation": {"ttm": {"revenue": 16.0}}, "damodaran": {}, "history": [], "market": "us"}
     assert value.kind_of(f, {"ebit": None}, 0.05)[0] == "ordinary"
 

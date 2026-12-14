@@ -269,7 +269,8 @@ def inputs(market: str, code: str, today: date, accounts: int, weekly: int, dail
         g["second"], g["second_missing"] = pd.DataFrame(columns=["period", "currency", "months"]), True
     if market == "cn":
         st = f / "statements.csv.gz"
-        g["statements"] = cached(st, min(accounts, 0) if from_backup(st) else accounts, lambda: cn.statements(code))
+        g["statements"] = cached(st, -1 if predates(st, "deposits") else min(accounts, 0) if from_backup(st) else accounts,
+                                 lambda: cn.statements(code))
         c = f / "consensus.json"  # refetched when written before stage 37's dated brokers
         g["consensus"] = optional(c, -1 if predates(c, "brokers") else weekly, lambda: cn.consensus(code, today),
                                   f"{code} Eastmoney consensus")
@@ -277,7 +278,7 @@ def inputs(market: str, code: str, today: date, accounts: int, weekly: int, dail
     elif market == "us":
         st = f / "statements.csv.gz"
         if not research.KEPT.get() and (not (fresh(st, accounts) and fresh(f / "latest.json", accounts)) or predates(st, "nonop") or
-                                  predates(st, "securities") or predates(st, "impairments") or
+                                  predates(st, "minority_profit") or
                                   predates(f / "latest.json", "progress") or not (f / "regulated.json").exists()):
             try:
                 payload = us.companyfacts(code)  # several MB, parsed in memory and not kept
@@ -293,7 +294,8 @@ def inputs(market: str, code: str, today: date, accounts: int, weekly: int, dail
                     raise
                 log.warning("%s SEC statements: refresh failed (%s); the cache is used", code, e)
         g["statements"], g["latest"] = load(f / "statements.csv.gz"), load(f / "latest.json")
-        g["statements"], g["cash_from_second"] = us.with_securities(g["statements"], g["second"], CONFIG["crosscheck"]["large"])
+        g["statements"], g["from_second_lines"] = us.with_second(g["statements"], g["second"], CONFIG["crosscheck"]["large"],
+                                                                  damodaran.fund_house(market, code))
         if not g["latest"]:  # a 20-F filer: no quarterly reports, and its newest annual report can be missing from
             g["statements"], g["from_second"] = newer_years(g["statements"], g["second"])  # SEC's data for months
             g["foreign"] = True
@@ -313,7 +315,8 @@ def inputs(market: str, code: str, today: date, accounts: int, weekly: int, dail
         currency = g["street"].get("report_currency") or saved_currency(code) or (None if why else "HKD")
         if not currency:  # rule 5: statements read in the wrong currency would be wrong numbers
             raise RuntimeError(f"{code}: 报告币种未知（{why}，日常筛选也没有记录），无法读取财报")
-        st = cached(f / "statements.csv.gz", accounts, lambda: hk.statements(code, currency))
+        st = f / "statements.csv.gz"  # refetched when written before stage 51's bonds were in its debt
+        st = cached(st, -1 if predates(st, "deposits") else accounts, lambda: hk.statements(code, currency))
         if st.empty:  # no Eastmoney statements (REITs): Yahoo's annual series is the only source
             st, g["single"] = g["second"].reindex(columns=STATEMENT), True
         g["statements"], g["consensus"] = st, None
@@ -380,13 +383,15 @@ def saved_currency(code: str) -> str | None:
 
 
 def unavailable(market: str, code: str, g: dict, cons: dict, kind: str) -> list[str]:
-    """The value's inputs that Yahoo alone gives and that are missing or too old (stage 33): no rating without them.
+    """The value's inputs that are in no source, or that Yahoo alone gives and that are missing or too old (stage 33): no rating without them.
     Revenue forecasts feed only the DCF's margin path, so a bank's, insurer's, broker's or REIT's value goes on without
     them (value.METHODS); an HK line's EPS consensus feeds every type (an A+H issuer's is its A line's, Eastmoney's). A
     company the daily build's saved Yahoo table shows with no analysts wouldn't have Yahoo's forecasts either: its
     value goes on as it would with Yahoo up."""
     if g.get("revenue_gap"):
         return ["12个月收入（来源有利润、没有收入）"]
+    if g.get("no_equity"):  # what belongs to the holders isn't known (a partnership whose one source has no equity line)
+        return ["股东权益（SEC 和 Yahoo 都没有）" if market == "us" else "股东权益（财报来源没有）"]
     if kind not in checks.FINANCIAL | {"reit"} and g.get("no_profit"):
         return ["营业利润（SEC 和 Yahoo 都没有）" if market == "us" else "营业利润（财报来源没有）"]
     if not g.get("street_missing"):
@@ -508,12 +513,18 @@ def carrier(market: str, code: str, snap: pd.DataFrame) -> bool:
     return not row.empty and market != "cn" and official(market, row.iloc[0].to_dict()) == "insurer"
 
 
-def lender(revenue, interest) -> bool:
-    """Interest expense above revenue (stage 49c): the revenue is reported net of the cost of the money lent (Farmer Mac:
-    revenue 0.41bn, interest 1.22bn in 2025), so its debt is its raw material, as a bank's (Damodaran, "Valuing
-    Financial Service Firms", 2009), and operating profit (pretax + interest) isn't one: its margin read 313%."""
-    ok = lambda x: x is not None and x == x
-    return ok(revenue) and ok(interest) and revenue > 0 and abs(interest) > revenue
+def lender(year) -> bool:
+    """A year's accounts in which the money lent is the raw material, as a bank's (Damodaran, "Valuing Financial Service
+    Firms", 2009), so operating profit (pretax + interest) isn't one:
+    - interest expense above revenue (stage 49c): the revenue is net of the cost of the money lent (Farmer Mac: revenue
+      0.41bn, interest 1.22bn in 2025; its margin read 313%);
+    - customers' deposits above equity and debt together (stage 51): deposits are its main funding, though the regulator's
+      class is finance services (SIC 6199: American Express, Synchrony, SoFi). A DCF set Synchrony's 15bn of bonds, and
+      not its 81bn of deposits, against a profit before the interest on both: 5.1 times its price."""
+    get = lambda key: checks.val(year, key) or 0.0
+    revenue = get("revenue")
+    return revenue > 0 and abs(get("interest")) > revenue or get("deposits") > max(get("equity"), 0.0) + get("debt")
+
 
 
 def kind_of(market: str, industry: str, sector: str | None, own: str | None, listing_kind: str | None = None,
@@ -531,9 +542,9 @@ def kind_of(market: str, industry: str, sector: str | None, own: str | None, lis
     - a broker is his Brokerage & Investment Banking, or the market's broker-dealer class for a company he doesn't
       classify (SIC 6211 also holds asset managers he files apart: BlackRock); in CN the template or 申万 decides all
       three, as the accounts' layout follows it;
-    - a lender he files as non-bank whose interest expense is above its revenue (`lends`: lender) is valued as a bank
-      (Farmer Mac, SIC 6111: stage 49c); SEC's lenders' group (61) also holds exchanges and neobanks (6199: Coinbase,
-      Chime), so the class doesn't decide it;
+    - a lender he files as non-bank, by its own accounts (`lends`: lender), is valued as a bank (Farmer Mac, SIC 6111:
+      stage 49c; American Express: stage 51); SEC's lenders' group (61) also holds exchanges and neobanks (6199:
+      Coinbase, Chime), so the class doesn't decide it;
     - anything else is general (exchanges, card networks, lenders that report gross revenue)."""
     if listing_kind == "reit" or own == "reit" or re.search(r"REIT|R\.E\.I\.T|Real Estate Investment Trust|房地产投资信托", industry or ""):
         return "reit"
@@ -575,7 +586,11 @@ def consensus(market: str, g: dict, last_fy: int) -> dict:
         out["yahoo_years"] = {str(y): {"revenue": None if same else e.get("revenue"), "eps_low": e.get("eps_low"),
                                        "eps_high": e.get("eps_high"), "eps_90d": e.get("eps_90d")}
                               for y, e in ((year, e0), (year + 1, e1)) if e}
-        out["revenue_currency"] = street.get("report_currency")  # Yahoo's: BeiGene's A line reports in USD there
+        # the estimate's own currency as Yahoo names it: Infosys reports in US dollars and its analysts forecast in
+        # rupees, so its forecast revenue read 96 times its own; else the accounts' (BeiGene's A line reports in USD there)
+        out["revenue_currency"] = street.get("rev_currency") or street.get("report_currency")
+        out["revenue_ago"] = {"year": str(year - 1), "revenue": e0.get("revenue_ago")}  # the year before, as the
+        # analysts count it (forecasts.on_our_basis)
     second = (g.get("revenue_second") or {}) if g.get("street_missing") else {}  # Equibles' (US): only without Yahoo's
     out["revenue_second"] = {y: v for y, v in (second.get("revenue") or {}).items() if int(y) > last_fy}
     out["revenue_second_currency"] = second.get("currency")
@@ -690,7 +705,7 @@ def build(market: str, code: str, today: date | None = None, row: dict | None = 
     kind = kind_of(market, his.get("industry", ""), his.get("sector"), official(market, row, template),
                    me["kind"].iloc[0] if len(me) else None,
                    market != "us" or g["latest"].get("op_income") is not None or a["op_income"].notna().iloc[-1],
-                   lender(a["revenue"].iloc[-1], a["interest"].iloc[-1]) if "interest" in a else False)
+                   lender(a.iloc[-1]))
     if kind in checks.FINANCIAL:  # investments and their income are a bank's or insurer's business, not set apart
         st, a = (x.assign(**{c: float("nan") for c in ("invest_income", "fv_change", "interest_income", "nonop")})
                  for x in (st, a))
@@ -732,10 +747,11 @@ def build(market: str, code: str, today: date | None = None, row: dict | None = 
                                       if str(row.get("price_date")) < x["date"] <= str(quote["date"]))
         per = units(price, shares, g["tencent"], listed_value(code), row)
         shares, a["shares"] = shares / per, a["shares"] / per
+    g["no_equity"] = bool(a["equity"].isna().all())
     fin = kind in checks.FINANCIAL  # banks', insurers' and brokers' debt, cash and operating cash flow are their business
     usd = not g["single"] and second_in_usd(a, g["second"], report_cur, fx)  # Yahoo's figures in its US dollars:
     if usd:  # no figure to compare at one rate (each year's translation differs), and its estimates are in dollars
-        g["street"] = g["street"] | {"report_currency": "USD"}  # (consensus' revenue_currency)
+        g["street"] = g["street"] | {"report_currency": "USD", "rev_currency": "USD"}  # (consensus' revenue_currency)
     check, a = sheet.crosscheck(a, None if g["single"] or usd else g["second"], fin)  # a figure > 5% off is left out
     if usd:
         check = {"second_in_usd": "Yahoo's figures are in US dollars under a CNY label: not compared"}
@@ -840,7 +856,7 @@ def build(market: str, code: str, today: date | None = None, row: dict | None = 
         "filings_12m": {"count": len(titles), "management": [t for t in titles if re.search(MANAGEMENT, t["title"])][:10],
                         "auditor": [t for t in titles if re.search(AUDITOR, t["title"])][:5]},
         "crosscheck": {"single_source": g["single"], "years_from_second": g.get("from_second") or [],
-                       "cash_from_second": g.get("cash_from_second") or [],
+                       "from_second_lines": g.get("from_second_lines") or {},
                        "profit_from_second": g.get("profit_from_second") or [],
                        "ttm_from_second": (g.get("latest") or {}).get("basis") == "TTM (Yahoo)",
                        "shares_per_unit": None if market != "us" or per == 1.0 else per} | check |

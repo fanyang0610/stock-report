@@ -44,7 +44,7 @@ def mixed(n: int = 700, seed: int = 38) -> dict:
 @pytest.fixture(autouse=True)
 def clear():
     yield
-    for f in (gr.windows, gr.records, gr.top_share, gr.economy):
+    for f in (gr.windows, gr.records, gr.top_share, gr.economy, gr.gaps, gr.persistence):
         getattr(f, "cache_clear", lambda: None)()
 
 
@@ -86,8 +86,28 @@ def test_a_short_history_gives_shorter_paths_on_three_start_years(monkeypatch):
     assert np.isnan(w["growth"][:, 7:]).all() and not np.isnan(w["growth"][:, :7]).any()
     c = gr.group("hk", 100.0, 0.04)
     assert len(c["central"]) == 7  # the paths' centre for the years measured
-    path, _ = value.growth_path({}, 100.0, 0.01, None, [0.2])  # stage 47: the consensus year, then the fade to the
-    assert path[0] == 0.2 and path[1:] == pytest.approx([0.2 + (0.01 - 0.2) * t / 9 for t in range(1, 10)])  # stable rate
+
+
+def test_a_growth_gap_keeps_what_companies_kept(monkeypatch):
+    # 300 companies grow with the economy but for one burst of 30% for one year, then half of it for a year; 150 others
+    # burst two years running and keep 80%, then 40%: each spell its own shares, the longer ones the last measured's
+    n = len(YEARS)
+    def company(i, spell, kept):
+        g, at = [0.04] * n, 6 + i % 3
+        for t, s in enumerate([1.0] * spell + kept):
+            g[at + t] = 1.04 * (1.30 / 1.04) ** s - 1
+        return list(np.cumprod([2e9] + [1 + x for x in g[1:]]))
+    rows = {f"a{i}": company(i, 1, [0.5]) for i in range(300)} | {f"b{i}": company(i, 2, [0.8, 0.4]) for i in range(150)}
+    use_history(monkeypatch, rows)
+    monkeypatch.setattr(gr, "panel", lambda market: pd.DataFrame(rows, index=YEARS).T)
+    for f in (gr.gaps, gr.persistence):
+        f.cache_clear()
+    d = gr.gaps("us")
+    first = d[(d["code"].str[0] == "a") & (d["spell"] == 1)]
+    assert len(first) == 300 and gr.shares(first)[:3] == pytest.approx([0.5, 0.0, 0.0], abs=1e-6)
+    p = gr.persistence("USA")["above"]
+    assert len(p) == gr.SPELLS and all(a >= b for row in p for a, b in zip(row, row[1:]))
+    assert p[2] == p[3] == p[4]  # under 100 companies: the shorter spell's
 
 
 def test_weights_fall_with_distance_and_count_each_company_once():
@@ -222,11 +242,13 @@ def test_nothing_steps_at_an_old_size_fifth(monkeypatch):
         assert jumps(at, [edge * (1 + (i - 5.5) / 200) for i in range(12)]).max() < 0.05  # half a percent of size at a time
 
 
-def test_the_type_names_set_nothing_and_growth_moves_no_margin():
+def test_the_type_names_set_nothing_and_growth_moves_no_margin(monkeypatch):
+    use_history(monkeypatch, steady(5))
+    monkeypatch.setattr(gr, "persistence", lambda area: {"above": [[0.5]] * 5, "below": [[0.5]] * 5})
     names = ("ordinary", "fast_grower", "loss_making")
     assert len({id(value.METHODS[n]) for n in names}) == 1
     side = {"years": 1, "rate": 0.9, "sizes": [0.045, 0.09, 0.18], "groups": [[[0.9]] * 3] * 3}
-    f = {"valuation": {"ttm": {"revenue": 100.0, "ni": 8.0, "pretax": 10.0}}, "summary": {},
+    f = {"valuation": {"ttm": {"revenue": 100.0, "ni": 8.0, "pretax": 10.0}}, "summary": {}, "market": "us",
          "history": [{"ebit_margin": m} for m in [-0.05] + [0.10] * 7]}
     k = {"ebit": 10.0, "shares": 10.0, "ind_margin": 0.2, "mature_margin": 0.2, "margin_fade": {"above": side, "below": side}}
     cons = {"eps": [], "revenue": []}

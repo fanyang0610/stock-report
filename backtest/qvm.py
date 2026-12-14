@@ -6,17 +6,16 @@ and its 10 and 5 highest scores held 12 months after a round trip of costs again
 (lists.holds, lists.sells: the live rules), held the same way, with how far each stays from the fund. Stage 7: each
 held year's own largest fall. Stage 45: each rating against its basket (the same sector places, every name its list
 could be drawn from), the broad group its names come from, and the fund, with intervals (stockreport/baskets.py, which
-the live scorecard shares), and the score's rank correlation with the next 12 months. Stage 17: each month's lists keep the month before's names within the buffer (lists.buffered), and Sell is
-the live rule's expensive, low-quality names (lists.junk; the history has no distress inputs, so its safety part sits
-at the middle; stage 29: CN's Sell is E/P and abnormal turnover, from Baostock's daily turn, backtest/turn.py).
+the live scorecard shares), and the score's rank correlation with the next 12 months. Stage 17: each month's lists keep the month before's names within the
+buffer (lists.buffered). Stage 51: Hold and Sell come from the bands of the one ranking (lists.estimated), which here is
+the score's part alone; Hold's value range has no history, so the lowest 1-year volatility in its band stands in.
 Stage 30: quality's net share issuance from the counts each market's live build reads (US SEC's year-end counts, HK
 the EPS denominator, history.issuance; CN Eastmoney's month-end totals less the bonus shares, cn_issuance).
-Stage 17d: the same rule keeps momentum's top fifth off Sell (lists.sells; the history's momentum
-family has no revisions). Stage 27: the names a survivor-only history leaves out (backtest/dead.py): CN's delisted
+Stage 27: the names a survivor-only history leaves out (backtest/dead.py): CN's delisted
 A-shares and HK's delisted names the free sources keep enter the snapshots; the US lists' bankruptcies are put back at
 Shumway's delisting returns (expect.json's `dead`), as no free source keeps delisted US prices.
-- Portfolios: the Buy rule's history each month (stage 51, backtest/buys.py: research's 买入 can't be rebuilt, so the
-  value family's top share stands in for it, the two cases on the annual tables, the case's strength, the sector limit;
+- Portfolios: the Buy rule's history each month (stage 51, backtest/buys.py: the ranking's value gap can't be rebuilt, so
+  the score's part of the estimate ranks alone, the two cases on the annual tables, the sector limit;
   until stage 50 lists.positions' sector places by free-float value, filled by the best scores) on the whole snapshot
   (the 800 largest; HK all that pass the floors), ten names, equal amounts only as a list is measured. Free float then: CN market value × today's CSI 300 float factor (the median outside it; float_factors), HK
   market value × today's HK-listed share of all shares, US market value. Held 12 months; a cohort's 12 months run month
@@ -226,12 +225,12 @@ def month_lists(f: pd.DataFrame, market: str) -> dict[str, dict[str, pd.Series]]
     """Each month's three ratings: the Buy rule's history (backtest/buys.py, at the market's sector limit), and Hold and
     Sell by the live rules (lists.sells, lists.holds; a name has one rating), the buffer keeping the month before's
     names, as the build keeps the newest earlier report's: rating -> month -> code -> weight (equal; the buys in the
-    case's order). "group": month -> the Buy's candidates (the names with a case), its broad group. "taken": month ->
+    estimate's order). "group": month -> the Buy's candidates (the names with a case), its broad group. "taken": month ->
     rating -> the other ratings' names its broad group leaves out (baskets.group), as track has them."""
     from backtest import buys as buy_rule
     cfg = CONFIG["lists"]
     out, current = {"buy": {}, "hold": {}, "sell": {}, "taken": {}, "group": {}}, lists.NONE
-    out["buy"], out["group"] = buy_rule.month_lists(f, market, cfg["buy_cap"].get(market) or None, True)
+    out["buy"], out["group"] = buy_rule.month_lists(f, market, cfg["buy_cap"].get(market) or None)
     for d, g in f.groupby("date"):
         g = g.set_index("code")
         taken = out["buy"].get(d, pd.Series(dtype=float)).index

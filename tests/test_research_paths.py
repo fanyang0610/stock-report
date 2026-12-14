@@ -15,7 +15,7 @@ def facts(revenue: float = 100.0) -> dict:
             "latest": {"period": "2026-06-30"}, "history": [], "summary": {}}
 
 
-K = {"wacc": 0.08, "stable_wacc": 0.08, "tax_effective": 0.2, "tax_marginal": 0.25, "g": 0.03, "debt": 10.0, "minority": 0.0,
+K = {"wacc": 0.08, "stable_wacc": 0.08, "tax_effective": 0.2, "tax_stable": 0.25, "g": 0.03, "debt": 10.0, "minority": 0.0, "outside": 0.0,
      "cash": 30.0, "nonop": 0.0, "pref": 0.0, "shares": 10.0, "fx": 1.0}
 PATH = {"growth": [0.1] * 10, "margin": [0.2] * 10, "target_margin": 0.2, "fixed_years": 0}
 

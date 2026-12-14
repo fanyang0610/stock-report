@@ -17,11 +17,18 @@ from stockreport.config import ROOT
 from stockreport.fetch import Http, sec
 from stockreport.research import STATEMENT, num
 
-IMPAIRMENTS = ["AssetImpairmentCharges", "GoodwillImpairmentLoss", "ImpairmentOfIntangibleAssetsExcludingGoodwill",
-               "ImpairmentOfLongLivedAssetsHeldForUse"]  # write-downs, the aggregate first (Smucker's 961.7m: goodwill
-# 507.5m and indefinite-lived brands 454.2m, the latter under a tag of its own); a year's tagged in its 10-K
+IMPAIRMENTS = ["AssetImpairmentCharges", "GoodwillAndIntangibleAssetImpairment", "GoodwillImpairmentLoss",
+               "ImpairmentOfIntangibleAssetsExcludingGoodwill", "ImpairmentOfLongLivedAssetsHeldForUse",
+               "TangibleAssetImpairmentCharges", "OtherAssetImpairmentCharges"]
+# write-downs, some of them parts of others (Smucker's 961.7m: goodwill 507.5m and indefinite-lived brands 454.2m, the
+# latter under a tag of its own): a period's is the largest tagged (written). Williams tagged no goodwill written down in
+# 2016 beside 873m of pipelines, and that year's 9% margin made it a cyclical; Viatris 25m of "asset impairments" beside
+# 3bn of goodwill (stage 51). A line that mixes them with restructuring stays out: that recurs (stage 49b)
+IMPAIRMENTS_IFRS = ["ImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss",
+                    "AdjustmentsForImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", "ImpairmentLossRecognisedInProfitOrLoss",
+                    "ImpairmentLossRecognisedInProfitOrLossPropertyPlantAndEquipment"]  # net of reversals first (a 20-F
+# or 40-F filer's: Franco-Nevada's 1,173m mine in Panama, 2023; stage 51)
 EXTRA = {  # key -> (us-gaap concepts, ifrs-full concepts); a (total, part) pair stands for total - part
-    "impairments": (IMPAIRMENTS, []),
     "cogs": (sec.DURATION["cost"], ["CostOfSales"]),
     "sga": (["SellingGeneralAndAdministrativeExpense"], ["SellingGeneralAndAdministrativeExpense"]),
     "rd": (["ResearchAndDevelopmentExpense"], ["ResearchAndDevelopmentExpense"]),
@@ -31,6 +38,8 @@ EXTRA = {  # key -> (us-gaap concepts, ifrs-full concepts); a (total, part) pair
                 "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"],
                ["ProfitLossBeforeTax"]),
     "tax": (["IncomeTaxExpenseBenefit"], ["IncomeTaxExpenseContinuingOperations"]),
+    "minority_profit": (["NetIncomeLossAttributableToNoncontrollingInterest", "MinorityInterestInNetIncomeLossOfConsolidatedEntities"],
+                        ["ProfitLossAttributableToNoncontrollingInterests"]),
     "da": (["DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet", "DepreciationAndAmortization",
             "Depreciation"], ["DepreciationAndAmortisationExpense", "AdjustmentsForDepreciationAndAmortisationExpense"]),
     "buyback": (["PaymentsForRepurchaseOfCommonStock"], ["PaymentsToAcquireOrRedeemEntitysShares"]),
@@ -61,6 +70,7 @@ EXTRA_INSTANT = {
     "pref2": (["PreferredStockValueOutstanding", "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount",
                "PreferredStockIncludingAdditionalPaidInCapital", "PreferredStockCarryingAmount"], ["PreferenceShares"]),
     "minority": (["MinorityInterest"], ["NoncontrollingInterests"]),
+    "deposits": (["Deposits"], ["DepositsFromCustomers"]),
     "contract_liab": (["ContractWithCustomerLiabilityCurrent", "ContractWithCustomerLiability", "DeferredRevenueCurrent"],
                       ["CurrentContractLiabilities", "ContractLiabilities"]),
     # non-operating stakes and long-term investments at book (their income is outside operating income, which is the
@@ -83,8 +93,15 @@ UNUSUAL = {  # the items a 10-Q/10-K tags apart (stage 48, oneoff.py), trailing 
     "marks_private": ["EquitySecuritiesWithoutReadilyDeterminableFairValueUpwardPriceAdjustmentAnnualAmount"],  # unlisted
     # stakes written up on a priced round (Amazon's in Anthropic: $63bn over the year to 2026-09)
     "restructuring": ["RestructuringCharges", "RestructuringCosts"],
-    "impairments": IMPAIRMENTS,
-}
+}  # and the write-downs (latest: IMPAIRMENTS)
+
+
+def written(found: list[float | None], net: bool = False) -> float | None:
+    """A period's write-down out of the lines that may carry it: the largest (US GAAP has no reversals, so a negative is
+    a year less a nine-month figure under another tag, not a write-down); `net` (IFRS): the first that isn't 0, the lines
+    net of reversals coming first, a reversal negative. None when none is tagged."""
+    found = [x for x in found if x is not None and (net or x >= 0)]
+    return (next((x for x in found if x), 0.0) if net else max(found)) if found else None
 
 
 def parse_statements(code: str, payload: dict) -> pd.DataFrame:
@@ -96,6 +113,8 @@ def parse_statements(code: str, payload: dict) -> pd.DataFrame:
     tax, col = payload["facts"][taxonomy], 0 if taxonomy == "us-gaap" else 1
     series = {k: sec.annual(tax, names[col], unit) for k, names in EXTRA.items()}
     series |= {k: sec.annual(tax, names[col], unit, instant=True) for k, names in EXTRA_INSTANT.items()}
+    lines = [sec.annual(tax, [n], unit) for n in (IMPAIRMENTS, IMPAIRMENTS_IFRS)[col]]
+    series["impairments"] = {e: written([x.get(e) for x in lines], net=col == 1) for e in {e for x in lines for e in x}}
     series["avg_shares"] = sec.annual(tax, [sec.BASIC_SHARES] if col == 0 else ["WeightedAverageShares"], "shares")
     series["eps"] = sec.annual(tax, ["EarningsPerShareDiluted", "EarningsPerShareBasic"] if col == 0 else
                                ["DilutedEarningsLossPerShare", "BasicEarningsLossPerShare"], f"{unit}/shares")
@@ -123,22 +142,36 @@ def parse_statements(code: str, payload: dict) -> pd.DataFrame:
     return pd.DataFrame(rows).reindex(columns=STATEMENT).sort_values("period").reset_index(drop=True)
 
 
-def with_securities(st: pd.DataFrame, second: pd.DataFrame | None, large: float) -> tuple[pd.DataFrame, list[str]]:
-    """Cash with the short-term investments a filer tags with its own extension, which SEC's companyfacts (the standard
-    taxonomies only) leaves out: NVIDIA's FY2026 10-K puts 52bn of securities under nvda:MarketableSecuritiesAndEquity-
-    SecuritiesFVNI, so its cash read 10.6bn. A year with no short-term investments in the standard tags whose second
-    source's (Yahoo's) cash and short-term investments for the same year end is more than `large` above it (the
-    cross-check's large gap: a line missing, not a difference of definition) takes the second source's, said."""
-    if second is None or not len(second) or "cash" not in second or "securities" not in st:
-        return st, []
-    st, years = st.astype({"cash": float}), []
-    ends = pd.to_datetime(second["period"])
-    for i, row in st[(st["months"] == 12) & st["securities"].isna() & st["cash"].notna()].iterrows():
-        near = second[((ends - pd.Timestamp(row["period"])).abs() <= pd.Timedelta(days=10)) & second["cash"].notna()]
-        if len(near) and near["cash"].iloc[-1] > row["cash"] * (1 + large):
-            st.loc[i, "cash"] = float(near["cash"].iloc[-1])
-            years.append(row["period"])
-    return st, years
+def with_second(st: pd.DataFrame, second: pd.DataFrame | None, large: float, funds: bool = False) -> tuple[pd.DataFrame, dict[str, list[str]]]:
+    """Cash and debt lines a filer tags with its own extension, which SEC's companyfacts (the standard taxonomies only)
+    leaves out, from the second source (Yahoo) for the same year end, where its figure is more than `large` above ours
+    (the cross-check's large gap: a line missing, not a difference of definition); which years, by line.
+    - cash: the short-term investments, in a year with none in the standard tags (NVIDIA's FY2026 10-K puts 52bn of
+      securities under nvda:MarketableSecuritiesAndEquitySecuritiesFVNI, so its cash read 10.6bn). Only where the balance
+      sheet has current assets: without them there are no short-term investments to add, and Yahoo's figure is an
+      insurer's bond portfolio (KKR: 133bn beside 17bn of cash, the policies it backs not in the debt; stage 51).
+    - debt (stage 51): Yahoo's long-term debt, where ours is missing or below it. A missing one counted as none: 46 US
+      members in December 2026, Vale's 21bn and Akamai's 4bn among them. The part due within a year stays out, as
+      Yahoo's total adds operating leases, whose rent is already in operating profit. Not a fund house's (`funds`):
+      Yahoo's line holds the loans of the funds it consolidates, which their own assets repay (Franklin: 17.3bn beside
+      2.6bn of its own and 0.1bn of interest)."""
+    used = {"cash": [], "debt": []}
+    if second is None or not len(second):
+        return st, used
+    st, ends = st.astype({k: float for k in ("cash", "debt") if k in st}), pd.to_datetime(second["period"])
+    for i, row in st[st["months"] == 12].iterrows():
+        near = second[(ends - pd.Timestamp(row["period"])).abs() <= pd.Timedelta(days=10)]
+        if not len(near):
+            continue
+        theirs = near.iloc[-1]
+        more = lambda key, ours: pd.notna(theirs.get(key)) and theirs[key] > (0.0 if pd.isna(ours) else ours) * (1 + large)
+        if pd.isna(row.get("securities")) and pd.notna(row.get("cash")) and pd.notna(theirs.get("cur_assets")) and more("cash", row["cash"]):
+            st.loc[i, "cash"] = float(theirs["cash"])
+            used["cash"].append(row["period"])
+        if "debt" in st and not funds and more("lt_debt", row["debt"]):
+            st.loc[i, "debt"] = float(theirs["lt_debt"])
+            used["debt"].append(row["period"])
+    return st, used
 
 
 REGULATORY = re.compile(r"^(Net|Other)?Regulatory(Assets|Liabilit)")  # ASC 980's balances (stage 49c)
@@ -173,6 +206,7 @@ def latest(code: str, payload: dict, today: date) -> dict:
         ("capex", sec.TAXONOMIES["us-gaap"][0]["capex"]), ("op_income", sec.TAXONOMIES["us-gaap"][0]["op_income"]))}
     get = lambda names: sec.values(gaap, names)
     unusual = {k: sec.occurred(get(names), f["period"]) for k, names in UNUSUAL.items()}  # stage 48 (oneoff.py)
+    unusual["impairments"] = written([sec.occurred(get([n]), f["period"]) for n in IMPAIRMENTS])
     extra["unusual"] = {k: v for k, v in unusual.items() if v}
     so_far = sec.year_to_date(sec.revenue(get, sec.DURATION["revenue"], sec.CHECKS["us-gaap"]), f["period"])
     progress = so_far and {"period": f["period"], "ni": None} | so_far  # the consensus's basis is the source's quarters

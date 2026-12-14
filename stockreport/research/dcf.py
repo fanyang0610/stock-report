@@ -41,10 +41,10 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
     year (a cyclical's consensus years: their income above or below normal is residual income, Damodaran's
     normalization; the reinvestment and the later years follow the normal path, so a price-driven peak takes no
     capital it won't keep). `floor` (start, drop): the reinvestment's share of revenue falls by at most `drop` a year
-    from `start` (stage 47: a slowdown releases capital only as far as the company's own record shows; value.released),
-    and, given a third figure, never from above the highest share its record shows (stage 49b: 02189's comparable path
-    rebounds 87% after four falling years, reinvesting 165% of revenue by the rule that year, and the floor had held that
-    share for every year after);
+    from the year before's, and never from above `start`, its typical year's (stage 47: a slowdown releases capital only
+    as far as the company's own record shows; value.released). A fast forecast year or a purchase on record isn't what
+    it goes on spending (stage 51: until then the ceiling was the record's highest year, 招金矿业's the one it bought a
+    mine in, and half its revenue went into new capital every year to 10);
     `rule`: the sales-to-capital rule's reinvestment beside it."""
     rev = [revenue0]
     for g in growth:
@@ -60,7 +60,7 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
     reinvest, prev = list(rule), floor[0] if floor else None
     for t in range(YEARS if floor else 0):
         reinvest[t] = max(rule[t], (prev - floor[1]) * rev[t + 1])
-        prev = min(reinvest[t] / rev[t + 1], floor[2] if len(floor) > 2 else math.inf) if rev[t + 1] > 0 else prev
+        prev = min(reinvest[t] / rev[t + 1], floor[0]) if rev[t + 1] > 0 else prev
     shown = rev[1:]
     for t, (r, e) in enumerate(earned or []):
         shown[t], ebit[t], nopat[t] = r, e, e if e <= 0 else e * (1 - tax[t])
@@ -111,11 +111,12 @@ def tested_growth(tv, g_max: float, g_min: float = 0.0) -> float:
     return lo
 
 
-def equity_value(operating: float, debt: float, minority: float, cash: float, nonop: float = 0.0, options: float = 0.0,
-                 pref: float = 0.0) -> float:
-    """The operating assets' value less the claims ahead of common holders: debt, minorities, preferred stock and
-    perpetual securities booked as equity (`pref`, at carrying value), plus cash and the stakes valued apart."""
-    return operating - debt - minority - pref + cash + nonop - options
+def equity_value(operating: float, debt: float, cash: float, nonop: float = 0.0, options: float = 0.0, pref: float = 0.0,
+                 outside: float = 0.0) -> float:
+    """The operating assets' value plus cash and the stakes valued apart, less the claims ahead of common holders: debt,
+    preferred stock and perpetual securities booked as equity (`pref`, at carrying value), then the part of the
+    group's equity that other owners of its subsidiaries hold (`outside`, value.minorities)."""
+    return (operating - debt - pref + cash + nonop) * (1 - outside) - options
 
 
 def solve(f, target: float, low: float, high: float, tol: float = 1e-7) -> float | None:
@@ -161,14 +162,19 @@ def excess_return(book0: float, roe: list[float], growth: list[float], cost: lis
     return {"value": book0 + pv + term * factor, "pv_excess": pv, "pv_terminal": term * factor, "book_end": book, "years": rows}
 
 
-def ddm(dps0: float, g1: float, years: int, cost: float, g_term: float) -> float:
-    """Two-stage dividend discount: dividends grow at g1 for `years`, then at g_term for ever."""
-    pv, d, factor = 0.0, dps0, 1.0
-    for _ in range(years):
-        d *= 1 + g1
-        factor /= 1 + cost
-        pv += d * factor
-    return pv + d * (1 + g_term) / (cost - g_term) * factor
+def ddm(dividends: list[float], cost: float, g_term: float) -> float:
+    """Dividend discount: the dividends of the years given, then growing at g_term for ever."""
+    years = len(dividends)
+    return sum(d / (1 + cost) ** (t + 1) for t, d in enumerate(dividends)) + \
+        dividends[-1] * (1 + g_term) / (cost - g_term) / (1 + cost) ** years
+
+
+def grown(first: float, growth: list[float]) -> list[float]:
+    """A first year's amount, then each later year's at its growth."""
+    out = [first]
+    for g in growth:
+        out.append(out[-1] * (1 + g))
+    return out
 
 
 def grid(value, costs: list[float], growths: list[float]) -> list[list[float | None]]:

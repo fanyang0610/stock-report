@@ -4,8 +4,8 @@
 For each rating: the list; its **basket** (对照组合), the same sector places, every name the list could be drawn from,
 equal amounts within a sector (Buy: every name that can be bought; Hold and Sell: the large companies); the **broad
 group** the names come from, at the same sector places (Buy: the review's names with an investment case, buys.group,
-stage 51; before it each sector's top fifth by score, group() below; Hold: the large names in
-the score's middle fifth; Sell: the rule's weakest tenth of the large companies); and the index fund. So basket → group
+stage 51; before it each sector's top fifth by score, group() below; Hold and Sell: the large names rated 持有 or 卖出,
+the ranking's bands, stage 51); and the index fund. So basket → group
 is what the measure does, group → list what drawing the 10 or 20 names adds, and no figure mixes two benchmarks.
 
 A figure is a monthly series of 12-month results: its mean, the share of periods above zero, and a 95% interval from a
@@ -19,12 +19,11 @@ import numpy as np
 import pandas as pd
 
 from stockreport import lists
-from stockreport.config import CONFIG
 from stockreport.score import ranked
 
 KINDS = ("buy", "hold", "sell")
 BLOCK, DRAWS, SEED = 24, 10_000, 45
-TOP, TENTH = 0.2, 0.1  # Buy's broad group: each sector's top fifth; Sell's: the weakest tenth
+TOP = 0.2  # Buy's broad group before stage 51: each sector's top fifth
 
 
 def field(df: pd.DataFrame, kind: str, market: str) -> pd.Index:
@@ -36,19 +35,15 @@ def field(df: pd.DataFrame, kind: str, market: str) -> pd.Index:
 
 def group(df: pd.DataFrame, kind: str, market: str, taken: pd.Index = pd.Index([])) -> pd.Index:
     """The broad group a list's names come from, by the live rules without the buffer; `taken`: the names the rules
-    leave out before this rating (lists.holds, lists.sells)."""
+    leave out before this rating (lists.holds, lists.sells). Hold's and Sell's: the ranking's 持有 and 卖出 bands in
+    their field (lists.estimated: a day's snapshot and the history keep no values, so the score's part alone)."""
     if kind == "buy":
         g = ranked(df.loc[field(df, "buy", market)])
         count = g.groupby("sector")["sector"].transform("size")
         return g.index[g.groupby("sector").cumcount() < np.ceil(count * TOP)]
     big = pd.Series(lists.biggest(df, market, lists.NONE[kind]), df.index) & ~df.index.isin(taken)
-    if kind == "hold":
-        lo, hi = CONFIG["lists"]["middle"]
-        at = lists.position(df)
-        return df.index[big & (at >= lo) & (at < hi) & ~lists.screened(df) & df["vol_1y"].notna()]
-    open_ = df.index[big & (lists.grade(df["f_momentum"]) != "A")]
-    key = lists.junk(df, market)[open_]
-    return open_[key.rank(pct=True) <= TENTH]
+    rated = lists.estimated(df)["rating"] == {"hold": "持有", "sell": "卖出"}[kind]  # the band of the ranking (stage 51)
+    return df.index[big & rated & (df["vol_1y"].notna() if kind == "hold" else True)]
 
 
 def places(df: pd.DataFrame, names: pd.Index) -> pd.Series:

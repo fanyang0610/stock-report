@@ -97,7 +97,7 @@ def test_the_margin_shown_is_the_one_used():
     path = {"margin": [0.586, 0.56, 0.535], "target_margin": 0.3489, "margin_source": "own 8-year median",
             "margin_gap": 0.2371, "margin_spell": 3}
     assert compare.long_margin(path) == 0.535
-    assert compare.margin_words(path) == "趋向自身 8 年中位数 34.9%；差距 23.7 个百分点，已持续 3 年以上，按同类差距的历史速度收窄"
+    assert compare.margin_words(path) == "趋向自身 8 年中位数 34.9%；最近 12 个月的利润率比它高 23.7 个百分点，已持续 3 年以上，按同类差距的历史速度收窄"
 
 
 def test_one_analysts_target_is_not_a_consensus():
@@ -110,10 +110,12 @@ def test_one_analysts_target_is_not_a_consensus():
     assert rating.street_target(nasdaq) == (232.59, None)
 
 
-def test_the_threshold_phrase_is_written_once():
-    v = {"uncertainty": {"level": "very high", "discount": 0.5, "premium": 0.75, "buy": 0.5, "sell": 1.75}, "price_to_fair": 4.76}
-    assert compare.threshold(v, lead=False) == "4.76 倍；价值区间很宽，0.50 倍以下买入、1.75 倍以上卖出"
-    assert compare.threshold(v).startswith("现价相当于内在价值（对照大盘）的 4.76 倍")
+def test_the_ranking_says_where_a_part_has_no_measured_skill():
+    e = {"weights": {"score": 0.029, "gap": 0.023}, "at": {"score": 0.8, "gap": 0.95}, "parts": {"score": 0.0087, "gap": 0.0104},
+         "scored": True}
+    us = compare.parts_line({"market": "us", "gap": 4.76, "estimate": e})
+    assert "现价的 4.76 倍，差距大于 95% 的成分股" in us and us.endswith("所以美股的排名把握最小")
+    assert "把握最小" not in compare.parts_line({"market": "cn", "gap": 4.76, "estimate": e})
 
 
 def test_page_one_leads_with_what_the_price_needs():

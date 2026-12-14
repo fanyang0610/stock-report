@@ -1,12 +1,11 @@
 """Stage 49b: organic reinvestment without acquired goodwill, a utility's new capital at its cost, an ADR's industry
-from its home line, and the year read against its group's base case."""
+from its home line."""
 
 import pandas as pd
 import pytest
 
 from stockreport.fetch import sec
-from stockreport.research import compare, damodaran, forecasts, market, sheet, value
-from tests.test_stage49 import build  # noqa: F401  (the fixture)
+from stockreport.research import damodaran, forecasts, sheet, value
 
 
 def acquirer(goodwill: float) -> dict:
@@ -38,7 +37,7 @@ def test_an_acquisitions_goodwill_isnt_net_investment():
 
 def test_a_utilitys_new_capital_earns_its_cost():
     # rate-of-return regulation (Hope Natural Gas 1944): margin x sales to capital x (1 - tax) = the cost of capital
-    k = {"wacc": 0.072, "tax_marginal": 0.21}
+    k = {"wacc": 0.072, "tax_stable": 0.21}
     path = {"margin": [0.25] * 9 + [0.235]}
     us = {"damodaran": {"industry": "Utility (General)", "sector": "Utilities", "country": "United States"}}
     s2c = value.regulated(us, k, path)
@@ -78,28 +77,6 @@ def test_an_adr_takes_its_home_lines_industry(tmp_path, monkeypatch):
     assert damodaran.industry_abroad("NOVO NORDISK A S", "Sweden") == {} and damodaran.industry_abroad(None, None) == {}
 
 
-def test_the_groups_year_is_its_value_weighted_median():
-    rows = pd.DataFrame({"mcap": [100.0] * 6 + [600.0] * 6, "target": [1.30] * 6 + [1.10] * 6, "dividend": [0.0] * 6 + [0.02] * 6})
-    assert market.year(rows) == pytest.approx(0.12)  # the larger half's: +10% and a 2% dividend
-    assert market.year(rows.head(9)) is None  # under ten base cases
-    assert market.year(rows.drop(columns="target")) is None
-
-
-def test_the_year_is_read_against_its_groups_base_case(build, monkeypatch):
-    """The base case carries the consensus's optimism (stage 49b (c)); a 卖出 by the value stands when its year is below
-    its group's, even if it beats the market's required return."""
-    from stockreport.research import rating
-    plain = rating.markets.worth  # the fixture's market, with its group's year added
-    with_year = lambda y: lambda *a, **kw: (m := plain(*a, **kw)) and m | {"year": y}
-    monkeypatch.setattr(rating.markets, "worth", with_year(0.20))
-    v = build(centre=1.6)  # 卖出 by the value; its year +13.4% against its group's +20%: the year agrees
-    assert (v["rating"], v["state"], v["year_bar"], v["year_basis"]) == ("卖出", "resolved", 0.20, "group")
-    monkeypatch.setattr(rating.markets, "worth", with_year(0.05))
-    v = build(centre=1.6)  # against a group's +5%: the year points the other way
-    assert (v["rating"], v["state"], v["first"]) == ("持有", "year", "卖出")
-    assert "同组公司基准情形的中位水平" in compare.rating_why(v)
-
-
 def test_a_write_down_tagged_in_one_quarter_is_in_the_trailing_year():
     # Smucker: 961.7m in the quarter to 2026-01-31, its fiscal year to 2026-04-30 (whose nine months carry it), no zero
     # tagged after: the year to 2026-10-31 has it; the year before the quarter doesn't
@@ -124,6 +101,14 @@ def test_only_a_us_filers_tagged_write_downs_are_added_back():
     assert forecasts.written_down({"market": "us", "latest": {}}) == 0.0
 
 
+def test_a_periods_write_down_is_its_largest_line():
+    # stage 51: Williams tagged no goodwill written down in 2016 beside 873m of pipelines; Viatris 25m beside 3bn of goodwill
+    from stockreport.research import us
+    assert us.written([None, 0.0, 873.0]) == 873.0 and us.written([25.0, 2962.0]) == 2962.0
+    assert us.written([-1900.0, None]) is None and us.written([0.0]) == 0.0 and us.written([]) is None
+    assert us.written([-68.0, 12.0], net=True) == -68.0  # an IFRS filer's, net of reversals: a gain that doesn't recur
+
+
 def test_the_historys_margin_is_before_the_years_write_downs():
     # a US year with operating income -67 after a write-down of 198 on revenue 870: margin 15%, not -7.7%
     rows = [{"period": f"{2021 + i}-04-30", "revenue": 870.0, "op_income": -67.0 if i == 4 else 131.0, "ni": 50.0,
@@ -141,14 +126,14 @@ def test_negative_capital_without_goodwill_keeps_its_own_measure():
         == pytest.approx(3.0)
 
 
-def test_the_reinvestment_floor_never_rises_above_the_records_highest_share():
+def test_the_reinvestment_floor_never_rises_above_a_typical_year():
     # a path that falls four years then jumps 87%: the jump's reinvestment is the rule's that year only; the floor after
-    # it is the record's highest share (25%), not the jump's
+    # it is the record's median share (10%), not the jump's nor (until stage 51) the record's highest year's
     from stockreport.research import dcf
     growth = [0.2, -0.3, -0.1, -0.3, -0.15, 0.87, 0.35, 0.05, 0.04, 0.03]
-    r = dcf.fcff(100.0, growth, [0.25] * 10, [0.25] * 10, [0.5] * 10, [0.07] * 10, 0.03, 0.07, [], 0.25, floor=(0.10, 0.0, 0.25))
+    r = dcf.fcff(100.0, growth, [0.25] * 10, [0.25] * 10, [0.5] * 10, [0.07] * 10, 0.03, 0.07, [], 0.25, floor=(0.10, 0.0))
     shares = [x / v for x, v in zip(r["reinvestment"], r["revenue"])]
-    assert shares[4] > 1 and max(shares[6:]) == pytest.approx(0.25)  # the rule leads by a year
+    assert shares[4] > 1 and max(shares[7:]) == pytest.approx(0.10)  # the rule leads by a year
 
 
 def test_complete_adds_the_annual_report_when_companyfacts_holds_only_10qs(monkeypatch):

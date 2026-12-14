@@ -99,7 +99,7 @@ def stock(market_="us", cur="USD", country="United States", kind="general", debt
     ttm = {"revenue": 1000.0, "op_income": ebit, "interest": interest, "ni": 75.0, "pretax": 100.0, "invest_income": 0.0}
     return {"market": market_, "kind": kind, "damodaran": {"country": country}, "valuation": {
         "report_currency": cur, "ttm": ttm, "balance": {"debt": debt, "cash": 0.0, "minority": 0.0, "nonop": 0.0},
-        "market_cap_report": mcap, "shares": 100.0, "fx_quote_to_report": 1.0}}
+        "market_cap_report": mcap, "shares": 100.0, "fx_quote_to_report": 1.0}, "history": [], "summary": {}}
 
 
 def test_a_us_companys_rate_counts_the_us_default_spread_once(rates):
@@ -279,7 +279,7 @@ def test_members_and_companies_are_valued_by_the_same_functions(monkeypatch, tmp
     monkeypatch.setattr(value, "next_dividend", lambda f, k, cons: 1.2)
     got = market.value_member(f, DAY)
     assert got == {"type": "ordinary", "main": "dcf", "ratio": 0.5, "bear": 0.4, "bull": 0.6, "target": 1.1, "dividend": 0.02,
-                   "required": 0.08, "status": None, "near": 0.0, "ntm_revenue": 6.0, "widen": None, "block": None,
+                   "status": None, "near": 0.0, "ntm_revenue": 6.0, "widen": None, "block": None,
                    "track": None, "edge": None, "moat_years": None}  # no graded moat in the method
     assert seen == ["restate", "setup", ("methods", frozenset(rating.ABSOLUTE)), "appraise", "base"]  # rating.read: build's steps
 
@@ -358,6 +358,7 @@ def test_the_page_shows_the_rate_and_the_forms_centres():
     assert all(x in rate for x in ("9.5%", "4.62%", "2026-12-01", "3.55%", "不从股价倒推", "7.0%"))
     assert "1.10 倍" in groups and "0.60 倍" in groups and "美股非金融公司" in groups  # the rating compares it with its own form
     assert len(compare.views(v | {"inputs": v["inputs"] | {"market": None}}, "S&P 500")) == 1  # no market figure: the rate alone
+    assert [compare.implied({"implied_return": r}) for r in (None, 0.07, 0.40)] == ["低于 1%", "7.0%", "高于 40%"]
 
 
 def test_a_financials_book_grows_with_its_economy_at_any_size(monkeypatch, tmp_path):

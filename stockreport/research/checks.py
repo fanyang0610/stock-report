@@ -176,11 +176,12 @@ def checklist(a: pd.DataFrame, kind: str) -> dict:
 
 
 def income(a: pd.DataFrame, dps: dict[str, float], price: float | None, yields: dict[str, float]) -> dict:
-    """income-investment: dividends per share by year, raises / holds / cuts, the 5-year dividend growth, profit and
+    """income-investment: dividends per share by year, raises / holds / cuts (a move within 1% is the rate it was
+    translated at: 招金矿业's 0.04 a share read as five cuts), the 5-year dividend growth, profit and
     free-cash-flow payout, years the dividend wasn't covered by free cash flow (last 5), the yield against its own
     5-year average, and the free-cash-flow yield's inputs."""
     years = sorted(dps)[-11:]
-    steps = [np.sign(round(dps[b] - dps[a_], 6)) for a_, b in zip(years, years[1:])]
+    steps = [0 if abs(dps[b] - dps[a_]) <= 0.01 * dps[a_] else np.sign(dps[b] - dps[a_]) for a_, b in zip(years, years[1:])]
     five, t = window(a, 5), a.iloc[-1]
     paid = five["div_paid"] if "div_paid" in five and five["div_paid"].notna().any() else None
     cover = None if paid is None or fcf(five) is None else int((fcf(five) < paid).sum())

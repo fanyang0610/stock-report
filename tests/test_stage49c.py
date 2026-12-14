@@ -3,7 +3,6 @@
 import pytest
 
 from stockreport.research import judge, us, value
-from tests.test_stage49 import build  # noqa: F401  (the fixture)
 
 
 def history(fcf: float, div: float, debt: tuple[float, float]) -> dict:
@@ -31,6 +30,9 @@ def test_a_regulated_utility_s_fcfe_leaves_out_the_rate_base_s_growth():
     assert judge.cover(f) < 0  # not rate-regulated by its 10-K: the general FCFE
     assert judge.cover(f | {"regulated": True}) == pytest.approx(12.81 / 11.0)
     assert judge.main_order(f | {"regulated": True}, "income")[0][0] == "ddm"
+    pipeline = f | {"damodaran": {"industry": "Oil/Gas Distribution", "sector": "Energy", "country": "United States"}}
+    assert judge.cover(pipeline | {"regulated": True}) == pytest.approx(12.81 / 11.0)  # stage 51: FERC's cost of service
+    assert judge.cover(pipeline | {"regulated": False}) < 0 and judge.cover(pipeline) < 0  # a gatherer tags no balance
     paid_little = f | {"regulated": True, "history": [x | ({"div_paid": x["div_paid"] / 3} if "div_paid" in x else {}) for x in f["history"]]}
     assert judge.fcfe_payout(paid_little) < 0.8 and judge.main_order(paid_little, "income")[0][0] == "ddm"  # NextEra:
     # what it doesn't pay goes into its rate base, not into cash kept
@@ -55,39 +57,17 @@ def test_rate_regulation_is_read_from_asc_980():
     assert value.rate_regulated({"damodaran": {"industry": "Utility (General)", "sector": "Utilities", "country": "United States"}})
     assert not value.rate_regulated({"damodaran": {"industry": "Utility (General)", "sector": "Utilities", "country": "China"},
                                      "regulated": True})
-    assert not value.rate_regulated({"damodaran": {"industry": "Oil/Gas Distribution", "sector": "Energy",
-                                                   "country": "United States"}, "regulated": True})  # a pipeline
+    pipeline = {"damodaran": {"industry": "Oil/Gas Distribution", "sector": "Energy", "country": "United States"}}
+    assert value.rate_regulated(pipeline | {"regulated": True})  # stage 51: Williams, rates set by FERC at cost of service
+    assert not value.rate_regulated(pipeline | {"regulated": False}) and not value.rate_regulated(pipeline)  # Targa
+    refiner = {"industry": "Oilfield Svcs/Equip.", "sector": "Energy", "country": "United States"}
+    assert not value.rate_regulated({"damodaran": refiner, "regulated": True})  # Marathon Petroleum, by MPLX's pipelines
 
 
 def test_dividends_above_their_fcfe_stay_on_the_fcfe_model():
     assert judge.main_order(history(100.0, 153.0, (0.0, 0.0)), "income")[0][0] == "ddm"  # PSEG: 153% of FCFE
     assert judge.main_order(history(100.0, 60.0, (0.0, 0.0)), "income")[0][0] == "dcf"  # cash kept: the DCF
     assert judge.main_order(history(-10.0, 60.0, (0.0, 0.0)), "income")[0][0] == "dcf"  # no FCFE at all
-
-
-def test_the_year_is_read_against_its_industry_first(build, monkeypatch):
-    """A 卖出 by the value set against its industry's base case (stage 49c): a utility's +15% against utilities', not
-    against the megacaps that dominate its DCF group's."""
-    from stockreport.research import compare, rating
-    plain = rating.markets.worth
-    monkeypatch.setattr(rating.markets, "worth", lambda *a, **kw: (m := plain(*a, **kw)) and m | {"year": 0.20})
-    v = build(centre=1.6, industry_year=0.05)  # its group's +20% would let the 卖出 stand; its industry's +5% doesn't
-    assert (v["rating"], v["state"], v["year_basis"], v["year_bar"]) == ("持有", "year", "industry", 0.05)
-    assert "同行业公司基准情形的中位水平" in compare.rating_why(v)
-    v = build(centre=1.6)  # an industry without ten base cases: its group's
-    assert (v["rating"], v["year_basis"]) == ("卖出", "group")
-
-
-def test_the_industrys_year_reads_its_members(monkeypatch):
-    import pandas as pd
-    from datetime import date
-    from stockreport.research import market
-    t = pd.DataFrame({"industry": ["Power"] * 10 + ["Software"] * 10, "mcap": [1.0] * 20,
-                      "target": [1.05] * 10 + [1.30] * 10, "dividend": [0.03] * 10 + [0.0] * 10})
-    monkeypatch.setattr(market, "values", lambda m, today: t)
-    assert market.industry_year("us", date(2026, 12, 9), "Power") == pytest.approx(0.08)
-    assert market.industry_year("us", date(2026, 12, 9), "Water") is None  # no members: the group's
-    assert market.industry_year("us", date(2026, 12, 9), None) is None
 
 
 def test_the_moat_reads_returns_without_acquired_goodwill():
@@ -103,8 +83,11 @@ def test_the_moat_reads_returns_without_acquired_goodwill():
 
 def test_a_lender_whose_interest_is_above_its_revenue_is_valued_as_a_bank():
     from stockreport.research import facts
-    assert facts.lender(408.4, 1221.5)  # Farmer Mac's 2025: revenue net of the cost of the money it lends
-    assert not facts.lender(4000.0, 300.0) and not facts.lender(None, 10.0) and not facts.lender(0.0, 10.0)
+    lender = lambda **year: facts.lender(year)
+    assert lender(revenue=408.4, interest=1221.5)  # Farmer Mac's 2025: revenue net of the cost of the money it lends
+    assert not lender(revenue=4000.0, interest=300.0) and not lender(revenue=None, interest=10.0) and not lender(revenue=0.0, interest=10.0)
+    synchrony = {"revenue": 19.0, "interest": 4.1, "equity": 16.8, "debt": 15.2}  # stage 51: deposits are its main funding
+    assert lender(**synchrony, deposits=81.1) and not lender(**synchrony, deposits=5.0)
     fin = "Financial Svcs. (Non-bank & Insurance)"
     assert facts.kind_of("us", fin, "Financials", "other", lends=True) == "bank"
     assert facts.kind_of("us", fin, "Financials", "other") == "general"  # a card network, an exchange
@@ -127,16 +110,13 @@ def test_a_filled_key_doesnt_repeat_the_words_before_it():
     assert words.fill("目标价比市场目标价高{gap}", k) == "目标价比市场目标价高 17.2%"  # Con Edison's 高高
     assert words.fill("比市场低{gap}", k) == "比市场低高 17.2%"  # another word: left for the check that reads it
     assert words.fill("同类公司里只有{share}做到过，要求{word}", k) == "同类公司里只有1%做到过，要求很高"
-    v = {"year_bar": 0.183, "year_basis": "industry"}
-    assert (compare.year_peers(v), compare.year_figure(v)) == ("同行业公司基准情形的中位水平", "+18.3%")
-    assert compare.year_peers({"year_bar": 0.08, "year_basis": "market"}) == "大盘的要求回报"
 
 
 def test_the_margin_s_source_is_three_keys_for_the_words():
     from stockreport.research import compare
     path = {"margin": [0.586, 0.56, 0.535], "target_margin": 0.3489, "margin_source": "own 8-year median",
             "margin_spell": 3, "margin_gap": 0.237}
-    assert compare.margin_parts(path) == ("34.9%", "自身 8 年中位数", "差距 23.7 个百分点，已持续 3 年以上，按同类差距的历史速度收窄")
+    assert compare.margin_parts(path) == ("34.9%", "自身 8 年中位数", "最近 12 个月的利润率比它高 23.7 个百分点，已持续 3 年以上，按同类差距的历史速度收窄")
     blend = {"margin": [0.1], "target_margin": 0.2, "margin_source": value.BLEND, "margin_peers": 12, "margin_quartiles": (0.1, 0.3)}
     assert compare.margin_words(blend) == "趋向自身 8 年中位数和业务最接近公司的中位数（按比例） 20.0%（三个市场里毛利率、研发占比和行业最接近的 12 家，中间一半在 10.0% 到 30.0%）"
 

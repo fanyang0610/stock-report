@@ -80,6 +80,7 @@ def statement_rows(income: list[dict], balance: list[dict], cash: list[dict], ma
                "inventory": first(b, "INVENTORY"), "ppe": first(b, "FIXED_ASSET"), "goodwill": first(b, "GOODWILL"),
                "intangibles": first(b, "INTANGIBLE_ASSET"), "liabilities": first(b, "TOTAL_LIABILITIES"),
                "debt": total(b, "SHORT_LOAN", "NONCURRENT_LIAB_1YEAR", "LONG_LOAN", "BOND_PAYABLE", "LEASE_LIAB"),
+               "deposits": first(b, "ACCEPT_DEPOSIT_INTERBANK", "ACCEPT_DEPOSIT"),
                "lt_debt": total(b, "LONG_LOAN", "BOND_PAYABLE"), "equity": first(b, "TOTAL_PARENT_EQUITY"),
                "pref": first(b, "OTHER_EQUITY_TOOL"),  # preferred shares and perpetual bonds
                "minority": first(b, "MINORITY_EQUITY"), "retained": total(b, "UNASSIGN_RPOFIT", "SURPLUS_RESERVE"),

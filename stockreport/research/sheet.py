@@ -127,9 +127,13 @@ def history(a: pd.DataFrame, dps: dict[str, float], kind: str, market: str = "cn
     h["fcf"] = fcf(h) if fcf(h) is not None else np.nan
     h["gross_margin"], h["op_margin"], h["net_margin"] = h["gp"] / h["revenue"], h["op_income"] / h["revenue"], h["ni"] / h["revenue"]
     h["roe"], h["roa"], h["eps"] = roe_series(a).tail(10), h["ni"] / h["assets"], h["ni"] / h["shares"]
-    tax_rate = (h["tax"] / h["pretax"]).clip(0, 0.5).fillna(0.25)
+    tax_rate = (h["tax"] / h["pretax"]).clip(0, max(0.5, tax_record(h) or 0.0)).fillna(0.25)
+    if market != "us":  # a US filer tags it (us.EXTRA): its pretax profit leaves out stakes' income, its profit doesn't
+        h["minority_profit"] = h["pretax"] - h["tax"] - h["ni"]
     nonop = h["nonop"].fillna(0) if "nonop" in h else 0.0  # the stakes whose income EBIT leaves out (valued apart in
-    invested = h["equity"] + h["debt"].fillna(0) - (0.0 if held else h["cash"].fillna(0) + nonop)  # the bridge): out of capital too
+    minority = h["minority"].fillna(0) if "minority" in h else 0.0  # operating profit is the whole group's, so is the
+    # capital ("inclusive of minority interests": Damodaran, "Return on Capital (ROC), ROIC and ROE", 2007, p. 46)
+    invested = h["equity"] + minority + h["debt"].fillna(0) - (0.0 if held else h["cash"].fillna(0) + nonop)  # the bridge): out of capital too
     operating = ebit(market, h) + (h["impairments"].fillna(0) if "impairments" in h else 0.0)  # before the year's
     # write-downs (stage 49b; Damodaran, "Return on Capital (ROC), ROIC and ROE", 2007, p. 43): capital already spent,
     # recurring in neither the margin nor the return (Smucker's 2025: -7.7% as filed)
@@ -139,10 +143,26 @@ def history(a: pd.DataFrame, dps: dict[str, float], kind: str, market: str = "cn
     h["dps"] = h["period"].str[:4].map(dps)
     h[{"bank": FIN_OFF, "insurer": FIN_OFF, "broker": FIN_OFF, "reit": ["ocf_to_profit"]}.get(kind, [])] = np.nan
     keep = ["period", "currency", "revenue", "gp", "op_income", "ni", "ni_core", "eps", "dps", "ocf", "capex", "da", "fcf",
-            "div_paid", "buyback", "assets", "equity", "debt", "cash", "nonop", "net_debt", "goodwill", "shares", "gross_margin",
+            "div_paid", "buyback", "assets", "equity", "minority", "minority_profit", "debt", "cash", "nonop", "net_debt", "goodwill", "shares", "gross_margin",
             "op_margin", "ebit_margin", "net_margin", "roe", "roa", "roic", "ocf_to_profit", "npl", "provision_cover", "car", "cet1", "nim",
             "solvency"]
     return h.reindex(columns=keep).dropna(axis=1, how="all").replace({np.nan: None}).to_dict("records")
+
+
+HIGHEST_TAX = 0.78  # Norway's company and petroleum taxes together, the highest statutory rate on a listed company's profit
+
+
+def tax_record(a: pd.DataFrame) -> float | None:
+    """The tax a company pays on its profit (stage 51): its taxes over its pretax profit before the years' write-downs
+    (a goodwill write-down isn't deductible), the sum of its last 10 years with a profit, as Damodaran's industry rates
+    are totals over totals; None with under 5 such years. Above the statutory rate for ten years, it is a tax of its
+    own business: Norway's petroleum tax (Equinor 69%), China's land appreciation tax (华润置地 42%), mining royalties on
+    profit (BHP 38%)."""
+    a = a[(a["pretax"] > 0) & a["tax"].notna()].tail(10)
+    if len(a) < 5:
+        return None
+    down = a["impairments"].fillna(0).clip(lower=0).sum() if "impairments" in a else 0.0
+    return min(max(float(a["tax"].sum() / (a["pretax"].sum() + down)), 0.0), HIGHEST_TAX)
 
 
 def summary(a: pd.DataFrame, kind: str, market: str = "cn") -> dict:
@@ -162,7 +182,7 @@ def summary(a: pd.DataFrame, kind: str, market: str = "cn") -> dict:
         t, five = a.iloc[-1], a.tail(5)
     reit = kind == "reit"
     return out | {
-        "years": len(a), "fy_latest": t["period"], "roe_latest": float(roe.iloc[-1]) if pd.notna(roe.iloc[-1]) else None,
+        "years": len(a), "fy_latest": t["period"], "tax_record": tax_record(a), "roe_latest": float(roe.iloc[-1]) if pd.notna(roe.iloc[-1]) else None,
         "roe_avg_5y": float(roe.tail(5).mean()), "roe_avg_10y": float(roe.tail(10).mean()),
         "gross_margin_avg_5y": float((five["gp"] / five["revenue"]).mean()), "net_margin_avg_5y": float((five["ni"] / five["revenue"]).mean()),
         "fcf_5y": None if (f := fcf(five)) is None or f.isna().any() else float(f.sum()),  # a year missing: no sum
@@ -330,8 +350,11 @@ def crosscheck(a: pd.DataFrame, second: pd.DataFrame | None, financial: bool) ->
     """The latest fiscal year both sources report (period ends within 10 days), figure by figure. financial-data: a
     figure more than 5% off isn't used, so that year's figure is left out of the calculations (a gap in equity or assets
     leaves out the year's whole balance sheet: Eastmoney keeps later reports' restated comparatives, China Shenhua's
-    2025 assets CNY 904bn against the annual report's 628bn). A bank's or insurer's revenue is the exception: each
-    source defines it its own way (crosscheck.py's known structural gap), so it is kept and labelled."""
+    2025 assets CNY 904bn against the annual report's 628bn). Revenue is the exception where the two lines aren't one:
+    a bank's or insurer's, which each source defines its own way (crosscheck.py's known structural gap), and any
+    company's while Yahoo sends its operating revenue in place of the total (yahoo.STANDIN; `revenue_line`): 理想汽车's
+    leaves out its services and read 5.3% below, which took its own 2025 revenue out and quadrupled its value. A gap
+    between two lines says nothing against the company's own figure: it is kept and labelled."""
     cfg, out, a = CONFIG["crosscheck"], {}, a.copy()
     if second is None or not len(second):
         return out, a
@@ -343,7 +366,7 @@ def crosscheck(a: pd.DataFrame, second: pd.DataFrame | None, financial: bool) ->
             o = near.iloc[-1]
             out = {"fiscal_year": row["period"], "source2": "Yahoo"} | {
                 k: compare(val(row, k), val(o, k), cfg["agree"], cfg["large"]) for k in CHECK}
-            if financial and out["revenue"]["status"] == "large gap":
+            if (financial or pd.notna(o.get("revenue_line"))) and out["revenue"]["status"] == "large gap":
                 out["revenue"]["status"] = "definition"
             gaps = [k for k in CHECK if out[k]["status"] == "large gap"]
             out["left_out"] = (BALANCE if {"equity", "assets"} & set(gaps) else []) + [k for k in gaps if k not in BALANCE]

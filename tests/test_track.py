@@ -120,16 +120,17 @@ def snap() -> pd.DataFrame:
 def test_a_cohorts_baskets_and_broad_groups(monkeypatch):
     """Each rating's basket: the list's sector places (here the buys 2 technology and 1 finance), every name the list
     could be drawn from in equal amounts within its sector (the partnership can't be bought); the broad groups at the
-    same places: Buy's, each sector's top fifth by score; Sell's, the weakest tenth by its rule."""
-    picks = pd.DataFrame({"bucket": ["buy", "buy", "buy", "hold", "sell"], "ticker": ["C0", "C1", "C20", "C15", "C33"]})
+    same places: Buy's, each sector's top fifth by score; Hold's and Sell's, the ranking's 持有 and 卖出 bands (a day's
+    snapshot keeps no values: the score's part alone, stage 51)."""
+    picks = pd.DataFrame({"bucket": ["buy", "buy", "buy", "hold", "sell"], "ticker": ["C0", "C1", "C20", "C25", "C33"]})
     got = track.comparisons(picks, "us", snap())
     part = {g: x.set_index("code")["weight"] for g, x in got.groupby("group")}
     assert set(part) == {"basket", "buy_group", "hold_basket", "hold_group", "sell_basket", "sell_group"}
     assert part["basket"]["C0"] == pytest.approx(2 / 3 / 20) and part["basket"]["C20"] == pytest.approx(1 / 3 / 10)
     assert "C30" not in part["basket"] and part["basket"].sum() == pytest.approx(1)  # no utilities among the buys
     assert sorted(part["buy_group"].index) == ["C0", "C1", "C2", "C20", "C21", "C3"]  # a fifth of 20 and of 10
-    assert part["hold_basket"].index.str.startswith("C").all() and len(part["hold_basket"]) == 20  # Hold's one sector
-    assert part["hold_basket"]["C0"] == pytest.approx(1 / 20)
+    assert len(part["hold_basket"]) == 10 and part["hold_basket"]["C20"] == pytest.approx(1 / 10)  # Hold's one sector
+    assert set(part["hold_group"].index) == {f"C{i}" for i in range(21, 30)}  # its 持有 (12% to 47%), less the buy C20
     assert set(part["sell_group"].index) <= {"C30", "C31", "C32", "C33", "C34", "C35"}  # the weakest, at its places
     assert "buy_group" not in set(track.comparisons(picks, "us", snap(), broad=False)["group"])
     monkeypatch.setattr(track.buys, "group", lambda m, d: pd.Index(["C1", "C5", "C21", "C99"]) if d == "2026-12-07" else None)

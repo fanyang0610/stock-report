@@ -1,7 +1,7 @@
 """Research stage 11, part 3: the report's words (PLAN.md "The analysis in words"; AGENTS.md rule 2). Four DeepSeek
 calls in the shape of TradingAgents and FinRobot: (1) business, industry, moat and management, (2) the bull case and
 (3) the bear case, written separately from the same facts and in parallel, so the report isn't one-sided; then (4) the
-conclusion, investment points, risks, outlook, catalysts, what would change our view and the two explanations (against
+investment points, risks, outlook, catalysts, what would change our view and the two explanations (against
 the street, against the screening), given code's rating, target and drivers. The questions are the skills' (the
 investment-research masters' questions, investment-checklist's judgment gates, investment-team's roles, industry-research,
 management-deep-dive, earnings-review, income-investment, era-alpha, quality-screen's exemption C, news-pulse), ported
@@ -13,6 +13,7 @@ or the rating, so text injected into a filing or headline can't change a result.
 
 import json
 import logging
+import math
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -22,7 +23,7 @@ from dotenv import dotenv_values
 
 from stockreport import quotes
 from stockreport.config import CONFIG, ROOT
-from stockreport.research import CUR, compare, money, pct, price, times
+from stockreport.research import compare, money, pct, price, times
 from stockreport.research.compare import margin_parts
 
 log = logging.getLogger(__name__)
@@ -42,7 +43,7 @@ SOURCE_NAMES = {"年报": "年报", "业绩公告": "业绩公告", "公告": "�
 SHARED = """你是卖方研究员，为一份中文个股研究报告写文字部分。读者不是投资专家：用平实的中文、短句，先说结论，少用术语。
 你只能依据下面的材料：「事实表」（程序算好的数字，每个有键名）和「来源」（编号的年报节选、业绩公告、公告标题、新闻标题、研报标题或评级变动）。不用你自己的知识，不推断材料里没有的事；英文来源要译成中文表述。
 硬规则（违反的那一条会被程序删除）：
-1. 数字只能写成事实表的键名 {键名}，程序会填入带单位的数值（键名后面不要再写单位）。不要自己写数字、百分比、倍数或金额，也不要把事实表里的数值抄出来，也不要自造键名。唯一例外：来源里原样出现的数字可以照写，但这一条的 src 必须包含那条来源的编号。年份可以写。
+1. 数字只能写成事实表的键名 {键名}，程序会填入带单位的数值（键名后面不要再写单位）。不要自己写数字、百分比、倍数或金额，也不要把事实表里的数值抄出来，也不要自造键名。唯一例外：来源里的数字可以照写，连同单位（RMB144.5 billion 写 1445 亿元，不是 144.5 亿元），但这一条的 src 必须包含那条来源的编号。年份可以写。一个键只能表示它自己的那个数：公司说的订单、指引、投资额、售价是来源里的数字，不能用 {target}、{market_cap} 这样的键代替。
 2. 每一条的 src 列出它依据的来源编号；只依据事实表时 src 写 []，但这一条必须至少用一个 {键名}。
 3. 引用公司原话用「」括起，必须从 src 中某条来源逐字复制（至少 6 个字），不改写、不翻译、不拼接。
 4. 评级和目标价由程序给出，你不能改变；不写买入、卖出、增持、减持之类的建议词，需要时写 {rating}、{target}。
@@ -70,9 +71,9 @@ BEAR = """任务：空头观点。你只代表看空的一方（另一位研究�
 每条：title 短标题（不超过 14 个字），text 1-3 句，最后一句说明这条担忧落空需要看到什么。
 JSON：{"bear":[{"title":"","text":"","src":[]}]}"""
 
-THESIS = """任务：结论页和观点。程序已给出评级 {rating}；内在价值 {fair_value}（公司今后能付给股东的现金按公布的利率折现，不看股价；区间 {target_range}）；同一套规则下同组公司一半市值的估值低于现价的 {market_ratio}，本股是 {own_ratio}，评级读两者之比，即内在价值（对照大盘）{fair_relative}，比现价高出或低于 {fair_excess}；12 个月目标价 {target}（基准情形：明年的经营指标乘今天的倍数，现价 {price}），预期 12 个月回报 {expected_return}，12 个月回报的对照：{year_peers}的 {year_bar}，大盘的要求回报 {market_return}；倍数只作对照（{dispute}）；置信度{confidence}（{confidence_items}）。评级状态不是「按内在价值对照大盘」时（{rating_state}），结论要写明原因。
+THESIS = """任务：投资要点和观点。程序已给出评级 {rating}，是本股的预期一年回报（对照大盘）在同一市场成分股里的排名（{rating_why}；{rank_parts}）；内在价值 {fair_value}（公司今后能付给股东的现金按公布的利率折现，不看股价；区间 {target_range}）；同一套规则下同组公司一半市值的估值低于现价的 {market_ratio}，本股是 {own_ratio}，两者之比即内在价值（对照大盘）{fair_relative}，比现价高出或低于 {fair_excess}；12 个月目标价 {target}（基准情形：明年的经营指标乘今天的倍数，现价 {price}），按目标价算的 12 个月回报 {expected_return}（不计入评级），大盘的要求回报 {market_return}；倍数只作对照（{dispute}）；置信度{confidence}（{confidence_items}）。
 下面附有已核对的业务、多头、空头三部分，以及程序列出的「与市场一致目标价不同的原因」和「与每日筛选的异同」。你的观点要和程序的评级一致，同时公平呈现两方。
-- conclusion：一句话结论（不超过 50 个字），写出 {rating}；为什么是这个评级只能照用 {rating_why}（程序算好的原因），不要自己另找原因，比如不要把持有说成看法分歧，除非 {rating_why} 这样写。
+- 评级的原因程序已经写在页首（{rating_why}）：不要重复它，也不要自己另找评级的原因，比如不要把持有说成看法分歧，除非 {rating_why} 这样写。
 - points（3 条）：投资要点：你综合多空两方之后支持 {rating} 的理由，每条 title + 1-2 句；不要照抄多头或空头的条目。
 - risks（3 条）：评级的风险：可能让 {rating} 出错的事，每条 title + 1-2 句；不要照抄空头的条目。{rating} 为买入时多是下行风险，为卖出时多是上行风险，为持有时两边都要有，至少一条是股价可能下跌的风险。
 - outlook（2-3 条）：未来 1-3 年的展望；管理层的计划用「」引用原话。
@@ -81,7 +82,7 @@ THESIS = """任务：结论页和观点。程序已给出评级 {rating}；内�
 - vs_street：2-4 句，先写出差距（我们的目标价 {target} 对市场目标价 {street_target}，{ours_vs_street}），再解释为什么不同，只用列出的原因和它们的键名。
 - vs_screening：1-3 句，解释研究评级和每日筛选为什么一致或不同，只用列出的原因和键名；没有列出原因时说明两者一致。
 - moves：近 90 天有大涨大跌时 1-2 条，日期和涨幅写键名（news-pulse：价值事件、情绪波动、真因不明或混合），只用来源，找不到原因就写真因不明；没有异动时为空列表。
-JSON：{"conclusion":{"text":"","src":[]},"points":[{"title":"","text":"","src":[]}],"risks":[{"title":"","text":"","src":[]}],"outlook":[{"text":"","src":[]}],"catalysts":[{"text":"","src":[]}],"change_view":[{"text":"","src":[]}],"vs_street":{"text":"","src":[]},"vs_screening":{"text":"","src":[]},"moves":[{"text":"","src":[]}]}"""
+JSON：{"points":[{"title":"","text":"","src":[]}],"risks":[{"title":"","text":"","src":[]}],"outlook":[{"text":"","src":[]}],"catalysts":[{"text":"","src":[]}],"change_view":[{"text":"","src":[]}],"vs_street":{"text":"","src":[]},"vs_screening":{"text":"","src":[]},"moves":[{"text":"","src":[]}]}"""
 
 
 def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
@@ -121,12 +122,9 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "fair_excess": ("内在价值（对照大盘）比现价（评级依据，已写明高或低）", gap(v.get("fair_excess"))),
         "price": (f"现价（{compare.price_date(f)}）", price(v["price"], q)),
         "upside": ("目标价比现价（已写明高或低）", gap(ratio(v.get("target"), v["price"]))),
-        "expected_return": ("预期 12 个月回报（含股息）", pct(v.get("expected_return"), True)),
+        "expected_return": ("按目标价算的 12 个月回报（含股息，不计入评级）", pct(v.get("expected_return"), True)),
         "market_return": ("大盘的要求回报（12 个月，同一折现率）", pct(v.get("market_return"))),
-        "year_bar": ("12 个月基准情形回报的对照数字（含股息；一致预期偏乐观，和同类公司比抵消共同的部分）", compare.year_figure(v)),
-        "year_peers": ("这个对照数字是谁的（同行业公司或同组公司基准情形的中位水平，或大盘的要求回报）", compare.year_peers(v)),
-        "excess_return": ("预期 12 个月超额回报", pct(v.get("excess_return"), True)),
-        "band": ("现价相当于内在价值（对照大盘）的倍数和评级门槛（价值区间越宽，门槛越宽）", compare.threshold(v, lead=False) if v.get("uncertainty") else None),
+        "rank_parts": ("排名的依据：评分和内在价值差距各自的位置和按历史给的权重（程序算好）", compare.parts_line(v)),
         "bear": ("内在价值区间下沿", price(v.get("bear"), q)), "bull": ("内在价值区间上沿", price(v.get("bull"), q)),
         "street_target": ("市场一致目标价", price(st.get("target"), q)),
         "street_upside": ("市场目标价比现价（已写明高或低）", gap(st.get("upside"))),
@@ -147,10 +145,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "closest_value": ("按最接近公司的倍数，今天的价值（市场价格）", price(peer["value"], q) if peer else None),
         "regression_value": (f"账面数字相同的公司，市场 {reg.get('snapshot')} 给的价格（市场价格）", price(reg.get("value"), q)),
         "regression_range": ("同组公司的股价有一半落在这个范围（同一口径）", f"{price(reg['low'], q)} 至 {price(reg['high'], q)}" if reg.get("value") else None),
-        "implied_return": ("本股现价隐含的年回报（绝对估值）", pct(rev.get("implied_return"))),
-        "rating_state": ("评级状态", {"blocked": "未通过质量检查，不给买入", "resolved": "按内在价值对照大盘",
-                                         "alarm": "估值警报：差距过大，12 个月基准情形给不出同样的评级，所以持有",
-                                         "year": "12 个月基准情形的预期回报和同组公司相比方向相反，所以持有"}.get(v.get("state"))),
+        "implied_return": ("本股现价隐含的年回报（绝对估值）", compare.implied(rev) if v.get("main") in compare.ABSOLUTE else None),
         "g": ("永续增长率", pct(k.get("g"))),
         "needs_multiple": ("现价需要的第 10 年营收（今天的倍数）", f"{nd['multiple']:.1f} 倍" if nd else None),
         "needs_margin": ("达到这一营收时对应的长期营业利润率", pct(nd["margin"]) if nd else None),
@@ -159,7 +154,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "paths_range": ("这些路径中间一半结果的范围", f"{price(middle[0], q)} 至 {price(middle[1], q)}" if middle else None),
         "implied_wacc": ("现价隐含的资本成本", pct(rev.get("implied_wacc"))),
         "rating_why": ("评级的原因（程序算好，结论照用）", compare.rating_why(v)),
-        "implied_growth": ("现价隐含的未来 5 年营收年增长（单独一项，利润率照我们的假设；和现价隐含的利润率二选一）", pct(rev.get("implied_growth_5y"), True)),
+        "implied_growth": ("现价隐含的未来 5 年营收年增长（单独一项，利润率照我们的假设；和现价隐含的利润率二选一）", pct(None if rev.get("note") else rev.get("implied_growth_5y"), True)),
         "implied_margin": ("现价隐含的长期营业利润率（单独一项，增长照我们的假设；和现价隐含的营收增长二选一）", pct(rev.get("implied_margin"))),
         "implied_roe": ("现价隐含的长期 ROE", pct(rev.get("implied_roe"))),
         "implied_coe": ("现价隐含的股权成本", pct(rev.get("implied_cost_equity"))),
@@ -175,7 +170,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "target_margin": ("我们用的长期营业利润率（第 10 年及以后）", pct(compare.long_margin(d.get("path") or {}))),
         "margin_toward": ("长期利润率趋向的水平（一个数字）", margin_parts(d.get("path") or {})[0]),
         "margin_basis": ("长期利润率趋向这个水平的依据", margin_parts(d.get("path") or {})[1]),
-        "margin_gap": ("现在的利润率和趋向水平的差距及收窄方式（单独成句）", margin_parts(d.get("path") or {})[2]),
+        "margin_gap": ("预测期的利润率比趋向水平高低多少、怎么收窄（单独成句）", margin_parts(d.get("path") or {})[2]),
         "roe_term": ("我们假设的长期 ROE", pct(er.get("roe_term"))),
         "market_cap": ("市值", money(val["market_cap"], q)), "pe_ttm": ("市盈率（过去 12 个月）", times(val.get("pe_ttm"))),
         "pe_fwd": ("市盈率（未来 12 个月一致预期）", times(val.get("pe_fwd"))), "pb": ("市净率", times(val.get("pb"))),
@@ -204,8 +199,8 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "quality_screen": ("去劣筛选", {"pass": "通过", "exclude": "未通过"}.get((ck.get("quality_screen") or {}).get("result"))),
         "checklist_stars": ("好生意五项的星数（满分 5）", f"{ck['checklist']['stars']}" if (ck.get("checklist") or {}).get("stars") is not None else None),
         "dps_cagr_5y": ("近 5 年每股股息年均增长", pct(inc.get("dps_cagr_5y"), True)), "payout": ("派息率", pct(inc.get("payout"), digits=0)),
-        "div_raises": ("提高股息的年数", f"{inc['raises']}" if inc.get("raises") is not None else None),
-        "div_cuts": ("削减股息的年数", f"{inc['cuts']}" if inc.get("cuts") is not None else None),
+        "div_raises": (f"近 {len(inc.get('dps') or {})} 年里提高股息的次数", f"{inc['raises']}" if inc.get("raises") is not None else None),
+        "div_cuts": (f"近 {len(inc.get('dps') or {})} 年里削减股息的次数", f"{inc['cuts']}" if inc.get("cuts") is not None else None),
         "yield_avg_5y": ("近 5 年平均股息率", pct(inc.get("yield_avg_5y"))),
         "eps_growth_consensus": ("一致预期的每股收益年增长", pct(val.get("eps_growth_consensus"), True)),
         "top_segment": (f"收入最大的{what}", top["item"] if top and top.get("share") else None),
@@ -232,7 +227,34 @@ def fact_block(k: dict) -> str:
     return "\n".join(f"{{{key}}} {label}：{value}" for key, (label, value) in k.items())
 
 
+AMOUNTS = {"target": "目标|我们", "street_target": "目标|市场|一致", "price": "现价|股价|价格|收盘|当前", "market_cap": "市值",  # the keys that are an
+           "high_52w": "52|最高|高点", "low_52w": "52|最低|低点", "revenue_ttm": "营收|收入|销售", "ni_ttm": "利润|净利|盈利|赚",  # amount of
+           **dict.fromkeys(("fair_value", "fair_relative", "bear", "bull", "target_range", "paths_mean", "paths_range", "closest_value",  # money,
+                            "regression_value", "regression_range"), "价值|估值|区间|价格|沿|回归")}  # and the words that say which (stage 51)
+REASON = re.compile(r"(?:^|[。；;，,：:（(、]|因为|由于|依据|依据是|原因是|理由是|即)\s*$")  # before a key that is a whole sentence
+SCALE = {"万亿": 1e12, "萬億": 1e12, "trillion": 1e12, "亿": 1e8, "億": 1e8, "billion": 1e9, "bn": 1e9, "百万": 1e6, "百萬": 1e6,
+         "million": 1e6, "mn": 1e6, "万": 1e4, "萬": 1e4, "thousand": 1e3, "千": 1e3}
+UNIT = re.compile(r"\s*(" + "|".join(SCALE) + ")", re.I)
+
+
+def sourced(token: str, after: str, full: str) -> bool:
+    """A written figure is in the cited sources, with its unit: the same digits beside the same scale word (or none in the
+    source: a table's unit is in its head), or the same amount in another (RMB144.5 billion is 1445亿; stage 51: 理想汽车's
+    revenue read 144.5亿, a tenth of it)."""
+    scale = lambda x: SCALE[m.group(1).lower()] if (m := UNIT.match(x)) else None
+    said = scale(after)
+    for m in NUMBER.finditer(full):
+        there = scale(full[m.end():m.end() + 8])
+        if m.group(0) == token and (there is None or there == (said or 1)):
+            return True
+        if said and there and re.fullmatch(r"[\d.]+", token + m.group(0)) and max(token.count("."), m.group(0).count(".")) < 2 \
+                and math.isclose(float(token) * said, float(m.group(0)) * there, rel_tol=1e-9):
+            return True
+    return False
+
+
 TWICE = re.compile(r"(?<!涨)(上涨|下跌|下降|增长|增加|减少|涨|跌|增|降|高|低)\s*\{(\w+)\}")  # 涨跌 is a change, no direction
+SIDES = re.compile(r"((?<![比较对的])(?:现价|股价)(?:比[^，。；;！？]{0,12}?)?)?(高出?|低出?|的|是)\s*\{(\w+)\}")  # before a gap's key
 RISE = {"上涨", "增长", "增加", "涨", "增", "高"}  # a rise word before a + figure reads right (营收年增+12%)
 
 
@@ -247,6 +269,17 @@ def check(text: str, cites, k: dict, lines: list[dict], years: set) -> str | Non
         shown = (k.get(m.group(2)) or ("", ""))[1] or ""
         if shown[:1] in "+-" and not (m.group(1) in RISE and shown[:1] == "+"):
             return f"direction twice: {m.group(1)}{{{m.group(2)}}} is {shown}"
+    for m in SIDES.finditer(text):  # a gap says which side is higher itself (内在价值比现价低 72.5%): 现价高出 + 低 72.5%, 是现价的 + 高 69.9%
+        shown = (k.get(m.group(3)) or ("", ""))[1] or ""
+        if re.match("[高低] ", shown) and (m.group(1) or m.group(2)[0] != shown[0]):
+            return f"direction twice: {m.group(2)}{{{m.group(3)}}} is {shown}, {k[m.group(3)][0]}"
+    for part in re.split(r"[。；;！？]", text):  # a key standing in for another amount (Baker Hughes' order guidance "raised to
+        for m in KEY.finditer(part):  # {target}", a flat "sold at {high_52w} a square foot")
+            clause = re.split("[，,]", part[:m.start()])[-1] + re.split("[，,]", part[m.end():])[0]  # 目标价{price}，现价{target}
+            if m.group(1) in AMOUNTS and not re.search(AMOUNTS[m.group(1)], KEY.sub("", clause)):
+                return f"key for another figure: {{{m.group(1)}}} is {k[m.group(1)][0]}"
+            if m.group(1) in ("rating_why", "rank_parts", "margin_gap") and not REASON.search(part[:m.start()]):
+                return f"a sentence inside a sentence: {{{m.group(1)}}}"
     src = [lines[i - 1]["text"] for i in cites or [] if isinstance(i, int) and 1 <= i <= len(lines)]
     full = quotes.norm(" ".join(src)).replace(",", "")
     for q in quoted(text):  # verbatim in a source line (code adds the line to the item's sources)
@@ -257,14 +290,14 @@ def check(text: str, cites, k: dict, lines: list[dict], years: set) -> str | Non
     bare = DATE.sub(lambda m: " " if quotes.norm(m.group(0)) in years else m.group(0), bare)  # a date the material has
     if RATING_WORDS.search(bare.replace(k["rating"][1], "") if "rating" in k else bare):  # code's own rating may be named
         return "rating word"
-    spans = [(m.group(0), bare[m.end():m.end() + 3]) for m in NUMBER.finditer(bare)] + [(x, "") for x in CN_FIGURE.findall(bare)]
+    spans = [(m.group(0), bare[m.end():m.end() + 10]) for m in NUMBER.finditer(bare)] + [(x, "") for x in CN_FIGURE.findall(bare)]
     for n, after in spans:
         token = quotes.norm(n).replace(",", "")
         if re.fullmatch(r"(19|20)\d\d", token) and token in years:
             continue
         if re.match(r"\s*(年|个月)", after) and token in horizons(k):  # 近 5 年, 12 个月: the keys' own horizons
             continue
-        if not re.search(rf"(?<![\d.]){re.escape(token)}(?!\.?\d)", full):
+        if not (sourced(token, after, full) if token[0].isdigit() else token in full):
             return f"figure not in a cited source: {n}"
     if not src and not KEY.search(text) and not quoted(text):
         return "no source and no key"
@@ -329,9 +362,11 @@ def fill(text: str, k: dict) -> str:
         value = k[m.group(1)][1]
         tails = [value[-n:] for n in range(min(4, len(value)), 1, -1)] + ([value[-1]] if value[-1:] in "元倍%位家年次星个" else [])
         tail = next((t for t in tails if not re.search(r"\d", t) and text.startswith(t, m.end())), "")
-        heads = [value[:n] for n in range(min(4, len(value)), 1, -1)] + ([value[0]] if value[:1] in "高低" else [])
+        heads = [value[:n] for n in range(min(4, len(value)), 1, -1)] + ([value[0] + "出", value[0]] if value[:1] in "高低" else [value[0]] if value[:1] in "第约" else [])
         head = next((h for h in heads if not re.search(r"\d", h) and text[at:m.start()].endswith(h)), "")
-        out += text[at:m.start() - len(head)] + value
+        said = k[m.group(1)][0].split("（")[0]  # a figure used as a noun takes its name (若{fcf_yield}回升: 若自由现金流收益率（2.1%）回升)
+        noun = re.search(r"(?:若|如果|且|或|一旦|除非)\s*$", text[at:m.start()]) and re.match(r"[+-]?[\d.,]+(?:%|倍)$", value)
+        out += text[at:m.start() - len(head)] + (f"{said}（{value}）" if noun else value)
         at = m.end() + len(tail)
     return out + text[at:]
 
@@ -407,8 +442,8 @@ def verify(answer: dict, k: dict, lines: list[dict], years: set, log_to: list) -
     return out
 
 
-REPAIR = """下面这些条目被程序删除了，原因附后（figure：写了来源里没有的数字，改用键名，或在 src 里引用含这个数字的来源；no source and no key：
-没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标；repeats an earlier item：和同一部分前面的一条说的是同一件事，换一个不同的理由或删掉；direction twice：键的数值已带正负号，前面又写了涨、跌、高或低，去掉这个方向词，或改写成「变化」「同比」）。
+REPAIR = """下面这些条目被程序删除了，原因附后（figure：写了来源里没有的数字或单位不对，改用键名，或在 src 里引用含这个数字的来源；key for another figure：用一个键代替了别的数字，改写来源里的那个数字，或不写数字；a sentence inside a sentence：这个键是一整句话，单独成句；no source and no key：
+没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标；repeats an earlier item：和同一部分前面的一条说的是同一件事，换一个不同的理由或删掉；direction twice：键的数值已带正负号，前面又写了涨、跌、高或低，去掉这个方向词，或改写成「变化」「同比」；已写明高或低的键只能接在「A 比 B」后面，A、B 按键的说明，例如「内在价值（对照大盘）比现价{{fair_excess}}」，不能写「现价高出」「是现价的」）。
 按同样的规则重写这些条目（站不住的内容可以删掉），只输出这些字段，JSON 结构不变。
 被删除的条目：
 {items}"""
@@ -480,7 +515,7 @@ class Client:
 
 
 def write(f: dict, v: dict, lines: list[dict], extra: dict, street: list[str], screen: dict, model: str | None = None) -> dict:
-    """The four calls, checked: {business, industry, moat, management, model, bull, bear, conclusion, points, risks,
+    """The four calls, checked: {business, industry, moat, management, model, bull, bear, points, risks,
     outlook, catalysts, change_view, vs_street, vs_screening, moves, dropped, usage}; status 'unavailable' when
     DeepSeek can't be reached (the report then goes out with its numbers and these sections marked 暂不可用)."""
     k = keys(f, v, extra)

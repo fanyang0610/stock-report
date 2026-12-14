@@ -40,7 +40,7 @@ def distress(f: dict, k: dict) -> float:
     """The value per share if the company fails: DISTRESS of its book operating assets, its cash and stakes added and
     the claims ahead of common holders taken off, at least 0."""
     proceeds = DISTRESS * max(value.capital_now(f, k), 0.0)
-    return max(dcf.equity_value(proceeds, k["debt"], k["minority"], k["cash"], k["nonop"], pref=k["pref"]), 0.0) / k["shares"] / k["fx"]
+    return max(dcf.equity_value(proceeds, k["debt"], k["cash"], k["nonop"], pref=k["pref"], outside=k["outside"]), 0.0) / k["shares"] / k["fx"]
 
 
 def outcomes(f: dict, k: dict, p: dict, ronic: list[float], g: float, cost_shift: float) -> tuple[np.ndarray, np.ndarray]:
