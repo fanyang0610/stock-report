@@ -189,12 +189,13 @@
 <tr><td>经营现金流 / 净利润</td>{% for h in f.history[-8:] %}<td class="num">{{ F.pct(h.ocf_to_profit, False, 0) }}</td>{% endfor %}</tr>
 <tr><td>自由现金流</td>{% for h in f.history[-8:] %}<td class="num">{{ F.money(h.fcf) }}</td>{% endfor %}</tr>
 <tr><td>净负债</td>{% for h in f.history[-8:] %}<td class="num">{{ F.money(h.net_debt) }}</td>{% endfor %}</tr>{% endif %}
-{% if f.kind == 'bank' %}<tr><td>净息差</td>{% for h in f.history[-8:] %}<td class="num">{{ F.pct(h.nim, False, 2) if h.nim is number else '-' }}</td>{% endfor %}</tr>
-<tr><td>不良率</td>{% for h in f.history[-8:] %}<td class="num">{{ F.pct(h.npl, False, 2) if h.npl is number else '-' }}</td>{% endfor %}</tr>
-<tr><td>拨备覆盖率</td>{% for h in f.history[-8:] %}<td class="num">{{ F.pct(h.provision_cover, False, 0) if h.provision_cover is number else '-' }}</td>{% endfor %}</tr>
-<tr><td>资本充足率</td>{% for h in f.history[-8:] %}<td class="num">{{ F.pct(h.car) if h.car is number else '-' }}</td>{% endfor %}</tr>{% endif %}
+{# the main indicators come in percent (cn.EXTRA) #}{% if f.kind == 'bank' and f.market == 'cn' %}<tr><td>净息差</td>{% for h in f.history[-8:] %}<td class="num">{{ F.pct(h.nim / 100, False, 2) if h.nim is number else '-' }}</td>{% endfor %}</tr>
+<tr><td>不良率</td>{% for h in f.history[-8:] %}<td class="num">{{ F.pct(h.npl / 100, False, 2) if h.npl is number else '-' }}</td>{% endfor %}</tr>
+<tr><td>拨备覆盖率</td>{% for h in f.history[-8:] %}<td class="num">{{ F.pct(h.provision_cover / 100, False, 0) if h.provision_cover is number else '-' }}</td>{% endfor %}</tr>
+<tr><td>资本充足率</td>{% for h in f.history[-8:] %}<td class="num">{{ F.pct(h.car / 100) if h.car is number else '-' }}</td>{% endfor %}</tr>{% endif %}
 <tr><td>每股股息</td>{% for h in f.history[-8:] %}<td class="num">{{ '%.2f' | format(h.dps) if h.dps else '-' }}</td>{% endfor %}</tr>
 </table>
+{% if not fin and f.market == 'us' %}<p class="small muted">营业利润率和投入资本回报率未扣资产减值和收购来的无形资产的摊销，重组费用按 10 年平均摊到每年。</p>{% endif %}
 {% set ck = f.checks %}
 <div class="cols">
 <div><h3>会计质量</h3>
@@ -341,7 +342,7 @@
 </table>
 <h3>与每日筛选：{% if r.screen.agreement %}<span class="agree agree-{{ r.screen.agreement }}">{{ r.screen.agreement }}</span>{% else %}无法比较{% endif %}</h3>
 {% set sc = f.screening %}
-{% if sc.in_universe %}<p>每日筛选：{% if sc.rating %}今日名单上的<b>{{ sc.rating }}</b>{% else %}不在今日名单上，评分排第 {{ sc.score_rank }} 名（共 {{ sc.universe }} 只），属于<b>{{ sc.fifth }}</b>{% endif %}；三项评级（A 最好，E 最差）：价值 {{ sc.g_value }}、质量 {{ sc.g_quality }}、动量 {{ sc.g_momentum }}。{% if sc.why %}强项：{{ sc.why }}。{% endif %}{% if sc.weak %}弱项：{{ sc.weak }}。{% endif %}</p>
+{% if sc.in_universe %}<p>每日筛选：{% if sc.rating %}今日名单上的<b>{{ sc.rating }}</b>{% elif r.screen.ranked %}不在今日名单上，同一个排名里的评级是<b>{{ r.screen.ranked }}</b>；评分排第 {{ sc.score_rank }} 名（共 {{ sc.universe }} 只）{% else %}不在今日名单上，评分排第 {{ sc.score_rank }} 名（共 {{ sc.universe }} 只），属于<b>{{ sc.fifth }}</b>{% endif %}；三项评级（A 最好，E 最差）：价值 {{ sc.g_value }}、质量 {{ sc.g_quality }}、动量 {{ sc.g_momentum }}。{% if sc.why %}强项：{{ sc.why }}。{% endif %}{% if sc.weak %}弱项：{{ sc.weak }}。{% endif %}</p>
 {% else %}<p>该股不在每日筛选的范围内：{{ sc.reason }}。</p>{% endif %}
 {% if r.ok and w.vs_screening %}<p>{{ w.vs_screening.text }}{{ src(w.vs_screening) }}</p>{% endif %}
 {% if w.drivers_screen %}<ul class="small">{% for x in w.drivers_screen %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
@@ -352,7 +353,7 @@
 <section class="back">
 <h2>方法、来源和局限</h2>
 <p><b>评级和目标价的含义</b>：<b>评级</b>是本股的预期一年回报（对照大盘）在同一市场成分股里的名次：前 53% 评买入，后 12% 评卖出，中间评持有，和摩根大通公布的评级分布一样（它的评级也是对照所覆盖股票的平均回报）；不在成分股里的公司和成分股的名次线比。预期一年回报由两部分相加，权重是每部分在本市场历史上一年里实际兑现的幅度：每日筛选的评分（价值、质量、动量）在成分股里的位置；内在价值（对照大盘）和现价的差距在成分股里的位置，只计评分之外多出的部分。差距只按位置计，再大也只算到一端：一年里价格只向估值靠近一小部分，差距特别大时更可能是模型的假设错了。质量检查、自由现金流、价值区间的宽窄、定期报告逾期都列作证据，不单独改变评级。<b>内在价值</b>是长期的价值：同一套规则给本股和每只成分股估值（经营公司用现金流折现；银行、保险、券商用超额收益模型；收息股用股息折现），对照大盘 = 除以同组成分股价值和价格之比的中间水平，这样规则对所有公司共同的偏差不会把整个市场变成买入或卖出；绝对估值同时列出。折现率只用公布的数字（无风险利率、Damodaran 的股权风险溢价和国别风险），不从股价倒推。价值区间是每次只变动一项假设（分析师预测的高低、增长、利润率、护城河）得到的悲观和乐观。<b>12 个月目标价</b>是有条件的基准情形：倍数保持今天的水平，盈利（银行、保险是净资产，亏损公司是营收）按一致预期走一年；它还没有可检验的历史，不计入评级。卖方的 12 个月目标价到期时只有约四成达到（Bradshaw、Brown 和 Huang，2013）：评级是有结构的判断，不是承诺。</p>
-<p><b>估值</b>：公司类型（{{ r.type_name }}：{{ v.type_reason }}）决定用哪些方法。现金流折现按 Damodaran 的 10 年 FCFF 结构：营收先用一致预期，之后到第 5 年用同等规模公司最近 5 年营收增长的中位数，加上高出部分按本市场历史能延续的比例（营收增长有部分延续、利润增长没有：Chan、Karceski 和 Lakonishok，2003），再逐年降到第 10 年的永续增长率；利润率移向长期目标（成熟公司和至少 5 年、年年盈利的快速成长公司用自身近 8 年中位数，差距按本市场历史上同样大小、持续同样久的差距收窄的速度收窄；其余公司 5 年内移到业务最接近的 10 家盈利公司的中位数）；股权成本是无风险利率（国债收益率减去发债国的违约利差）加 Damodaran 每月公布的股权风险溢价和国别风险，所有公司的贝塔都按 1（研究发现行业贝塔几乎不能预测个股贝塔，高贝塔股票过去也没有更高的回报：Levi 和 Welch，2017）；债务按利息保障倍数对应的评级计成本，不高于股权成本，没有公布利息的按 BBB 级；在美国上市的中国公司和港股大盘对照；快速成长和亏损公司的现金流折现是同类公司（同市场、同规模档、近 3 年增长相近）真实走过的 10 年营收路径上现金流折现的平均，长期利润率取其来源的 25%、50%、75% 分位各三分之一，中途失败的公司按变卖价值计；悲观和乐观是这些结果的 25% 和 75% 分位（Damodaran，2009；Mauboussin 和 Callahan，2016）。退市、VIE 失效这类离散风险不放进折现率，单列为尾部情景。自身历史倍数法用近 5 年（周期股 10 年）的中位数乘以过去 12 个月的利润或今天的净资产（和它的误差测量口径一致），再按要求回报减股息滚动到一年后。最接近公司的倍数取给本股定价的市场里，业务、增速、利润率和营收规模最接近的 10 家公司的中位数，公司和同行用同一口径：都有预测时用未来 12 个月，否则用过去 12 个月（预测盈利的倍数最能解释股价，同行业比全市场更准：Liu、Nissim 和 Thomas，2002；增速最接近的 10 家和整个行业一样准：Cooper 和 Lambertides，2023）；得到的是今天的市场价格，再按要求回报减股息滚动到一年后。按账面数字的回归参考 Bartram 和 Grinblatt（2018），有四处改动，只用于误差测过、没有明显偏差也不太宽的公司组。所有数字由程序从免费数据算出；文字由 DeepSeek 依据事实表和编号来源写成，数字由程序按键名填入，无法核对的数字、引文和建议词会被删除（本报告删除 {{ w.dropped | length if w.dropped else 0 }} 条）。</p>
+<p><b>估值</b>：公司类型（{{ r.type_name }}：{{ v.type_reason }}）决定用哪些方法。现金流折现按 Damodaran 的 10 年 FCFF 结构：营收先用一致预期，之后到第 5 年用同等规模公司最近 5 年营收增长的中位数，加上高出部分按本市场历史能延续的比例（营收增长有部分延续、利润增长没有：Chan、Karceski 和 Lakonishok，2003），再逐年降到第 10 年的永续增长率；利润率移向长期目标（成熟公司和至少 5 年、年年盈利的快速成长公司用自身近 8 年中位数，差距按本市场历史上同样大小、持续同样久的差距收窄的速度收窄；其余公司 5 年内移到业务最接近的 10 家盈利公司的中位数）；股权成本是无风险利率（国债收益率减去发债国的违约利差）加 Damodaran 每月公布的股权风险溢价和国别风险，所有公司的贝塔都按 1（研究发现行业贝塔几乎不能预测个股贝塔，高贝塔股票过去也没有更高的回报：Levi 和 Welch，2017）；债务按利息保障倍数对应的评级计成本，不高于股权成本，没有公布利息的按 BBB 级，债务占比按我们算出的股权价值而不是股价（否则股价越低，折现率越低、估值越高：Damodaran）；在美国上市的中国公司和港股大盘对照；快速成长和亏损公司的现金流折现是同类公司（同市场、同规模档、近 3 年增长相近）真实走过的 10 年营收路径上现金流折现的平均，长期利润率取其来源的 25%、50%、75% 分位各三分之一，中途失败的公司按变卖价值计；悲观和乐观是这些结果的 25% 和 75% 分位（Damodaran，2009；Mauboussin 和 Callahan，2016）。退市、VIE 失效这类离散风险不放进折现率，单列为尾部情景。自身历史倍数法用近 5 年（周期股 10 年）的中位数乘以过去 12 个月的利润或今天的净资产（和它的误差测量口径一致），再按要求回报减股息滚动到一年后。最接近公司的倍数取给本股定价的市场里，业务、增速、利润率和营收规模最接近的 10 家公司的中位数，公司和同行用同一口径：都有预测时用未来 12 个月，否则用过去 12 个月（预测盈利的倍数最能解释股价，同行业比全市场更准：Liu、Nissim 和 Thomas，2002；增速最接近的 10 家和整个行业一样准：Cooper 和 Lambertides，2023）；得到的是今天的市场价格，再按要求回报减股息滚动到一年后。按账面数字的回归参考 Bartram 和 Grinblatt（2018），有四处改动，只用于误差测过、没有明显偏差也不太宽的公司组。所有数字由程序从免费数据算出；文字由 DeepSeek 依据事实表和编号来源写成，数字由程序按键名填入，无法核对的数字、引文和建议词会被删除（本报告删除 {{ w.dropped | length if w.dropped else 0 }} 条）。</p>
 <p>{{ r.reliability | safe }}</p>
 <p>{{ r.record }}</p>
 <p><b>局限</b>：预测期依赖卖方一致预期（没有更好的免费预测；之后增速逐年降到长期增速）；本报告加上的是纪律：各部分按历史上实际兑现的幅度计入、同一套规则下和全部成分股对照、同一个排名、空头观点、会计检查和反向现金流折现。免费数据无法估算保险的内含价值、集团的分部价值、药物管线或物业净资产，报告直接说明而不硬算；尚无收入的生物科技公司不评级。基准率只含今天仍上市的公司。</p>

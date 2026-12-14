@@ -70,47 +70,37 @@ def margin_words(path: dict) -> str | None:
     return f"{source}；{gap}" if gap else source
 
 
-def screening(facts: dict, val: dict, market_pe: float | None, findings: list[dict] | None = None) -> dict:
-    """{view, agreement, drivers, keys}: the screening's view, the agreement and the drivers of a difference (findings:
-    the report's own review's, which the screening's numbers can't see)."""
-    sc, rating, kind = facts["screening"], val["rating"], val.get("type")
-    view = sc.get("rating") or (sc.get("fifth") if sc.get("in_universe") else None)
+def screening(facts: dict, val: dict, market_pe: float | None, findings: list[dict] | None = None, ranked: str | None = None) -> dict:
+    """{view, ranked, agreement, drivers, keys}: the screening's view, the agreement and the drivers of a difference
+    (findings: the report's own review's, which the screening's numbers can't see). One ranking rates every member for the
+    lists and for a report (stage 51), so its view is the rating on the newest lists, else the members' table's (`ranked`),
+    and a difference is one of date: the lists' ratings stand for the month. A member the table couldn't rate has the
+    score's fifth only."""
+    sc, rating = facts["screening"], val["rating"]
+    ranked = ranked if ranked in VIEW else None
+    view = sc.get("rating") or ranked or (sc.get("fifth") if sc.get("in_universe") else None)
     r, s = VIEW.get(rating) if rating in ("买入", "持有", "卖出") else None, VIEW.get(view)
     agreement = None if r is None or s is None else ("一致", "部分一致", "相反")[abs(r - s)]
     peers = (facts.get("peers") or {}).get("median") or {}
     keys = {"scr_view": ("筛选的看法", view or "不在筛选范围"), "scr_value": ("筛选价值评级", sc.get("g_value") or "-"),
             "scr_quality": ("筛选质量评级", sc.get("g_quality") or "-"),
             "scr_momentum": ("筛选动量评级", sc.get("g_momentum") or "-"),
-            "scr_rank": ("筛选排名", f"第 {sc['score_rank']} 名（共 {sc['universe']} 只）" if sc.get("score_rank") else "-"),
+            "scr_rank": ("筛选评分排名", f"第 {sc['score_rank']} 名（共 {sc['universe']} 只）" if sc.get("score_rank") else "-"),
             "ind_pe": ("同行市盈率中位数", times(peers.get("pe"))), "mkt_pe": ("全市场市盈率中位数", times(market_pe))}
     drivers = []
-    if agreement and agreement != "一致":  # a gap of a rating or more (entry 49 (h)): what each side reads first
-        d, g = r - s, {k: sc.get(f"g_{k}") or "" for k in ("value", "quality", "momentum")}  # the screening's three
-        drivers.append("两边读的不同：筛选按同一市场里价值、质量、动量三项各占三分之一排名（{scr_value}、{scr_quality}、{scr_momentum}），"
-                       "研究只读内在价值对照大盘高出（低于）现价的幅度 {fair_excess}，看的是公司今后的现金，不看动量"
-                       + ("；研究自己的倍数也和内在价值不一致，分歧在" + val["dispute"]["words"] if val.get("dispute") else ""))
-        if d < 0 and g["momentum"] in "AB" and g["momentum"] or d > 0 and g["momentum"] in ("D", "E"):
-            drivers.append("动量：筛选的三项里动量（股价或业绩超预期、利润和营收增长、分析师上调）占三分之一，该股动量评级 {scr_momentum}；"
-                           "研究的估值不看动量")
-        expensive_sector = peers.get("pe") and market_pe and peers["pe"] > 1.2 * market_pe
-        cheap_sector = peers.get("pe") and market_pe and peers["pe"] < 0.8 * market_pe
-        if d < 0 and g["value"] in ("A", "B") or d > 0 and g["value"] in ("D", "E") or expensive_sector or cheap_sector:
-            drivers.append("比较对象：筛选在同行业内排名（该股价值评级 {scr_value}），研究对比全市场和自身的现金流；"
-                           "同行市盈率中位数 {ind_pe}，全市场 {mkt_pe}")
-        if d < 0 and g["quality"] == "A":
-            drivers.append("质量：筛选看重这一项（质量评级 {scr_quality}，含 5 年利润增长），研究看现价是否已经反映（内在价值对照大盘 {fair_excess}）")
-        if d > 0 and g["quality"] in ("D", "E"):
-            drivers.append("质量：筛选里这一项偏弱（质量评级 {scr_quality}），研究看现价相对价值（内在价值对照大盘 {fair_excess}）")
+    if agreement and agreement != "一致":
+        if sc.get("rating") or ranked:
+            drivers.append("两边用同一个排名（评分和内在价值对照大盘的差距，按各自在历史里的作用加权），不同在日期：名单的评级每月定一次、"
+                           "当月不变，本报告按今天的价格、一致预期和财报重新排")
+        else:
+            drivers.append("两边读的不同：这只股票在每日筛选里只有评分（价值 {scr_value}、质量 {scr_quality}、动量 {scr_momentum}，各占三分之一），"
+                           "本报告的排名还计入内在价值对照大盘高出（低于）现价的幅度 {fair_excess}")
         if findings:
             drivers.append("公告和新闻：本报告的审核读到" + "、".join(dict.fromkeys(x["words"] for x in findings[:3])) +
                            "，这是筛选的数字看不到的")
-        if kind == "fast_grower":
-            drivers.append("快速成长：筛选看当前和明年的数字，研究看十年现金流，增长能持续多久决定价值")
-        if kind == "cyclical":
-            drivers.append("周期：研究用正常化利润（自身 10 年平均资本回报率乘现有资本，一致预期年份高出的部分另计），筛选用当前利润，周期高点时两者差得最远")
-        if not drivers:
-            drivers.append("估值：研究的内在价值对照大盘 {fair_excess}，筛选的价值项只占三分之一（价值评级 {scr_value}）")
-    return {"view": view, "agreement": agreement, "drivers": drivers, "keys": keys, "case": sc.get("case_line"),
+    elif s is not None and val.get("reason"):  # not rated: its reason, without the quote it ends with (stage 53)
+        drivers.append(f"本报告{rating}，原因是{val['reason'].split(': ')[0]}；排名本身没有变，这个原因在，就不给评级")
+    return {"view": view, "ranked": ranked, "agreement": agreement, "drivers": drivers, "keys": keys, "case": sc.get("case_line"),
             "reason": None if sc.get("in_universe") else sc.get("reason")}
 
 
@@ -191,7 +181,7 @@ def forecast(facts: dict, val: dict) -> dict:
     d = m.get("dcf") or m.get("dcf_normal")
     if d:
         yr = d["years"]
-        rows += [("营业收入", yr["revenue"][:3], "money"), ("营业利润（EBIT）", yr["ebit"][:3], "money"),
+        rows += [("营业收入", yr["revenue"][:3], "money"), ("营业利润（收购来的无形资产摊销前）" if k.get("bought") else "营业利润（EBIT）", yr["ebit"][:3], "money"),
                  ("税后经营利润", yr["nopat"][:3], "money"), ("公司自由现金流", yr["fcff"][:3], "money")]
         if len(eps) == 2 and yr["nopat"][1] > 0:
             eps = eps[:2] + [eps[1] * yr["nopat"][2] / yr["nopat"][1]]
@@ -209,29 +199,34 @@ def forecast(facts: dict, val: dict) -> dict:
         rows.append((f"每股收益（第 1-{n} 年为一致预期）" if n > 1 else "每股收益（第 1 年为一致预期）" if n else "每股收益", eps[:3], "per"))
     dd = m.get("ddm")
     if dd:
-        rows.append(("每股股息", dd["dividends"][:3], "per"))
+        rows.append(("每股股息（估值用：盈利 × 5 年平均派息率）", dd["dividends"][:3], "per"))
     c, fr = facts["consensus"], cons.get("freshness") or {}  # the analysts behind the EPS, the revenue the value read
     fy = [{"year": yy, "eps": c["eps"][yy], "revenue": (cons.get("revenue_years") or {}).get(yy)} for yy in sorted(c["eps"])]
     return {"columns": cols, "rows": rows, "currency": k.get("currency"), "unit": CUR.get(k.get("currency"), ""),
             "consensus": fy, "consensus_currency": c.get("currency"), "source": c.get("source"),
             "analysts": fr["fresh"] if fr.get("status") in ("fresh", "few") else c.get("analysts"),
-            "margin_source": margin_words((d or {}).get("path", {})), "notes": forecast_notes(cons) + cash_notes(d)}
+            "margin_source": margin_words((d or {}).get("path", {})), "notes": forecast_notes(cons) + cash_notes(d, bool(k.get("bought")))}
 
 
-def cash_notes(d: dict | None) -> list[str]:
+def cash_notes(d: dict | None, bought: bool = False) -> list[str]:
     """From profit to cash (stage 47 (d)): how capacity and the pipeline enter the forecast, and how far a slowdown
-    releases capital (value.released)."""
+    releases capital (value.released, dcf.fcff)."""
     if not d:
         return []
     x = (d.get("path") or {}).get("released")
-    rule = (f"营收放缓时投入按公司自己过去 5 年的记录才减少：再投资占营收的比例从近 5 年的中位数 {pct(x['start'])} 起，每年最多降 {pct(x['drop'])}"
-            f"（{'它在增速放缓的年份里降得最多的一年' if x['slowdowns'] else '过去 5 年没有放缓的年份，取它降得最多的一年'}）") if x else \
-        "公司的投入资本记录不足 5 年，再投资只按销售/资本比"
+    rule = (f"每年的再投资取两个估计的平均：一是营收增长所需（下一年营收的增加 ÷ 销售/资本比 {d['sales_to_capital']:.2f}），二是公司自己的投入习惯"
+            f"（近 5 年每年新增投入占营收的中位数 {pct(x['start'])}，按历史上公司增长放缓后的比例逐年减少，第 5 年 {pct(x['record'][4])}，"
+            f"第 10 年 {pct(x['record'][9])}）") if x else \
+        f"再投资 = 下一年营收的增加 ÷ 销售/资本比（{d['sales_to_capital']:.2f}）"
     how = ("费率受监管的公司，新投入按监管允许的回报、即资本成本计算销售/资本比" if str(d.get("s2c_source", "")).startswith("regulated")
            else "厂房和设备、营运资本和收购来的资产计入投入资本，收购商誉不计入（预测的增长来自现有业务，不含未宣布的收购）")
-    return [f"从利润到现金：{how}，再投资 = 下一年营收的增加 ÷ 销售/资本比（{d['sales_to_capital']:.2f}）；{rule}。"
+    return [f"从利润到现金：{how}；{rule}。"
             "研发、一次买下的在研项目（买下时即费用化）和股权激励都已在营业利润里扣除（按财报口径，一致预期按最近 12 个月的口径差还原），"
-            "所以不重复计算，也不再扣一次股权激励的摊薄。"]
+            "所以不重复计算，也不再扣一次股权激励的摊薄。" + (BEFORE if bought else "")]
+
+
+BEFORE = ("营业利润未扣收购其他公司时买来的无形资产（药品权利、客户名单等）的摊销：它是当年买公司付的钱，不是每年的经营开支。"
+          "公司每年自己花钱买的软件、许可等仍算成本。")
 
 
 def needs(x: dict, main: str, shares: dict) -> str:
@@ -376,6 +371,11 @@ def assumes_line(v: dict) -> str | None:
     share = ((v.get("base_rates") or {}).get("share_at_least") or {}).get("implied")
     if main in ("dcf", "dcf_normal"):
         back = f"现价对应的年回报 {implied(rv)}，要求回报 {pct(k['cost_equity'])}"
+        path = ((v.get("methods") or {}).get(main) or {}).get("path") or {}
+        if path.get("normal"):  # a cyclical: the margin of its normal year (rating.reverse)
+            m, ours = rv.get("implied_margin"), pct(path["target_margin"])
+            return (f"现价假设：正常年份的营业利润率 {pct(m)}（我们用自身 10 年平均的 {ours}），其余假设不变；换个角度，{back}" if m is not None
+                    else f"现价假设：{back}（我们按自身 10 年平均的营业利润率 {ours} 算正常年份）")
         if rv.get("note"):  # growth doesn't raise its value: what growth the price assumes would mislead
             return f"现价假设：{back}（" + ("费率受监管，新投入只赚资本成本，增长快慢不改变价值" if rv["note"].startswith("a regulated")
                                        else "它的新投入赚不回资本成本，增长越快价值越低") + "，分歧在回报率）"

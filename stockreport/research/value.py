@@ -60,9 +60,10 @@ LARGE_USD = 5e9  # Damodaran's cut between his large-firm and smaller-firm ratin
 FAST, FULL = 0.20, 0.25  # Lynch's fast growers grow 20-25% a year ("One Up on Wall Street", 1989)
 MOAT_YEARS = 5  # the plan's minimum for a company's own history (as for its margin)
 STAGE2 = 15  # Morningstar's longest stage II (excess returns fading to the cost of capital): 10-15 years for a wide moat
-CONVERGENCE = 5  # the simple Ginzu's default year of margin convergence
+CONVERGENCE = dcf.MOVED
 CYCLICAL_SECTORS = {"Materials", "Energy"}  # with these industries: the plan's materials, energy, chemicals, shipping, memory
-CYCLICAL_INDUSTRIES = {"Semiconductor", "Semiconductor Equip", "Shipbuilding & Marine", "Transportation"}
+PIPELINES = "Oil/Gas Distribution"  # Damodaran's industry for them: the interstate ones' rates are FERC's, by cost of service
+CYCLICAL_INDUSTRIES = {"Semiconductor", "Semiconductor Equip", "Shipbuilding & Marine", "Transportation", PIPELINES}
 DDM_LOW = 0.8  # dividends under 80% of FCFE over 5 years: the FCFE model, the DCF standing in (Damodaran; judge.main_order)
 PRE_REVENUE = re.compile(r"-[A-Z]*[UB][A-Z]*$")  # HKEX "-B" (chapter 18A biotech), STAR "-U" where a name keeps it (CNINFO drops it)
 OPERATING = ["dcf", "pe_own", "pe_peers", "evs_peers"]  # one playbook (stage 38): the three names describe the company on
@@ -176,8 +177,9 @@ def inputs(f: dict) -> dict:
     coe = rf + erp
     ind, tax_m = industry(dam, kind), 0.0 if kind == "reit" else MARGINAL_TAX.get(country, 0.25)
     mcap, debt = v["market_cap_report"], 0.0 if fin else (b["debt"] or 0.0)
-    ebit = sheet.ebit(market, t)
-    down = forecasts.written_down(f)
+    cash, nonop = (0.0, 0.0) if fin or b.get("float_in_business") else sheet.backing(b, b["cash"] or 0.0, b.get("nonop") or 0.0)
+    ebit, bought = sheet.ebit(market, t), t.get("bought") or 0.0
+    down = forecasts.one_time(f) + bought  # what the trailing year's profit bears for companies already bought
     cover = (ebit + down) / t["interest"] if ebit is not None and (t["interest"] or 0) > 0 else None
     fx = yahoo.load_fx()
     table = "financial" if fin else "large" if convert(fx, mcap, cur, "USD") >= LARGE_USD else "smaller"
@@ -187,9 +189,12 @@ def inputs(f: dict) -> dict:
         rating, spread = TYPICAL, next(x["spread"] for x in rows if x["rating"] == TYPICAL)
     outside = 0.0 if fin else minorities(f, coe)
     record = 0.0 if kind == "reit" else f["summary"].get("tax_record") or 0.0
-    # the profit's tax alone: `ni` is the parent's part of the profit, the other owners' added back (value.minorities)
-    tax_eff = (min(max((t["pretax"] - t["ni"] / (1 - outside) + down * tax_m) / (t["pretax"] + down), 0.0), max(0.5, record))
-               if t["pretax"] and t["pretax"] + down > 0 and t["ni"] is not None else 0.0)
+    paid = t.get("tax")  # the tax line; without one (Yahoo's trailing year), what the profit lacks, the other owners' part
+    if paid is None and t["pretax"] and t["ni"] is not None:  # of it added back (value.minorities). Until stage 53 always
+        paid = t["pretax"] - t["ni"] / (1 - outside)  # that: a business sold in the year, whose gain is in the net profit
+    # alone, read as no tax (Fidelity National's Worldpay, Martin Marietta's cement)
+    tax_eff = min(max((paid + down * tax_m) / (t["pretax"] + down), 0.0), max(0.5, record)) \
+        if t["pretax"] and t["pretax"] + down > 0 and paid is not None else 0.0
     if kind == "reit":  # its profit carries property revaluations: no interest cover, rating or debt cost from it
         rating, spread = None, None
     cost_debt = None if spread is None else min(rf + c["default_spread"] + spread, coe)
@@ -206,11 +211,12 @@ def inputs(f: dict) -> dict:
             "wacc": wacc, "stable_cost": coe, "stable_wacc": wacc,  # one cost in every year, as a beta of 1 gives
             "g": stable_growth(cur, rf), "market_return": rf + premium["erp"] + home["crp"],
             "ind_margin": ind.get("op_margin"), "ind_sales_to_capital": ind.get("sales_to_capital"),
-            "debt": debt, "cash": 0.0 if fin or b.get("float_in_business") else (b["cash"] or 0.0), "minority": b["minority"] or 0.0,
+            "debt": debt, "cash": cash, "minority": b["minority"] or 0.0,
             "outside": outside,
             "pref": 0.0 if fin else b.get("pref") or 0.0,  # ahead of common holders (facts: the statements' pref line)
-            "nonop": 0.0 if fin or b.get("float_in_business") else (b.get("nonop") or 0.0),  # a float's in the business
-            "shares": v["shares"], "fx": v["fx_quote_to_report"], "ebit": ebit}
+            "nonop": nonop,
+            "shares": v["shares"], "fx": v["fx_quote_to_report"],
+            "ebit": sheet.operating(market, t), "bought": bought}
 
 
 def minorities(f: dict, coe: float) -> float:
@@ -239,7 +245,7 @@ def minorities(f: dict, coe: float) -> float:
 def capital(f: dict, x: dict) -> float:
     """Invested capital: equity, the minorities' included, + debt - cash - the stakes the bridge values apart
     (sheet.history's); a float's cash and investments stay in it (facts: an insurance carrier in an operating sector)."""
-    apart = 0.0 if f["valuation"]["balance"].get("float_in_business") else (x.get("cash") or 0) + (x.get("nonop") or 0)
+    apart = 0.0 if f["valuation"]["balance"].get("float_in_business") else sum(sheet.backing(x, x.get("cash") or 0, x.get("nonop") or 0))
     return x["equity"] + (x.get("minority") or 0) + (x.get("debt") or 0) - apart
 
 
@@ -250,7 +256,7 @@ def organic(f: dict, x: dict) -> float:
     return on new investment is the marginal one (p. 51). The explicit years grow on the consensus's revenue, which
     forecasts the business the company has, not deals it hasn't announced, so new revenue takes the capital a unit of
     revenue takes without acquisition premiums (Smucker's 5-year median 0.64 with Hostess's goodwill, 1.2 without)."""
-    return capital(f, x) - (x.get("goodwill") or 0.0)
+    return capital(f, x) - (x.get("goodwill") or 0.0) - (x.get("bought_net") or 0.0)
 
 
 def history(f: dict, key: str, n: int) -> pd.Series:
@@ -268,7 +274,7 @@ def organic_returns(f: dict) -> list[float | None]:
     out = []
     for x in f["history"]:
         r = x.get("roic")
-        if r is None or x.get("equity") is None or not x.get("goodwill"):
+        if r is None or x.get("equity") is None or not (x.get("goodwill") or x.get("bought_net")):
             out.append(r)
             continue
         ic, net = capital(f, x), organic(f, x)
@@ -316,6 +322,16 @@ def typing_growth(past: float | None, f: dict) -> tuple[float | None, str]:
     return min(past, ahead), f" (the consensus's next two years: {ahead:.0%} a year)"
 
 
+def priced_by_market(f: dict) -> bool:
+    """A commodity producer, whose revenue is its price: Damodaran's Materials and Energy sectors less his pipelines and
+    gatherers (stage 53). Those sell the passage by contract and pass the commodity's price through, so a margin that
+    halves as the price and the revenue rise is no cycle (Targa: 3% in 2017 on revenue up 31%, its return on capital
+    2% to 17% since); they are cyclical where their margin falls in a year of falling business, as an economy-driven
+    industry is (downturn; the tankers Damodaran files with them: 中远海能's -37% in 2021)."""
+    dam = f["damodaran"] or {}
+    return dam.get("sector") in CYCLICAL_SECTORS and dam.get("industry") != PIPELINES
+
+
 def kind_of(f: dict, k: dict, norm: float | None) -> tuple[str, str]:
     """The type and why (PLAN.md's type table; the tests' sources are cited at the constants)."""
     kind, s, t, dam = f["kind"], f["summary"], f["valuation"]["ttm"], f["damodaran"] or {}
@@ -329,7 +345,7 @@ def kind_of(f: dict, k: dict, norm: float | None) -> tuple[str, str]:
     if not rev or rev <= 0 or (ebit is not None and -ebit > rev):
         return "pre_revenue", "no revenue, or operating costs over twice the revenue"
     m, growing = history(f, "ebit_margin", 10), ""
-    commodity = dam.get("sector") in CYCLICAL_SECTORS
+    commodity = priced_by_market(f)
     cycle = (commodity or dam.get("industry") in CYCLICAL_INDUSTRIES) and len(m) >= 5 and m.min() < m.median() / 2 \
         and (commodity or downturn(f, norm or 0.0))
     if odd := one_off(f):  # one year's deal: its normal year is what the tests read
@@ -371,7 +387,7 @@ def one_off(f: dict) -> dict | None:
     eps = (f.get("consensus") or {}).get("eps") or {}
     if len(h) < 3 or any(x["ebit_margin"] >= 0 for x in h) or (eps and (eps[max(eps)] or 0) > 0):
         return None
-    ebit = sheet.ebit(f["market"], t)
+    ebit = sheet.operating(f["market"], t)
     rev = float(np.median([x["revenue"] for x in h[-3:]]))
     if ebit is None or ebit <= 0 or not t["revenue"] or t["revenue"] < 3 * rev or (f["summary"].get("rev_cagr_3y") or 0) > 0:
         return None
@@ -414,7 +430,7 @@ def cycle_share(f: dict) -> float:
     `growing` of its revenue growth across the cycle, so nothing steps where kind_of stops normalizing it (FULL).
     Damodaran normalizes "cyclical firms in mature businesses" (ch. 22). 0 for a commodity producer, whose revenue is its
     price."""
-    return 0.0 if (f["damodaran"] or {}).get("sector") in CYCLICAL_SECTORS else growing(typing_growth(cycle_growth(f), f)[0])
+    return 0.0 if priced_by_market(f) else growing(typing_growth(cycle_growth(f), f)[0])
 
 
 def payout_5y(f: dict) -> float | None:
@@ -424,14 +440,32 @@ def payout_5y(f: dict) -> float | None:
     return sum(paid) / ni if len(paid) == 5 and ni > 0 else None
 
 
-def next_dividend(f: dict, k: dict, cons: dict) -> float:
-    """Next year's dividend per share in the quote currency: the next 12 months' consensus EPS x the 5-year payout
-    (at most all of it; Damodaran's expected dividends), else the trailing year's. A REIT's: the trailing year's (its
-    payout of GAAP profit is meaningless; its consensus is FFO)."""
-    v, payout = f["valuation"], payout_5y(f)
+PAID = {"cn": 0.64, "us": 0.07, "hk": 0.41}  # how much of the gap between a company's dividend and its usual share of
+# the year's profit it closes in a year: the medians of 2,074, 1,993 and 820 company-years (backtest/forecast.py `dividends`)
+
+
+def usual_dividend(f: dict, k: dict, cons: dict) -> float:
+    """The next 12 months' consensus EPS x the 5-year payout (at most all of it; Damodaran's expected dividends), per share
+    in the quote currency: the dividend the dividend model values, as what a company keeps beyond it is the holder's too.
+    What it pays now (facts.indicated in the US, else the trailing year's) where there is no such share: a REIT (its payout of GAAP profit is meaningless; its consensus
+    is FFO), no forecast or no payout."""
+    payout = payout_5y(f)
     if f["kind"] == "reit" or not cons.get("ntm_eps") or payout is None:
-        return v["dps_12m"] or 0.0
+        return f["valuation"]["dps_rate"] or 0.0
     return max(cons["ntm_eps"], 0.0) * min(payout, 1.0) / k["fx"]
+
+
+def next_dividend(f: dict, k: dict, cons: dict) -> float:
+    """The dividend a holder can expect over the next 12 months: the last one, moved toward the usual one by what
+    companies on its market move in a year (PAID). Companies smooth their dividends (Lintner 1956); until stage 53 the
+    whole gap was closed at once, so CVS, paying 2.66, read 4.92. The last one is the last fiscal year's on an A share
+    (its interim and final move around the year), as measured; in the US what it pays now (facts.indicated), else the
+    trailing year's."""
+    last = f["valuation"]["dps_rate"] or 0.0
+    if f["kind"] == "reit" or not cons.get("ntm_eps") or payout_5y(f) is None:
+        return last
+    last = f["history"][-1]["dps"] if f["market"] == "cn" else last
+    return last + PAID[f["market"]] * (usual_dividend(f, k, cons) - last)
 
 
 def book_growth(k: dict, g_end: float) -> list[float]:
@@ -467,20 +501,27 @@ def normal(f: dict, k: dict) -> dict | None:
     whose revenue moves with its price (his commodity companies, normalized on the price first; memory makers) is
     itself the cycle: Micron's FY2027 consensus revenue is 7 times FY2025's. So capital, which a price spike doesn't
     inflate: the 10-year average pre-tax return on operating capital (equity + debt - cash - the non-operating assets
-    the bridge values apart, sheet.history's capital) x that capital today. Its revenue is that profit at the 10-year
+    the bridge values apart) x that capital today. Its revenue is that profit at the 10-year
     average margin, so new capital earns the normal return (sales to capital = normal revenue / capital: "we also have
     to normalize return on capital, reinvestment", Damodaran, "Ups and Downs", 2009). The average is the cycle's whole
     operating profit over its whole capital (stage 51), as his industry averages are totals over totals, so a year
     counts by the capital it was earned on: the mean of ten yearly ratios gave 兖矿能源's 2019 (a return of 114% on
     14bn of capital, its debt barely recorded) the weight of 2025's 11% on 159bn, and its normal year came out above
-    its best year on record. Without 5 years' returns or with no capital today, the margin variant on the trailing
+    its best year on record. The capital is without acquired goodwill on both sides (organic, stage 53), as the moat and
+    every other company's sales to capital read it since stage 49b: Baker Hughes' return on the goodwill of its merger
+    with GE's oil business set the growth of a business that buys none. Without 5 years' returns or with no capital today, the margin variant on the trailing
     revenue. None when the cycle's average margin is a loss."""
     margin, rev0 = history(f, "ebit_margin", 10).mean(), f["valuation"]["ttm"]["revenue"]
     if not margin > 0:
         return None
-    years = [(x["ebit_margin"] * x["revenue"], c) for x in f["history"][-10:] if x.get("ebit_margin") is not None
-             and x.get("revenue") and x.get("equity") is not None and (c := capital(f, x)) > 0]
-    now, roc = capital_now(f, k), sum(e for e, _ in years) / sum(c for _, c in years) if years else 0.0
+    seen = [x for x in f["history"][-10:] if x.get("ebit_margin") is not None and x.get("revenue") and x.get("equity") is not None]
+    whole = capital_now(f, k)
+    net = whole - (f["history"][-1].get("goodwill") or 0.0) - (f["history"][-1].get("bought_net") or 0.0) if f["history"] else whole
+    for capital_of, now in ((organic, net), (capital, whole)):
+        years = [(x["ebit_margin"] * x["revenue"], c) for x in seen if (c := capital_of(f, x)) > 0]
+        roc = sum(e for e, _ in years) / sum(c for _, c in years) if years else 0.0
+        if len(years) >= MOAT_YEARS and now > 0 and roc > 0:
+            break
     if len(years) < MOAT_YEARS or now <= 0 or roc <= 0:
         return {"source": "10-year average margin x trailing revenue", "margin": float(margin), "revenue": rev0,
                 "ebit": rev0 * margin, "roc": None, "capital": None, "years": len(years)}
@@ -585,27 +626,34 @@ def capped(growth: list[float], fixed: int, most: list[float] | None) -> list[fl
     return out
 
 
+RELEASED = (0.68, 0.60, 0.53, 0.50, 0.44, 0.41, 0.37, 0.36, 0.35, 0.35)  # net investment's share of revenue 1-10 years
+# on, over its typical year's, where growth came in slower than the record's: the medians of 696 A-share companies from 29
+# start years (backtest/forecast.py `invested`; the US 0.60, 0.44, 0.37, 0.24 and HK 0.59, 0.56, 0.52, 0.45, 0.45, the
+# years their statements measure)
+
+
 def released(f: dict) -> dict | None:
-    """How far its own record lets a slowdown release capital (stage 47 (d)): net investment, the change in invested
-    capital without goodwill (organic: capital spending less depreciation, working capital, and acquisitions' assets
-    other than goodwill, as booked; stage 49b) over revenue, in
-    each of its last MOAT_YEARS fiscal years. `start`: their median, as the sales to capital beside it (stage 51: what a
-    typical year takes, so a purchase counts where it recurs; the last 3 years together had made one deal a floor for
-    ten years: Synopsys, 148% of revenue the year it bought Ansys and 4-13% before); `drop`: its largest fall from one year to the next in a year its revenue
-    grew slower than the year before (a slowdown), else in any year. In the forecast the reinvestment's share of revenue
-    falls by at most `drop` a year (dcf.fcff). None with fewer years."""
+    """What its own record says it goes on investing: net investment, the change in invested capital without goodwill
+    (organic: capital spending less depreciation, working capital, and acquisitions' assets other than goodwill, as
+    booked; stage 49b) over revenue, in each of its last MOAT_YEARS fiscal years; `start`, their median, as the sales to
+    capital beside it (stage 51: what a typical year takes, so a purchase counts where it recurs); `record`, the share of
+    revenue in each forecast year: `start` times the share companies' records kept (RELEASED; stage 53), nothing
+    after a record of shrinking capital (such companies went on to invest 3% of revenue in CN and HK and 1.5% in the US,
+    the medians: 速腾聚创's was its preferred shares before its listing). The DCF reinvests the mean of it and of what
+    the growth needs (dcf.fcff).
+    Spending goes on after growth slows (stage 47: US capital spending over revenue stayed at 1.0 to 1.15 times the year
+    before's), and the depreciation on what it built catches up with it, so net investment falls. Stage 47 held the net
+    share itself up, less the company's own largest one-year fall, which says nothing about the years after: companies
+    without a fall on record kept 0.77, 0.62, 0.53 and 0.50 too, and were forecast to put a typical year's share into new
+    capital for ever (联影医疗 18% of revenue at 1% growth, its cash flow negative in every year). None with fewer years."""
     h = [x for x in f["history"][-(MOAT_YEARS + 2):] if x.get("revenue") and x.get("equity") is not None and x.get("period")]
-    rows = [(int(b["period"][:4]), organic(f, b) - organic(f, a), b["revenue"], b["revenue"] / a["revenue"] - 1)
-            for a, b in zip(h, h[1:]) if int(b["period"][:4]) - int(a["period"][:4]) == 1 and a["revenue"] > 0]
+    rows = [(int(b["period"][:4]), (organic(f, b) - organic(f, a)) / b["revenue"]) for a, b in zip(h, h[1:])
+            if int(b["period"][:4]) - int(a["period"][:4]) == 1]
     if len(rows) < MOAT_YEARS:
         return None
-    rows = rows[-MOAT_YEARS:]
-    share = [d / r for _, d, r, _ in rows]
-    falls = [(a - b, g1 < g0) for a, b, (_, _, _, g0), (_, _, _, g1) in zip(share, share[1:], rows, rows[1:])]
-    slow = [x for x, s_ in falls if s_]
-    return {"start": float(np.median(share)),
-            "drop": max(max(slow or [x for x, _ in falls]), 0.0), "slowdowns": len(slow), "shares": share,
-            "years": [y for y, _, _, _ in rows]}
+    years, share = zip(*rows[-MOAT_YEARS:])
+    start = float(np.median(share))
+    return {"start": start, "record": [max(start, 0.0) * x for x in RELEASED], "shares": list(share), "years": list(years)}
 
 
 def young_share(own: pd.Series, m0: float) -> float:
@@ -648,7 +696,11 @@ def paths(f: dict, k: dict, kind: str, cons: dict, g_term: float, c: dict | None
             r *= 1 + g_
             earned.append((r, r * m_))
         g, how = growth_path(f, {}, nm["revenue"], g_term, ahead(f))
-        return {"growth": capped(g, 0, (c or {}).get("most")), "growth_how": how, "margin": [nm["margin"]] * dcf.YEARS, "target_margin": nm["margin"],
+        shown, _ = growth_path(f, cons, rev0, g_term, latest_growth(f), growth)  # the revenue ahead as any other company's:
+        # the normal year's is what its profit comes to at the average margin, no forecast (stage 53: 兖矿能源's page read
+        # it as 11.9% a year)
+        return {"growth": capped(g, 0, (c or {}).get("most")), "growth_how": how, "ebit0": ebit0,
+                "revenue_ahead": dcf.grown(rev0 * (1 + shown[0]), shown[1:]), "margin": [nm["margin"]] * dcf.YEARS, "target_margin": nm["margin"],
                 "consensus_years": fixed, "revenue0": nm["revenue"], "earned": earned, "normal": nm, "margin_source": "10-year average",
                 "eps_check": check, "young": 0.0, "sales_to_capital": nm["revenue"] / nm["capital"] if nm["capital"] else None}
     rows = line_rows(f, k, "ebit_margin", 8)
@@ -702,8 +754,11 @@ def consensus_ebit(f: dict, k: dict, cons: dict, eps: float) -> float:
     window's 1.05)."""
     t = f["valuation"]["ttm"]
     ni = eps * k["shares"] - (cons.get("basis_gap") or 0.0)
-    bridge = k["ebit"] - t["pretax"] if t.get("pretax") is not None else 0.0
-    return (ni / (1 - k.get("outside", 0.0)) / (1 - (k.get("tax_effective") or 0.0)) if ni > 0 else ni) + bridge
+    bought = k.get("bought") or 0.0
+    bridge = k["ebit"] - bought - t["pretax"] if t.get("pretax") is not None else 0.0
+    ours = ni / (1 - k.get("outside", 0.0)) if ni > 0 else ni
+    before = ours + bought * (1 - (k.get("tax_marginal") or 0.0))  # the profit before it, and tax_effective before it too
+    return (before / (1 - (k.get("tax_effective") or 0.0)) if before > 0 else before) + bridge
 
 
 def capital_now(f: dict, k: dict) -> float:
@@ -742,7 +797,6 @@ def sales_to_capital(f: dict, k: dict, young: float = 0.0) -> tuple[float, str]:
 
 
 REGULATED = ("Utility (General)", "Utility (Water)")  # Damodaran's rate-regulated industries: the rule without SEC's tag
-PIPELINES = "Oil/Gas Distribution"  # his industry for them: the interstate ones' rates are FERC's, by cost of service
 
 
 def rate_regulated(f: dict) -> bool:
@@ -826,7 +880,7 @@ def dcf_value(f: dict, k: dict, path: dict, s2c: float, ronic: list[float], cost
     res = dcf.fcff(path.get("revenue0") or f["valuation"]["ttm"]["revenue"], path["growth"], path["margin"],
                    dcf.steps(k["tax_effective"], k["tax_stable"]), [s2c] * dcf.YEARS, cost, g,
                    k["stable_wacc"] + cost_shift, [r + cost_shift for r in ronic], k["tax_stable"], earned=path.get("earned"),
-                   floor=(x["start"], x["drop"]) if x else None)
+                   record=x["record"] if x else None, start=path.get("ebit0"))
     equity = dcf.equity_value(res["operating"], k["debt"], k["cash"], k["nonop"], pref=k["pref"], outside=k["outside"])
     return equity / k["shares"] / k["fx"], res
 

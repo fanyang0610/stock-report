@@ -182,7 +182,7 @@ def member(market: str, r: dict, t: dict, today: date) -> dict | None:
         "valuation": {"price": r["price"], "quote_currency": quote, "report_currency": cur, "fx_quote_to_report": rate,
                       "shares": shares, "market_cap": r["mcap"], "market_cap_report": r["mcap"] * rate, "ttm": ttm,
                       "book_common": of("mcap") * r["by"] if number(r.get("by")) else None, "pb": number(r.get("pb")),
-                      "dps_12m": dps, "own_history": {"pe": {}, "pb": {}}, "eps_growth_consensus": number(r.get("fwd_growth")),
+                      "dps_12m": dps, "dps_rate": dps, "own_history": {"pe": {}, "pb": {}}, "eps_growth_consensus": number(r.get("fwd_growth")),
                       "balance": balance | {"period": rows[-1]["period"] if st is not None else str(r.get("period")),
                                             "float_in_business": False}},
         "summary": {"rev_cagr_3y": pace(3), "rev_cagr_5y": pace(5), "fy_latest": rows[-1]["period"], "roe_latest": rows[-1].get("roe")},

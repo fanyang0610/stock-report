@@ -218,7 +218,9 @@ def test_rd_shares_from_the_bulk_tables():
 
 def test_the_us_rd_is_the_largest_of_its_concepts(monkeypatch, tmp_path):
     frames = {rd.US_RD[0]: [{"cik": 1, "end": "2025-12-31", "val": 1.0}, {"cik": 3, "end": "2025-12-31", "val": 5.0}],
-              rd.US_RD[1]: [{"cik": 1, "end": "2025-12-28", "val": 14.0}], rd.US_RD[2]: [{"cik": 2, "end": "2025-11-28", "val": 20.0}]}
+              rd.US_RD[1]: [{"cik": 1, "end": "2025-12-28", "val": 14.0}], rd.US_RD[2]: [{"cik": 2, "end": "2025-11-28", "val": 20.0}],
+              rd.US_BOUGHT[0]: [{"cik": 1, "end": "2025-12-28", "val": 8.0}, {"cik": 3, "end": "2025-12-31", "val": 2.0}],
+              rd.US_BOUGHT[1]: [{"cik": 1, "end": "2025-12-28", "val": 3.0}, {"cik": 3, "end": "2025-12-31", "val": 4.0}]}
 
     class Http:
         def get(self, url):
@@ -230,6 +232,7 @@ def test_the_us_rd_is_the_largest_of_its_concepts(monkeypatch, tmp_path):
     monkeypatch.setattr(rd.sec, "load_ciks", lambda: pd.Series({"JNJ": 1, "ADBE": 2, "X": 3, "WMT": 4}))
     rd.update("us", date(2026, 11, 30))
     assert rd.load()["us"].to_dict() == pytest.approx({"JNJ": 0.14, "ADBE": 0.20, "X": 0.05})  # WMT: no tag, unknown
+    assert rd.bought().dropna().to_dict() == pytest.approx({"JNJ": 0.05, "X": 0.0})  # stage 53: less what it pays for such assets
 
 
 def test_a_year_end_in_a_months_first_week_is_the_month_befores(monkeypatch):

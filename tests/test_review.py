@@ -44,7 +44,7 @@ def test_an_opinion_on_internal_control_is_soft():
     check = lambda quote, lines: [(f["kind"], f["hard"]) for f in review.verify(
         {"findings": [{"kind": "audit", "source": 1, "quote": quote}]}, lines)[0]]
     assert check("expressed an adverse opinion thereon", cut(fmx)) == [("control", False)]
-    assert review.KINDS["control"][0] == "内部控制被出具非标准意见"  # what the card says
+    assert review.KINDS["control"][0] == "内部控制有重大缺陷或被出具非标准意见"  # what the card says
     assert check("Basis for Qualified Opinion", cut(hk)) == [("audit", True)]
     assert check("出具了保留意见的审计报告", cut(cn)) == [("audit", True)]  # on the accounts
     assert check("对内部控制出具了否定意见的审计报告", cut(cn)) == [("control", False)]
@@ -52,6 +52,14 @@ def test_an_opinion_on_internal_control_is_soft():
         == [("control", False)]  # the ST that follows in CN has its own announcement, a hard flag
     assert check("关于公司2025年度财务报告被出具保留意见的公告", filed("关于公司2025年度财务报告被出具保留意见的公告")) \
         == [("audit", True)]
+
+
+def test_a_company_s_own_finding_on_its_controls_is_soft():
+    """NVIDIA's 10-Q of 2026-12-09: two material weaknesses, which no keyword had cut until stage 53."""
+    text = "Item 4. " + "x " * 400 + "our disclosure controls and procedures were not effective as of October 25, 2026 due to material weaknesses"
+    assert any("not effective" in p for p in passages.cut(text))
+    assert passages.strict("control", "our disclosure controls and procedures were not effective") == ("control", False)
+    assert passages.strict("control", "our internal control was effective") == (None, False)
 
 
 def test_quotes_are_checked_against_their_sources():
@@ -220,6 +228,20 @@ def test_the_note_goes_when_code_changes_a_finding(tmp_path, monkeypatch):
     monkeypatch.setattr(review, "ask", lambda client, content: ANSWERS["00728"])  # kept as it was
     entry = review.review_one(None, "hk", row("00728", "buy", 1, 0.9), "buy", review.lines_of(SOURCES["hk"]["00728"]), DAY)
     assert entry["note"] == ANSWERS["00728"]["note"]
+
+
+def test_a_verified_finding_stands_while_its_source_does(tmp_path, monkeypatch):
+    """Stage 53: NVIDIA's subpoena was in one reading of its 10-Q and not in the next, and its rating with it."""
+    monkeypatch.setattr(review, "CACHE", tmp_path)
+    said = "in December 2025, the U.S. Attorney's Office served us with a grand jury subpoena seeking information"
+    lines = [{"type": "定期报告", "date": "2026-12-09", "title": said + " concerning a customer.", "doc": "10-Q 2026-12-09"}]
+    answers = [{"findings": [{"kind": "investigation", "source": 1, "quote": said}], "note": ""}] + [{"findings": [], "note": ""}] * 2
+    monkeypatch.setattr(review, "ask", lambda client, content: answers.pop(0))
+    nvda = row("NVDA", "buy", 1, 0.9)
+    first = review.review_one(None, "us", nvda, "research", lines, DAY)["findings"]
+    assert first[0]["hard"] and review.review_one(None, "us", nvda, "buy", lines, DAY)["findings"] == first
+    newer = [lines[0] | {"date": "2027-02-20", "doc": "10-K 2027-02-20", "title": "Our revenue grew and nothing else happened."}]
+    assert review.review_one(None, "us", nvda, "buy", newer, DAY)["findings"] == []  # the next report doesn't say it
 
 
 def test_budget_leaves_slow_reviews_pending(tmp_path, monkeypatch):

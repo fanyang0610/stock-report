@@ -27,12 +27,15 @@ ROOT = DATA / "research"
 # investments SEC's standard tags carry, already in cash (empty: none tagged; us.with_second). impairments (US): the
 # year's tagged write-downs, pre-tax (us.IMPAIRMENTS; sheet.history's operating profit is before them, stage 49b). deposits
 # (US, CN): what customers have deposited (facts.lender, stage 51). minority_profit (US): the profit that belongs to the
-# other owners of the subsidiaries (HK, CN: pretax - tax - ni, sheet.history; stage 51, value.minorities).
+# other owners of the subsidiaries (HK, CN: pretax - tax - ni, sheet.history; stage 51, value.minorities). amortized,
+# intangibles_paid, finite (US, stage 53): the year's amortization of intangible assets, what was paid for such assets
+# outside acquisitions and the amortized ones at book (sheet.bought_share). restructuring (US, stage 53): the year's
+# charge (sheet.uneven). claims (US, stage 53): what it owes its insured (sheet.backing).
 KEYS = ["revenue", "cogs", "gp", "sga", "rd", "op_income", "interest", "pretax", "tax", "ni", "ni_core", "eps", "da",
         "ocf", "capex", "div_paid", "buyback", "sbc", "assets", "cur_assets", "cur_liab", "cash", "receivables",
         "inventory", "ppe", "goodwill", "intangibles", "liabilities", "debt", "lt_debt", "equity", "pref", "minority",
         "retained", "shares", "contract_liab", "cip", "invest_income", "fv_change", "interest_income", "nonop", "securities",
-        "impairments", "deposits", "minority_profit"]
+        "impairments", "deposits", "minority_profit", "amortized", "intangibles_paid", "finite", "restructuring", "claims"]
 STATEMENT = ["period", "months", "currency", "notice"] + KEYS
 # When each market's annual report is due: what a company without one is told (NoAnnual).
 ANNUAL_DUE = {"cn": "A股年报在次年 4 月 30 日前发布", "hk": "港股年报在财年结束后 4 个月内发布",

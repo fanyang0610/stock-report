@@ -6,6 +6,11 @@ rests on. On the history tables stage 38's growth model and stage 37's margin fa
                                                # 6-8 years on by those shares against F1's equal steps
   uv run python -m backtest.forecast margins   # (c) where a margin went after it rose well above its 8-year median
   uv run python -m backtest.forecast reinvest  # (d) how far a slowdown released capital in companies' own histories
+  uv run python -m backtest.forecast invested  # stage 53: net investment's share of revenue after growth slowed, against
+                                               # its typical year's (value.RELEASED), and which forecast of it misses least
+  uv run python -m backtest.forecast dividends # stage 53: how far a dividend moves in a year toward the company's usual
+                                               # share of that year's profit (value.PAID), and which forecast misses least;
+                                               # then a US payer's indicated dividend against the last 12 months' sum
   uv run python -m backtest.forecast split     # (a) the revenue of a year only the EPS forecast reaches, against the
                                                # analysts' own third revenue year (the bench's frozen CN and HK sheets)
   uv run python -m backtest.forecast members [--market M]  # (e) each market's members, value-weighted value over price,
@@ -20,7 +25,7 @@ spot checks (Amazon's revenue +32% from its EPS): every rule tested is in the ta
 import hashlib
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +33,7 @@ import pandas as pd
 
 from backtest.bench import md
 from backtest.growth import history
-from stockreport.config import ROOT
+from stockreport.config import DATA, ROOT
 from stockreport.research import damodaran, fade, value
 from stockreport.research import market as markets
 from stockreport.research import growth as gr
@@ -205,6 +210,118 @@ def reinvest() -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+def records(market: str) -> pd.DataFrame:
+    """Stage 53: each 5-year record in the members' own yearly statements (today's listings) and each of the 10 years
+    after it: `start` (the record's median net investment over revenue: the yearly change in invested capital without
+    goodwill, value.released's measure), `drop` (its largest one-year fall in a slowdown year, else in any: stage 47's
+    measure of what a slowdown releases), `net` (the year's net investment over revenue), `rule` (what its sales to
+    capital asks for the next year's revenue change) and `floor` (stage 47's, as stage 51 left it)."""
+    rows = []
+    for path in sorted((DATA / "research" / market).glob("*/statements.csv.gz")):
+        d = pd.read_csv(path)
+        d = d[(d["months"] == 12) & (d["revenue"] > 0) & d["equity"].notna()].sort_values("period")
+        d = d.assign(year=d["period"].str[:4].astype(int)).drop_duplicates("year", keep="last").set_index("year")
+        rev, col = d["revenue"], lambda c: d[c].fillna(0) if c in d else 0.0
+        cap = col("equity") + col("debt") + col("minority") + col("pref") - col("cash") - col("nonop") - col("goodwill")
+        net, growth = (cap - cap.shift(1)) / rev, rev / rev.shift(1) - 1
+        for y in rev.index:
+            record = list(range(y - 4, y + 1))
+            if any(p not in rev.index for p in [y - 5] + record) or (cap[record] > 0).sum() < 3:
+                continue
+            share, g = list(net[record]), list(growth[record])
+            if max(map(abs, share)) > 2:
+                continue
+            start, s2c = float(np.median(share)), float((rev[record] / cap[record].where(cap[record] > 0)).median())
+            falls = [(a - b, g1 < g0) for a, b, g0, g1 in zip(share, share[1:], g, g[1:])]
+            drop = max(max([x for x, slow in falls if slow] or [x for x, _ in falls]), 0.0)
+            before = start
+            for h in range(1, 11):
+                if any(p not in rev.index for p in (y + h, y + h + 1)):
+                    break
+                rule = (rev[y + h + 1] - rev[y + h]) / s2c / rev[y + h]
+                if abs(net[y + h]) > 2 or abs(rule) > 2:
+                    break
+                floor = max(rule, before - drop)
+                before = min(floor, start)
+                slower = (rev[y + h + 1] / rev[y]) ** (1 / (h + 1)) < (rev[y] / rev[y - 5]) ** 0.2
+                rows.append((path.parent.name, y, h, start, drop, net[y + h], rule, floor, slower))
+    return pd.DataFrame(rows, columns=["code", "start year", "h", "start", "drop", "net", "rule", "floor", "slower"])
+
+
+def invested(market: str, t: pd.DataFrame, typical: float = 0.03) -> list[dict]:
+    """Net investment over revenue in each of the 10 years after a record of `typical` or more, over the record's median,
+    where revenue then grew slower than in the record, as every forecast does towards year 10 (medians)."""
+    t = t[t["slower"] & (t["start"] >= typical)].assign(kept=lambda d: d["net"] / d["start"])
+    out = []
+    for name, x in (("every record", t), ("no fall on record (under 1% of revenue)", t[t["drop"] < 0.01])):
+        row = {"market": market, "records": name, "companies": x["code"].nunique(), "start years": x["start year"].nunique()}
+        out.append(row | {f"year {h}": f"{v['kept'].median():.2f} (n {len(v)})" for h, v in x.groupby("h") if len(v) >= 50})
+    return out
+
+
+def investing(market: str, t: pd.DataFrame, low: float = 0.03, high: float = np.inf) -> list[dict]:
+    """The forecasts of net investment over revenue against what came, each averaged over the years its record is
+    followed (the US 3 or more, HK 4, CN 5; at most 8), for the records from `low` to `high`: the median and the mean
+    miss."""
+    t = t[t["h"] <= 8].assign(curve=lambda d: d["start"] * d["h"].map(dict(enumerate(value.RELEASED, 1))))
+    g = t.groupby(["code", "start year"])
+    x = g[["start", "net", "rule", "floor", "curve"]].mean().assign(years=g.size(), slower=g["slower"].last())
+    x = x[(x["years"] >= {"us": 3, "hk": 4, "cn": 5}[market]) & x["slower"] & (x["start"] >= low) & (x["start"] < high)]
+    curve = x["curve"].clip(lower=0)
+    ways = {"stage 47's floor": x["floor"], "the growth rule alone": x["rule"], "the record alone": curve,
+            "the larger of the two": np.maximum(x["rule"], curve), "their mean (chosen)": (x["rule"] + curve) / 2,
+            "their mean, a shrinking record carried on": (x["rule"] + x["curve"]) / 2}
+    return [{"market": market, "typical year": f"{low:.0%} to {high:.0%}", "records": len(x), "forecast": name, "median": f"{v.median():.1%}", "what came, median": f"{x['net'].median():.1%}",
+             "median miss": f"{(v - x['net']).abs().median():.1%}", "mean miss": f"{(v - x['net']).abs().mean():.1%}"} for name, v in ways.items()]
+
+
+def dividends(market: str, today: date) -> list[dict]:
+    """Each member's fiscal years with a dividend the year before and 5 years' payout (value.payout_5y, at most all): the
+    year's dividend against the last one and against that payout of the year's own profit, as shares of the last one:
+    the median and mean miss (one counted at most 3 times the dividend), and the median share of the gap closed, where
+    it is above 5%."""
+    from stockreport.research import market as members_, sheet
+    rows = []
+    for code in sheet.snapshot(market, today)["code"]:
+        try:
+            f = members_.member(market, code, today)
+        except Exception:  # figures that don't compose: left out, as in the members' table
+            continue
+        h = f["history"] if f["kind"] != "reit" else []
+        for i in range(5, len(h)):
+            before, x = h[i - 5:i], h[i]
+            share = value.payout_5y({"history": before}) if all(y.get("ni") is not None for y in before) else None
+            if share and before[-1]["dps"] and x.get("dps") is not None and x.get("shares") and x.get("ni") is not None:
+                rows.append((code, x["dps"] / before[-1]["dps"] - 1, min(share, 1.0) * max(x["ni"], 0.0) / x["shares"] / before[-1]["dps"] - 1))
+    t = pd.DataFrame(rows, columns=["code", "moved", "gap"])
+    far = t[t["gap"].abs() > 0.05]
+    closed = float((far["moved"] / far["gap"]).clip(-1, 2).median())
+    miss = lambda share: (t["moved"] - share * t["gap"]).abs()
+    return [{"market": market, "company-years": len(t), "companies": t["code"].nunique(), "forecast": name, "share of the gap": share,
+             "median miss": miss(share).median(), "mean miss": miss(share).clip(upper=3).mean()}
+            for name, share in (("the last dividend", 0.0), ("the usual payout (until stage 53)", 1.0), ("the share closed", closed))]
+
+
+def indicated(today: date) -> list[dict]:
+    """What US companies paid over the next 12 months, from the same day in each of the 8 years before, against the last
+    12 months' sum and facts.indicated: the miss as a share of that sum (at most 3)."""
+    from stockreport.research import facts
+    reits = {c for c, t in pd.read_csv(DATA / "research" / "members_us.csv.gz", dtype={"code": str})[["code", "type"]].values if t == "reit"}
+    rows = []
+    for path in (DATA / "research" / "us").glob("*/dividends.csv.gz"):
+        divs = pd.read_csv(path, dtype={"code": str, "ex_date": str})
+        for y in range(1, 9):
+            now = today - timedelta(days=365 * y)
+            within = lambda a, b: divs.loc[(divs["ex_date"] > str(a)) & (divs["ex_date"] <= str(b)), "dps"].sum()
+            last, ahead = within(now - timedelta(days=365), now), within(now, now + timedelta(days=365))
+            rate = facts.indicated(divs[divs["ex_date"] <= str(now)], now)
+            if last > 0 and rate is not None:
+                rows.append((path.parent.name in reits, abs(last - ahead) / last, abs(rate - ahead) / last))
+    t = pd.DataFrame(rows, columns=["reit", "last 12 months", "indicated"])
+    return [{"companies": name, "company-years": len(x), "forecast": col, "median miss": x[col].median(), "mean miss": x[col].clip(upper=3).mean()}
+            for name, x in (("US", t), ("US REITs", t[t["reit"]])) for col in t.columns[1:]]
+
+
 def ratios(t: pd.DataFrame, step: str, market: str) -> list[dict]:
     """The value-weighted value over price of a market's members (market.worth's sum), by form and, in HK, by home."""
     t = t[t["ratio"].notna() & t["mcap"].notna()]
@@ -294,6 +411,14 @@ def main(argv: list[str]) -> None:
                 print(m, side, "general by year", [round(x, 2) for x in f[side]["general"]], "then", round(f[side]["rate"], 3), "a year")
     elif cmd == "reinvest":
         print(md(reinvest()))
+    elif cmd == "invested":
+        had = {m: records(m) for m in ("cn", "us", "hk")}
+        print(md(pd.DataFrame([r for m, t in had.items() for r in invested(m, t)])))
+        print(md(pd.DataFrame([r for m, t in had.items() for low, high in
+                               ((0.03, np.inf), (0.0, 0.03), (-np.inf, 0.0)) for r in investing(m, t, low, high)])))
+    elif cmd == "dividends":
+        print(md(pd.DataFrame([r for m in ("cn", "us", "hk") for r in dividends(m, date.today())])))
+        print(md(pd.DataFrame(indicated(date.today()))))
     elif cmd == "split":
         print(md(split(), 3))
     elif cmd == "members":

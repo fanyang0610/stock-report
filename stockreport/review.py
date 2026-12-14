@@ -47,7 +47,8 @@ KINDS = {
               r"保留意见|保留意見|否定意见|否定意見|无法表示意见|無法表示意見|qualified opinion|adverse opinion|disclaimer of opinion|"
               r"(会计师事务所|會計師事務所|审计机构|審計機構|审计师|審計師|核数师|核數師|auditor|accountant).{0,12}"
               r"(辞任|辭任|辞职|辭職|resign)", None),
-    "control": ("内部控制被出具非标准意见", False, None, None),  # an audit finding on internal control (quotes.about)
+    "control": ("内部控制有重大缺陷或被出具非标准意见", False, None, None),  # the company's own conclusion, or the auditor's
+    # (quotes.about)
     "going_concern": ("持续经营疑虑或债务违约", True,
                       r"持续经营|持續經營|重大不确定|违约|違約|逾期|未能按期|无法兑付|清盘|清盤|破产|破產|重整|going concern|"
                       r"substantial doubt|default|bankrupt|Chapter 11|receivership|winding.up", None),
@@ -86,6 +87,7 @@ SYSTEM = """你是上市公司审核员。下面是一只股票的卡片（程�
 - sanctions：制裁、实体清单或禁令点名本公司。
 软风险（kind，市场可能在担心的事）：downturn 行业下行或产品价格下跌；customer 失去大客户或订单；guidance 下调指引、业绩预减、预亏或明显下滑、盈利警告；
 management 董事长、总经理（CEO）、财务总监（CFO）离职，或公司高管被调查；litigation 重大诉讼或仲裁；
+control 公司自己认定内部控制或披露控制无效、存在重大缺陷（material weakness）；
 one_off 利润主要来自一次性收益（出售资产、公允价值变动、补贴等收益；减值等一次性损失不算）；other 其他明确的负面事件。
 规则：
 1. 每条 finding 的 quote 必须从编号为 source 的那条来源里逐字复制：整条标题，或其中说明这件事的完整短语或句子（至少 6 个字），不得改写、翻译、拼接或补字。
@@ -244,6 +246,12 @@ def review_one(client: httpx.Client, market: str, row: dict, role: str, lines: l
     business text, also the company's line ('' when dropped)."""
     answer = ask(client, prompt(row, market, role, lines, business))
     findings, rejected, altered = verify(answer, lines)
+    # a finding an earlier reading made stands while its source does, checked again by today's rules (stage 53): DeepSeek
+    # picks some of a long report's facts each time, and NVIDIA's grand jury subpoena was in one reading and not the next
+    before = [x for x in (cached(market, row["code"]) or {}).get("findings") or []
+              if (x["type"], x["date"]) in {(y.get("doc") or y["type"], y["date"]) for y in lines}]
+    had = {(x["kind"], quotes.norm(x["quote"])) for x in findings}
+    findings += [x for x in verify({"findings": before}, lines)[0] if (x["kind"], quotes.norm(x["quote"])) not in had]
     entry = {"date": today.isoformat(), "role": role, "name": row["name"], "sources": ids_of(lines), "findings": findings,
              "rejected": rejected, "note": "" if rejected or altered else notes.words_only(answer.get("note"))}
     if business:

@@ -118,6 +118,79 @@ def ebit(market: str, x):
     return core if present(core) else total
 
 
+FLAT = 0.02  # goodwill moved by no more than its currencies do: a year without an acquisition
+
+
+def bought_share(a: pd.DataFrame) -> float:
+    """The part of a company's amortization of intangible assets that isn't a running cost (stage 53): all of it, less
+    what it pays every year for such assets outside acquisitions (software, licences), which stays a cost. That is the
+    larger of what its cash flow statements show (`intangibles_paid`) and what its balance sheets do: the assets'
+    change plus the amortization, in the years without an acquisition (goodwill within FLAT). Over the years' totals:
+    Takeda pays for 37% of what it amortizes, Fiserv's software is 43% of its line. 0 without the amortization (CN,
+    HK: their statements have one line for software, land use rights and what was bought; us.parse_statements)."""
+    if "amortized" not in a or "finite" not in a:
+        return 0.0
+    a = a.tail(10).astype({k: float for k in ("amortized", "intangibles_paid", "finite", "goodwill")})
+    part = lambda x, of: max(float(x.sum() / of.sum()), 0.0) if len(x) and of.sum() > 0 else None
+    used = a[a["amortized"] > 0]
+    paid = used[used["intangibles_paid"].notna()]
+    added = a["finite"].diff() + a["amortized"]
+    flat = a[(a["goodwill"].pct_change(fill_method=None).abs() <= FLAT) & added.notna() & (a["amortized"] > 0)]
+    found = [x for x in (part(paid["intangibles_paid"], paid["amortized"]), part(added[flat.index], flat["amortized"])) if x is not None]
+    return 1 - min(max(found, default=0.0), 1.0) if len(used) else 0.0
+
+
+def amortized(a: pd.DataFrame) -> pd.Series:
+    """Each year's amortization of intangible assets; a year whose filing has no line for it (AMD's 2022, the year it
+    bought Xilinx) takes the rate its other years amortize the assets at, on the ones it began (or else ended) with."""
+    line, held = a["amortized"].astype(float), a["finite"].astype(float)
+    start = held.shift(1).fillna(held)
+    both = (line > 0) & (start > 0)
+    rate = line[both].sum() / start[both].sum() if both.any() else 0.0
+    return line.fillna((start * min(rate, 1.0))).fillna(0.0)
+
+
+def usual_restructuring(a: pd.DataFrame) -> float:
+    """The restructuring charges of a company's last 10 years over their revenue (stage 53)."""
+    if "restructuring" not in a:
+        return 0.0
+    a = a.tail(10)
+    return div(a["restructuring"].astype(float).clip(lower=0).sum(), a["revenue"].sum()) or 0.0
+
+
+def uneven(a: pd.DataFrame):
+    """What a year's restructuring charge is above (or below) the company's usual share of its revenue. Damodaran
+    ("Investment Valuation", ch. 9, one-time items): a charge that comes back every few years is an operating cost,
+    spread over the years, not one year's. The ten years' total stays, so their
+    average margin does: Air Products' 3.7bn exit from its projects made 2025 a loss and the company a cyclical."""
+    return a["restructuring"].astype(float).fillna(0).clip(lower=0) - usual_restructuring(a) * a["revenue"] if "restructuring" in a else 0.0
+
+
+def backing(x, cash, nonop):
+    """The cash and the investments at book that don't back an insurer's claims (stage 53): (cash, nonop) less what the
+    company owes its insured, the investments first. Their income is in its operating income (Article 7), so counted as
+    spare too they are counted twice (Damodaran: an asset whose income is in EBIT is not valued apart). The regulator's
+    class names the carriers (facts.carrier: all of their cash and investments stay in); this reads an insurer inside
+    another business from its balance sheet: CVS's Aetna, GE's run-off policies, KKR's Global Atlantic, Apollo's Athene."""
+    claims = x.get("claims")
+    if claims is None:
+        return cash, nonop
+    if isinstance(claims, pd.Series):
+        claims = claims.astype(float).fillna(0)
+        return cash - (claims - nonop).clip(lower=0).clip(upper=cash.clip(lower=0)), (nonop - claims).clip(lower=0)
+    claims = 0.0 if pd.isna(claims) else claims
+    return cash - min(max(claims - nonop, 0.0), max(cash, 0.0)), max(nonop - claims, 0.0)
+
+
+def operating(market: str, x):
+    """Operating profit before the amortization of bought intangibles (EBITA, stage 53), the profit the DCF, the returns
+    on capital and the margins are read on: the price of companies already bought, as the write-downs of it are (Koller,
+    Goedhart and Wessels, Valuation; Damodaran takes no such line out, but prices no purchase into the growth either:
+    value.organic). `x["bought"]`: the amount (bought_share)."""
+    e, more = ebit(market, x), x.get("bought")
+    return e if more is None or e is None else e + (more.fillna(0) if isinstance(more, pd.Series) else more)
+
+
 def history(a: pd.DataFrame, dps: dict[str, float], kind: str, market: str = "cn", held: bool = False) -> list[dict]:
     """Up to 10 fiscal years with margins, returns, cash conversion, free cash flow and leverage (not for banks, insurers
     and brokers, whose debt, cash and operating cash flow are their business; nor a REIT's cash conversion, its profit
@@ -130,20 +203,23 @@ def history(a: pd.DataFrame, dps: dict[str, float], kind: str, market: str = "cn
     tax_rate = (h["tax"] / h["pretax"]).clip(0, max(0.5, tax_record(h) or 0.0)).fillna(0.25)
     if market != "us":  # a US filer tags it (us.EXTRA): its pretax profit leaves out stakes' income, its profit doesn't
         h["minority_profit"] = h["pretax"] - h["tax"] - h["ni"]
-    nonop = h["nonop"].fillna(0) if "nonop" in h else 0.0  # the stakes whose income EBIT leaves out (valued apart in
+    nonop = h["nonop"].astype(float).fillna(0) if "nonop" in h else pd.Series(0.0, h.index)  # the stakes whose income EBIT leaves out (valued apart in
     minority = h["minority"].fillna(0) if "minority" in h else 0.0  # operating profit is the whole group's, so is the
     # capital ("inclusive of minority interests": Damodaran, "Return on Capital (ROC), ROIC and ROE", 2007, p. 46)
-    invested = h["equity"] + minority + h["debt"].fillna(0) - (0.0 if held else h["cash"].fillna(0) + nonop)  # the bridge): out of capital too
-    operating = ebit(market, h) + (h["impairments"].fillna(0) if "impairments" in h else 0.0)  # before the year's
+    invested = h["equity"] + minority + h["debt"].fillna(0) - (0.0 if held else sum(backing(h, h["cash"].astype(float).fillna(0), nonop)))  # the bridge): out of capital too
+    share = bought_share(a)
+    h["bought"] = amortized(h) * share if share else 0.0
+    h["bought_net"] = h["finite"].astype(float).fillna(0) * share if share else 0.0  # what is left of them at book
+    operated = operating(market, h) + (h["impairments"].fillna(0) if "impairments" in h else 0.0) + uneven(h)  # before the year's
     # write-downs (stage 49b; Damodaran, "Return on Capital (ROC), ROIC and ROE", 2007, p. 43): capital already spent,
     # recurring in neither the margin nor the return (Smucker's 2025: -7.7% as filed)
-    h["roic"] = (operating * (1 - tax_rate) / invested).where(invested > 0)
-    h["ebit_margin"] = operating / h["revenue"]
+    h["roic"] = (operated * (1 - tax_rate) / invested).where(invested > 0)
+    h["ebit_margin"] = operated / h["revenue"]
     h["ocf_to_profit"], h["net_debt"] = h["ocf"] / h["ni"].where(h["ni"] > 0), h["debt"] - h["cash"]
     h["dps"] = h["period"].str[:4].map(dps)
     h[{"bank": FIN_OFF, "insurer": FIN_OFF, "broker": FIN_OFF, "reit": ["ocf_to_profit"]}.get(kind, [])] = np.nan
     keep = ["period", "currency", "revenue", "gp", "op_income", "ni", "ni_core", "eps", "dps", "ocf", "capex", "da", "fcf",
-            "div_paid", "buyback", "assets", "equity", "minority", "minority_profit", "debt", "cash", "nonop", "net_debt", "goodwill", "shares", "gross_margin",
+            "div_paid", "buyback", "assets", "equity", "minority", "minority_profit", "debt", "cash", "nonop", "net_debt", "goodwill", "claims", "bought", "bought_net", "shares", "gross_margin",
             "op_margin", "ebit_margin", "net_margin", "roe", "roa", "roic", "ocf_to_profit", "npl", "provision_cover", "car", "cet1", "nim",
             "solvency"]
     return h.reindex(columns=keep).dropna(axis=1, how="all").replace({np.nan: None}).to_dict("records")

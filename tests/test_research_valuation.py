@@ -253,7 +253,7 @@ def test_china_based_members_and_the_stocks_group(monkeypatch):
 def test_dividend_model_pays_what_free_cash_flow_covers():
     # 5 years of free cash flow 25 against dividends of 50: half covered, so the model's dividend is half the consensus's
     f = {"kind": "general", "market": "cn", "valuation": {"price": 10.0, "ttm": {"ni": 100.0, "revenue": 1000.0},
-         "own_history": {}, "book_common": 500.0, "dps_12m": 0.5},
+         "own_history": {}, "book_common": 500.0, "dps_12m": 0.5, "dps_rate": 0.5},
          "history": [{"dps": 0.5, "shares": 100.0, "ni": 100.0, "fcf": 25.0, "div_paid": -50.0}] * 5,
          "checks": {"income": {}}}
     k = {"shares": 100.0, "fx": 1.0, "cost_equity": 0.08, "wacc": 0.08, "stable_cost": 0.08, "g": 0.02}
@@ -295,7 +295,7 @@ def test_fcfe_is_the_book_at_the_cost_of_equity():
 def test_excess_return_on_the_average_roe():
     # a broker at book (100 a share) with a 10-year ROE of 8% and a cost of equity of 8%: no excess, the book
     f = {"kind": "broker", "market": "cn", "valuation": {"price": 100.0, "ttm": {"ni": 800.0, "revenue": 4000.0},
-         "own_history": {"pe": {}, "pb": {}}, "book_common": 10000.0, "dps_12m": 0.0},
+         "own_history": {"pe": {}, "pb": {}}, "book_common": 10000.0, "dps_12m": 0.0, "dps_rate": 0.0},
          "history": [{"roe": 0.08, "dps": 2.4, "shares": 100.0, "ni": 800.0}] * 10, "checks": {"income": {}}}
     k = {"shares": 100.0, "fx": 1.0, "cost_equity": 0.08, "wacc": 0.08, "stable_cost": 0.08, "stable_wacc": 0.08, "g": 0.02, "excess_keep": 0.9,
          "debt_to_equity": 0.0, "cost_debt": None, "tax_marginal": 0.25}
@@ -453,28 +453,24 @@ def test_a_path_already_past_a_limit_grows_with_its_line_and_isnt_cut_back():
     assert value.capped([0.5] * 10, 7, [1.1, 1.2, 1.3])[7:] == pytest.approx([0.1, 1.2 / 1.1 - 1, 1.3 / 1.2 - 1])  # below: held to it
 
 
-def test_a_slowdown_releases_capital_only_as_far_as_the_record_shows():
-    # net investment over revenue 30%, 25%, 10%, 8%, 20% (2021-2025); growth slowed in 2022 and 2024, when the share
-    # fell 5 and 2 points; the 15-point fall of 2023 came while growth rose, so it doesn't count (stage 47 (d))
+def test_net_investment_falls_after_a_slowdown_as_companies_records_did():
+    # net investment over revenue 30%, 25%, 10%, 8%, 20% (2021-2025): a typical year's 20% is where the record starts (one
+    # deal among the five doesn't set it, stage 51), and it falls as records did (stage 53), not for ever the same
     revenue = [100, 120, 140, 150, 170, 175, 200]
     equity = [100, 110, 152, 189.5, 206.5, 220.5, 260.5]
     f = {"valuation": {"balance": {}}, "history": [{"period": f"{2019 + i}-12-31", "revenue": r, "equity": e}
                                                    for i, (r, e) in enumerate(zip(revenue, equity))]}
     x = value.released(f)
     assert x["shares"] == pytest.approx([0.30, 0.25, 0.10, 0.08, 0.20]) and x["years"] == [2021, 2022, 2023, 2024, 2025]
-    assert x["drop"] == pytest.approx(0.05) and x["slowdowns"] == 2
-    assert x["start"] == pytest.approx(0.20)  # a typical year: one deal among the five doesn't set it (stage 51)
+    assert x["start"] == pytest.approx(0.20) and x["record"] == pytest.approx([0.2 * s for s in value.RELEASED])
+    assert len(value.RELEASED) == dcf.YEARS and list(value.RELEASED) == sorted(value.RELEASED, reverse=True)
     assert value.released(f | {"history": f["history"][:5]}) is None  # under 5 years of changes: the rule alone
-    # in the forecast the share falls by at most that a year from the record; the rule takes over above it
-    flat = dcf.fcff(100.0, [0.0] * 10, [0.2] * 10, [0.25] * 10, [1.0] * 10, [0.1] * 10, 0.0, 0.1, [], 0.25, floor=(0.2, 0.05))
-    assert flat["reinvestment"] == pytest.approx([15, 10, 5] + [0] * 7) and flat["rule"] == pytest.approx([0] * 10)
-    grown = dcf.fcff(100.0, [0.3] * 10, [0.2] * 10, [0.25] * 10, [1.0] * 10, [0.1] * 10, 0.0, 0.1, [], 0.25, floor=(0.2, 0.05))
-    share = [r / v for r, v in zip(grown["reinvestment"], grown["revenue"])]  # 30% growth needs more than the record: the
-    assert grown["reinvestment"][:9] == grown["rule"][:9] and share[9] == pytest.approx(0.15)  # rule's, until growth stops
-    # after year 10 (g_term 0): a typical year's 20% less the record's 5 points, not 0 at once nor the fast years' (stage 51)
+    shrunk = value.released(f | {"history": [h | {"equity": -h["equity"]} for h in f["history"]]})
+    assert shrunk["start"] < 0 and not any(shrunk["record"])  # shrinking capital isn't cash every year to come
+    r = dcf.fcff(100.0, [0.3] * 10, [0.2] * 10, [0.25] * 10, [1.0] * 10, [0.1] * 10, 0.0, 0.1, [], 0.25, record=x["record"])
+    assert r["reinvestment"] == pytest.approx([(a + s * v) / 2 for a, s, v in zip(r["rule"], x["record"], r["revenue"])])
     none = dcf.fcff(100.0, [0.0] * 10, [0.2] * 10, [0.25] * 10, [1.0] * 10, [0.1] * 10, 0.0, 0.1, [], 0.25)
-    assert none["reinvestment"] == none["rule"]
-
+    assert none["reinvestment"] == pytest.approx([0] * 10)
 
 def test_established_margins_stay():
     # profitable over its record: its own margin, not mature peers', however fast it grows and with a past loss year; a
@@ -561,12 +557,13 @@ def test_a_cyclical_averaging_a_loss_takes_the_margin_rule_of_the_others(monkeyp
 
 
 def test_earned_years_add_their_income_above_normal():
-    # a normal path at 10% margin on 100, flat; the first year earns 50 instead of 10: the value rises by the 40 after
-    # tax (25%) discounted a year at 10%, the reinvestment unchanged, the revenue shown as forecast
+    # a normal path at 10% margin on 100, flat; the first year earns 50 instead of 10 and the next four move back to it in
+    # equal steps (stage 53): 40, 30, 20 and 10 above normal, after tax (25%) and discounted at 10%, the reinvestment
+    # unchanged, the revenue shown as forecast
     args = (100.0, [0.0] * 10, [0.1] * 10, [0.25] * 10, [1.0] * 10, [0.1] * 10, 0.0, 0.1, [], 0.25)
     plain, peak = dcf.fcff(*args), dcf.fcff(*args, earned=[(300.0, 50.0)])
-    assert peak["operating"] - plain["operating"] == pytest.approx(40 * 0.75 / 1.1)
-    assert peak["revenue"][0] == 300 and peak["reinvestment"] == plain["reinvestment"] and peak["ebit"][1] == 10
+    assert peak["operating"] - plain["operating"] == pytest.approx(0.75 * sum(x / 1.1 ** (i + 1) for i, x in enumerate((40, 30, 20, 10))))
+    assert peak["revenue"][0] == 300 and peak["reinvestment"] == plain["reinvestment"] and peak["ebit"][:6] == pytest.approx([50, 40, 30, 20, 10, 10])
 
 
 def test_moat_off_and_on_in_the_scenarios():

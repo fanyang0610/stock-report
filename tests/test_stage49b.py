@@ -95,10 +95,10 @@ def test_a_write_down_tagged_in_one_quarter_is_in_the_trailing_year():
 
 
 def test_only_a_us_filers_tagged_write_downs_are_added_back():
-    f = {"market": "us", "latest": {"unusual": {"impairments": 961.7}}}
-    assert forecasts.written_down(f) == 961.7
-    assert forecasts.written_down(f | {"market": "cn"}) == 0.0
-    assert forecasts.written_down({"market": "us", "latest": {}}) == 0.0
+    f = {"market": "us", "latest": {"unusual": {"impairments": 961.7}}, "valuation": {"ttm": {}}}
+    assert forecasts.one_time(f) == 961.7
+    assert forecasts.one_time(f | {"market": "cn"}) == 0.0
+    assert forecasts.one_time({"market": "us", "latest": {}, "valuation": {"ttm": {}}}) == 0.0
 
 
 def test_a_periods_write_down_is_its_largest_line():
@@ -126,15 +126,14 @@ def test_negative_capital_without_goodwill_keeps_its_own_measure():
         == pytest.approx(3.0)
 
 
-def test_the_reinvestment_floor_never_rises_above_a_typical_year():
-    # a path that falls four years then jumps 87%: the jump's reinvestment is the rule's that year only; the floor after
-    # it is the record's median share (10%), not the jump's nor (until stage 51) the record's highest year's
+def test_a_jump_in_revenue_takes_its_capital_once():
+    # a path that falls four years then jumps 87%: the jump takes the rule's capital that year only; after it the mean of
+    # the rule's and the record's share (stage 53), not the jump's for ever (stage 49b)
     from stockreport.research import dcf
     growth = [0.2, -0.3, -0.1, -0.3, -0.15, 0.87, 0.35, 0.05, 0.04, 0.03]
-    r = dcf.fcff(100.0, growth, [0.25] * 10, [0.25] * 10, [0.5] * 10, [0.07] * 10, 0.03, 0.07, [], 0.25, floor=(0.10, 0.0))
+    r = dcf.fcff(100.0, growth, [0.25] * 10, [0.25] * 10, [0.5] * 10, [0.07] * 10, 0.03, 0.07, [], 0.25, record=[0.10] * 10)
     shares = [x / v for x, v in zip(r["reinvestment"], r["revenue"])]
-    assert shares[4] > 1 and max(shares[7:]) == pytest.approx(0.10)  # the rule leads by a year
-
+    assert shares[4] == pytest.approx((1.74 + 0.10) / 2) and max(shares[7:]) < 0.10  # the rule leads by a year
 
 def test_complete_adds_the_annual_report_when_companyfacts_holds_only_10qs(monkeypatch):
     """Stage 49b's untouched test: Exxon's companyfacts held only its latest 10-Q, so it had no revenue history."""
@@ -160,6 +159,10 @@ def test_complete_adds_the_annual_report_when_companyfacts_holds_only_10qs(monke
         {"start": "2026-07-01", "end": "2026-09-30", "val": 7.5, "form": "10-Q"}]}}}}}
     out = sec.complete(Client(), 34088, only_q, date(2026, 12, 8))
     assert sec.last_annual(out["facts"]) == "2025-12-31" and "k_htm.xml" in calls[-1]
+    october = {"facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": [
+        {"start": "2023-11-01", "end": "2024-10-31", "val": 7.8, "form": "40-F"}]}}}}}
+    assert sec.last_annual(sec.complete(Client(), 1, october, date(2025, 12, 14))["facts"]) == "2025-12-31"  # 409 days on:
+    # a Canadian bank files a month after its year (stage 53)
     calls.clear()  # a filer with no facts at all (some foreign filers): left as it is, nothing fetched
     assert sec.complete(Client(), 1, {"cik": 1}, date(2026, 12, 8)) == {"cik": 1} and not calls
 

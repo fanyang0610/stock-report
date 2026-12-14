@@ -249,7 +249,7 @@ def quarters(code: str, payload: dict) -> list[dict]:
             if None not in (row[f"nii_{when}"], row[f"nonint_{when}"]):
                 row[f"revenue_{when}"] = sec.larger(row[f"revenue_{when}"], row[f"nii_{when}"] + row[f"nonint_{when}"])
         if row["gp_ttm"] is None and None not in (row["cost_ttm"], row["revenue_ttm"]):
-            row["gp_ttm"] = row["revenue_ttm"] - row["cost_ttm"]
+            row["gp_ttm"] = row["revenue_ttm"] - row["cost_ttm"] - (row["claims_ttm"] or 0)
         rows.append({k: v for k, v in row.items() if not k.startswith(("nii_", "nonint_", "cost_"))})
     return rows
 

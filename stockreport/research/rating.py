@@ -17,6 +17,7 @@ the sensitivity grid and the comparison with the street; saved as data/research/
 
 import logging
 import os
+import time
 from datetime import date
 
 import numpy as np
@@ -25,7 +26,7 @@ from stockreport import research, review
 from stockreport.config import CONFIG
 from stockreport.signals import MIN_ANALYSTS
 from stockreport.fetch import yahoo
-from stockreport.research import combine, comparables, dcf, fade, folder, forecasts, growth, judge, load, oneoff, peers, relative, save, sheet, stamp, texts, value
+from stockreport.research import combine, comparables, damodaran, dcf, fade, folder, forecasts, growth, judge, load, oneoff, peers, relative, save, sheet, stamp, texts, value
 from stockreport.research import market as markets
 from stockreport.research.checks import FINANCIAL, cagr
 
@@ -78,7 +79,7 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
                 if path.get("sales_to_capital") else (reg, "regulated: new capital earns the cost of capital") \
                 if reg else value.sales_to_capital(f, k, path["young"])
             if reg:  # a regulated utility's capital spending enters its rate base
-                path["released"] = None  # and earns the allowed return, its cost: the record's floor (stage 47) would
+                path["released"] = None  # and earns the allowed return, its cost: the record's share would
                 # count the outflow without the return (Unitil: 0.17bn a year against a 0.09bn NOPAT, its value 0)
             return {"share": share, "path": path, "s2c": s2c, "s2c_source": source, "step": float(step), "group": c}
         cs, turning = k.get("comparables") or {}, (k.get("cycle_share") or 0.0) if kind == "cyclical" else 0.0
@@ -93,7 +94,8 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
             "sales_to_capital": s2c, "s2c_source": s2c_source,
             **year10_return(f, k, res),
             "moat": roic, "g": g_dcf, "terminal_multiple": dcf.terminal(1.0, g_dcf, k["stable_wacc"], roic["ronic"]),
-            "years": {key: res[key] for key in ("revenue", "ebit", "nopat", "reinvestment", "rule", "fcff")},
+            "years": {key: res[key] for key in ("revenue", "ebit", "nopat", "reinvestment", "rule", "fcff")}
+            | ({"revenue": path["revenue_ahead"]} if path.get("revenue_ahead") else {}),  # a cyclical's: its forecasts'
             "pv_terminal_share": res["pv_terminal"] / res["operating"] if res["operating"] > 0 else None}
     eps_ttm = (t["ni"] or 0) / shares * eps_factor
     if "pe_own" in w and multiple("pe") and eps_ttm > 0:  # its own trailing multiple on the trailing profit, as its error
@@ -117,13 +119,13 @@ def methods(f: dict, k: dict, kind: str, cons: dict, today: date, eps_factor: fl
     income = f["checks"]["income"]
     if "yield_own" in w and income.get("yield_avg_5y") and dps:
         out["yield_own"] = {"yield": income["yield_avg_5y"], "dividend": dps, "target": dps / income["yield_avg_5y"]}
-    if "ddm" in w and dps:
+    if "ddm" in w and (usual := value.usual_dividend(f, k, cons) * eps_factor):
         cover = None if kind == "reit" else judge.cover(f)  # the dividend the FCFE covers (stage 49c)
-        paid = dps * min(max(cover, 0.0), 1.0) if cover is not None else dps
+        paid = usual * min(max(cover, 0.0), 1.0) if cover is not None else usual
         gt = dcf.tested_growth(lambda x: 1 / (coe - x), g)  # a fixed payout: r - g >= 5 points
         path = value.dividends(paid * fx, eps, value.book_growth(k, gt))
         x = dcf.ddm(path, coe, gt) / fx
-        out["ddm"] = {"value": x, "target": x * roll, "dividend": paid, "dividend_consensus": dps, "fcf_cover": cover,
+        out["ddm"] = {"value": x, "target": x * roll, "dividend": paid, "dividend_consensus": usual, "fcf_cover": cover,
                       "dividends": path, "growth_stable": gt}
     roe_hist = value.history(f, "roe", 10)
     def on_book(roes: list[float], moat: dict, d: float, n: int) -> dict:
@@ -220,7 +222,10 @@ def reverse(f: dict, k: dict, kind: str, cons: dict, found: dict, price: float |
         def at(g5):
             path = d["path"] | {"growth": dcf.steps(g5, g)}
             return value.dcf_value(f, k, path, d["sales_to_capital"], ronic, g_term=g)[0]
-        if d.get("s2c_source", "").startswith("regulated"):  # new capital earns its cost (value.regulated): growth
+        if d["path"].get("normal"):  # a cyclical: its growth is a normal year's, which the trailing revenue's isn't set
+            margin = True  # against (兖矿能源's read 11.9% a year): the normal year's margin the price assumes
+            out["note"] = "valued on a normal year: the margin the price assumes"
+        elif d.get("s2c_source", "").startswith("regulated"):  # new capital earns its cost (value.regulated): growth
             out["note"] = "a regulated utility's new capital earns its cost: growth doesn't move the value"  # moves
             # nothing but the first year's, unpaid (Dominion's price had solved at +57.6% a year)
         elif at(-0.3) <= at(1.0):
@@ -315,7 +320,7 @@ def typed(f: dict) -> tuple[str, str]:
     market, t = f["market"], f["valuation"]["ttm"]
     rev = forecasts.convert(yahoo.load_fx(), t["revenue"], f["valuation"]["report_currency"], TABLE_CURRENCY[market]) if t["revenue"] else None
     rates = fade.base_rates(market, rev, {}) if rev else {}
-    return value.kind_of(f, {"ebit": sheet.ebit(market, t)}, rates.get("recent_median"))
+    return value.kind_of(f, {"ebit": sheet.operating(market, t)}, rates.get("recent_median"))
 
 
 def years(f: dict) -> int:
@@ -439,7 +444,38 @@ def setup(f: dict, today: date) -> tuple[dict, str, str, dict]:
           "cycle_share": value.cycle_share(typed_by)}  # stage 38: in proportion, no step at 20%
     cons = forecasts.consensus_years(f, k, today)
     k["comparables"] = path_groups(f, k, kind, cons, today)  # stage 38: every type valued by a DCF
-    return k, kind, why, cons
+    return weighed(f, k, kind, cons, today), kind, why, cons
+
+
+CLOSE = 0.005  # the debt's weight is found when the value it gives has it within half a point
+
+
+def weighed(f: dict, k: dict, kind: str, cons: dict, today: date) -> dict:
+    """The inputs with the debt weighed beside the DCF's own equity value, not the share price's (stage 53): the weight
+    whose value has that weight, by repeating the valuation ("use the estimated values of debt and equity ... and
+    iterate": Damodaran, "Market Value Weights and the Iterative Process"). At the price's weights a value that is to be
+    compared with the price had read it: with one cost of equity for every company, the lower the price of a company
+    with debt, the more its debt weighed, the lower its cost of capital and the higher its value (兖矿能源 H: 50% debt and
+    a 4.0% cost at its price). He keeps the price's weights where he takes the price as fair; here it is the question."""
+    method = next((m for m in ("dcf", "dcf_normal") if m in value.METHODS[kind]), None)
+    if not method or not k["debt"] > 0 or k["cost_debt"] is None or f.get("revenue_gap") or not f["valuation"]["ttm"]["revenue"]:
+        return k
+    limit = damodaran.debt_limit(k["region"])
+    def at(w: float) -> dict:
+        wacc = dcf.wacc(1 - w, w, k["cost_equity"], k["cost_debt"], k["tax_marginal"])
+        return k | {"debt_weight": w, "wacc": wacc, "stable_wacc": wacc}
+    def gap(w: float) -> float:  # falls as w rises: a lower cost, a higher value, less weight
+        worth = (methods(f, at(w), kind, cons, today, only={method}).get(method) or {}).get("value") or 0.0
+        group = max(worth, 0.0) * k["shares"] * k["fx"] / (1 - k["outside"])
+        return min(k["debt"] / (group + k["debt"]), limit) - w
+    low, high, w = 0.0, limit, k["debt_weight"]
+    for _ in range(8):  # by halves, the price's weight first, then where the value itself points
+        g = gap(w)
+        if abs(g) <= CLOSE:
+            break
+        low, high = (w, high) if g > 0 else (low, w)
+        w = w + g if low < w + g < high and abs(g) < (high - low) / 2 else (low + high) / 2
+    return at(w)
 
 
 def appraise(f: dict, k: dict, kind: str, cons: dict, today: date, found: dict, main: str) -> dict:
@@ -506,13 +542,17 @@ def read(f: dict, today: date, only: set | None = None) -> dict:
     return out
 
 
+SHEET_MINUTES = 10
+
+
 def fact_sheet_of(market: str, code: str, today: date) -> dict:
-    """Today's fact sheet: the saved one when it was composed today by these rules (market.values' check: a report and the
-    members' table read one set of figures on the day the code changes too) and its price is sound, else built. After a
+    """The fact sheet: the one saved in the last SHEET_MINUTES by these rules (a report's steps, and a build's after it, read
+    one set of figures) when its price is sound, else built, which takes under a second from the day's tables: a sheet of
+    the morning held the morning's price all day (until stage 53). After a
     price problem its quotes are asked for again: read as saved earlier in the day they would give the same problem."""
     from stockreport.research import facts as fact_sheet
     path = folder(market, fact_sheet.normal(market, code)) / "facts.json"
-    f = load(path) if path.exists() and path.stat().st_mtime > markets.rules_changed() else None
+    f = load(path) if path.exists() and path.stat().st_mtime > max(markets.rules_changed(), time.time() - 60 * SHEET_MINUTES) else None
     problem = f and (f.get("quote") or {}).get("problem")
     for name in ("tencent.json", "daily.csv.gz", "valuation.csv.gz") if problem else ():
         if (quotes := path.with_name(name)).exists():
@@ -672,12 +712,11 @@ def forecast_lines(r: dict) -> list[str]:
                + "; ".join(f"{t + 1}: {bn(y['revenue'][t])}, {bn(y['ebit'][t])}, {bn(y['nopat'][t])}, {bn(y['reinvestment'][t])} [{bn(y['rule'][t])}], "
                            f"{bn(y['fcff'][t])}, {per(y['fcff'][t]):.2f}" for t in (0, 1, 2, 4, 9)))
     out.append(f"  trailing year: operating cash flow {bn(cf.get('ocf'))}, capital spending {bn(cf.get('capex'))} against depreciation {bn(cf.get('da'))}; "
-               + (f"own record of net investment over revenue {f2(x['shares'])} ({x['years'][0]}-{x['years'][-1]}): reinvestment no lower than its last 5 years' median "
-                  f"{x['start']:.1%} of revenue less at most {x['drop']:.1%} of revenue a year from year 1 (its largest fall "
-                  f"{'in a slowdown year' if x['slowdowns'] else 'in any year: no slowdown on record'})" if x else
+               + (f"own record of net investment over revenue {f2(x['shares'])} ({x['years'][0]}-{x['years'][-1]}): reinvestment the mean of the rule's and its last 5 years' median "
+                  f"{x['start']:.1%} of revenue times the share companies kept after growth slowed, {f2(x['record'])} by year" if x else
                   "under 5 years of invested capital: the sales-to-capital rule alone"))
-    out.append("  capacity and pipeline: plants, working capital and businesses bought enter as invested capital (sales to capital, held "
-               "up in a slowdown by the record above); research, research bought outright (expensed when bought) and share-based pay are "
+    out.append("  capacity and pipeline: plants, working capital and businesses bought enter as invested capital (sales to capital "
+               "and the record above); research, research bought outright (expensed when bought) and share-based pay are "
                "inside operating profit on the reported basis, so none is counted twice and pay's dilution isn't taken again")
     return out
 

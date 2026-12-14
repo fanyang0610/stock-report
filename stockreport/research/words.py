@@ -38,7 +38,7 @@ UNIT_AFTER = re.compile(r"(\{[a-z0-9_]+\})\s*(?:万亿|亿|万)?(?:元|美元|�
 DATE = re.compile(r"(?:19|20)\d\d-\d\d-\d\d|(?:(?:19|20)\d\d年)?\d{1,2}月\d{1,2}日|(?:19|20)\d\d年\d{1,2}月")
 RATING_WORDS = re.compile(r"买入|卖出|增持|减持|强烈推荐|建议(买|卖|持有)")
 MODELS = ("会员费", "平台佣金", "高周转薄利", "其他")  # quality-screen's exemption C: the business models it names
-SOURCE_NAMES = {"年报": "年报", "业绩公告": "业绩公告", "公告": "公告标题", "新闻": "新闻标题", "研报": "研报标题", "评级变动": "评级变动"}
+SOURCE_NAMES = {"定期报告": "定期报告", "年报": "年报", "业绩公告": "业绩公告", "公告": "公告标题", "新闻": "新闻标题", "研报": "研报标题", "评级变动": "评级变动"}
 
 SHARED = """你是卖方研究员，为一份中文个股研究报告写文字部分。读者不是投资专家：用平实的中文、短句，先说结论，少用术语。
 你只能依据下面的材料：「事实表」（程序算好的数字，每个有键名）和「来源」（编号的年报节选、业绩公告、公告标题、新闻标题、研报标题或评级变动）。不用你自己的知识，不推断材料里没有的事；英文来源要译成中文表述。
@@ -76,6 +76,7 @@ THESIS = """任务：投资要点和观点。程序已给出评级 {rating}，�
 - 评级的原因程序已经写在页首（{rating_why}）：不要重复它，也不要自己另找评级的原因，比如不要把持有说成看法分歧，除非 {rating_why} 这样写。
 - points（3 条）：投资要点：你综合多空两方之后支持 {rating} 的理由，每条 title + 1-2 句；不要照抄多头或空头的条目。
 - risks（3 条）：评级的风险：可能让 {rating} 出错的事，每条 title + 1-2 句；不要照抄空头的条目。{rating} 为买入时多是下行风险，为卖出时多是上行风险，为持有时两边都要有，至少一条是股价可能下跌的风险。
+  来源里标「定期报告」的句子是审核从最新定期报告里读到的风险（监管调查、诉讼、内部控制缺陷）：评级不是卖出时，其中一条 risks 写它。
 - outlook（2-3 条）：未来 1-3 年的展望；管理层的计划用「」引用原话。
 - catalysts（2-4 条）：接下来可能影响股价的事件和时间（财报、分红、解禁、产品、政策），只写材料里有的。
 - change_view（2-3 条）：什么会让我们改变看法：可观察、可证伪的信号，每条写出要看的指标的键名（如 {latest_rev_growth}）和方向。
@@ -130,7 +131,8 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "street_upside": ("市场目标价比现价（已写明高或低）", gap(st.get("upside"))),
         "ours_vs_street": ("我们的 12 个月目标价比市场目标价（已写明高或低）", gap(st.get("ours_vs_street"))),
         "price_asks": ("现价对增长的要求（一个词：很高、中等或不高，程序按同类公司做到的比例判断）", asked),
-        "price_asks_share": ("同类公司里做到过现价所要求增长的比例", asked_share),
+        "price_asks_share": ("同类公司里 10 年做到现价所需营收的比例（不是 5 年增长的）" if (nd or {}).get("share") is not None
+                             else "同类公司里 5 年做到现价隐含增长的比例", asked_share),
         "street_rated": ("给出评级的卖方机构数", f"{n_rated:g}" if n_rated else None),
         "street_bullish": ("其中看多（买入或增持）的机构数", f"{bullish:g}" if n_rated else None),
         "analysts": ("覆盖的分析师人数", f"{c['analysts']:g}" if c.get("analysts") else None),
@@ -175,7 +177,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "market_cap": ("市值", money(val["market_cap"], q)), "pe_ttm": ("市盈率（过去 12 个月）", times(val.get("pe_ttm"))),
         "pe_fwd": ("市盈率（未来 12 个月一致预期）", times(val.get("pe_fwd"))), "pb": ("市净率", times(val.get("pb"))),
         "ps": ("市销率", times(val.get("ps"))), "ev_ebit": ("企业价值 / 息税前利润", times(val.get("ev_ebit"))),
-        "div_yield": ("股息率（过去 12 个月）", pct(val.get("div_yield"))), "fcf_yield": ("自由现金流收益率", pct(val.get("fcf_yield"))),
+        "div_yield": ("股息率", pct(val.get("div_yield"))), "fcf_yield": ("自由现金流收益率", pct(val.get("fcf_yield"))),
         "pe_own": ("自身近 5 年市盈率中位数", times((own.get("pe") or {}).get("median_5y"))),
         "pb_own": ("自身近 5 年市净率中位数", times((own.get("pb") or {}).get("median_5y"))),
         "high_52w": ("52 周最高" + upto, price(px.get("high_52w"), q)), "low_52w": ("52 周最低" + upto, price(px.get("low_52w"), q)),

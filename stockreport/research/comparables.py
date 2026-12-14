@@ -91,8 +91,12 @@ def multiples(c: dict, base: list[float], fixed: int = 0) -> np.ndarray:
 def needs(f: dict, k: dict, d: dict, price: float, c: dict | None) -> list[dict]:
     """What today's price needs, in business terms: for a long-run margin (the forecast's, 1.5 times and twice it) the
     revenue in year 10 as a multiple of today's, and the share of comparable companies that got there. It solves when
-    new capital earns more than it costs; otherwise more revenue adds no value and the row has no multiple."""
+    new capital earns more than it costs; otherwise more revenue adds no value and the row has no multiple. None for a
+    cyclical, whose paths grow a normal year and not today's revenue, or a regulated company, whose growth earns its
+    cost whatever its size (stage 53: Kinder Morgan's price "needed" 116 times today's revenue)."""
     path, base = d["path"], d["path"]["growth"]
+    if path.get("normal") or d.get("s2c_source", "").startswith("regulated"):
+        return []
     r0 = path.get("revenue0") or f["valuation"]["ttm"]["revenue"]
     fixed = path.get("fixed_years", 0)
     m10, out = path["margin"][-1], []

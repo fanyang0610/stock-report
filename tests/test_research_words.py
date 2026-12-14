@@ -63,9 +63,15 @@ def test_agreement(ours, rating, fifth, agreement):
     assert compare.screening(view(rating, fifth), {"rating": ours, "type": "ordinary"}, 20.0)["agreement"] == agreement
 
 
-def test_a_strong_momentum_name_research_rates_sell_names_momentum():
-    got = compare.screening(view("买入", "偏多", momentum="A"), {"rating": "卖出", "type": "ordinary"}, 20.0)
-    assert got["agreement"] == "相反" and any(d.startswith("动量") for d in got["drivers"])
+def test_the_screening_s_view_is_the_one_ranking_s():
+    """Novo, off the lists and 买入 in the ranking both sides use, read 中性 by its score alone: a difference that isn't
+    there (stage 53)."""
+    ask = lambda listed, ranked, ours="买入": compare.screening(view(listed, "中性"), {"rating": ours}, 20.0, ranked=ranked)
+    assert (ask(None, "买入")["view"], ask(None, "买入")["agreement"], ask(None, "买入")["drivers"]) == ("买入", "一致", [])
+    assert ask("持有", "买入")["view"] == "持有" and "日期" in ask("持有", "买入")["drivers"][0]  # the month's list stands
+    assert "只有评分" in ask(None, "不评级")["drivers"][0]  # the table couldn't rate it: the score's fifth
+    flagged = compare.screening(view("买入", "看好"), {"rating": "不评级", "reason": "监管立案调查或欺诈认定: in December 2025 …"}, 20.0)
+    assert flagged["agreement"] is None and flagged["drivers"][0].startswith("本报告不评级，原因是监管立案调查或欺诈认定；")
 
 
 CN = """第二节 公司简介和主要财务指标 ......5

@@ -26,6 +26,7 @@ ROLES = ("buy", "next", "hold", "hold_next")  # where a hard red flag removes a 
 KEYWORDS = re.compile(
     r"(?<![无無非])保留意[见見]|否定意[见見]|无法表示意见|無法表示意見|不發表意見|(?<!un)qualified opinion|adverse opinion|"
     r"disclaimer of opinion|持续经营能力|持續經營能力|重大不确定性|重大不確定性|going concern|substantial doubt|"
+    r"(?:were|was|are|is) not effective|"  # what a US filer concludes on its own controls (Item 4, Item 9A)
     r"立案|行政处罚|行政處罰|Wells notice|subpoena|Division of Enforcement|investigation|欺诈|欺詐|"
     r"(?<![何有在无無])(虚假记载|虛假記載)|"  # not every CN report's pledge: 不存在任何虚假记载, 没有虚假记载
     r"要约收购|要約收購|私有化|吸收合[并併]|协议安排|協議安排|scheme of arrangement|Agreement and Plan of Merger|"
@@ -36,6 +37,8 @@ NON_STANDARD = re.compile(r"(?<![无無非])保留意[见見]|否定意[见見]|
 STANDARD = re.compile(r"标准无保留|標準無保留|无保留意见|無保留意見|unqualified opinion|present fairly", re.I)
 DOUBT = re.compile(r"重大不确定|重大不確定|重大疑虑|重大疑慮|substantial doubt", re.I)
 OPENED = re.compile(r"立案|Wells notice|subpoena|Division of Enforcement|欺诈|欺詐|虚假记载|虛假記載|造假|fraud", re.I)
+# the company's own conclusion that its controls don't work (a soft concern)
+CONTROL = re.compile(r"not effective|material weakness|重大缺陷|重大缺失|adverse opinion|否定意[见見]", re.I)
 # legal-proceedings boilerplate in a periodic report: no investigation opened
 BOILERPLATE = re.compile(r"ordinary course|from time to time|various (investigations|claims|legal)|日常经营|日常業務", re.I)
 # an agreed sale of the company itself (it is the one acquired: a filer's 10-Q says "acquire the Company" and "Company
@@ -46,7 +49,7 @@ ACQUIRED = re.compile(r"acquire (the|all (of )?the (outstanding )?(shares|common
 DONE = re.compile(r"已完成|已經完成|已终止|已終止|(has|have|was|were) (been )?(completed|consummated|terminated)", re.I)
 # kind -> (what the quote must say, what it mustn't, the kind when it doesn't: None = no finding at all)
 STRICT = {"audit": (NON_STANDARD, STANDARD, None), "going_concern": (DOUBT, None, None),
-          "investigation": (OPENED, BOILERPLATE, "other"), "takeover": (ACQUIRED, DONE, None)}
+          "investigation": (OPENED, BOILERPLATE, "other"), "takeover": (ACQUIRED, DONE, None), "control": (CONTROL, None, None)}
 
 
 def strict(kind: str, quote: str) -> tuple[str | None, bool]:
@@ -57,7 +60,7 @@ def strict(kind: str, quote: str) -> tuple[str | None, bool]:
         return kind, False
     must, mustnt, otherwise = STRICT[kind]
     if must.search(quote) and not (mustnt and mustnt.search(quote)):
-        return kind, True
+        return kind, kind != "control"
     return otherwise, False
 
 

@@ -249,9 +249,13 @@ def upgraded(path) -> dict:
     """A frozen fact sheet with stage 37's inputs (inputs37), stage 47's (each EPS year's number of estimates, from
     the frozen consensus.json), stage 49b's (an ADR's industry from its home line) and stage 49c's (a US utility's
     ASC 980 answer, from FROZEN/regulated.json: SEC's companyfacts read 2026-12-09 for the frozen sheets in Damodaran's
-    Utilities sector), as facts.build makes one now."""
-    from stockreport.research import damodaran, forecasts
+    Utilities sector) and stage 53's (dps_rate), as facts.build makes one now."""
+    from stockreport.research import damodaran, facts, forecasts
     f, extra, raw = json.loads(path.read_text()), path.with_name("stage37.json"), path.with_name("consensus.json")
+    if "dps_rate" not in f["valuation"]:  # stage 53: what a US payer's dividend runs at a year
+        rate = facts.indicated(pd.read_csv(path.with_name("dividends.csv.gz"), dtype={"ex_date": str}), date.fromisoformat(f["built"][:10])) \
+            if f["market"] == "us" and path.with_name("dividends.csv.gz").exists() else None
+        f["valuation"]["dps_rate"] = f["valuation"]["dps_12m"] if rate is None else rate
     if f["market"] == "us" and not f.get("damodaran"):  # an ADR he lists only at home, as facts.build now (stage 49b)
         f["damodaran"] = damodaran.industry_abroad(f.get("name"), f.get("home"))
     if f["market"] == "us" and "regulated" not in f and (FROZEN / "regulated.json").exists():

@@ -17,6 +17,7 @@ from stockreport.fetch.eastmoney import datacenter
 FRAME = "https://data.sec.gov/api/xbrl/frames/us-gaap/{}/USD/CY{}.json"
 US_RD = ("ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
          "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost")
+US_BOUGHT = ("AmortizationOfIntangibleAssets", "PaymentsToAcquireIntangibleAssets")  # stage 53: research/sheet.bought_share
 HK_RD, HK_REVENUE = ("研发费用", "研究及开发费用"), ("营业额", "营运收入", "经营收入总额")
 
 
@@ -47,7 +48,7 @@ def hk_rows(rows: list[dict]) -> pd.DataFrame:
 
 
 def update(market: str, today: date) -> None:
-    if not needs_refresh(path(market), today):
+    if not needs_refresh(path(market), today) and (market != "us" or path("us_bought").exists()):
         return
     year = last_year(today)
     if market == "cn":
@@ -70,7 +71,17 @@ def update(market: str, today: date) -> None:
         ciks = sec.load_ciks().dropna().astype(int)
         d = pd.DataFrame({"code": ciks.index, "revenue": ciks.map(f).values, "rd": ciks.map(rd["val"]).values,
                           "period": ciks.map(rd["end"]).fillna(f"{year}-12-31").values})
+        amortized, paid = (pd.DataFrame(http.get(FRAME.format(tag, year)).json()["data"]).drop_duplicates("cik", keep="last")
+                           .set_index("cik")["val"] for tag in US_BOUGHT)
+        net = (amortized - paid.reindex(amortized.index).fillna(0)).clip(lower=0)
+        write(shares(d.assign(rd=ciks.map(net).values)).rename(columns={"rd_share": "share"}), path("us_bought"))
     write(shares(d, none_is_zero=market == "cn"), path(market))
+
+
+def bought() -> pd.Series:
+    """US code -> the amortization of bought intangibles over revenue, which a company's operating margin is read before
+    (stage 53): of those that tag it."""
+    return pd.read_csv(path("us_bought"), dtype={"code": str}).set_index("code")["share"] if path("us_bought").exists() else pd.Series(dtype=float)
 
 
 def load() -> pd.Series:

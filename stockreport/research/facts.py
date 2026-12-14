@@ -38,9 +38,9 @@ def normal(market: str, code: str) -> str:
     return code.zfill(5) if market == "hk" else code.upper()
 
 
-def prices(f, market: str, code: str, today: date) -> dict:
+def prices(f, market: str, code: str, today: date, age: int) -> dict:
     names = ("daily", "dividends", "monthly", "splits")
-    if not all(fresh(f / f"{n}.csv.gz", days("daily")) for n in names):
+    if not all(fresh(f / f"{n}.csv.gz", age) for n in names):
         try:
             got = sources.prices(market, code, today)
             for n in names:
@@ -278,8 +278,8 @@ def inputs(market: str, code: str, today: date, accounts: int, weekly: int, dail
     elif market == "us":
         st = f / "statements.csv.gz"
         if not research.KEPT.get() and (not (fresh(st, accounts) and fresh(f / "latest.json", accounts)) or predates(st, "nonop") or
-                                  predates(st, "minority_profit") or
-                                  predates(f / "latest.json", "progress") or not (f / "regulated.json").exists()):
+                                  predates(st, "claims") or
+                                  predates(f / "latest.json", "tax") or not (f / "regulated.json").exists()):
             try:
                 payload = us.companyfacts(code)  # several MB, parsed in memory and not kept
                 quote = quote or {}
@@ -351,20 +351,51 @@ def member_tables(market: str, code: str, today: date, row: dict | None) -> dict
     return g | {"prices": bars, "tencent": snapshot_quote(row), "flows": {"dividends": g.get("dividends")} if market == "cn" else {}}
 
 
+def indicated(divs: pd.DataFrame, today: date) -> float | None:
+    """What a US payer's dividend runs at a year (stage 53): the lower of its last two payments x the payments a year, the
+    indicated dividend its yield is quoted on, plus what it pays beyond the payments around it in the same season every
+    year, as far as it did the year before (HSBC's final, Progressive's year-end one). A special payment isn't repeated,
+    and a year's window that catches three of four payments isn't a cut: Host Hotels' 1.67 over 12 months held a one-time
+    0.72, and its value as a REIT, the worth of its dividends, with it; Scotiabank's 2.40 was 3 payments of 0.80. It misses
+    the next 12 months' dividend by less than the sum over the last 12 (backtest/forecast.py `indicated`). None for one who
+    pays less often than quarterly or has missed a payment: the sum over the last 12 months."""
+    d = divs.groupby("ex_date")["dps"].sum().sort_index() if len(divs) else []
+    if len(d) < 4:
+        return None
+    paid, when = d.to_list(), pd.to_datetime(pd.Series(d.index))
+    gap, age = when.tail(4).diff().dt.days.median(), (pd.Timestamp(today) - when).dt.days
+    if gap > 115 or age.iloc[-1] > 150:
+        return None
+    base = min(paid[-2:])
+    out = base * (12 if gap < 45 else 4)
+    counted = []  # the latest of each season only: two Decembers can lie within a year when the second came days earlier
+    for i in range(len(paid) - 1, 0, -1):
+        around = max(paid[i - 1:i] + paid[i + 1:i + 2])
+        if age[i] <= 365 and paid[i] > around and not any(320 <= age[i] - a for a in counted):
+            year_ago = [p for p, a in zip(paid, age - age[i]) if 320 <= a <= 410]
+            out += max(0.0, min(paid[i], max(year_ago, default=0.0)) - max(around, base))
+            counted.append(age[i])
+    return float(out)
+
+
 def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
     """A report's tables: what its valuation reads (inputs) and what only its pages do (bars, money flows, segments, the
     filings list); `renew`: the statements, the consensus and the street's figures refetched whatever their age
     (results released since the statements: results())."""
     f, S, D = folder(market, code), days("statements"), days("daily")
     R = -1 if renew else S  # -1: never fresh
-    tencent = cached(f / "tencent.json", D, lambda: sources.tencent(market, code))
-    bars = prices(f, market, code, today)  # the dividends with them: Yahoo's, else Tencent's (sources.prices)
+    # The price of the moment, the saved one where Tencent doesn't answer. A saved one is yesterday's once the market has
+    # opened (不评级 for an old price, until stage 53) and the morning's after it has closed; the bars follow its day.
+    saved = load(f / "tencent.json").get("date") if (f / "tencent.json").exists() else None
+    tencent = cached(f / "tencent.json", -1, lambda: sources.tencent(market, code))
+    P = -1 if (saved or "9") < (tencent.get("date") or "") else D
+    bars = prices(f, market, code, today, P)  # the dividends with them: Yahoo's, else Tencent's (sources.prices)
     g = inputs(market, code, today, R, R, -1 if renew else D, tencent) | {"tencent": tencent, "prices": bars}
     g["flows"] = {} if market == "hk" else cached(f / "flows.json", D, lambda: cn.flows(code, today) if market == "cn" else us.flows(code))
     if market == "cn":
         g["flows"] = g["flows"] | {"dividends": g["dividends"]}
         g["segments"] = cached(f / "segments.csv.gz", S, lambda: cn.segments(code))
-        g["valuation"] = cached(f / "valuation.csv.gz", D, lambda: cn.valuation(code))
+        g["valuation"] = cached(f / "valuation.csv.gz", P, lambda: cn.valuation(code))
     else:
         make = (lambda: segments.us(code, today)) if market == "us" else (lambda: segments.hk(code, today, g["statements"]))
         g["segments"] = optional(f / "segments.csv.gz", S, make, f"{code} segments")
@@ -596,7 +627,8 @@ def consensus(market: str, g: dict, last_fy: int) -> dict:
     out["revenue_second_currency"] = second.get("currency")
     y0 = min(set(eps) & set(out["eps_yahoo"]), default=None)
     out["basis"] = BASIS.get(out["source"])
-    out["basis_gap_yahoo"] = abs(eps[y0] - out["eps_yahoo"][y0]) / abs(out["eps_yahoo"][y0]) if y0 and out["eps_yahoo"][y0] else None
+    same = out["currency"] == (street.get("est_currency") or out["currency"])  # Novo's: Nasdaq in USD, Yahoo in DKK
+    out["basis_gap_yahoo"] = abs(eps[y0] - out["eps_yahoo"][y0]) / abs(out["eps_yahoo"][y0]) if same and y0 and out["eps_yahoo"][y0] else None
     if eastmoney:  # the same brokers' revenue (CNY, as their EPS), beside Yahoo's (forecasts.consensus_years)
         out["brokers"] = c.get("brokers") or []
         out["reports"], out["revenue"] = c.get("reports", []), {y: v for y, v in (c.get("revenue") or {}).items() if int(y) > last_fy}
@@ -758,8 +790,13 @@ def build(market: str, code: str, today: date | None = None, row: dict | None = 
     mcap = price * shares
     t12 = ({"revenue": g["latest"].get("revenue"), "ni": g["latest"].get("ni"), "ocf": g["latest"].get("ocf")} if market == "us"
            else {k: sheet.ttm(st, k) for k in ("revenue", "ni", "ocf")})
-    for k in ["capex", "da"] + sheet.EBIT_KEYS:
+    for k in ["capex", "da", "tax"] + sheet.EBIT_KEYS:
         t12[k] = sheet.ttm(st, k, sparse=k in sheet.SPARSE) if market != "us" else g["latest"].get(k)
+    if market == "us":  # stage 53: a trailing year without the line (Yahoo's) has its last annual report's
+        part = sheet.bought_share(a)
+        t12["bought"] = (g["latest"].get("amortized") or sheet.amortized(a).iloc[-1]) * part if part else 0.0
+        charge = ((g["latest"].get("unusual") or {}).get("restructuring") or 0.0) - sheet.usual_restructuring(a) * (t12["revenue"] or 0.0)
+        t12["uneven"] = max(charge, 0.0)  # sheet.uneven, the trailing year's
     bal = st.iloc[-1].copy()  # the latest balance sheet (US: the latest 10-Q's equity on the last 10-K's layout)
     if market == "us" and g["latest"].get("equity"):
         bal["equity"] = g["latest"]["equity"]
@@ -788,7 +825,9 @@ def build(market: str, code: str, today: date | None = None, row: dict | None = 
     else:
         divs = g["prices"]["dividends"]
         dps_12m = float(divs.loc[divs["ex_date"] > year_ago, "dps"].sum()) if len(divs) else 0.0
-    balance = {k: None if fin and k in ("debt", "cash", "nonop") else checks.val(bal, k) for k in ("debt", "cash", "minority", "nonop", "pref")}
+    rate_now = indicated(g["prices"]["dividends"], today) if market == "us" else None
+    dps_rate = dps_12m if rate_now is None else rate_now
+    balance = {k: None if fin and k in ("debt", "cash", "nonop") else checks.val(bal, k) for k in ("debt", "cash", "minority", "nonop", "pref", "claims")}
     valuation = {"price": price, "quote_currency": quote_cur, "report_currency": report_cur, "fx_quote_to_report": rate,
                  "balance": balance | {"period": bal["period"], "float_in_business": held},
                  "shares": shares, "market_cap": mcap, "market_cap_report": mcap * rate, "ev": ev, "ttm": t12,
@@ -796,7 +835,7 @@ def build(market: str, code: str, today: date | None = None, row: dict | None = 
                  "book_common": common, "pb": checks.div(mcap * rate, common), "ps": checks.div(mcap * rate, t12["revenue"]),
                  "ev_ebit": checks.div(ev, ebit) if (ebit or 0) > 0 and ev is not None else None,
                  "fcf_yield": checks.div(t12["ocf"] - t12["capex"], mcap * rate) if None not in (t12["ocf"], t12["capex"]) and not fin else None,
-                 "div_yield": checks.div(dps_12m, price), "dps_12m": dps_12m, "pe_fwd": pe_fwd, "eps_growth_consensus": g_eps,
+                 "div_yield": checks.div(dps_rate, price), "dps_12m": dps_12m, "dps_rate": dps_rate, "pe_fwd": pe_fwd, "eps_growth_consensus": g_eps,
                  "peg": checks.div(pe_fwd, g_eps * 100) if g_eps and g_eps > 0 and pe_fwd else None,
                  "pe_digest_years": (0.0 if pe_fwd and pe_fwd <= 30 else math.log(pe_fwd / 30) / math.log(1 + g_eps)
                                      if pe_fwd and g_eps and g_eps > 0 else None)}  # a-stock-data: years to 30x

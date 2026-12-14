@@ -15,7 +15,7 @@ write words, and code checks every quote and figure it writes. The whole thing r
 |---|---|---|
 | ![Screening report summary](docs/images/screening-summary.jpg) | ![Rating cards](docs/images/screening-cards.jpg) | ![Research report](docs/images/research-page1.jpg) |
 
-<sub>Sample pages from 2026-12-05/06, shown as produced (the reports are in Chinese).</sub>
+<sub>Sample pages from 2026-12-14, shown as produced (the reports are in Chinese).</sub>
 
 ## Contents
 
@@ -65,12 +65,14 @@ Within about 30 seconds the bot replies with a short text summary and a PDF. For
 
 | Rating | How many | Meaning |
 |---|---|---|
-| 买入 Buy | 20 | Expected to beat the market. Chosen from the whole liquid market, each sector's places in proportion to its share of the market, equal amounts, held 12 months. |
-| 持有 Hold | 10 | Expected to be roughly stable: mid-ranked, the steadiest prices among the largest names. |
-| 卖出 Sell | 10 | The rule's weakest large names: expensive, low-quality or financially distressed (A-shares: low E/P and a trading surge, the A-share model's short side). Our history doesn't show them to lag, so the report doesn't call them expected to. |
+| 买入 Buy | 10 | Expected to beat the market over the next year: the best-ranked companies that also have an investment case (a moat at a fair price, or a recovery from a low price), at most 2 per sector in the US. |
+| 持有 Hold | 10 | Expected to be in line with the market: large companies in the middle of the ranking whose price and value agree most closely. |
+| 卖出 Sell | 10 | Expected to lag: the lowest-ranked of the largest companies, each with its reasons. In our history the typical one trailed the index fund by 9-13 points a year, while a list's average hides a few that double. |
 
 Each stock gets a card: price, **value / quality / momentum grades (A–E)**, why it is on the list, the key risk, the
-cost of one board lot, what the AI review found in its recent filings and news, a short AI note, and a re-check date.
+cost of one board lot, what the AI review found in its recent filings and news, a short AI note, and a re-check date. A
+Buy's card also gives its case and the evidence for it, its value, the cash the holder can receive, what today's price
+assumes, the value if things go badly and what would change the call.
 Each market's section also says **what to expect** from each rating, from a history simulation and published research:
 the list against the same companies bought without picking, then against the index fund, with an interval.
 Ratings change at the month's first report; on other days only the prices update, and a pick with a newly found hard
@@ -82,8 +84,10 @@ Send `600519`, `0700`, `AAPL`, `贵州茅台`, `茅台`, `腾讯` or `nvidia`. Y
 about 1–2 minutes later a text summary and a ~10-page sell-side style report in Chinese:
 
 - a **rating** (买入 / 持有 / 卖出, or 不评级 when a company can't be valued from free data, such as a pre-revenue biotech)
-  and a **12-month target price** with a bear-to-bull range;
-- the investment thesis, bull and bear cases, a 3-year forecast and the valuation behind the target;
+  , the
+  company's **intrinsic value** with a range, and a **12-month target price** (the analysts' forecasts at today's
+  multiple);
+- the investment thesis, bull and bear cases, a 3-year forecast and the valuation behind the value;
 - business segments, catalysts, risks and an accounting-quality check (Beneish M-score, accrual and cash-flow signals);
 - a comparison with the daily screening's view, explaining any large difference.
 
@@ -148,26 +152,28 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
   | 质量 Quality | ROE (US: gross profit ÷ assets), cash backing of profit, 8-year ROA, low volatility, net share issuance over the year (less is better) |
   | 动量 Momentum | 12-1-month price return (CN: earnings surprise instead, as A-share research finds price momentum doesn't pay), profit growth, revenue growth, analyst revisions |
 
-- **Lists.** Buy takes each sector's best scores, with sector places set by the sector's share of free-float market
-  value, after screening out the 5% most likely distressed or with the largest accruals (Quantitative Value). A rated
-  name keeps its place until it falls past 120% of the cut-off (the buffer rule MSCI and CSI indexes use), which keeps
-  turnover low. Hold and Sell come from the 400 largest, at most 2 per sector. In A-shares Sell ranks, across the whole
-  scored market, on E/P and abnormal turnover (the last month's share turnover over the last year's), the short side of Liu, Stambaugh and
-  Yuan's China four-factor model. Our history has not shown any market's Sell names to lag.
+- **One ranking decides every rating.** Each company gets an estimate of its next year's return against its market, from
+  two places: its score's, and that of its intrinsic value over its price (the research report's own valuation, run for
+  every company). Each place counts for what it has earned in a year: the score's weight is measured per market, the
+  value's across the three. The top 53% are 买入 and the bottom 12% 卖出, the shares sell-side analysts give. A value far
+  from the price moves a company up or down the ranking and no further, so no single odd figure decides a rating.
+- **Lists.** Buy: the best-ranked rated 买入 with an investment case, each confirmed by its own research report built the
+  same day. 护城河，价格合理: returns above the cost of capital in most of the last ten years, at a value no lower than the
+  price against its market. 低估修复: cheap on normal (8-year) profits, financially safe, with a sign of a turn. Hold: those rated
+  持有 among the largest whose price and value agree most closely. Sell: the lowest-ranked among the largest. A listed name keeps its place until it falls
+  past 120% of the cut-off (MSCI's and CSI's buffer), which keeps turnover low.
 - **Results review.** The screening's one AI step. DeepSeek reads each listed name's recent non-routine filings, the
   relevant passages of its latest periodic report and recent headlines, and flags findings that must each quote a
   source. Code checks every quote verbatim. A hard red flag from a filing (fraud, insolvency, an agreed sale of the
   company…) swaps the pick for the next one; soft concerns are shown on the card.
 - **What to expect.** A history simulation per market over month ends from about 2016-2019 to 2026, rerun after each
-  method change and never used to tune the method. Each rating is compared first with its **basket** (the same sector
-  places, every name the list could have been drawn from, in equal amounts), then with the index fund, with the broad
-  group the names come from, the typical name and a 95% interval (blocks of 24 months); an interval that includes zero
-  is reported as not proven. As of 2026-12-05, a year, the Buy list against its basket and against the fund: CN +0.6%
-  and +3.5% (the fund lead is mostly the basket's), US −1.4% and −2.9% (the US ranking has shown no skill in our
-  history), HK +3.6% and +3.6%. Only HK's lead over its basket (barely: +0.3 at the low end) and CN's over the fund have intervals above zero; no
-  Hold or Sell list differs from its basket by more than chance would allow. The history has today's US listings only,
-  part of HK's delisted names, and no analyst forecasts, so these are indications, not promises. Details in
-  [docs/BACKTEST.md](docs/BACKTEST.md).
+  method change and never used to tune the method. Each list is compared first with its **basket** (every name it could
+  have been drawn from, in equal amounts), then with the index fund, with a 95% interval (blocks of 24 months); an
+  interval that includes zero is reported as not proven. As of 2026-12-14, a year, the Buy list against its basket and
+  against the fund: CN +2.2% and +2.9%, US +2.4% and +1.2%, HK +6.4% and +14.1%. Only HK's lead over the fund has an
+  interval above zero, and about half of it is the basket's own. The history ranks on the score alone (past intrinsic
+  values can't be rebuilt), and has today's US listings only and part of HK's delisted names, so these are indications,
+  not promises. Details in [docs/BACKTEST.md](docs/BACKTEST.md).
 
 ### Research reports: valuation by type of company
 
@@ -180,14 +186,16 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
   cyclicals or a dividend discount model, beside the closest companies' multiples, its own past multiples and what the
   market pays for accounts like its own.
 - **Measured assumptions.** Growth fades to base rates measured on thousands of companies (how often a company of that
-  size has kept such growth); margins and excess returns fade at measured rates; a moat graded from data sets how long
-  returns stay above the cost of capital (Morningstar's three-stage structure).
-- **Rating.** A value discounted at a published rate (the currency's riskless rate, Damodaran's current equity risk
-  premium and his country risk), set against the market's own: every member of its market is valued by the same rules,
-  and the value is divided by their total value over their total price. The page shows the value before and after.
-  The 12-month target weighs every method by how far it misses on companies like this one (measured on past data), with
-  a range; Buy or Sell needs the price outside that range and independent methods on the same side, else Hold, with a
-  confidence. Accounting and risk checks raise the uncertainty level (a wider margin for a Buy or Sell) or block a Buy.
+  size has kept such growth); margins and excess returns fade at measured rates; what a company goes on investing after
+  its growth slows is measured too; a moat graded from data sets how long returns stay above the cost of capital
+  (Morningstar's three-stage structure). One-time charges and the amortization of what was bought with another company
+  are taken out of the profit the forecasts start from.
+- **Value and rating.** The intrinsic value is the type's discounted model at a published rate (the currency's riskless
+  rate, Damodaran's current equity risk premium and his country risk) and reads no price; the multiples stand beside it as
+  a check. The rating is the company's place in its market's one ranking (above), so the report and the lists always
+  agree. The page shows the value's range, what the price assumes, the confidence, and why the target and the rating
+  differ where they do. Accounting and risk checks lower the confidence, a periodic report
+  announced late keeps a company off 买入, and a price that can't be verified leaves it unrated.
 - **Words.** DeepSeek writes the business description, thesis, bull and bear cases, risks and the comparison, from the
   fact sheet and sources code gives it. Any figure it writes must be a fact-sheet key or appear in the cited source;
   quotes are checked verbatim.
@@ -374,6 +382,8 @@ version is not used: the latest tag is the version.
 | v2.0 – v2.2 | 2026-11-12 → 11-13 | Single-stock research reports: fact sheet, valuation and rating by company type, AI-written words with checks, the WeChat router, business segments. |
 | v3.0 | 2026-11-21 → 11-22 | Screening rework after an independent review: three families instead of four, the average-profit P/E, the 20% buffer, Sell redefined as expensive junk. |
 | v4.0 – v4.2 | 2026-11-22 | Research valuation rebuilt on measured assumptions and the market's implied return; Sell skips the momentum leaders; ratings change once a month. |
+| v5.0 – v5.2 | 2026-11-28 → 11-29 | The fixes of a second method review; ratings measured against the same companies bought without picking; the A-share Sell rebuilt. |
+| v6.0 – v7.0 | 2026-12-06 → 12-08 | One valuation method per type of company, checked on companies it had never seen; every large company valued the way a research report values it. |
 
 ## Limitations
 

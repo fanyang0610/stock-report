@@ -6,6 +6,7 @@ two-stage dividend discount model, and the sensitivity grid."""
 import math
 
 YEARS = 10
+MOVED = 5  # the year a long-run level is reached: the simple Ginzu's default year of margin convergence
 
 
 def wacc(equity: float, debt: float, cost_equity: float, cost_debt: float, tax: float) -> float:
@@ -32,7 +33,7 @@ def steps(start: float, end: float) -> list[float]:
 
 def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[float], sales_to_capital: list[float],
          cost: list[float], g_term: float, wacc_term: float, ronic: list[float], tax_term: float, nol: float = 0.0,
-         earned: list[tuple[float, float]] | None = None, floor: tuple | None = None) -> dict:
+         earned: list[tuple[float, float]] | None = None, record: list[float] | None = None, start: float | None = None) -> dict:
     """Value of the operating assets: ten years of free cash flow to the firm, then the stable period growing at
     g_term (terminal). Reinvestment is next year's revenue change over the sales-to-capital ratio (one year's lag,
     Ginzu's default); in the stable period it is g / the return on new capital of NOPAT: `ronic` for the years excess
@@ -40,11 +41,13 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
     until used. `earned`: the first years' (revenue, operating income) as forecast, while the paths describe a normal
     year (a cyclical's consensus years: their income above or below normal is residual income, Damodaran's
     normalization; the reinvestment and the later years follow the normal path, so a price-driven peak takes no
-    capital it won't keep). `floor` (start, drop): the reinvestment's share of revenue falls by at most `drop` a year
-    from the year before's, and never from above `start`, its typical year's (stage 47: a slowdown releases capital only
-    as far as the company's own record shows; value.released). A fast forecast year or a purchase on record isn't what
-    it goes on spending (stage 51: until then the ceiling was the record's highest year, 招金矿业's the one it bought a
-    mine in, and half its revenue went into new capital every year to 10);
+    capital it won't keep). From the last of them (`start`, the trailing year's, without any) the operating income moves to
+    the normal path's in equal steps by year MOVED (stage 53: until then in one, 兖矿能源's from 42bn to 55bn and Baker
+    Hughes' from 4.0bn to 1.1bn in a year). `record`: the share of each year's revenue its
+    own record says it goes on investing (value.released); the reinvestment is then the mean of it and the
+    sales-to-capital rule's, two forecasts of one figure (stage 53; which of them is nearer isn't known beforehand:
+    Bates and Granger, 1969). Measured on what companies went on to invest (backtest/forecast.py `invested`), the mean's
+    median miss is the smallest in CN and the US (HK's is the record's alone);
     `rule`: the sales-to-capital rule's reinvestment beside it."""
     rev = [revenue0]
     for g in growth:
@@ -57,13 +60,16 @@ def fcff(revenue0: float, growth: list[float], margin: list[float], tax: list[fl
         left = left - e if e < 0 else max(left - e, 0)
     nxt = rev[2:] + [rev_term]
     rule = [(nxt[t] - rev[t + 1]) / sales_to_capital[t] for t in range(YEARS)]
-    reinvest, prev = list(rule), floor[0] if floor else None
-    for t in range(YEARS if floor else 0):
-        reinvest[t] = max(rule[t], (prev - floor[1]) * rev[t + 1])
-        prev = min(reinvest[t] / rev[t + 1], floor[0]) if rev[t + 1] > 0 else prev
+    reinvest = [(r + x * v) / 2 for r, x, v in zip(rule, record, rev[1:])] if record else list(rule)
     shown = rev[1:]
     for t, (r, e) in enumerate(earned or []):
-        shown[t], ebit[t], nopat[t] = r, e, e if e <= 0 else e * (1 - tax[t])
+        shown[t], ebit[t] = r, e
+    n = len(earned or [])
+    last = ebit[n - 1] if n else start
+    for t in range(n if earned is not None and last is not None else MOVED, MOVED - 1):
+        ebit[t] = last + (ebit[MOVED - 1] - last) * (t + 1 - n) / (MOVED - n)
+    for t in range(MOVED - 1 if earned is not None else 0):
+        nopat[t] = ebit[t] if ebit[t] <= 0 else ebit[t] * (1 - tax[t])
     flows = [n - r for n, r in zip(nopat, reinvest)]
     factor, disc = 1.0, []
     for c in cost:

@@ -8177,3 +8177,149 @@ day's price and the latest quarter, the table the snapshot's).
   地平线机器人, 国富量子, 怡俊集团, 小鹏集团, 英诺赛科, 中环智算, 中国儒意, 康方生物.
 - Eli Lilly 持有 (0.24 of its price, 0.41 against its market), Novo Nordisk 买入 (1.33 and 2.33), NVIDIA 买入 (1.97 and
   3.45). Until this stage all three were 持有 on the alarm.
+
+## 53. Stage 53: the last value faults, on every member (2026-12-14)
+
+  uv run python -m backtest.forecast invested   # what companies go on investing after growth slows (the last step below)
+
+Each step valued every member before and after, nothing else changed. V/P is the intrinsic value over the price; the
+spread is the p75 less the p25 of its log; "moved" is by more than 5% of the price. A rating is a rank, so its shares
+can't move, only who holds them. (a)-(f) on the snapshot of 2026-12-13, (g) on that of 2026-12-14.
+
+| step | market | median V/P | under a tenth | over 3 times | over 5 times | spread | moved (up) | ratings changed |
+|---|---|---|---|---|---|---|---|---|
+| (a) a cyclical's profit reaches its normal year by year 5, in equal steps | US | 0.65 -> 0.65 | 26 -> 27 | 4 -> 4 | 1 -> 1 | 0.76 -> 0.76 | 8 (8) | 6 |
+| | CN | 0.85 -> 0.86 | 87 -> 84 | 44 -> 44 | 6 -> 6 | 1.32 -> 1.33 | 39 (29) | 2 |
+| | HK | 1.47 -> 1.45 | 22 -> 22 | 76 -> 76 | 23 -> 22 | 1.10 -> 1.10 | 18 (12) | 2 |
+| (b) profit before the amortization of what was bought with a company | US | 0.65 -> 0.70 | 27 -> 21 | 4 -> 5 | 1 -> 1 | 0.76 -> 0.72 | 198 (187) | 58 |
+| | CN | 0.86 -> 0.86 | 84 -> 87 | 44 -> 43 | 6 -> 6 | 1.33 -> 1.34 | 69 (37) | 2 |
+| | HK | 1.45 -> 1.47 | 22 -> 22 | 76 -> 77 | 22 -> 23 | 1.10 -> 1.08 | 48 (31) | 0 |
+| (c) the cost of capital weighs debt against the value found, not the price | US | 0.70 -> 0.72 | 21 -> 18 | 5 -> 3 | 1 -> 1 | 0.72 -> 0.64 | 107 (76) | 26 |
+| | CN | 0.86 -> 0.88 | 87 -> 71 | 43 -> 37 | 6 -> 4 | 1.34 -> 1.22 | 167 (50) | 4 |
+| | HK | 1.47 -> 1.44 | 22 -> 22 | 77 -> 66 | 23 -> 13 | 1.08 -> 1.01 | 141 (11) | 0 |
+| (d) one-time items: more write-down tags, an uneven restructuring, debt retired, a business sold | US | 0.72 -> 0.72 | 18 -> 16 | 3 -> 4 | 1 -> 1 | 0.64 -> 0.64 | 25 (17) | 16 |
+| (e) a normal year on the capital without goodwill | US | 0.72 -> 0.72 | 16 -> 16 | 4 -> 4 | 1 -> 1 | 0.64 -> 0.64 | 10 (9) | 4 |
+| | CN | 0.88 -> 0.88 | 71 -> 71 | 37 -> 37 | 4 -> 4 | 1.22 -> 1.22 | 7 (6) | 2 |
+| | HK | 1.44 -> 1.44 | 22 -> 22 | 66 -> 66 | 13 -> 13 | 1.01 -> 1.01 | 3 (2) | 0 |
+| (f) investments that back insurance claims aren't spare cash; a pipeline isn't priced by a commodity | US | 0.72 -> 0.72 | 16 -> 17 | 4 -> 4 | 1 -> 1 | 0.64 -> 0.64 | 8 (1) | 12 |
+| | CN | 0.88 -> 0.87 | 71 -> 72 | 37 -> 37 | 4 -> 4 | 1.22 -> 1.22 | 1 (0) | 0 |
+| (g) what a company goes on investing after its growth slows | US | 0.72 -> 0.74 | 17 -> 13 | 4 -> 4 | 1 -> 1 | 0.64 -> 0.64 | 173 (165) | 32 |
+| | CN | 0.88 -> 0.98 | 71 -> 48 | 37 -> 39 | 4 -> 4 | 1.14 -> 1.04 | 338 (313) | 12 |
+| | HK | 1.39 -> 1.59 | 23 -> 16 | 66 -> 72 | 14 -> 16 | 1.02 -> 1.01 | 196 (171) | 4 |
+
+(d) touches no CN or HK member, (f) none in HK. Over the stage: values under a tenth of the price 26 to 13 in the US, 87
+to 48 in CN and 22 to 16 in HK (15, 49 and 17 after steps (h) to (j) and the last build); the spread 0.76 to 0.64, 1.32 to 1.04 and 1.10 to 1.01.
+
+- (a) 兖矿能源 H's revenue no longer doubles in a year; with (c) its value falls from 6.80 to 4.40 times its price.
+- (c) 兖矿能源 and 海螺水泥 had a 4% cost of capital because their debt was weighed against a price far below the value the
+  DCF itself found; 海螺水泥 8.16 -> 6.86, CoreWeave 19.96 -> 16.78.
+- (d) Charter 2.64 -> 3.27, Global Payments 1.30 -> 1.74, Diamondback 0.52 -> 0.89, Lilly 0.26 -> 0.31; down, where a
+  business sold had lifted the forecasts: Martin Marietta 0.59 -> 0.39, Occidental 0.44 -> 0.36.
+- (e) Dow 0.86 -> 1.12, Baker Hughes 0.26 -> 0.34, Intel 0.51 -> 0.57.
+- (f) Apollo 1.76 -> 0.57, Equitable 2.25 -> 1.44, KKR 1.64 -> 0.91, CVS 2.41 -> 2.19, GE 0.45 -> 0.34; Targa 0.19 -> 0.41.
+
+### What companies go on investing after growth slows (step (g))
+
+Found reading the Sells of 2026-12-14: 联影医疗, 张江高科 and 广州发展 were forecast to put 14-145% of revenue into new capital
+every year to year 10, at 1% growth, and never to have a free cash flow. Stage 47's floor held net investment's share of
+revenue at a typical year's, less the company's own largest one-year fall.
+
+**Stage 47's evidence, done again.** It measured US *capital spending*: over revenue, 1.00 to 1.15 times the year before's
+for eight years after growth fell. The members' statements give the same (the US 1.13, 1.16, 1.14, 1.05 in years 1-4).
+But the floor was put on *net* investment, spending less depreciation, and depreciation follows: over revenue it rises to
+1.2 times in the US and 1.4 in CN and HK, so the net share falls while the spending holds. No conflict between the two:
+a right figure, applied to another quantity.
+
+**Net investment over revenue, over a typical year's** (the record's 5-year median, 3% of revenue or more; where revenue
+then grew slower than in the record; medians, number of records):
+
+| | companies | start years | 1 year on | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| CN | 696 | 29 | 0.68 (4346) | 0.60 | 0.53 | 0.50 (3496) | 0.44 | 0.41 | 0.37 | 0.36 (2462) | 0.35 | 0.36 (2015) |
+| US | 273 | 5 | 0.60 (498) | 0.44 | 0.37 | 0.24 (80) | | | | | | |
+| HK | 248 | 7 | 0.59 (667) | 0.56 | 0.52 | 0.45 (290) | 0.45 | 0.72 (88) | | | | |
+| CN, no fall on record | 445 | 27 | 0.77 (971) | 0.62 | 0.53 | 0.50 (806) | 0.50 | 0.45 | 0.43 | 0.41 (592) | 0.33 | 0.33 (475) |
+
+A company's own largest fall says nothing about what comes: those without one, whom the floor held at the full share for
+ever, fell like the others.
+
+**Which forecast misses least.** Each averaged over the years its record is followed (US 3 or more, HK 4, CN 5), against
+what came, as a share of revenue: the median and the mean miss. Only investment is predicted here; no value, price or
+return was looked at to choose.
+
+| | CN (3409 records) | US (206) | HK (297) |
+|---|---|---|---|
+| stage 47's floor | 7.7%, 11.9% | 5.1%, 9.3% | 10.1%, 15.0% |
+| what the growth needs (sales to capital), alone | 5.9%, 9.4% | 5.5%, 9.8% | 10.5%, 15.0% |
+| the record, falling as above, alone | 5.5%, 8.8% | 5.7%, 8.7% | 6.7%, 10.3% |
+| the larger of the two | 6.5%, 9.7% | 5.7%, 9.3% | 7.4%, 11.3% |
+| **their mean (chosen)** | **5.1%, 8.2%** | **5.3%, 8.9%** | **7.6%, 11.0%** |
+
+- The larger of the two was the first rule written (the floor with the new curve). It was tested before use and too high
+  (CN 11.0% of revenue against the 7.8% that came); the mean was added then. In CN, the one market with enough records,
+  a regression weighs the two 0.49 and 0.47. Bates and Granger (1969): two forecasts of one thing, averaged.
+- After a record of *shrinking* capital companies didn't shrink on: 3.2% of revenue in CN, 1.5% in the US, 3.5% in HK.
+  The record then adds nothing (it had turned 速腾聚创's pre-listing preferred shares into cash every year: 6.7 times its
+  price, now near its old value).
+- One curve, CN's, for all three markets: the US and HK misses above are measured with it. The US's own shares fall faster
+  (four years, 5 start years) and HK's record alone misses less than the mean (297 records, 7 start years): too few to
+  set a curve or a rule by. It holds US and HK values down a little, in every company of a market alike, and a rating
+  compares companies within their market.
+- Limits: today's listings only; the US measures four years, so years 5-10 are CN's; companies with under 5 years of
+  accounts keep the growth rule alone, and so does a regulated utility, whose spending earns its cost.
+- 联影医疗 0.27 -> 0.52, 广州发展 0.01 -> 1.00, 张江高科 0.00 -> 0.11, Lilly 0.31 -> 0.39, Meta 0.99 -> 1.15; Novo 1.29 ->
+  1.26, NVIDIA 1.94 -> 1.96, Tesla 0.07 -> 0.07.
+
+### The dividend a holder can expect (step (h))
+
+  uv run python -m backtest.forecast dividends
+
+Found reading the Buy cards: CVS, which pays 2.66 a share, read 4.92 over the next 12 months, 生益科技 4.04 against 1.20 for its last
+year. The line was next year's forecast profit x the 5-year average payout, as if a company closed the whole gap to its
+usual payout at once (and, in the US, with a payout of reported profit on an adjusted forecast). Each member's fiscal
+years with a dividend the year before and five years' payout; the year's own profit, so only the payout rule is tested;
+the miss as a share of the last dividend (median, mean):
+
+| | company-years | companies | the last dividend | the usual payout (until now) | the share of the gap closed | the miss with it |
+|---|---|---|---|---|---|---|
+| CN | 2074 | 527 | 23%, 40% | 19%, 34% | **0.64** | **18%, 31%** |
+| US | 1993 | 455 | 8%, 16% | 28%, 51% | **0.07** | **8%, 16%** |
+| HK | 820 | 207 | 17%, 31% | 21%, 38% | **0.41** | **15%, 28%** |
+
+- Companies smooth their dividends (Lintner 1956); American ones almost wholly. The line is now the last dividend moved
+  by that share of the gap. The card and the 12-month return read it.
+- **The dividend model keeps the usual payout.** Tried with the smoothed dividend on every member: Ambev fell from 0.70 to
+  0.17 of its price, Corning 1.12 to 0.37, Eversource 1.28 to 0.84, because what a company keeps beyond its slow dividend
+  was counted nowhere. It belongs to the holder, so the value pays it out, and no value moves in this step.
+
+**A special dividend isn't a year's (step (j)).** Found on the closing check's cards: Host Hotels led to a Buy on a dividend of
+1.67, of which 0.72 was paid once, and a REIT is worth its dividends. Cutting a payment that stands out (above 1.5, 2 or 3
+times the ones around it and the one a year before) was tried first on every payer and **doesn't work**: a company that paid a
+big one often pays another (CME, Progressive), and the cut missed the next year by more than leaving it in (mean 0.65 and
+0.68 against 0.60 and 0.65 at 1.5 and 2 times; HK worse at each). What the market quotes does: the indicated dividend, the
+payment now x the payments a year, here the lower of the last two, so one special isn't taken as the rate, plus what is paid
+beyond the payments around it in the same season every year, as far as it was the year before (HSBC's final: without this
+part it read 2.00 for 3.75 paid, and the US mean miss was 16.6%) (`facts.indicated`). What was paid over the following 12 months, from the same day in each of the 8 years before
+(`uv run python -m backtest.forecast dividends`, the second table; the miss as a share of the last 12 months' sum):
+
+| | company-years | the last 12 months' sum: median, mean | indicated: median, mean |
+|---|---|---|---|
+| US | 3,773 | 8.6%, 18.0% | 7.1%, 16.3% |
+| US REITs | 244 | 6.3%, 15.6% | 4.9%, 13.4% |
+
+It also mends a window that caught three of four payments (Scotiabank 2.40, paying 3.20; Simon 6.70, paying 9.00). HK stays on
+the 12 months' sum: most pay an interim and a larger final, and the few quarterly payers there are missed by more with it
+(median 41% against 13%). On every US member: Host Hotels 1.20 to 0.65 of its price (off the Buy list, Magna in), Simon 0.54 to
+0.73, UDR 0.79 to 0.87, GFL 0.22 to 0.17; the median 0.742 to 0.741; nobody else by 5% of the price; four ratings at a
+boundary changed. CN and HK don't move.
+
+**A health insurer's claims (step (i)).** Gross profit, where a filer tags none, was revenue less the cost of goods. UnitedHealth,
+CVS, Cigna and Elevance tag their members' medical claims on a line of their own, so their gross margins read 89%, 45%,
+22% and 89%, and UnitedHealth's gross profit 127% of its assets, at the top of the US quality family. With the claims a
+cost: 19%, 14%, 9% and 15%. The history's frames hold the old figure for these four of about 700 companies a date; not
+rerun.
+
+**The methods' error groups** (combine.IV_ERRORS: which values carry no extra range) measured again on the final values.
+Now passing: the US's loss-makers (1.07 of their centre, a half range of 0.74) and HK's cyclicals at 51-200. Now failing:
+CN's DCF at 51-200 (1.29 of its centre against the 1.25 allowed) and the US's dividend model at 51-200 (1.30, ten
+companies). The limits are stage 40's, and no fix was chosen by them.

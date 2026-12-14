@@ -341,7 +341,7 @@ def own_measures(f: dict, k: dict, cons: dict, market: str, kind: str, forward: 
     ahead_ = forecasts.eps_growth({y: eps[y] for y in years}) if len(years) == FORECASTS.get(market, 3) else None
     growth = value.latest_growth(f) if not forward else ahead_ if kind == "pe" else cons["ntm_revenue"] / rev - 1 if rev > 0 else None
     out = {"sales": forecasts.convert(yahoo.load_fx(), rev, k["currency"], markets.QUOTE[market]), "growth": growth,
-           "margin": gross if kind == "evs" else k["ebit"] / rev if rev > 0 and k.get("ebit") is not None else None}
+           "margin": gross if kind == "evs" else (k["ebit"] - (k.get("bought") or 0.0)) / rev if rev > 0 and k.get("ebit") is not None else None}
     s = members(market, today)
     mine = s[s.index.isin(lines(f, market))]
     if odd or mine.empty:

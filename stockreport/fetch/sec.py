@@ -38,6 +38,8 @@ DURATION = {
     "nonint": ["NoninterestIncome"],
     "gp": ["GrossProfit"],
     "cost": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"],
+    "claims": ["PolicyholderBenefitsAndClaimsIncurredNet", "PolicyholderBenefitsAndClaimsIncurredHealthCare"],  # an insurer's
+    # cost of what it sells, beside the cost of goods (stage 53: UnitedHealth's gross profit read 127% of its assets)
     "ocf": ["NetCashProvidedByUsedInOperatingActivities",
             "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
     "op": ["OperatingIncomeLoss"],  # the score's EBIT (universe.yahoo_balance); not tagged by most banks and insurers
@@ -59,7 +61,7 @@ BASIC_SHARES, COVER_SHARES = "WeightedAverageNumberOfSharesOutstandingBasic", "E
 ANNUAL_FORMS, HISTORY_FROM = ("10-K", "20-F", "40-F"), "2015-01-01"
 TAXONOMIES = {
     "us-gaap": ({"revenue": DURATION["revenue"], "nii": DURATION["nii"], "nonint": DURATION["nonint"],
-                 "gp": DURATION["gp"], "cost": DURATION["cost"], "op_income": ["OperatingIncomeLoss"],
+                 "gp": DURATION["gp"], "cost": DURATION["cost"], "claims": DURATION["claims"], "op_income": ["OperatingIncomeLoss"],
                  "ni": DURATION["np"], "ni_common": ["NetIncomeLossAvailableToCommonStockholdersBasic"],
                  "ni_cont": ["IncomeLossFromContinuingOperations",
                              "IncomeLossFromContinuingOperationsIncludingPortionAttributableToNoncontrollingInterest"],
@@ -293,7 +295,7 @@ def parse_facts(code: str, payload: dict, today: date) -> dict:
         if None not in (row[f"nii_{when}"], row[f"nonint_{when}"]):
             row[f"revenue_{when}"] = larger(row[f"revenue_{when}"], row[f"nii_{when}"] + row[f"nonint_{when}"])
     if row["gp_ttm"] is None and None not in (row["cost_ttm"], row["revenue_ttm"]):
-        row["gp_ttm"] = row["revenue_ttm"] - row["cost_ttm"]
+        row["gp_ttm"] = row["revenue_ttm"] - row["cost_ttm"] - (row["claims_ttm"] or 0)
     if row["liabilities"] is None:  # total liabilities and equity - equity including minorities
         total, equity = instant(["LiabilitiesAndStockholdersEquity"]), instant([WITH_NCI, "StockholdersEquity"])
         row["liabilities"] = None if None in (total, equity) else total - equity
@@ -379,10 +381,10 @@ def taxonomy_rows(code: str, facts: dict, name: str, unit: str) -> list[dict]:
         if None not in (row.get("nii"), row.get("nonint")):
             row["revenue"] = larger(row["revenue"], row["nii"] + row["nonint"])
         if row["gp"] is None and None not in (row["revenue"], row["cost"]):
-            row["gp"] = row["revenue"] - row["cost"]
+            row["gp"] = row["revenue"] - row["cost"] - (row.get("claims") or 0)
         if row["shares"] is None:  # the cover page count, a few weeks after the year end
             row["shares"] = next((v for e, v in cover if 0 <= days(end, e) <= 120), None)
-        rows.append({k: v for k, v in row.items() if k not in ("nii", "nonint", "cost")})
+        rows.append({k: v for k, v in row.items() if k not in ("nii", "nonint", "cost", "claims")})
     return rows
 
 
@@ -426,16 +428,21 @@ def last_annual(facts: dict) -> str | None:
     return max(ends, default=None)
 
 
+NEXT_REPORT = 380  # days from the last annual year's end to the earliest report of the next one
+
+
 def complete(client: Http, cik: int, payload: dict, today: date) -> dict:
     """companyfacts with the newest annual report added when companyfacts lacks it: since about 2025 it has left out
-    many IFRS 20-Fs (TSMC's for 2025, Deutsche Bank's for 2024 and 2025) though their XBRL is filed. Only when the
-    latest annual year ended more than 485 days ago (a year plus the 20-F's 4 months): the filing list then names the
-    newest 10-K/20-F/40-F, and its XBRL instance (read in memory) adds that year and its comparatives. Also when it holds
+    many IFRS 20-Fs (TSMC's for 2025, Deutsche Bank's for 2024 and 2025) though their XBRL is filed. Only once a
+    newer year can have been reported (NEXT_REPORT): the filing list then names the newest 10-K/20-F/40-F, and its XBRL
+    instance (read in memory) adds that year and its comparatives. It waited 485 days, a year plus the 20-F's 4 months,
+    until stage 53: Canada's banks file 32 days after their October year, the consensus moves on to the next year the same
+    week, and the five of them read 不评级 for as long as companyfacts lagged. Also when it holds
     no annual report at all but has 10-Q facts (stage 49b's untouched test: Exxon's file held only its latest 10-Q,
     542 facts, and Exxon was typed as having no revenue); a filer with no facts at all is left as it is."""
     facts = payload.get("facts", {})
     last = last_annual(facts)
-    if (last is None and not facts.get("us-gaap")) or last is not None and days(last, today.isoformat()) <= 485:
+    if (last is None and not facts.get("us-gaap")) or last is not None and days(last, today.isoformat()) <= NEXT_REPORT:
         return payload
     recent = client.get(SUBMISSIONS.format(cik=cik)).json()["filings"]["recent"]
     i = next((i for i, f in enumerate(recent["form"]) if f in ANNUAL_FORMS), None)
@@ -497,12 +504,12 @@ def facts(client: Http, job: tuple[str, int, date]) -> tuple[dict, list[dict]]:
 def update_facts(today: date, codes: list[str]) -> None:
     """Weekly per company (4 at a time, under SEC's 10 requests/s); the same files give the annual
     history. Companies read before the history existed (no annual_years) are read again once; so is every company
-    when the table has no share counts or operating income yet."""
+    when the table has no share counts, operating income or claims yet."""
     update_ciks(today)
     cik = load_ciks()
     table = pd.read_csv(TABLE, dtype={"code": str}) if TABLE.exists() else pd.DataFrame(columns=["code"])
     again = set(stale(TABLE, codes, today, spread=True)) | set(table.loc[table.reindex(columns=["annual_years"])["annual_years"].isna(), "code"])
-    if not {"shares_cover", "op_ttm"} <= set(table.columns):
+    if not {"shares_cover", "op_ttm", "claims_ttm"} <= set(table.columns):
         again = set(codes)
     todo = [(c, int(cik[c]), today) for c in codes if c in again and c in cik.index]
     upsert_each(TABLE, make_http, facts, todo, today, 4, "sec facts", history=ANNUAL)

@@ -157,7 +157,7 @@ def test_a_failed_group_widens_the_band_and_switches_nothing_off(build, monkeypa
     v = build(score=0.9)
     assert v["widened"] == ["group"] and (v["uncertainty"]["level"], v["uncertainty"]["level_scenarios"]) == ("high", "medium")
     assert v["rating"] == "买入" and v["target"] is not None
-    assert combine.failed("cn", "dcf", "201+") and not combine.failed("us", "dcf", "1-10") and combine.failed("us", "dcf", "x")
+    assert combine.failed("cn", "dcf", "loss") and not combine.failed("us", "dcf", "1-10") and combine.failed("us", "dcf", "x")
     assert combine.failed("us", "pb_roe", "1-50")  # not measured (thin): widens
 
 

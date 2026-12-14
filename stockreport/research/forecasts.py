@@ -194,8 +194,9 @@ def eps_so_far(f: dict, k: dict, year: str, x: dict) -> tuple[str, int, float] |
     return year, m, amount
 
 
-def written_down(f: dict) -> float:
-    """The trailing twelve months' write-downs a US 10-Q or 10-K tags (us.IMPAIRMENTS, pre-tax), added back
+def one_time(f: dict) -> float:
+    """The trailing twelve months' write-downs a US 10-Q or 10-K tags (us.IMPAIRMENTS, pre-tax) and what its restructuring
+    charge is above the company's usual (sheet.uneven, stage 53: General Motors' 6.6bn, Intel's 4.1bn), added back
     wherever a recurring rate is read from the trailing year (stage 49b): the effective tax rate, the interest cover and
     the consensus's basis gap (consensus_years), after tax at the marginal rate as companies' adjusted figures take it
     out (part of a write-down is deductible, part not: Smucker's FY2026 10-K reconciles 65.3m of tax on the part that
@@ -203,7 +204,18 @@ def written_down(f: dict) -> float:
     (Damodaran, "Return on Capital (ROC), ROIC and ROE", 2007, p. 43: operating income before goodwill write-offs);
     Smucker's Hostess write-downs made its tax 45% and held about 1bn a year off every forecast year's profit. CN's
     consensus is on the reported basis (扣非 is its own measure of one-offs) and HK has no tags."""
-    return float(((f.get("latest") or {}).get("unusual") or {}).get("impairments") or 0.0) if f["market"] == "us" else 0.0
+    if f["market"] != "us":
+        return 0.0
+    return float(((f.get("latest") or {}).get("unusual") or {}).get("impairments") or 0.0) + (f["valuation"]["ttm"].get("uneven") or 0.0)
+
+
+def below_the_line(f: dict, tax: float) -> float:
+    """What the trailing profit lost after operating profit that no forecast year repeats, after tax (stage 53): a loss on
+    debt bought back or converted, and the result of a business sold (us.UNUSUAL), neither of them in the consensus's
+    adjusted profit. Held off every forecast year, Lumentum's 7.8bn on its convertible notes turned a forecast profit of
+    2bn into a loss and its value to nothing."""
+    x = ((f.get("latest") or {}).get("unusual") or {}) if f["market"] == "us" else {}
+    return -(x.get("debt_gain") or 0.0) * (1 - tax) - (x.get("discontinued") or 0.0)
 
 
 def trailing_eps(f: dict, k: dict) -> tuple[float | None, str]:
@@ -333,7 +345,7 @@ def consensus_years(f: dict, k: dict, today: date) -> dict:
     a loss or a turn to profit has no share, so its reported part is taken off and the rest follows revenue.
     `basis_gap`: the trailing year's profit on the consensus's basis less the reported (adjusted EPS: stock pay,
     amortization), held at its amount so the consensus profit is taken back to reported terms (value.paths); the
-    trailing year's tagged write-downs aren't part of it (written_down: they don't recur)."""
+    trailing year's one-time items aren't part of it (one_time, below_the_line: they don't recur)."""
     c, fx, fy_month = f["consensus"], yahoo.load_fx(), fiscal(f["summary"]["fy_latest"]).month
     eps = {y: convert(fx, e, c["currency"], k["currency"]) for y, e in c["eps"].items() if e is not None}
     rev, rev_source, rejected = revenue_years(f, k, fy_month)
@@ -349,7 +361,7 @@ def consensus_years(f: dict, k: dict, today: date) -> dict:
     profit, done = (by_month(done[2] / eps[year], x["months"]), None) if own else (shape, done)
     eps0, basis = trailing_eps(f, k)
     ni0 = f["valuation"]["ttm"].get("ni")
-    gap = eps0 * k["shares"] - ni0 - written_down(f) * (1 - k["tax_marginal"]) if eps0 is not None and ni0 is not None and not basis.startswith("reported") else 0.0
+    gap = eps0 * k["shares"] - ni0 - one_time(f) * (1 - k["tax_marginal"]) - below_the_line(f, k["tax_marginal"]) if eps0 is not None and ni0 is not None and not basis.startswith("reported") else 0.0
     of_eps = lambda start, offset: forward(eps, fy_month, start, offset, profit, done)
     of_rev = lambda start, offset: forward(rev, fy_month, start, offset, shape)
     if eps0 is None:  # no trailing figure on the consensus's basis: the next 12 months taken back a year at the

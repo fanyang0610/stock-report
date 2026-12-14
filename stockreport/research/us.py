@@ -19,7 +19,9 @@ from stockreport.research import STATEMENT, num
 
 IMPAIRMENTS = ["AssetImpairmentCharges", "GoodwillAndIntangibleAssetImpairment", "GoodwillImpairmentLoss",
                "ImpairmentOfIntangibleAssetsExcludingGoodwill", "ImpairmentOfLongLivedAssetsHeldForUse",
-               "TangibleAssetImpairmentCharges", "OtherAssetImpairmentCharges"]
+               "TangibleAssetImpairmentCharges", "OtherAssetImpairmentCharges",
+               "ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill", "ImpairmentOfIntangibleAssetsFinitelived",
+               "ImpairmentOfOilAndGasProperties"]  # the last three: stage 53 (Charter's 6.3bn of franchises, Diamondback's 5.1bn)
 # write-downs, some of them parts of others (Smucker's 961.7m: goodwill 507.5m and indefinite-lived brands 454.2m, the
 # latter under a tag of its own): a period's is the largest tagged (written). Williams tagged no goodwill written down in
 # 2016 beside 873m of pipelines, and that year's 9% margin made it a cyclical; Viatris 25m of "asset impairments" beside
@@ -28,8 +30,12 @@ IMPAIRMENTS_IFRS = ["ImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrL
                     "AdjustmentsForImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", "ImpairmentLossRecognisedInProfitOrLoss",
                     "ImpairmentLossRecognisedInProfitOrLossPropertyPlantAndEquipment"]  # net of reversals first (a 20-F
 # or 40-F filer's: Franco-Nevada's 1,173m mine in Panama, 2023; stage 51)
+CLAIMS = ["LiabilityForFuturePolicyBenefits", "PolicyholderContractDeposits", "PolicyholderFunds", "LiabilityForClaimsAndClaimsAdjustmentExpense",
+          "LiabilityForUnpaidClaimsAndClaimsAdjustmentExpenseNet", "LiabilityForFuturePolicyBenefitsAndUnpaidClaimsAndClaimsAdjustmentExpense"]
+# what an insurer inside the group owes its insured (stage 53), some lines parts of others: the largest tagged
 EXTRA = {  # key -> (us-gaap concepts, ifrs-full concepts); a (total, part) pair stands for total - part
     "cogs": (sec.DURATION["cost"], ["CostOfSales"]),
+    "claims_cost": (sec.DURATION["claims"], []),
     "sga": (["SellingGeneralAndAdministrativeExpense"], ["SellingGeneralAndAdministrativeExpense"]),
     "rd": (["ResearchAndDevelopmentExpense"], ["ResearchAndDevelopmentExpense"]),
     "interest": (["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestExpenseOperating"],
@@ -42,6 +48,12 @@ EXTRA = {  # key -> (us-gaap concepts, ifrs-full concepts); a (total, part) pair
                         ["ProfitLossAttributableToNoncontrollingInterests"]),
     "da": (["DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet", "DepreciationAndAmortization",
             "Depreciation"], ["DepreciationAndAmortisationExpense", "AdjustmentsForDepreciationAndAmortisationExpense"]),
+    # stage 53 (sheet.bought). US GAAP's line is bought intangibles (what a company develops itself is expensed); under
+    # IFRS it carries its own software and development too
+    "amortized": (["AmortizationOfIntangibleAssets"], ["AmortisationIntangibleAssetsOtherThanGoodwill",
+                                                       "AdjustmentsForAmortisationExpense", "AmortisationExpense"]),
+    "intangibles_paid": (["PaymentsToAcquireIntangibleAssets"], ["PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"]),
+    "restructuring": (["RestructuringCharges", "RestructuringCosts"], []),
     "buyback": (["PaymentsForRepurchaseOfCommonStock"], ["PaymentsToAcquireOrRedeemEntitysShares"]),
     "sbc": (["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"], ["AdjustmentsForSharebasedPayments"]),
 }
@@ -59,6 +71,8 @@ EXTRA_INSTANT = {
             ["PropertyPlantAndEquipment"]),
     "goodwill": (["Goodwill"], ["Goodwill"]),
     "intangibles": (["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"], ["IntangibleAssetsOtherThanGoodwill"]),
+    "finite": (["FiniteLivedIntangibleAssetsNet"], ["IntangibleAssetsOtherThanGoodwill"]),
+    "scheduled": (["FiniteLivedIntangibleAssetsAmortizationExpenseNextTwelveMonths"], []),  # the year ahead's amortization
     # debt: a total (long-term with its current part; a REIT's notes payable) plus short-term borrowings, else the parts
     "debt_total": (["DebtAndCapitalLeaseObligations", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
                     "DebtLongtermAndShorttermCombinedAmount", "LongTermDebt", "NotesPayable"], ["Borrowings"]),
@@ -93,6 +107,9 @@ UNUSUAL = {  # the items a 10-Q/10-K tags apart (stage 48, oneoff.py), trailing 
     "marks_private": ["EquitySecuritiesWithoutReadilyDeterminableFairValueUpwardPriceAdjustmentAnnualAmount"],  # unlisted
     # stakes written up on a priced round (Amazon's in Anthropic: $63bn over the year to 2026-09)
     "restructuring": ["RestructuringCharges", "RestructuringCosts"],
+    "debt_gain": ["GainsLossesOnExtinguishmentOfDebt"],  # debt bought back or converted (Lumentum: a loss of $7.8bn)
+    "discontinued": ["IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity",  # after tax: a business
+                     "IncomeLossFromDiscontinuedOperationsNetOfTax"],  # sold, in the net profit and not in the forecasts
 }  # and the write-downs (latest: IMPAIRMENTS)
 
 
@@ -115,9 +132,13 @@ def parse_statements(code: str, payload: dict) -> pd.DataFrame:
     series |= {k: sec.annual(tax, names[col], unit, instant=True) for k, names in EXTRA_INSTANT.items()}
     lines = [sec.annual(tax, [n], unit) for n in (IMPAIRMENTS, IMPAIRMENTS_IFRS)[col]]
     series["impairments"] = {e: written([x.get(e) for x in lines], net=col == 1) for e in {e for x in lines for e in x}}
+    owed = [sec.annual(tax, [n], unit, instant=True) for n in CLAIMS] if col == 0 else []
+    series["claims"] = {e: max(x[e] for x in owed if x.get(e) is not None) for e in {e for x in owed for e in x if x[e] is not None}}
     series["avg_shares"] = sec.annual(tax, [sec.BASIC_SHARES] if col == 0 else ["WeightedAverageShares"], "shares")
     series["eps"] = sec.annual(tax, ["EarningsPerShareDiluted", "EarningsPerShareBasic"] if col == 0 else
                                ["DilutedEarningsLossPerShare", "BasicEarningsLossPerShare"], f"{unit}/shares")
+    if col == 1 and not series["intangibles_paid"]:  # how much of an IFRS line is its own software isn't known
+        series["amortized"] = {}
     rows = []
     for b in base:
         end = b["fy_end"]
@@ -128,6 +149,8 @@ def parse_statements(code: str, payload: dict) -> pd.DataFrame:
             "ni_core": b.get("ni_cont"), "ocf": b.get("ocf"), "capex": b.get("capex"), "div_paid": b.get("div"),
             "assets": b.get("assets"), "liabilities": b.get("liabilities"), "equity": b.get("equity"), "pref": b.get("pref") if b.get("pref") is not None else get("pref2"),
             "shares": b.get("shares") if b.get("shares") is not None else get("avg_shares")}
+        if row["cogs"] is not None:
+            row["cogs"] += row["claims_cost"] or 0
         if row["gp"] is None and None not in (row["revenue"], row["cogs"]):
             row["gp"] = row["revenue"] - row["cogs"]
         if row["cash"] is not None and row["st_invest"] is not None:
@@ -138,6 +161,9 @@ def parse_statements(code: str, payload: dict) -> pd.DataFrame:
         row["debt"] = sum(debts) if debts else None
         parts = [row[k] for k in INVEST_PARTS if row[k] is not None]
         row["nonop"] = row["lt_invest"] if row["lt_invest"] is not None else sum(parts) if parts else None
+        if row["amortized"] is None:  # no line of its own (Salesforce, Gallagher): the note's schedule, a year before (else its own)
+            plan = series["scheduled"].items()
+            row["amortized"] = next((v for far in (365, 0) for e, v in plan if abs(sec.days(e, end) - far) <= 8), None)
         rows.append(row)
     return pd.DataFrame(rows).reindex(columns=STATEMENT).sort_values("period").reset_index(drop=True)
 
@@ -202,8 +228,12 @@ def latest(code: str, payload: dict, today: date) -> dict:
         return {}
     gaap = payload["facts"]["us-gaap"]
     extra = {k: sec.ttm(sec.values(gaap, names), f["period"]) for k, names in (
-        ("pretax", EXTRA["pretax"][0]), ("interest", EXTRA["interest"][0]), ("da", EXTRA["da"][0]),
+        ("pretax", EXTRA["pretax"][0]), ("interest", EXTRA["interest"][0]), ("tax", EXTRA["tax"][0]), ("da", EXTRA["da"][0]),
+        ("amortized", EXTRA["amortized"][0]),
         ("capex", sec.TAXONOMIES["us-gaap"][0]["capex"]), ("op_income", sec.TAXONOMIES["us-gaap"][0]["op_income"]))}
+    if extra["amortized"] is None:  # the last 10-K's schedule of the year ahead
+        ahead = sec.annual(gaap, EXTRA_INSTANT["scheduled"][0], "USD", instant=True)
+        extra["amortized"] = ahead[max(ahead)] if ahead and sec.days(max(ahead), f["period"]) <= 380 else None
     get = lambda names: sec.values(gaap, names)
     unusual = {k: sec.occurred(get(names), f["period"]) for k, names in UNUSUAL.items()}  # stage 48 (oneoff.py)
     unusual["impairments"] = written([sec.occurred(get([n]), f["period"]) for n in IMPAIRMENTS])
@@ -329,7 +359,7 @@ def from_annual(st: pd.DataFrame) -> dict:
     r, prior = a.iloc[-1], (a.iloc[-2] if len(a) > 1 else None)
     val = lambda row, k: None if row is None or k not in row or pd.isna(row[k]) else float(row[k])
     return {"period": r["period"], "months": 12, "basis": "FY", "notice": None if pd.isna(r.get("notice")) else r["notice"],
-            "equity": val(r, "equity"), "shares": val(r, "shares")} | {k: val(r, k) for k in ("pretax", "interest", "da", "capex", "op_income")} | {
+            "equity": val(r, "equity"), "shares": val(r, "shares")} | {k: val(r, k) for k in ("pretax", "tax", "interest", "da", "capex", "op_income", "amortized")} | {
         f"{k}{s}": val(row, k) for k in ("revenue", "ni", "gp", "ocf") for s, row in (("", r), ("_prior", prior))}
 
 

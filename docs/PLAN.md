@@ -1,10 +1,10 @@
 # Plan
 
 ## Status
-- Live (2026-12-06): main carries stages 1-42b, and WeChat runs it from the main checkout. The 06:30 `run` builds the
-  screening (Buy 20 / Hold 10 / Sell 10 per market, CN, US, HK); the keyword reply and `send` review it first; any
-  other message goes to the router and, for a listed company, to a research report. The router and the research
-  report read the code at each message; the lists change at the month's first report ("Lists").
+- Live: WeChat runs main from the main checkout. With stages 50-53 merged, the 06:30 `run` builds the screening (Buy 10 /
+  Hold 10 / Sell 10 per market, CN, US, HK) and, after it, every member's valuation; the keyword reply and `send` review
+  it first; any other message goes to the router and, for a listed company, to a research report. The router and the
+  research report read the code at each message; the lists' names change at the month's first report ("Lists").
 - Earlier entries: the Status entries before stage 32 (2026-10-24 to 2026-11-29, stages 1-30 and the changes between
   them) are in docs/archive/STATUS-2026-11.md, word for word, and the entries of stages 1-30 in
   docs/archive/STAGES-1-30.md; "Stages" has one line for each. The open points are those of the Stages 32-45 entry.
@@ -13,7 +13,7 @@
   after a second review of the plan; stage 46 done and merged into main 2026-12-06, stages 47, 48 and 49 done 2026-12-07 and 49b 2026-12-08 (on
   their branch, not merged; 49b inserted 2026-12-08 for stage 49's open valuation faults and the clean out-of-sample
   test), the merge point of 47-49b, since merged into main with 49c and 49d; stage 50 done 2026-12-09 and 51 (with 52 in it)
-  2026-12-14 on their branch (merged with 53).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
+  2026-12-14 on their branch, and 53 the same day (50-53 are one merge).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
   R1-R12 on research valuation, S1-S6 on the screening). The stages, their models and efforts, and what the revision
   changed are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in each market. Stage 51 changes the lists; until it is merged they stay Buy 20 / Hold 10 / Sell 10. Stage 46
   is a merge point; 47-49b are merged together, then 50-53, then 54.
@@ -101,6 +101,42 @@
   lists only at home, the alarm on about half the companies, the consensus's optimism in the year's check (it holds a
   卖出 more often than a 买入), and whether the value against its group predicts the year (the research record will
   tell).
+
+- **Stage 53: the last value faults, the closing check, the documents (all findings), 2026-12-14.** On its branch from 51;
+  stages 50-53 are one merge, which needs your yes. Entry 53 has each fault, BACKTEST.md section 53 every member before
+  and after.
+  - **The values:** the two faults stage 51 left (the amortization of what was bought with a company; a cyclical's jump to
+    its normal year) and nine more found on the way: the cost of capital weighed against the price, one-time items, a
+    cyclical's return read with goodwill, investments behind insurance claims, how much a company goes on investing after
+    its growth slows, the dividend over the next 12 months, a special dividend
+    counted as every year's, health insurers' claims, and a price kept from before the open, which had dropped 26 finalists
+    from a build run in the evening. The closing check found five more outside the values (entry 53, n-r): control
+    weaknesses the review passed over, a red flag that came and went with the reading, the screening's view in a research
+    report, two misprinted figures, and five Canadian banks left unrated. Values under a tenth of the price: US 26 to 15,
+    CN 87 to 49, HK 22 to 17. No gate, cap or constant was added to hide a value, and nothing was chosen by a return.
+  - **Closing check:** three builds of all markets on 2026-12-14, one with every Yahoo request refused: 10 Buy, 10 Hold and
+    10 Sell each time. All 90 cards read; every listed name and reserve (114) gets the same rating and price from its own
+    research report (before the last review: NVIDIA and Altria, then first and tenth on Buy, were removed by it, and Magna
+    and Comfort Systems, rated 买入, took their places). Over 60 research reports made, some 35 summaries read and
+    the reports' text searched for broken figures; 德业股份's, Novo's, Lilly's, Zoetis's and NVIDIA's read through. Ratings asked about: LLY 持有, NVO 买入, ZTS 买入; NVDA ranks 买入 but
+    is 不评级 while its subpoena stands. 德业股份's fire is on its card and the first risk of its report. The keyword's review
+    and PDF take 3 to 8 s. Storage 1.46 GB. Odd but reported figures left: Sun Life's revenue -71% (IFRS investment gains),
+    Altria's flag about 2019-20. Left open: Deutsche Bank's years since 2023 (its filing tags no plain profit figure) and
+    14 US members whose statements carry no share count (BP, Phillips 66, Fox) stay unrated (rule 5). Nothing sent.
+  - **The review of 2026-12-06, every finding:**
+    - R1 the DCF used one forecast year: fixed (47). R2 margins to the 8-year median: changed (47: part of a gap is held, as
+      measured). R3 rate and cash flows on different bases: fixed (47, 49: nothing is divided by a market ratio; 53: the
+      rate's weights). R4 the own P/E after the outlook turned: explained, and out of the value (48, 49). R5 one-offs:
+      fixed where a filing tags them (48, 53); HK has no free tag. R6 types and peers: changed (48, 50, 53).
+    - R7 the full gap as a 12-month target: fixed (49: two numbers). R8 no alarm: added (46), then replaced: a far value is
+      one part of a place, with its range and its reason on the page (49c's amendment, 51). R9 the largest weren't rated:
+      fixed (49, 49d). R10 暂定 and late filings: fixed (46). R11 no track record: the record runs (46); **open** until its
+      first 12 months, November 2027. R12 pharma without its drugs: **open**, stage 54.
+    - S1 the picks add little: changed (51); Buy leads its basket in all three markets, not beyond chance: **open** until
+      live years decide. S2 sector places: gone (51). S3 a cyclical at its peak: fixed (50, 51), on published evidence. S4
+      balance sheets and taxes misread: fixed (50, 51, 53); **open:** a lender inside an industrial company (Ford, GM), its
+      fix in stage 50's entry. S5 the lists' shape: 10, 10 and 10 (51). S6 the two halves disagree: fixed (49d, 51: one
+      ranking, one appraisal).
 
 - **Stage 51: one ranking per market for the ratings and the three lists (S1, S2, S3, S5, S6; takes in stage 52),
   2026-12-14.** On its branch with stages 50, 49c's second amendment and 49d; not merged: 50-53 are merged together.
@@ -2260,7 +2296,8 @@ build makes no DeepSeek calls.
       subsidiary going under isn't the group failing, as a subsidiary's executive leaving isn't a CEO change (the
       management rule below); the checklist's going_concern is the company's own doubt, default or bankruptcy;
     - an audit opinion on internal control (a SOX 404 adverse opinion: a material weakness; a 内部控制审计报告's 否定意见)
-      rather than on the accounts is a soft concern, 内部控制被出具非标准意见 (2026-11-08, stage 8's review: FMX left US
+      rather than on the accounts is a soft concern, 内部控制有重大缺陷或被出具非标准意见 (since stage 53 also the company's
+      own finding that its controls were not effective) (2026-11-08, stage 8's review: FMX left US
       Buy on "expressed an adverse opinion thereon", which its 20-F's auditor's report says of its report on internal
       control; its accounts' opinion was clean). The hard flag is for a qualified or adverse opinion on the accounts, a
       disclaimer, or the auditor resigning: the accounts can't be relied on. A material weakness says a control failed,
@@ -2637,25 +2674,30 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
     that averages a loss follows the others' rule, 51 (m)); an A+H line short
     of 5 years reads its issuer's other line (rating.long_line). Damodaran's target margin was read; Mauboussin's
     "Measuring the Moat" wasn't opened (no free copy found).
-  - **Profit to cash** (dcf.fcff, value.released): reinvestment is the larger of the sales-to-capital rule (next year's
-    revenue change over sales to capital) and a floor from the company's own record: its net investment (the change in
-    invested capital: capital spending less depreciation, working capital, acquisitions as booked) over revenue, its
-    5-year median (since stage 51, 51 (m); the last 3 years together before, which a single purchase set), never higher
-    after a fast forecast year or for a purchase on record, and falling each year by at most the largest one-year fall in that share in a year its growth slowed
-    within the last 5 (a slowdown year without a fall: none; no slowdown year: the largest fall in any year). Why
-    (backtest/forecast.py `reinvest`, US filers 2015-2026): after revenue growth fell from 15% or more to 5% or less
-    (585 company-years), capital spending over revenue stayed at 1.15, 1.15, 1.13, 1.07, 1.00, 1.04, 1.12, 1.00 and
-    1.12 times the year before's in that year and the next eight (medians; 80 companies at year 7, 25 at year 8), while
-    the sales-to-capital rule cut net reinvestment to 0.12 of it in the first. Its limits: US capital spending is the
-    evidence for a floor on net investment (acquisitions as booked count where they recur: the median); CN
-    and HK have no capital spending to test it on. What else reaches the cash: R&D is expensed in operating profit, so counted once; in-process R&D
-    bought in an asset purchase is expensed there too; stock pay is a cost there, the consensus's adjusted EPS is taken
-    back to reported terms by stage 23's bridge, and dilution is in the share count. **Lilly** (its 10-Q to 2026-09-30,
-    read; nine months): property and equipment $8.44bn, acquired in-process R&D $7.54bn (expensed), acquisitions $10.69bn
-    net of cash, depreciation $1.59bn, stock pay $0.56bn. Its record (net investment 11.1%, 15.9%, 37.9%, 20.9% and 20.5%
-    of revenue, 2021-2025) started the floor at 24.7% (about 19% since stage 51, on 49b's organic capital and the median), which its one slowdown year (2022, when the share rose) never
-    lowers: its plants and its pipeline purchases go on at that share while growth fades. The page says how capacity and
-    the pipeline enter (compare.cash_notes); our annual table has no capital spending for Lilly (stage 48's data check).
+  - **Profit to cash** (dcf.fcff, value.released; since stage 53): each year's reinvestment is the mean of two
+    forecasts. One is what the growth needs: next year's revenue change over sales to capital. The other is the
+    company's own habit: its net investment over revenue (the change in invested capital: capital spending less
+    depreciation, working capital, acquisitions as booked), the 5-year median, shrinking over the ten years as
+    companies' own did after a 5-year record whose growth then slowed (value.RELEASED: 0.68 of it in year 1, 0.50 in
+    year 4, 0.35 in year 10; 696 A-share companies, the US's four years and HK's agree). A record of shrinking capital
+    adds nothing. The median miss of what companies went on to invest is smallest for the mean in CN and the US
+    (in HK for the record alone; its mean miss in the US is 0.2 points above the record's), and an average of two
+    forecasts needs no weight fitted to our sample (BACKTEST.md section 53; Bates and Granger 1969).
+    It replaces stage 47's floor (the larger of the two, the record falling only as fast as its own largest one-year
+    fall). That floor rested on US *capital spending*, which does hold its share of revenue for eight years after
+    growth slows (our statements give the same), but it was put on *net* investment; depreciation catches up, and
+    the net share falls to about half by year 4. 联影医疗, 张江高科 and 广州发展 were forecast to invest more than they
+    earned for ever, and their values read near 0.
+    Its limits: years 5-10 are measured on CN only; a company with under 5 years of accounts keeps the growth rule
+    alone; a regulated utility's record isn't read, as its spending earns its cost. What else reaches the cash: R&D is
+    expensed in operating profit, so counted once; in-process R&D bought in an asset purchase is expensed there too;
+    stock pay is a cost there, the consensus's adjusted EPS is taken back to reported terms by stage 23's bridge, and
+    dilution is in the share count. The page says how capacity and the pipeline enter (compare.cash_notes).
+- **The profit and the rate since stage 53** (entry 53 (c)-(h) has each reason): operating profit is read before the
+  amortization of intangibles that came with a purchased company, and before one-time items, in the margins, the
+  returns and the consensus alike; a cyclical's profit reaches its normal year by year 5 in equal steps; the cost of
+  capital weighs debt against the DCF's own equity value, not the price; investments that back insurance claims
+  aren't spare cash.
 - Years 1-2: the consensus (revenue and EPS), the best free forecast at that horizon and known to run optimistic, its
   long-term growth more so (La Porta 1996; Chan, Karceski and Lakonishok 2003). With no consensus (small caps), the
   company's own trend faded toward the market's base rate. Stage 37 (below) chooses the fresh brokers and replaces the
@@ -2754,13 +2796,9 @@ were averaged with fixed weights (DCF 50%, multiples 50% for the ordinary; 60/40
       so the page doesn't call growth capex cash lost while the value says it isn't. Limits: a company whose statements
       carry no depreciation (PSEG) takes the general FCFE and the blocks as before. (Until stage 49d the members'
       table had no ASC 980 answer; it reads each filer's now.)
-    - **The reinvestment floor never rises above the record's highest share** (dcf.fcff; since stage 51 its median share,
-      51 (m)): stage 47's floor follows
-      the year before's share down by at most the record's largest fall; on a comparable company's path a one-year
-      rebound (02189's: four falling years, then +87%, 165% of revenue reinvested by the rule) had set it for every
-      later year, and the mean over the paths fell to a thirtieth of the company's own path. Sustained growth within
-      the record's range keeps stage 47's behaviour.
-    - **Write-downs don't recur** (forecasts.written_down, sec.occurred): a US filer's tagged impairments of the
+    - **The reinvestment floor** (dcf.fcff) was held to the record's highest share, then (51 (m)) its median; stage 53
+      replaced the floor ("Profit to cash" above).
+    - **Write-downs don't recur** (forecasts.one_time, sec.occurred): a US filer's tagged impairments of the
       trailing twelve months are added back, after tax at the marginal rate as adjusted figures take them out,
       wherever a recurring rate is read from the trailing year: the effective tax rate, the interest cover and the
       consensus's basis gap; and each history year's operating profit is before that year's tagged write-downs
@@ -3726,9 +3764,16 @@ the plan left open, each a published default:
   trailing multiple a year from now), since then times the trailing profit (or today's book) and rolled a year, as
   its error is measured ("Rating", "Since stage 41"). The peers' was the industry's (or sector's) median trailing one on that same consensus until stage 40; it is
   now the closest companies' ("Valuation and target price", "Since stage 40"). Absolute methods' values roll forward 12 months at the cost of equity less the dividend.
-- Dividends: next year's dividend is the next 12 months' consensus EPS x the 5-year payout (at most 100%), the
-  expected dividends of Damodaran's DDM; a first build grew the trailing dividend instead, a departure from his model
-  that 五粮液 exposed (its 2025 dividend was 166% of a collapsed profit). A REIT's is the trailing year's. Since stage 51
+- Dividends: the dividend model values the next 12 months' consensus EPS x the 5-year payout (at most 100%), the
+  expected dividends of Damodaran's DDM. The dividend a holder can expect over those 12 months (the card's cash line, the
+  12-month return) is another figure since stage 53: the last one moved toward that by the share of the gap companies
+  close in a year, 64% in CN, 7% in the US, 41% in HK (value.PAID, medians of 4,887 company-years, BACKTEST.md section 53;
+  companies smooth their dividends, Lintner 1956). In the model a first build grew the trailing dividend instead, a departure from his model
+  that 五粮液 exposed (its 2025 dividend was 166% of a collapsed profit). A REIT's is what it pays now: the lower of its
+  last two payments x the payments a year, the indicated dividend, with what it pays extra every year in one season
+  (facts.indicated, since stage 53: the 12 months' sum
+  counted a one-time payment as every year's), which is also a US company's last one above; in CN and HK the last fiscal
+  year's and the last 12 months' sum. Since stage 51
   each consensus year pays the same share of its own forecast profit, and the years after grow as the book model's do
   (51 (n)): the consensus's growth rate used to run to year 5. Since stage
   15 the dividend model's dividend is at most what free cash flow covered over the last 5 years ("Rating"); since
@@ -4566,7 +4611,7 @@ How they run (as stages 32-45's "How they run" above, with these differences):
 | 50 The score's measures: sectors, balance sheets, cyclicals | R6, S3, S4 | Opus 5.5, high | measured fixes, one at a time, on the history | no |
 | 51 Buy: 10 per market, two ways in; one ranking for the rating and the three lists (with 52) | S1, S2, S3, S5, S6 | Opus 5.5, xhigh | a new selection method; what you buy rests on it | no |
 | 52 Hold and Sell: 10 each, each with its case | S5 | folded into 51 | 51's one ranking decides them | no |
-| 53 Two faults in the values, the documents and the closing check | all | Opus 5.5, high | two valuation fixes measured on every member, then the results read for sense against filings and news | yes, with 50-52 |
+| 53 Two faults in the values, the documents and the closing check (done 2026-12-14) | all | Opus 5.5, high | two valuation fixes measured on every member, then the results read for sense against filings and news | yes, with 50-52 |
 | 54 Pharma: drug franchises and the pipeline | R12 | Opus 5.5, high | an industry model on the sources stage 48 found | yes |
 
 46. **Alarms, 暂定 on every path, the latest results, the research record** (R8, R10, R11).
@@ -5399,6 +5444,7 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     "19% of companies did it"). The fix: the profit moves to the normal year over the years to 5, as every other
     company's margin does, and the page's growth comes from the forecasts. 兖矿能源 H, first on HK's Buy list at 6.8 times
     its price (4.1 against its market), also rests on a 4% cost of capital under heavy debt: read it in the closing check.
+    *Both fixed in stage 53, and the names below read again there (entry 53).*
     Left as they are, with the reason each looks odd: CoreWeave (19 times its price: a fast builder whose financing is
     still ahead), PG&E (0.3: it pays a fifth of its profit and puts the rest into its rate base, which the dividend
     model reads at the pace of the economy), Rocket (0.05: a lender's borrowing read as a manufacturer's), Ford (its
@@ -5484,6 +5530,92 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     open, with where.
     Done when: the above; the question to merge stages 50-53 and whether to re-rate that day (what changes at once and
     what at the month's first report); stage 54's card.
+    **Done 2026-12-14. What was found and fixed** (every member before and after at each step: BACKTEST.md section 53).
+    The values are still bounded by nothing: each fix is a line read wrongly, or a path history contradicts.
+    (c) **A cyclical's step.** Its operating profit moves to the normal year in equal steps by year 5 (dcf.MOVED), as
+    every other company's margin does, and the page's growth and its base rate come from the forecasts.
+    (d) **What was bought with a company.** The profit that margins, returns, growth, the tax rate and the consensus are
+    read on is now before the amortization of acquired intangibles (McKinsey's EBITA). Two kinds aren't alike: patents
+    and licences a company buys one by one are its running cost of business and stay in (Royalty Pharma, Gilead's
+    in-licensing); what came with whole companies goes out, in the share the filer's own purchases show
+    (sheet.bought_share). *Changed from this entry's plan:* it said "the tax saving kept". Most such deals buy shares,
+    whose amortization the tax office doesn't accept; the tax line's benefit is a deferred tax unwinding, not cash. So
+    none is kept, and the value is the lower for it. Limits: CN and HK statements don't split the amortization out
+    (small there: goodwill is tested, not written off); some foreign filers give no purchases line (Novartis, Sanofi,
+    SAP, Thomson Reuters), and Cisco tags only a part.
+    (e) **The cost of capital** weighed debt against the market's price even where the value found was many times that
+    price: debt looked like most of the company, so its cost fell to 4% and raised the value further (兖矿能源 H,
+    海螺水泥, CoreWeave). The weight now reads the DCF's own equity value, solved together (rating.weighed); Damodaran's
+    circularity, and the same rule lowers the rate's error for the too-low ones.
+    (f) **One-time items, the rest of them.** Write-down tags missed, a restructuring charge far above the company's
+    usual one, gains on debt retired, and a business sold (its gain had lifted the next years' forecasts through the
+    consensus's basis). An ordinary yearly restructuring stays a cost.
+    (g) **A cyclical's normal year** reads the return on capital without goodwill, as every other company's does (Dow,
+    Baker Hughes, Intel).
+    (h) **Investments that back claims.** An insurer's, or a group's with an insurer inside, aren't spare cash (CVS, GE,
+    Apollo, KKR, Equitable). Pipelines and gatherers aren't priced by a commodity (Targa 0.19 to 0.41, Kinder Morgan's
+    revenue no longer read through a normal margin).
+    (i) **What a company goes on investing after its growth slows:** "Profit to cash" in the method. Found by reading the
+    Sells. A third of CN's values at under a tenth of the price were this.
+    (j) **An old price, after the market had traded again.** A price fetched before the open was kept for the day, so a
+    listed name asked about later read 不评级 (价格过期), and a build run in the evening dropped 13 CN and 13 HK Buy
+    finalists, 德业股份, 万华化学 and 建滔集团 among them. The quote is now asked for at every report (the saved one where
+    Tencent doesn't answer), the bars and CN's valuation table fetched again when it is of a newer day, and a saved fact
+    sheet is reused only within a report's own minutes (rating.SHEET_MINUTES): an evening report had read midday's price.
+    (k) **The dividend over the next 12 months** was the forecast profit x the 5-year payout, as if a company closed the
+    gap to its usual payout at once: CVS, paying 2.66, read 4.92. It is now the last dividend moved toward that by what
+    companies on its market move in a year ("Dividends" in the method). The dividend *model* keeps the usual payout: what is
+    kept beyond a slow dividend is still the holder's (measured both ways).
+    (l) **A health insurer's claims** weren't a cost, so UnitedHealth's, CVS's, Cigna's and Elevance's gross profits were 2 to 6
+    times the real ones (sec.DURATION "claims").
+    (m) **A special dividend** counted as every year's: a REIT is valued on its dividends, so Host Hotels' one-time 0.72 made
+    it worth 1.20 times its price and a Buy; on what it pays a year, 0.90, it is 0.65 (found on the closing check's cards).
+    (n) **A company's own finding that its controls failed** wasn't read: the passages were cut around audit opinions and
+    investigations only, so NVIDIA's two material weaknesses (10-Q of 2026-12-09) never reached its card. "Not effective" is now
+    one of the words (passages.KEYWORDS); a soft concern, as an adverse opinion on controls is. And the research report's
+    words see what its review read in the periodic report, so an investigation is in the summary's risks, not on page 9.
+    (o) **The comparison with the screening** still said the research "reads only the value, not momentum", and took the
+    score's fifth for a name off the lists: Novo, Microsoft and Moutai (买入) "partly agreed" with a 中性 that isn't a
+    rating. One ranking rates both since stage 51, so the screening's view is the list's rating, else the ranking's; what
+    can differ is the date (the list stands for the month), and the report says so.
+    (p) **Two figures on the research report's pages**, found reading them: a CN bank's margin, bad loans, cover and capital
+    were shown a hundred times too large (中国银行's capital ratio 1497%), and the gap between two consensus sources compared
+    dollars with kroner (Novo 86%). Neither enters a value.
+    (q) **A bank that files a month after its year.** Royal Bank, TD, Bank of Montreal, Scotiabank and CIBC read 不评级:
+    their year to October was filed on 2-3 December and the consensus had moved on to 2027, but companyfacts lacked the
+    filing and the program looked for it itself only 485 days after the last year's end (a 20-F's delay). It now looks from
+    380 days (sec.NEXT_REPORT). The five now read 0.91 to 1.13 of their price: four 买入, Bank of Montreal 持有.
+    (r) **A red flag that depended on the reading.** DeepSeek picks some of a long report's facts each time, and a reading
+    replaced the one before: NVIDIA's 10-Q of 2026-12-09 says a U.S. Attorney served it a grand jury subpoena over a
+    customer (Megaspeed), one reading found it and the next didn't, so its report read 不评级 while the list had it first
+    on Buy. A finding whose quote code has checked now stands while its source is among the sources (review.review_one): for a periodic report until the next one.
+    By the rule as written (a subpoena in the company's own report is an opened investigation) NVIDIA and Altria (SEC and
+    two attorneys general over JUUL) leave Buy; the rule is not changed for a company.
+    **The odd values left, each with its reason.** A value is one part of a place, at most 0.85% of a year's return, so
+    none of these decides a rating alone:
+    - *A lender inside a company that isn't one* (Ford 0.64, GM, Caterpillar, Paccar, CNH, HPE; ORIX 0.12; Rocket 0.05):
+      the arm's interest sits in operating costs, untagged; stage 50's open point has the fix (the finance segment's own
+      XBRL facts), which belongs with stage 54's parser.
+    - *An insurer's revenue growth* (Sun Life's card: 营收同比 -71%): its reported revenue carries its investments' gains and
+      losses for the quarter; free data has no line without them, and it is one of the momentum family's parts.
+    - *A group with an insurer or a bad-debt lender inside* (复星国际 6.5, 中粮资本 5.9, 中国信达 6.4, 中信金融资产 10.4): one
+      margin for businesses that have none in common; free data has no segment balance sheets.
+    - *Financing still ahead* (CoreWeave 17, a fast builder): its plants are in the forecast, the debt to pay for them isn't
+      yet on its balance sheet.
+    - *Debt larger than the equity* (Charter 3.3-4.2, FIS 3.2; 南方航空 and 中国国航 near 0): a small change in the company moves
+      the equity a lot, both ways. Correct arithmetic, low confidence, and the page says the range is wide.
+    - *A long average in an industry that shrank* (海螺水泥 H 6.8): its ten years include the building boom. The rule is
+      Damodaran's; nothing in the accounts says the old return is gone.
+    - *Priced for what the accounts don't show yet* (Tesla, Palo Alto, Rocket Lab, Cloudflare; China's chip-tool makers): the
+      page says what growth the price assumes.
+    - *Gold royalties* (Franco-Nevada 0.3-0.5) trade above their cash flows everywhere, for the metal's own sake.
+    - *PG&E 0.3*: it pays a fifth of its profit; the dividend model grows the rest at the economy's pace.
+    - *ExxonMobil* (a new holding company with four years of accounts) and *Broadcom* (Yahoo's year labels until its filing
+      is in): both right themselves as filings arrive.
+    - *An adjusted consensus no tag explains* (Intel, Apollo, Novartis, Takeda, Dow, General Mills): the gap stays a cost.
+    **建滔集团 and 建滔积层板** (a parent and its subsidiary): no rule. A rating list judges each company by itself, the
+    report gives no amounts and says so, and each has its own case. Two lists of one kind (an A share and its H share)
+    are already one company; a parent isn't.
 
 54. **Pharma: drug franchises and the pipeline** (R12).
     (a) **On stage 48's data check:** what it found free and reliable decides this stage's scope. Where product data
@@ -5843,7 +5975,7 @@ Probed with one paced request per source; no model was built. What each market g
   - Trailing-12-month fundamentals: SEC companyfacts (data.sec.gov/api/xbrl/companyfacts), 4 at a time, at most ~8 requests/s, User-Agent = SEC_USER_AGENT from .env; refreshed weekly per company (~5 min for 1,100). Files are 1-8 MB: they are parsed in memory and never written to disk. TTM = year-to-date + last fiscal year - same YTD a year earlier (the CN formula), or, after an annual report for less than a year (a fiscal-year change's transition period, a merger's successor stub), the fewest reported periods added and subtracted end to end that span the 12 months (not otherwise: L3Harris tags its fiscal-year revenue with Q4's dates); growth = TTM vs the TTM a year earlier. Concepts are merged per period in a preference order because companies switch tags between filings, with three rules from the Phase 12 cross-checks (2026-10-19), also in the annual history: revenue is chosen per period, because companies also tag parts of it with its concepts (ASC 606 fee revenue at M&T, AmEx and SoFi, Blue Owl's "Revenues", Zions' non-interest revenue subtotal) and totals before intersegment eliminations (Williams' ASC 606 total, Hasbro's "Revenues"): the concept within 5% of what the income statement implies (gross profit + cost of revenue, else operating income + total costs and expenses), else the largest concept (REITs' rent: OperatingLeaseLeaseIncome), and for banks net interest + noninterest income when larger; a 12-month figure comes only from a 10-K (Comfort Systems' Q1 2026 10-Q tagged Q1 2025 revenue as the 2025 year); equity and net income are the parent's: the total including minorities less MinorityInterest when only the total is tagged (AT&T, Carlyle, TPG, Royalty Pharma), ProfitLoss less the minorities' share when NetIncomeLoss is missing (Invesco). Stage 17c: also trailing operating income (OperatingIncomeLoss, op_ttm), the score's US EBIT ("The score", EBIT/EV); the table is read again for every company once when it has no op_ttm column.
   - Gaps (changed in the Phase 4 review; freshness: 200 days, 300 for half-year reporters): Yahoo fundamentals-timeseries (ws/fundamentals-timeseries/v1/finance/timeseries), one call per company, weekly, for companies SEC can't cover: no recent us-gaap 10-Q/10-K (foreign filers), no CIK, or a missing field (e.g. MLPs report partners' capital). It gives TTM revenue / profit / gross profit / operating cash flow and the balance sheet in the reporting currency; growth is TTM vs the TTM a year earlier, else the fiscal year a year earlier, else the same quarter a year earlier, else the last two fiscal years (semiannual reporters). 259 of 262 gap companies covered on 2026-10-17 (~80 s); 796 of the top 800 have complete data. Changed in Phase 12: fetched weekly for all 1,100 candidates (gap companies first), as the second source of the cross-checks, with NetIncome (before preferred dividends) and OrdinarySharesNumber added; ~5 min the first time. Stage 3's redo (verified 2026-11-01): also EBIT (trailing), TotalDebt, CashCashEquivalentsAndShortTermInvestments and MinorityInterest (latest quarter, else year), for EBIT/EV and the distress probability (GM: EBIT 5.2bn, debt 128.7bn with GM Financial's, cash 27.8bn); the same call for CN (600519.SS / 000001.SZ, the 1,200 largest A-shares) and HK (the 1,200 candidates) into cn_yahoo / hk_yahoo, weekly, ~12 min each the first time. Yahoo's A-share series were current on 2026-11-01 (600519 to 2026-06-30, 300750 to 2026-09-30); a series older than the freshness rule leaves EBIT/EV out for that stock.
   - Not used: FMP's free key. It served 7 of 184 gap companies (402 "premium" for ASML, NVO, SAP, AZN, SHEL, HSBC, TM, RY...) and stops at ~250 calls a day, which dropped 168 of the top 800.
-  - Annual history (Phase 7): the same companyfacts files, forms 10-K, 20-F and 40-F, in us-gaap or ifrs-full: 20-F filers such as TSM and NVO report in ifrs-full (NVO has no ProfitLossAttributableToOwnersOfParent: ProfitLoss and Equity instead), ASML and BABA in us-gaap. One currency per company: the taxonomy and currency of the latest annual profit, then the one with the most years (TSM: TWD; its USD convenience figures cover the same years but appear only once each), so a filer that changed basis is read on its current one: Toyota and Sony moved to IFRS in fiscal 2021, Atlassian and Celestica to us-gaap 10-Ks, Diageo, Genmab and Rentokil from GBP/DKK to USD, YPF from ARS and Nebius from RUB (Yandex) to USD. The years before the current basis's first come from the other taxonomy in the same currency (Toyota's us-gaap years to 2020); years in another currency are left out. A year's filing date is its first report on any basis. Each fetch replaces the company's rows, so a dropped basis leaves none behind. companyfacts lacks some annual reports whose XBRL is filed (found 2026-11-14: 52 of the 792 names, mostly 20-F filers, TSMC's and Itau's 2025 among them, and Clorox's 10-K for fiscal 2026): when a company's latest annual year in it ended more than 485 days ago (a year and a 20-F's 4 months), the submissions list names the newest 10-K/20-F/40-F and its XBRL instance (`*_htm.xml`, read in memory, facts without dimensions) adds that year and its comparatives (sec.complete). Not read: Deutsche Bank tags its 2024-2025 group figures only under a legal-entity dimension (dei:LegalEntityAxis, besides the parent bank alone), which companyfacts leaves out too; its history ends in 2023. Companies SEC has no annual history for: Yahoo fundamentals-timeseries annual types (4-5 years).
+  - Annual history (Phase 7): the same companyfacts files, forms 10-K, 20-F and 40-F, in us-gaap or ifrs-full: 20-F filers such as TSM and NVO report in ifrs-full (NVO has no ProfitLossAttributableToOwnersOfParent: ProfitLoss and Equity instead), ASML and BABA in us-gaap. One currency per company: the taxonomy and currency of the latest annual profit, then the one with the most years (TSM: TWD; its USD convenience figures cover the same years but appear only once each), so a filer that changed basis is read on its current one: Toyota and Sony moved to IFRS in fiscal 2021, Atlassian and Celestica to us-gaap 10-Ks, Diageo, Genmab and Rentokil from GBP/DKK to USD, YPF from ARS and Nebius from RUB (Yandex) to USD. The years before the current basis's first come from the other taxonomy in the same currency (Toyota's us-gaap years to 2020); years in another currency are left out. A year's filing date is its first report on any basis. Each fetch replaces the company's rows, so a dropped basis leaves none behind. companyfacts lacks some annual reports whose XBRL is filed (found 2026-11-14: 52 of the 792 names, mostly 20-F filers, TSMC's and Itau's 2025 among them, and Clorox's 10-K for fiscal 2026): when a company's latest annual year in it ended more than 380 days ago (sec.NEXT_REPORT; 485, a year and a 20-F's 4 months, until stage 53), the submissions list names the newest 10-K/20-F/40-F and its XBRL instance (`*_htm.xml`, read in memory, facts without dimensions) adds that year and its comparatives (sec.complete). Not read: Deutsche Bank tags its 2024-2025 group figures only under a legal-entity dimension (dei:LegalEntityAxis, besides the parent bank alone), which companyfacts leaves out too; its history ends in 2023. Companies SEC has no annual history for: Yahoo fundamentals-timeseries annual types (4-5 years).
   - Monthly prices (Phase 7): the Yahoo chart API with interval=1mo and events=div,split over 11 years, for the candidates, ^GSPC and FX (<CUR>=X). Yahoo's closes are split-adjusted (NVDA Nov 2015: 0.79); they are stored as traded (× later split ratios: 31.72) to match the book value per share reported then, and monthly returns come from adjclose. Bars start at local midnight, and the current month appears twice (month start and last trade): only complete months are kept.
   - Analyst consensus EPS (added in Phase 4, for the forward lens and check 2): Nasdaq api/analyst/<symbol>/earnings-forecast, the first three fiscal years not yet reported; analysts = estimates behind next year's EPS. 2-4 s per call, so 4 at a time, weekly (~13 min for 1,100).
   - Revisions (stage 3, verified 2026-10-26): Yahoo quoteSummary modules=earningsTrend for the 1,100 candidates, weekly

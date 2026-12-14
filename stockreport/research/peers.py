@@ -34,9 +34,10 @@ def pool(today: date) -> pd.DataFrame:
         if s.empty:
             continue
         org = pd.Series(orgs.reindex([(m, c) for c in s["code"]]).to_numpy(), s.index)  # lines in two markets (Alibaba's)
+        more = s["code"].map(rd.bought()).fillna(0.0) if m == "us" else 0.0  # as the young company's own margin is read
         parts.append(pd.DataFrame({  # the daily build fills a missing US gross profit from Yahoo
             "market": m, "code": s["code"], "name": s["name"], "financial": s["financial"].fillna(False).astype(bool),
-            "gross": s["gross_margin"], "margin": s["ebit"] / s["revenue_ttm"].where(s["revenue_ttm"] > 0),
+            "gross": s["gross_margin"], "margin": s["ebit"] / s["revenue_ttm"].where(s["revenue_ttm"] > 0) + more,
             "issuer": org.astype(object).where(org.notna(), m + s["code"]), "own_industry": s["industry"], "own_sector": s["sector"]}))
     if not parts:
         return pd.DataFrame(columns=["market", "code", "name", "gross", "margin", "issuer", "own_industry", "own_sector", "rd",

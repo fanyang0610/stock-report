@@ -21,6 +21,7 @@ from stockreport.render import _env, fit_bytes, html_to_pdf
 from stockreport.research import (CUR, charts, compare, folder, load, money, number, pct, price, rating, record, save,
                                   sheet, sources, stamp, texts, times, words)
 from stockreport.research import facts as fact_sheet
+from stockreport.research import market as markets
 
 log = logging.getLogger(__name__)
 NAMES_CN = {"dcf": "现金流折现（DCF）", "dcf_normal": "现金流折现（正常化利润）", "pe_own": "市盈率 × 自身历史",
@@ -80,6 +81,13 @@ def market_pe(market: str, today: date) -> float | None:
     return float(snap["pe"][snap["pe"] > 0].median()) if len(snap) and "pe" in snap else None
 
 
+def ranked(market: str, code: str, today: date) -> str | None:
+    """The member's rating in the members' table, the ranking the lists are drawn from (None: not a member)."""
+    t = markets.values(market, today)
+    hit = t.loc[t["code"] == code, "rating"] if len(t) else t
+    return hit.iloc[0] if len(hit) else None
+
+
 def build(market: str, code: str, today: date | None = None, model: str | None = None) -> dict:
     """The whole report from today's data: report.json, the PDF and the text summary."""
     today, code, t = today or date.today(), fact_sheet.normal(market, code), {}
@@ -90,10 +98,13 @@ def build(market: str, code: str, today: date | None = None, model: str | None =
     t["sources"] = time.monotonic() - started - t["data"]
     flags = red_flags(f, today)
     t["review"] = time.monotonic() - started - t["data"] - t["sources"]
+    # what its review read in the periodic report, which the words would not see otherwise (stage 53): quotes, checked
+    lines += [{"type": "定期报告", "doc": x["type"], "date": x["date"], "text": x["quote"]}
+              for x in (flags or {}).get("findings") or [] if x["type"] not in ("公告", "新闻")]
     v = rating.build(market, code, today)
     others = other_lines(f, today)
     t["valuation"] = time.monotonic() - started - sum(t.values())
-    screen = compare.screening(f, v, market_pe(market, today), (flags or {}).get("findings"))
+    screen = compare.screening(f, v, market_pe(market, today), (flags or {}).get("findings"), ranked(market, code, today))
     street = compare.street(f, v)
     w = words.write(f, v, lines, screen["keys"], street, screen, model)
     t["words"] = time.monotonic() - started - sum(t.values())

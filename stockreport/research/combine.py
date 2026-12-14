@@ -25,12 +25,13 @@ TAPER = {"cn": 0.05, "hk": 0.06, "us": 0.09}  # the operating margin from which 
 # stage 40's limits (ten companies, a median within 0.80-1.25, a middle half no wider than the widest level) for the
 # development members of each market, main method and error group (backtest/combine.py
 # `relative`; BACKTEST.md section 49). Only the groups that passed are listed: any other, thin ones included, widens.
-# Measured again on 2026-12-13's members on stage 51's final values (the centre the method's alone).
-IV_ERRORS = {"cn|dcf": {"1-50": True, "51-200": True}, "cn|dcf_normal": {"201+": True, "loss": True},
+# Measured again on 2026-12-14's members on stage 53's final values (the centre the method's alone).
+IV_ERRORS = {"cn|dcf": {"1-50": True, "201+": True}, "cn|dcf_normal": {"201+": True, "loss": True},
              "cn|excess_return": {"1-50": True}, "cn|pb_roe": {"1-50": True},
-             "hk|dcf": {"1-50": True, "51-200": True, "201+": True}, "hk|excess_return": {"1-50": True},
-             "us|dcf": {"1-50": True, "51-200": True, "201+": True},
-             "us|ddm": {"51-200": True, "201+": True}, "us|excess_return": {"1-50": True, "51-200": True}}
+             "hk|dcf": {"1-50": True, "51-200": True, "201+": True}, "hk|dcf_normal": {"51-200": True},
+             "hk|excess_return": {"1-50": True},
+             "us|dcf": {"1-50": True, "51-200": True, "201+": True, "loss": True},
+             "us|dcf_normal": {"51-200": True}, "us|ddm": {"201+": True}, "us|excess_return": {"1-50": True, "51-200": True}}
 
 
 def size(group: str | None) -> str | None:
