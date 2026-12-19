@@ -105,7 +105,7 @@
 - **Stage 53: the last value faults, the closing check, the documents (all findings), 2026-12-14.** Merged into main
   with stages 50-52 on 2026-12-19, your yes the same day; the names were re-rated that day, not at the month's first
   report. Added before the merge: a red flag withholds
-  the rating, not the intrinsic value, and a build without Nasdaq (entry 53, s and t). Entry 53 has each fault, BACKTEST.md section 53 every member before
+  the rating, not the intrinsic value, and three faults the live data showed (entry 53, s to v). Entry 53 has each fault, BACKTEST.md section 53 every member before
   and after.
   - **The values:** the two faults stage 51 left (the amortization of what was bought with a company; a cyclical's jump to
     its normal year) and nine more found on the way: the cost of capital weighed against the price, one-time items, a
@@ -5606,6 +5606,13 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     19 December took two hours instead of 35 minutes, waiting on 156 companies' forecasts at four tries of 30 seconds
     each: a host that gave no answer in all its tries now gets one 10-second try a request until it answers (fetch.Http).
     The saved forecasts stand meanwhile, as before.
+    (u) **A CN report on newly fetched statements failed (2026-12-19).** Stage 51's customer deposits (from the balance
+    sheet) had the name of a bank ratio, so the table had two such columns: the first report after a fetch stopped with an
+    error, and the ratio's blank replaced the company's own figure. One line now. One member's value changes: CNPC Capital
+    (000617: 833bn of deposits, 180bn of equity and debt), a loss-maker at 3.07 times its price, is a bank at 1.11, 持有.
+    (v) **Main's US list had shrunk to 595 companies.** Since 2026-12-08 Yahoo sends no TotalRevenue (stage 51's STANDIN
+    reads its other line); main's code before this merge saved the blanks, and its screening lost some 200 US companies,
+    most of them foreign. The rows saved without revenue were fetched again before the names were re-rated.
     **The odd values left, each with its reason.** A value is one part of a place, at most 0.85% of a year's return, so
     none of these decides a rating alone:
     - *A lender inside a company that isn't one* (Ford 0.64, GM, Caterpillar, Paccar, CNH, HPE; ORIX 0.12; Rocket 0.05):
