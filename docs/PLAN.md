@@ -168,8 +168,8 @@
     company: 54 US companies; a cyclical's step to its normal year); companies whose value still looks odd, each with its
     cause ("Left as they are"), and the review's: Targa, a US Sell at 0.11 of its price, is a gatherer the pipeline rule
     doesn't reach; too-low values behind Sells deserve the same reading as the too-high ones behind Buys got;
-    HK's 建滔集团 and 建滔积层板, parent and subsidiary, are one bet in two names; AGENTS.md's goal and rule 4 still say
-    Buys are in order of the case's strength (the user's to change).
+    HK's 建滔集团 and 建滔积层板, parent and subsidiary, are one bet in two names; AGENTS.md's goal and rule 4 said
+    Buys are in order of the case's strength (the estimated return since 2026-12-19, with your yes).
 
 - **Stage 50: the score's measures: sectors, balance sheets, tax, cyclicals (R6, S3, S4), 2026-12-09.** On its branch
   from 49b, not merged: stages 50-53 are merged together, so WeChat shows nothing new yet; when merged, the names change
