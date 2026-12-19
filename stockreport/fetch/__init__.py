@@ -30,8 +30,14 @@ class NoBars(RuntimeError):
     """A price source answered with no bars for the stock (not a failed request)."""
 
 
+SILENT: set[str] = set()  # hosts whose last request got no answer in all its tries
+SHORT = 10.0  # seconds a silent host is given
+
+
 class Http:
-    """Serial requests with a minimum gap between calls, retried with backoff."""
+    """Serial requests with a minimum gap between calls, retried with backoff. A host that gave no answer in all of a
+    request's tries gets one short try a request until it answers again: with Nasdaq unreachable (2026-12-18 and 19),
+    156 companies at four tries of 30 seconds made the daily build 2 hours instead of 35 minutes."""
 
     def __init__(self, min_interval: float = 1.0, timeout: float = 30.0, headers: dict | None = None):
         self.client = httpx.Client(headers={"User-Agent": UA} | (headers or {}), timeout=timeout)
@@ -46,13 +52,16 @@ class Http:
 
     def request(self, method: str, url: str, params: dict | None = None, data: dict | None = None,
                 ok=(200,), tries: int = 4) -> httpx.Response:
-        err = ""
+        err, host, timeout = "", httpx.URL(url).host, self.client.timeout
+        if host in SILENT:
+            tries, timeout = 1, SHORT
         for attempt in range(1, tries + 1):
             wait = self.min_interval - (time.monotonic() - self._last)
             if wait > 0:
                 time.sleep(wait + random.uniform(0, 0.3 * self.min_interval))
             try:
-                resp = self.client.request(method, url, params=params, data=data)
+                resp = self.client.request(method, url, params=params, data=data, timeout=timeout)
+                SILENT.discard(host)
                 if resp.status_code in ok:
                     return resp
                 if resp.status_code < 500 and resp.status_code != 429:
@@ -63,7 +72,10 @@ class Http:
             finally:
                 self._last = time.monotonic()
             log.warning("%s failed (%s), attempt %d/%d", url, err, attempt, tries)
-            time.sleep(2 * attempt)
+            if attempt < tries:
+                time.sleep(2 * attempt)
+        if not err.startswith("HTTP "):
+            SILENT.add(host)
         raise RuntimeError(f"giving up on {url}: {err}")
 
 

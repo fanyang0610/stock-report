@@ -281,3 +281,31 @@ def test_equibles_revenue_slot():
     assert us.parse_equibles({"status": "NothingFound", "data": []}) == {}
     g = {"street_missing": "Yahoo 摘要无法取得", "revenue_second": {"revenue": {"2027": 330e9}}}
     assert facts.unavailable("us", "NVDA", g, {}, "ordinary") == []  # the second source covers the value's input
+
+
+def test_a_silent_host_gets_one_short_try_until_it_answers(monkeypatch):
+    """Nasdaq unreachable on 2026-12-18 and 19: four tries of 30 seconds for each of 156 companies."""
+    import httpx
+    from stockreport import fetch
+    asked, up = [], []
+
+    def answer(request):
+        asked.append((request.url.host, request.extensions["timeout"]["read"]))
+        if request.url.host == "down.test" and not up:
+            raise httpx.ReadTimeout("silent")
+        return httpx.Response(200, json={})
+    monkeypatch.setattr(fetch, "SILENT", set())
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+    http = Http(min_interval=0.0)
+    http.client = httpx.Client(transport=httpx.MockTransport(answer), timeout=30.0)
+    for tries in (4, 1, 1):
+        asked.clear()
+        with pytest.raises(RuntimeError, match="giving up"):
+            http.get("https://down.test/a")
+        assert len(asked) == tries and asked[0][1] == (30.0 if tries == 4 else fetch.SHORT)
+    http.get("https://up.test/a")
+    assert asked[-1] == ("up.test", 30.0)  # another host keeps its tries
+    up.append(1)
+    http.get("https://down.test/a")
+    http.get("https://down.test/a")
+    assert asked[-1] == ("down.test", 30.0)  # it answered: as before

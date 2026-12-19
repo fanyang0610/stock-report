@@ -13,9 +13,9 @@
   after a second review of the plan; stage 46 done and merged into main 2026-12-06, stages 47, 48 and 49 done 2026-12-07 and 49b 2026-12-08 (on
   their branch, not merged; 49b inserted 2026-12-08 for stage 49's open valuation faults and the clean out-of-sample
   test), the merge point of 47-49b, since merged into main with 49c and 49d; stage 50 done 2026-12-09 and 51 (with 52 in it)
-  2026-12-14 on their branch, and 53 the same day (50-53 are one merge).** The review is docs/reviews/REVIEW-2026-12-06.md (findings
+  2026-12-14, and 53 the same day; 50-53 were merged into main as one and went live on 2026-12-19.** The review is docs/reviews/REVIEW-2026-12-06.md (findings
   R1-R12 on research valuation, S1-S6 on the screening). The stages, their models and efforts, and what the revision
-  changed are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in each market. Stage 51 changes the lists; until it is merged they stay Buy 20 / Hold 10 / Sell 10. Stage 46
+  changed are at the end of "Stages". Your count from the same day: 10 Buy, 10 Hold and 10 Sell in each market. Stage 46
   is a merge point; 47-49b are merged together, then 50-53, then 54.
 
 - **Stage 46: alarms, 暂定 on every path, the latest results, late filings, the research record (R8, R10, R11),
@@ -102,8 +102,10 @@
   卖出 more often than a 买入), and whether the value against its group predicts the year (the research record will
   tell).
 
-- **Stage 53: the last value faults, the closing check, the documents (all findings), 2026-12-14.** On its branch from 51;
-  stages 50-53 are one merge, which needs your yes. Entry 53 has each fault, BACKTEST.md section 53 every member before
+- **Stage 53: the last value faults, the closing check, the documents (all findings), 2026-12-14.** Merged into main
+  with stages 50-52 on 2026-12-19, your yes the same day; the names were re-rated that day, not at the month's first
+  report. Added before the merge: a red flag withholds
+  the rating, not the intrinsic value, and a build without Nasdaq (entry 53, s and t). Entry 53 has each fault, BACKTEST.md section 53 every member before
   and after.
   - **The values:** the two faults stage 51 left (the amortization of what was bought with a company; a cyclical's jump to
     its normal year) and nine more found on the way: the cost of capital weighed against the price, one-time items, a
@@ -139,7 +141,7 @@
       ranking, one appraisal).
 
 - **Stage 51: one ranking per market for the ratings and the three lists (S1, S2, S3, S5, S6; takes in stage 52),
-  2026-12-14.** On its branch with stages 50, 49c's second amendment and 49d; not merged: 50-53 are merged together.
+  2026-12-14.** Merged with stages 50-53 on 2026-12-19.
   Built first as Buy with two cases behind research's 买入 (2026-12-10); that left HK three names, and the user asked for
   the cause to be fixed, not the count ("i need systematic and fundamental solutions"). Now:
   - **The rating is a place,** not a pass: each member's expected return over the year against its market (the score's
@@ -171,8 +173,8 @@
     HK's 建滔集团 and 建滔积层板, parent and subsidiary, are one bet in two names; AGENTS.md's goal and rule 4 said
     Buys are in order of the case's strength (the estimated return since 2026-12-19, with your yes).
 
-- **Stage 50: the score's measures: sectors, balance sheets, tax, cyclicals (R6, S3, S4), 2026-12-09.** On its branch
-  from 49b, not merged: stages 50-53 are merged together, so WeChat shows nothing new yet; when merged, the names change
+- **Stage 50: the score's measures: sectors, balance sheets, tax, cyclicals (R6, S3, S4), 2026-12-09.** Merged
+  with stages 51-53 on 2026-12-19; the names change
   at the month's first report (lists.standing). (a) US peers are Damodaran's sectors, not Nasdaq's (tobacco with
   staples, Ciena with IT, Cheniere with Energy), on a peer test (Bhojraj, Lee and Oler); CN and HK passed it and stay.
   (b) EBIT/EV isn't read in the financial sector (asset managers' and brokers' consolidated client money: Ameriprise's
@@ -5598,6 +5600,12 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     reason, and that the value doesn't include the case's outcome. No value where the figures can't be relied on (an
     audit opinion that isn't clean, a doubt about going on, a finding of false accounts), where the price is an
     offer's (a takeover), or where data is missing: unchanged. The name stays off Buy.
+    (t) **Nasdaq unreachable (2026-12-19).** The day's build lost six US Buy finalists (Verizon, Dell and four more) for one
+    row of the page, Nasdaq's short interest, and a research report on a US company never asked about before would have
+    failed the same way. The row is now left out when its source doesn't answer (facts.gather). The daily builds of 18 and
+    19 December took two hours instead of 35 minutes, waiting on 156 companies' forecasts at four tries of 30 seconds
+    each: a host that gave no answer in all its tries now gets one 10-second try a request until it answers (fetch.Http).
+    The saved forecasts stand meanwhile, as before.
     **The odd values left, each with its reason.** A value is one part of a place, at most 0.85% of a year's return, so
     none of these decides a rating alone:
     - *A lender inside a company that isn't one* (Ford 0.64, GM, Caterpillar, Paccar, CNH, HPE; ORIX 0.12; Rocket 0.05):

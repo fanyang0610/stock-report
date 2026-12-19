@@ -391,7 +391,8 @@ def gather(market: str, code: str, today: date, renew: bool = False) -> dict:
     P = -1 if (saved or "9") < (tencent.get("date") or "") else D
     bars = prices(f, market, code, today, P)  # the dividends with them: Yahoo's, else Tencent's (sources.prices)
     g = inputs(market, code, today, R, R, -1 if renew else D, tencent) | {"tencent": tencent, "prices": bars}
-    g["flows"] = {} if market == "hk" else cached(f / "flows.json", D, lambda: cn.flows(code, today) if market == "cn" else us.flows(code))
+    g["flows"] = {} if market == "hk" else cached(f / "flows.json", D, lambda: cn.flows(code, today)) if market == "cn" else (
+        optional(f / "flows.json", D, lambda: us.flows(code), f"{code} Nasdaq short interest") or {})  # one row of the page
     if market == "cn":
         g["flows"] = g["flows"] | {"dividends": g["dividends"]}
         g["segments"] = cached(f / "segments.csv.gz", S, lambda: cn.segments(code))
