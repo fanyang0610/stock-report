@@ -18,6 +18,9 @@ def test_cn_general_statements():
     s = CN["600519"]
     df = cn.statement_rows(s["income"], s["balance"], s["cash"], s["main"])
     fy = df[df["period"] == "2025-12-31"].iloc[0]
+    assert df.columns.is_unique  # a second `deposits` broke every report on newly fetched statements (stage 53)
+    taken = [r | {"ACCEPT_DEPOSIT": 5.0} for r in s["balance"]]
+    assert (cn.statement_rows(s["income"], taken, s["cash"], s["main"])["deposits"] == 5.0).all()  # its bank's, from the balance sheet
     assert fy["months"] == 12 and fy["currency"] == "CNY" and fy["notice"] == "2026-04-17"
     assert fy["revenue"] == pytest.approx(172054171890.91) and fy["ni"] == pytest.approx(82320067101.68)
     assert fy["gp"] == pytest.approx(fy["revenue"] - fy["cogs"]) and fy["shares"] == pytest.approx(1250081601)

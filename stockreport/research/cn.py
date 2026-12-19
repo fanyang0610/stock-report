@@ -17,7 +17,7 @@ from stockreport.research import STATEMENT, cn_backup, num
 log = logging.getLogger(__name__)
 LAYOUT = {"通用": "G", "银行": "B", "保险": "I", "证券": "S"}  # ORG_TYPE -> statement report prefix
 EXTRA = {"npl": "NONPERLOAN", "provision_cover": "BLDKBBL", "car": "NEWCAPITALADER", "cet1": "HXYJBCZL",
-         "nim": "NET_INTEREST_MARGIN", "solvency": "SOLVENCY_AR", "loans": "GROSSLOANS", "deposits": "TOTALDEPOSITS"}
+         "nim": "NET_INTEREST_MARGIN", "solvency": "SOLVENCY_AR", "loans": "GROSSLOANS"}
 
 
 def secucode(code: str) -> str:
