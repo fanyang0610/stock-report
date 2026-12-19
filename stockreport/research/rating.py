@@ -12,11 +12,13 @@ the sensitivity grid and the comparison with the street; saved as data/research/
   the regression, the own history's) are shown beside it and averaged into nothing.
 - The 12-month target (12 个月目标价): the base case, next year's driver at today's multiple (judge.base).
 - 不评级 / 评级暂停: pre-revenue; a non-standard audit opinion or a hard red flag of the results review (investigation,
-  going concern); a pending takeover suspends the rating; no discounted value computed; the market's value by the same
+  going concern); an investigation, a sanction or a delisting risk withholds the rating and the target, and the value
+  is still worked out and shown (flags); a pending takeover suspends the rating; no discounted value computed; the market's value by the same
   rules missing (no snapshot)."""
 
 import logging
 import os
+import re
 import time
 from datetime import date
 
@@ -191,22 +193,31 @@ def regression(f: dict, today: date, roll: float, near: float | None = None) -> 
     return x | {f"{key}_12m": x[key] * roll for key in ("value", "low", "high") if x.get(key) is not None}
 
 
-def flags(f: dict) -> tuple[str | None, str | None]:
-    """(status, reason) when no rating can be given: 不评级 or 评级暂停."""
+# red flags that leave the accounts usable: the rating is withheld, the value is not (stage 53). A non-standard audit
+# opinion, a doubt about going on, or a finding of false accounts says the figures under any value can't be relied on
+HELD = ("investigation", "sanctions", "delisting")
+FALSE_ACCOUNTS = re.compile(r"造假|虚假记载|虛假記載|虚增|虛增|欺诈发行|欺詐發行|accounting fraud|fraudulent (financial|accounting)|"
+                            r"financial (statement |reporting )?fraud", re.I)
+
+
+def flags(f: dict) -> tuple[str | None, str | None, bool]:
+    """(status, reason, held) when no rating can be given: 不评级 or 评级暂停; held: a red flag withholds the rating only,
+    and the value is still worked out: NVIDIA's report of 2026-12-14, with a subpoena, said it had none."""
     if (f.get("quote") or {}).get("problem"):  # a price that conflicts or is old (facts' price_choice)
-        return "不评级", f["quote"]["problem"]
+        return "不评级", f["quote"]["problem"], False
     if f.get("unavailable"):  # an input of the value only Yahoo gives, missing or too old (stage 33)
-        return "不评级", f"缺少估值所需的{'、'.join(f['unavailable'])}：不给目标价和评级"
+        return "不评级", f"缺少估值所需的{'、'.join(f['unavailable'])}：不给目标价和评级", False
     op = f.get("audit_opinion")
     if op and "标准无保留" not in op and "unqualified" not in op.lower():
-        return "不评级", f"audit opinion: {op}"
+        return "不评级", f"audit opinion: {op}", False
     hard = {kind for kind, spec in review.KINDS.items() if spec[1]}
-    for x in (review.cached(f["market"], f["code"]) or {}).get("findings") or []:
-        if x.get("hard") and x.get("kind") == "takeover":
-            return "评级暂停", f"pending takeover: {x.get('quote')}"
-        if x.get("hard") and x.get("kind") in hard:
-            return "不评级", f"{x.get('words')}: {x.get('quote')}"
-    return None, None
+    red = [x for x in (review.cached(f["market"], f["code"]) or {}).get("findings") or [] if x.get("hard") and x.get("kind") in hard]
+    held = lambda x: x["kind"] in HELD and not FALSE_ACCOUNTS.search(x.get("quote") or "")
+    for x in sorted(red, key=held):  # one that voids the figures first
+        if x["kind"] == "takeover":
+            return "评级暂停", f"pending takeover: {x.get('quote')}", False
+        return "不评级", f"{x.get('words')}: {x.get('quote')}", held(x)
+    return None, None, False
 
 
 def reverse(f: dict, k: dict, kind: str, cons: dict, found: dict, price: float | None = None, margin: bool | None = None) -> dict:
@@ -529,12 +540,12 @@ def read(f: dict, today: date, only: set | None = None) -> dict:
     (k, kind, why, cons), v = setup(f, today), f["valuation"]
     near = combine.loss_share(value.priced_in(f), v["ttm"].get("ni"), v["ttm"].get("revenue"), kind)  # how far a loss-
     # maker: no step at 0
-    status, reason = flags(f) if kind != "pre_revenue" else ("不评级", why)
-    found = {} if status == "不评级" else methods(f, k, kind, cons, today, only=only)
+    status, reason, held = flags(f) if kind != "pre_revenue" else ("不评级", why, False)
+    found = {} if status == "不评级" and not held else methods(f, k, kind, cons, today, only=only)
     order, fcfe_payout = judge.main_order(f, kind)  # an income stock paying far from its FCFE: the FCFE model
     main = next((m for m in order if m in ABSOLUTE and m in found and np.isfinite(found[m]["value"])), None)  # the
     # intrinsic value's method; one whose figures gave no number has no value to rate (it read as 卖出)
-    out = {"f": f, "k": k, "kind": kind, "why": why, "cons": cons, "near": near, "status": status, "reason": reason,
+    out = {"f": f, "k": k, "kind": kind, "why": why, "cons": cons, "near": near, "status": status, "reason": reason, "held": held,
            "found": found, "fcfe_payout": fcfe_payout, "main": main, "dividend": value.next_dividend(f, k, cons)}
     if main:
         out |= {"appraisal": appraise(f, k, kind, cons, today, found, main), "acts": judge.checks(f, kind),
@@ -567,7 +578,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     f = fact_sheet_of(market, code, today)
     x = read(f, today)
     f, k, kind, why, cons, near, found, main = (x[key] for key in ("f", "k", "kind", "why", "cons", "near", "found", "main"))
-    v, status, reason = f["valuation"], x["status"], x["reason"]
+    v, status, reason, held = f["valuation"], x["status"], x["reason"], x["held"]
     priced, (fin, home) = value.priced_in(f), value.group_of(f)
     group = markets.place(f, today, near)  # its error group (combine.failed): its size in its form, or near a loss
     k["groups"] = {key: (markets.worth(priced, today, key == "financial", home) or {}).get("centre")  # the forms' centres:
@@ -587,9 +598,9 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     # its group's centre (stage 49): members valued by the same method, in its market, form and home
     k["market"] = markets.worth(priced, today, fin, home, main) if main else None
     price, dividend = v["price"], x["dividend"]
-    reg = regression(f, today, 1 + k["cost_equity"] - dividend / price, near) if not status else {}
+    reg = regression(f, today, 1 + k["cost_equity"] - dividend / price, near) if not status or held else {}
     ratio = (k["market"] or {}).get("centre")  # its market's centre: the value-weighted median value over price
-    if status or main is None or not ratio:  # 不评级: what can't be valued at all, or no market to set it against
+    if status and not held or main is None or not ratio:  # 不评级: what can't be valued at all, or no market to set it against
         why = reason or ("没有一种折现方法算得出内在价值" if main is None else "同一套规则下大盘的估值没有算出（缺少当天的市场数据），无法对照")
         return finish(out | {"rating": status or "不评级", "reason": why, "methods": found, "regression": reg})
     a, b, acts = x["appraisal"], x["base"], x["acts"]
@@ -597,11 +608,13 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     widened = [w["check"] for w in acts["widen"]] + (["group"] if combine.failed(priced, main, group) else [])
     cuts = markets.cuts(market, today)  # its market's ranking (stage 51): the members' estimates
     if cuts is None:
-        return finish(out | {"rating": "不评级", "reason": "同一套规则下大盘的排名没有算出（缺少当天的市场数据），无法对照",
+        return finish(out | {"rating": "不评级", "reason": reason or "同一套规则下大盘的排名没有算出（缺少当天的市场数据），无法对照",
                              "methods": found, "regression": reg})
     score_pct = markets.score_place(market, today).get(f["code"])  # outside the scored snapshot: the middle
     vd = judge.verdict(market, score_pct, price, iv, bear, bull, ratio, len(widened), b, dividend, cuts)
     fair, over, u, rating = vd["fair_relative"], vd["price_to_fair"], vd["uncertainty"], vd["rating"]
+    if held:  # the value stands without the case's outcome; what the price does within the year turns on it
+        rating, target, b, vd = status, None, b | {"target": None}, vd | {"expected_return": None}
     # the multiples beside the value (stage 49 (a)): computed, shown, averaged into nothing
     revenue = v["ttm"].get("revenue") or 0.0
     margin = k["ebit"] / revenue if k.get("ebit") is not None and revenue > 0 else None
@@ -648,14 +661,14 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         seen["implied"] = reverse(f, k, kind, cons, found, street / (1 + k["cost_equity"] - dividend / price), margin=True)
     out |= {"main": main, "methods": found, "rows": rows, "group": group, "margin": margin, "regression": reg,
             "fcfe_payout": x["fcfe_payout"], "acts": acts, "scenarios": a["cases"], "widened": widened,
-            "rating": rating, "confidence": confidence, "confidence_items": items, "uncertainty": u,
+            "rating": rating, "reason": reason, "held": held, "confidence": confidence, "confidence_items": items, "uncertainty": u,
             "estimate": vd["estimate"], "place": vd["place"], "gap": vd["gap"], "members": vd["members"],
             "bands": {k_: CONFIG["rating"][k_] for k_ in ("buy_share", "sell_share")}, "dispute": dispute, "voice": vo,
             "fair_value": iv, "fair_relative": fair, "bear": bear, "bull": bull, "price_to_fair": over,
             "fair_excess": fair / price - 1, "market_view": {"company": iv / price, "market": ratio, "method": main},
             "target": target, "base": b, "expected_return": vd["expected_return"],
             "market_return": k["market_return"], "dividend_next": dividend, "reverse": rev, "sensitivity": sensitivity(f, k, found),
-            "tail": judge.tail(f, sections, fair, lambda x: judge.band(judge.estimate(market, score_pct, judge.share_below(
+            "tail": [] if held else judge.tail(f, sections, fair, lambda x: judge.band(judge.estimate(market, score_pct, judge.share_below(
                 x / price, cuts["gaps"]))["total"], cuts)[0], rating),
             "forecast_lag": judge.lag(f),  # the price far from where the consensus moved: page 1 says the implied
             # return may move with the forecasts (sluggish forecasts)

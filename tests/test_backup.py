@@ -184,7 +184,7 @@ def test_research_without_yahoo_value_inputs(monkeypatch):
     assert facts.unavailable("hk", "00388", g, {"source": "Yahoo"}, "broker") == ["盈利预测（Yahoo 摘要无法取得）"]
     assert facts.unavailable("cn", "600900", g, {"revenue": {"2027": 1.0}, "eps": {"2027": 1.0}}, "ordinary") == []
     assert facts.unavailable("us", "ZZZ", {}, {}, "ordinary") == []
-    status, why = rating.flags({"market": "us", "code": "ZZZ", "unavailable": ["收入预测（Yahoo 摘要无法取得）"]})
+    status, why, _ = rating.flags({"market": "us", "code": "ZZZ", "unavailable": ["收入预测（Yahoo 摘要无法取得）"]})
     assert status == "不评级" and "收入预测" in why
 
 

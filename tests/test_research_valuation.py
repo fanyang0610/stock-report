@@ -829,7 +829,7 @@ def test_the_pre_profit_label_alone_does_not_make_a_company_pre_revenue(monkeypa
     monkeypatch.setattr(review, "cached", lambda *a: None)
     b = typing_sheet(10.0, name="百奥赛图-B", industry="Drugs (Biotechnology)", sector="Health Care", margins=[0.1] * 10)
     assert value.labelled(b[0]) and value.kind_of(*b, 0.067)[0] == "ordinary"  # revenue 100, profit 10: its figures say
-    assert rating.flags(b[0] | {"code": "02315"}) == (None, None)  # and no longer 不评级 for the name
+    assert rating.flags(b[0] | {"code": "02315"}) == (None, None, False)  # and no longer 不评级 for the name
     assert value.kind_of(*typing_sheet(-150.0, name="X-B"), 0.067)[0] == "pre_revenue"  # costs over twice the revenue
     assert value.kind_of(*typing_sheet(-5.0, name="X-B", revenue=0.0), 0.067)[0] == "pre_revenue"  # no revenue
     assert value.kind_of(*typing_sheet(-5.0, name="X-B", margins=[-0.5] * 10), 0.067)[0] == "loss_making"  # revenue, small loss
@@ -887,3 +887,34 @@ def test_the_tax_record_is_the_taxes_over_the_profit_of_ten_years():
     assert sheet.tax_record(a) == pytest.approx(284 / 410)  # Equinor's shape: a loss year left out, the write-down back
     assert sheet.tax_record(a.tail(5)) is None  # four years with a profit
     assert sheet.tax_record(a.assign(tax=a["pretax"])) == sheet.HIGHEST_TAX
+
+
+def test_a_red_flag_withholds_the_rating_and_keeps_the_value(monkeypatch):
+    """NVIDIA's report of 2026-12-14, with a subpoena, said it had no intrinsic value (stage 53)."""
+    found, ran = [], []
+    monkeypatch.setattr(rating.review, "cached", lambda market, code: {"findings": found})
+    f = {"market": "us", "code": "X", "damodaran": {"country": "United States"},
+         "valuation": {"price": 10.0, "ttm": {"ni": 1.0, "revenue": 5.0}, "report_currency": "USD", "fx_quote_to_report": 1.0}}
+    flag = lambda kind, quote: {"hard": True, "kind": kind, "words": "w", "quote": quote}
+    subpoena = flag("investigation", "served with a grand jury subpoena by the Fraud Section")
+    found[:] = [subpoena]
+    assert rating.flags(f) == ("不评级", f"w: {subpoena['quote']}", True)
+    for voids in (flag("investigation", "年度报告存在虚假记载"), flag("audit", "无法表示意见"), flag("going_concern", "substantial doubt"),
+                  flag("takeover", "merger agreement")):
+        found[:] = [subpoena, voids]  # the one that says the figures can't be relied on (or the price is the offer's) comes first
+        status, reason, held = rating.flags(f)
+        assert status and voids["quote"] in reason and not held
+    assert rating.flags(f | {"audit_opinion": "保留意见"})[2] is False and rating.flags(f | {"unavailable": ["收入预测"]})[2] is False
+    monkeypatch.setattr(rating.oneoff, "restate", lambda f: f)
+    monkeypatch.setattr(rating, "setup", lambda f, today: ({}, "ordinary", None, {}))
+    monkeypatch.setattr(rating.judge, "main_order", lambda f, kind: (["dcf"], None))
+    monkeypatch.setattr(rating, "methods", lambda *a, **k: ran.append(1) or {"dcf": {"value": 20.0}})
+    monkeypatch.setattr(rating, "appraise", lambda *a: {"value": 20.0, "bear": 15.0, "bull": 25.0})
+    monkeypatch.setattr(rating.judge, "checks", lambda f, kind: {"widen": [], "block": []})
+    monkeypatch.setattr(rating.judge, "base", lambda *a: {"target": 12.0})
+    monkeypatch.setattr(rating.value, "next_dividend", lambda *a: 0.0)
+    found[:] = [subpoena]
+    x = rating.read(f, date(2026, 12, 19))
+    assert x["held"] and x["appraisal"]["value"] == 20.0
+    found[:] = [flag("audit", "无法表示意见")]
+    assert rating.read(f, date(2026, 12, 19))["found"] == {} and len(ran) == 1

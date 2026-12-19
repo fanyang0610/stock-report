@@ -253,11 +253,17 @@ MARKET = {"cn": "A股", "hk": "港股", "us": "美股"}  # the market whose memb
 UNMEASURED = {"us": "美股的评分在我们的历史上没有测出稳定的超额回报（区间跨过 0），所以美股的排名把握最小"}
 
 
+HELD = ("内在价值照常按公司披露的账目和分析师预测算出，不含这件事的结果：罚款、经营限制或账目更正都可能让它变低；"
+        "结果出来之前不给评级和 12 个月目标价")
+
+
 def rating_why(v: dict) -> str | None:
     """Page 1: why the rating is what it is, in one line beside it (stage 51): its place in its market's ranking by
     the estimate, and the bands."""
     if v.get("fair_value") is None or not v.get("estimate"):
         return v.get("reason")
+    if v.get("held"):
+        return f"{v['reason']}。{HELD}"
     b = v["bands"]
     at = f"最后 {pct(max(v['place'], 0.01), digits=0)}" if v["rating"] == "卖出" else f"前 {pct(max(1 - v['place'], 0.01), digits=0)}"
     return (f"预期一年回报（对照大盘）在{MARKET.get(v['market'], '')} {v['members']} 家成分股里排在{at}："
@@ -489,8 +495,8 @@ def basis(f: dict, v: dict, index: str) -> list[str]:
     if v.get("fair_value") is None:
         return []
     u = v["uncertainty"]
-    out = [x for x in (parts_line(v),) if x] + appraisal(v) + [x for x in (cash_line(v), assumes_line(v), wrong_line(v),
-                                                                           confidence_line(v)) if x]
+    out = [x for x in (None if v.get("held") else parts_line(v),) if x] + appraisal(v) + [x for x in (cash_line(v), assumes_line(v), wrong_line(v),
+                                                                           None if v.get("held") else confidence_line(v)) if x]
     out += [x for x in (None if needs_first(v) else price_needs(v), path_value(v)) if x]  # lead() has it there
     out += [provisional(v["provisional"], bool(v.get("released")))] if v.get("provisional") else []
     if value.labelled(f) and v["type"] != "pre_revenue":  # the label alone says nothing: the accounts type it

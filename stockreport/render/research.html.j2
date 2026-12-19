@@ -65,10 +65,10 @@
   <div class="nums">
     <div><b>{{ F.price(v.fair_value, r.q) }}</b><span>内在价值（公司今后能付给股东的现金折到今天，不看股价；区间 {{ F.price(v.bear, r.q) }} — {{ F.price(v.bull, r.q) }}）</span></div>
     <div><b>{{ F.price(v.price, r.q) }}</b><span>现价（市场价格，{{ r.price_date }}）</span></div>
-    <div><b>{{ F.price(v.fair_relative, r.q) }}</b><span>内在价值（对照大盘，评级读它：同一套规则下大盘的中位水平折算）</span></div>
-    <div><b>置信度{{ v.confidence }}</b><span>{{ r.confidence_note }}</span></div>
+    <div><b>{{ F.price(v.fair_relative, r.q) }}</b><span>内在价值（对照大盘{% if not v.held %}，评级读它{% endif %}：同一套规则下大盘的中位水平折算）</span></div>
+    {% if not v.held %}<div><b>置信度{{ v.confidence }}</b><span>{{ r.confidence_note }}</span></div>{% endif %}
     <div><b>{% if v.target is number %}{{ F.price(v.target, r.q) }}{% else %}不给{% endif %}</b><span>12 个月目标价（明年的经营指标乘今天的倍数）</span></div>
-    <div><b>{{ F.pct(v.expected_return, True) if v.expected_return is number else '-' }}</b><span>按目标价算的一年回报（含股息；大盘要求 {{ F.pct(v.market_return) }}；不计入评级）</span></div>
+    {% if not v.held %}<div><b>{{ F.pct(v.expected_return, True) if v.expected_return is number else '-' }}</b><span>按目标价算的一年回报（含股息；大盘要求 {{ F.pct(v.market_return) }}；不计入评级）</span></div>{% endif %}
   </div>
   {% else %}<div class="nums"><div><b>{{ F.price(v.price, r.q) }}</b><span>现价（{{ r.price_date }}）</span></div><div style="grid-column: span 3"><b>没有内在价值</b><span>{{ v.reason }}</span></div></div>{% endif %}
 </div>
@@ -100,7 +100,7 @@
   </div>
 </div>
 
-{% if r.basis %}<div class="box small" style="break-inside:auto"><b>评级依据</b><ul>{% for x in r.basis %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+{% if r.basis %}<div class="box small" style="break-inside:auto"><b>{{ '价值依据' if v.held else '评级依据' }}</b><ul>{% for x in r.basis %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
 
 {# ---------- 2-3. the company, its industry ---------- #}
 <section>

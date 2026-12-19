@@ -125,7 +125,7 @@ def keys(f: dict, v: dict, extra: dict) -> dict[str, tuple[str, str]]:
         "upside": ("目标价比现价（已写明高或低）", gap(ratio(v.get("target"), v["price"]))),
         "expected_return": ("按目标价算的 12 个月回报（含股息，不计入评级）", pct(v.get("expected_return"), True)),
         "market_return": ("大盘的要求回报（12 个月，同一折现率）", pct(v.get("market_return"))),
-        "rank_parts": ("排名的依据：评分和内在价值差距各自的位置和按历史给的权重（程序算好）", compare.parts_line(v)),
+        "rank_parts": ("排名的依据：评分和内在价值差距各自的位置和按历史给的权重（程序算好）", None if v.get("held") else compare.parts_line(v)),
         "bear": ("内在价值区间下沿", price(v.get("bear"), q)), "bull": ("内在价值区间上沿", price(v.get("bull"), q)),
         "street_target": ("市场一致目标价", price(st.get("target"), q)),
         "street_upside": ("市场目标价比现价（已写明高或低）", gap(st.get("upside"))),

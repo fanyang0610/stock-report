@@ -232,10 +232,10 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
         lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}（{v.get('reason') or '无法估值'}），现价 {price(v['price'], q)}（{day}）")
     else:
         t = v.get("target")
-        lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}，置信度{v['confidence']}　内在价值 {price(v['fair_value'], q)}"
+        lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}{'' if v.get('held') else f'，置信度{v["confidence"]}'}　内在价值 {price(v['fair_value'], q)}"
                      f"（区间 {price(v['bear'], q)} 至 {price(v['bull'], q)}；对照大盘 {price(v['fair_relative'], q)}）；现价 {price(v['price'], q)}（{day}）"
                      + (f"；12 个月目标价 {price(t, q)}（{pct(t / v['price'] - 1, True, 0)}，今天的倍数不变；含股息 {pct(v['expected_return'], True)}）"
-                        if t is not None else "；没有 12 个月目标价（按资产估值）"))
+                        if t is not None else "；不给 12 个月目标价" if v.get("held") else "；没有 12 个月目标价（按资产估值）"))
         # the reason in one line; the full basis is page 1's (the live test of 2026-12-04: the basis took most of the 4,000
         # bytes and 00700's text lost its risks, the comparisons and the disclaimer)
         lines += [f"评级原因：{x}" for x in (compare.rating_why(v),) if x] + [x for x in (compare.target_line(v),) if x]

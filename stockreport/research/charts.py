@@ -107,7 +107,7 @@ def football(val: dict, names: dict) -> str:
     (grey: shown, averaged into nothing), with the price, the 12-month target and the street's target as lines."""
     main, fair = val["main"], val["fair_relative"]
     rows = [(f"内在价值：{names[main]}", val["fair_value"], val["bear"], val["bull"], True),
-            ("内在价值（对照大盘，评级读它）", fair, val["bear"] * fair / val["fair_value"] if val["fair_value"] else None,
+            ("内在价值（对照大盘）" if val.get("held") else "内在价值（对照大盘，评级读它）", fair, val["bear"] * fair / val["fair_value"] if val["fair_value"] else None,
              val["bull"] * fair / val["fair_value"] if val["fair_value"] else None, True)]
     rows += [(f"{names.get(x['method'], x['method'])}（只作对照）", x["value"], x.get("low"), x.get("high"), False)
              for x in val.get("rows") or [] if x["value"] is not None and x["value"] > 0]

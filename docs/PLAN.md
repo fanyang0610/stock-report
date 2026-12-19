@@ -3457,7 +3457,7 @@ section 49). Stages 39-48's rules it replaced, word for word: docs/archive/METHO
   need to reach the voice's value against the centre, from the reverse solve on that price: for a DCF the larger move in
   percentage points of the 5-year revenue growth and the long-run margin; for the excess-return models the long-run ROE;
   for the dividend model the dividend's growth; else the multiple investors pay. Page 1 names it and what proves it.
-- **不评级** only for stage 42b's reasons: no trustworthy price, an audit opinion or a hard red flag (rating.flags), no
+- **不评级** (since stage 53 (s) an investigation, a sanction or a delisting risk still shows the value) only for stage 42b's reasons: no trustworthy price, an audit opinion or a hard red flag (rating.flags), no
   revenue (pre_revenue), no discounted value, or no centre (no members' values for the day). Every other company with a
   price, revenue and a forecast is rated (the spot checks: NVDA, AMZN, LLY, TSMC; BACKTEST.md 49).
 - **The members' table** (market.values, every member of the day's snapshot): type, main method, value over price, its
@@ -5591,6 +5591,13 @@ How they run (as stages 32-45's "How they run" above, with these differences):
     on Buy. A finding whose quote code has checked now stands while its source is among the sources (review.review_one): for a periodic report until the next one.
     By the rule as written (a subpoena in the company's own report is an opened investigation) NVIDIA and Altria (SEC and
     two attorneys general over JUUL) leave Buy; the rule is not changed for a company.
+    (s) **A red flag also wiped the value (2026-12-19).** NVIDIA's report of 2026-12-14 said 没有内在价值, although its data
+    were usable and your ask of 2026-12-06 was that a scandal should not stop the value being worked out. An
+    investigation, a sanction or a delisting risk (rating.HELD) now withholds the rating and the 12-month target only:
+    page 1 and the text show the value, its range, the value against the market and the other evidence, the flag as the
+    reason, and that the value doesn't include the case's outcome. No value where the figures can't be relied on (an
+    audit opinion that isn't clean, a doubt about going on, a finding of false accounts), where the price is an
+    offer's (a takeover), or where data is missing: unchanged. The name stays off Buy.
     **The odd values left, each with its reason.** A value is one part of a place, at most 0.85% of a year's return, so
     none of these decides a rating alone:
     - *A lender inside a company that isn't one* (Ford 0.64, GM, Caterpillar, Paccar, CNH, HPE; ORIX 0.12; Rocket 0.05):
