@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from stockreport import deliver, lists, report, track, verdicts
-from stockreport.render import text_summary
+from stockreport.render import back, gap, text_summary
 from stockreport.render.testdata import test_report as fake_report
 from stockreport.score import score
 
@@ -97,6 +97,12 @@ def test_report_dry_run(tmp_path, monkeypatch):
     report.build(DAY)  # a market's last lists from before the present valuation have no target: its cards still show
     was = (folder / "report.html").read_text(encoding="utf-8").split("<h2>港股")[1].split('class="back"')[0]
     assert was.count('<div class="card">') == 30 and "内在价值 <b>" not in was and "None" not in was
+
+
+def test_a_return_never_reads_as_the_other_side_of_a_rating_line():
+    assert [back(x) for x in (0.1472, 0.14996, 0.15, 0.1504, 0.17)] == ["+14.7%", "+14.9%", "+15.0%", "+15.0%", "+17%"]
+    assert [back(x) for x in (-0.0002, 0.0003, -0.007, None)] == ["略低于 0", "略高于 0", "-0.7%", "–"]
+    assert [gap(x) for x in (-0.0002, -0.09, 0.149)] == ["持平", "-9%", "+15%"]  # a price beside a price
 
 
 def test_summary_fits():

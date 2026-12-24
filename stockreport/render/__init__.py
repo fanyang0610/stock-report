@@ -1,5 +1,6 @@
 """Report rendering: Jinja2 HTML → PDF via headless Chrome, plus the WeChat text summary."""
 
+import math
 import subprocess
 import tempfile
 from pathlib import Path
@@ -15,13 +16,22 @@ _env = Environment(
 _env.filters["num"] = lambda x: f"{x:,.2f}" if x is not None else "–"
 
 
-def back(x: float | None) -> str:
-    """A potential return: whole percents, a decimal within 1% of 0, where the rating changes."""
+def gap(x: float | None) -> str:
+    """A value or target beside the price: whole percents, a decimal within 1% of it."""
     if x is None:
         return "–"
-    return f"{x:+.0%}" if abs(x) >= 0.01 else f"{x:+.1%}" if abs(x) >= 0.0005 else "略高于 0" if x >= 0 else "略低于 0"
+    return f"{x:+.0%}" if abs(x) >= 0.01 else f"{x:+.1%}" if abs(x) >= 0.0005 else "持平"
 
 
+def back(x: float | None) -> str:
+    """A potential return: whole percents, a decimal within 1% of the two lines where the rating changes, 0 and 15%, never
+    rounded across one: 14.96% is a 持有 and reads +14.9%."""
+    if x is not None and abs(x) < 0.0005:
+        return "略高于 0" if x >= 0 else "略低于 0"
+    return f"{math.floor(x * 1000 + 1e-9) / 1000:+.1%}" if x is not None and abs(x - 0.15) < 0.01 else gap(x)
+
+
+_env.filters["gap"] = gap
 _env.filters["back"] = back
 
 
