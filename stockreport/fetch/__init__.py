@@ -39,20 +39,20 @@ class Http:
     request's tries gets one short try a request until it answers again: 156 companies at four tries of 30 seconds
     would make the daily build 2 hours instead of 35 minutes."""
 
-    def __init__(self, min_interval: float = 1.0, timeout: float = 30.0, headers: dict | None = None):
+    def __init__(self, min_interval: float = 1.0, timeout: float = 30.0, headers: dict | None = None, tries: int = 4):
         self.client = httpx.Client(headers={"User-Agent": UA} | (headers or {}), timeout=timeout)
-        self.min_interval = min_interval
+        self.min_interval, self.tries = min_interval, tries
         self._last = 0.0
 
-    def get(self, url: str, params: dict | None = None, ok=(200,), tries: int = 4) -> httpx.Response:
+    def get(self, url: str, params: dict | None = None, ok=(200,), tries: int | None = None) -> httpx.Response:
         return self.request("GET", url, params=params, ok=ok, tries=tries)
 
-    def post(self, url: str, data: dict, ok=(200,), tries: int = 4) -> httpx.Response:
+    def post(self, url: str, data: dict, ok=(200,), tries: int | None = None) -> httpx.Response:
         return self.request("POST", url, data=data, ok=ok, tries=tries)
 
     def request(self, method: str, url: str, params: dict | None = None, data: dict | None = None,
-                ok=(200,), tries: int = 4) -> httpx.Response:
-        err, host, timeout = "", httpx.URL(url).host, self.client.timeout
+                ok=(200,), tries: int | None = None) -> httpx.Response:
+        err, host, timeout, tries = "", httpx.URL(url).host, self.client.timeout, tries or self.tries
         if host in SILENT:
             tries, timeout = 1, SHORT
         for attempt in range(1, tries + 1):

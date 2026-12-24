@@ -11,7 +11,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from stockreport.fetch import Http, sec
+from stockreport.fetch import SHORT, Http, sec
 from stockreport.research import STATEMENT, num
 
 IMPAIRMENTS = ["AssetImpairmentCharges", "GoodwillAndIntangibleAssetImpairment", "GoodwillImpairmentLoss",
@@ -346,7 +346,9 @@ def companyfacts(code: str) -> dict:
 
 
 def nasdaq() -> Http:
-    return Http(min_interval=0.5, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+    """One short try a request: a report can do without Nasdaq's figures or use its saved ones, and each report is a process
+    of its own, which would find out anew, in 2.5 minutes, that Nasdaq doesn't answer."""
+    return Http(min_interval=0.5, timeout=SHORT, tries=1, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
 
 
 def data(http: Http, path: str) -> dict:

@@ -209,7 +209,7 @@ One table is kept that nothing reads yet: the analysts' forecasts of each week (
 
 ## Open findings
 
-- **A company report takes about 5 minutes when Nasdaq is down**, 1 to 2 when it isn't: two calls wait for their time-outs. The acknowledgement comes at once.
+- **A US company report takes 2 to 3 minutes when Nasdaq is down** (nearly 5 until it got one short try there). The acknowledgement comes at once.
 - **DeepSeek's headings can claim more than their figures**: Applied Materials' "cheaper than its own history" stood beside a P/E of 23.4 and a five-year median of 19.8; true only of the forecast P/E against its half-year average. Microsoft's risk "today's price asks a lot" stood beside a growth of 4.3% needed and 7.1% assumed. The figures are checked, a comparison in words is not.
 - **When Nasdaq is down the US build takes about 50 minutes**: each company's call waits for four time-outs (1,883 calls on 2026-12-23). It finishes on yesterday's listing.
 - **What the accounts can't show.** Moderna rose 177% in a day on a trial result. Companies with losses are 65% of the US Sells that more than doubled, so a rating of a company without profit is weak evidence.

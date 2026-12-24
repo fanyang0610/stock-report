@@ -281,3 +281,21 @@ def test_a_silent_host_gets_one_short_try_until_it_answers(monkeypatch):
     http.get("https://down.test/a")
     http.get("https://down.test/a")
     assert asked[-1] == ("down.test", 30.0)  # it answered: as before
+
+
+def test_a_company_report_gives_nasdaq_one_short_try(monkeypatch):
+    """Each report is a process of its own: four tries of 30 seconds made every US one 2.5 minutes longer."""
+    import httpx
+    from stockreport import fetch
+    from stockreport.research import us
+    asked = []
+
+    def silent(request):
+        asked.append(request.extensions["timeout"]["read"])
+        raise httpx.ReadTimeout("silent")
+    monkeypatch.setattr(fetch, "SILENT", set())
+    http = us.nasdaq()
+    http.client = httpx.Client(transport=httpx.MockTransport(silent), timeout=http.client.timeout)
+    with pytest.raises(RuntimeError, match="giving up"):
+        us.data(http, "analyst/MSFT/ratings")
+    assert asked == [fetch.SHORT]

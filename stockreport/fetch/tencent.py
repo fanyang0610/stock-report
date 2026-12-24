@@ -35,7 +35,7 @@ class TencentHttp(Http):
     """A 501 from the bars' host is Tencent's throttle (an anti-bot page, not a server fault): no retry, and every later
     bars call in this run fails at once, so the backup stops at the first block. The quotes' host passes."""
 
-    def request(self, method: str, url: str, params: dict | None = None, data: dict | None = None, ok=(200,), tries: int = 4):
+    def request(self, method: str, url: str, params: dict | None = None, data: dict | None = None, ok=(200,), tries: int | None = None):
         if "ifzq" not in url:
             return super().request(method, url, params=params, data=data, ok=ok, tries=tries)
         if THROTTLED["since"]:
