@@ -39,7 +39,7 @@ DURATION = {
     "gp": ["GrossProfit"],
     "cost": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"],
     "claims": ["PolicyholderBenefitsAndClaimsIncurredNet", "PolicyholderBenefitsAndClaimsIncurredHealthCare"],  # an insurer's
-    # cost of what it sells, beside the cost of goods (stage 53: UnitedHealth's gross profit read 127% of its assets)
+    # cost of what it sells, beside the cost of goods (without it UnitedHealth's gross profit reads 127% of its assets)
     "ocf": ["NetCashProvidedByUsedInOperatingActivities",
             "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
     "op": ["OperatingIncomeLoss"],  # the score's EBIT (universe.yahoo_balance); not tagged by most banks and insurers
@@ -69,8 +69,8 @@ TAXONOMIES = {
                            "PaymentsToAcquireOilAndGasPropertyAndEquipment",  # an E&P's drilling (EOG: $6.1bn of $6.6bn)
                            "PaymentsForProceedsFromProductiveAssets",  # net of sales: Dominion's only one ($12.65bn, 2025)
                            "PaymentsForConstructionInProcess",  # a utility's construction: Con Edison's since 2023 ($4.76bn,
-                           # 2025); without them their free cash flow was the operating cash flow (stage 49c)
-                           "PaymentsToAcquireOtherPropertyPlantAndEquipment"],  # Eli Lilly's only one (stage 48); last, as
+                           # 2025); without them their free cash flow was the operating cash flow
+                           "PaymentsToAcquireOtherPropertyPlantAndEquipment"],  # Eli Lilly's only one; last, as
                  # it is part of the total where another is tagged (EOG's other $0.5bn)
                  "div": ["PaymentsOfDividendsCommonStock", "PaymentsOfDividends"],
                  "dil_shares": ["WeightedAverageNumberOfDilutedSharesOutstanding"]},
@@ -208,11 +208,10 @@ def ttm(vals: dict, end: str, short_year: bool = False) -> float | None:
 
 
 def occurred(vals: dict, end: str) -> float | None:
-    """An item a filer tags only in the periods it occurs in (a write-down, a gain on a sale: us.IMPAIRMENTS, us.UNUSUAL): its trailing
-    12 months to `end` as ttm() gives them, else the quarters ending in the year to `end` that are tagged, a fiscal
-    year's last quarter as the year less its nine months; a quarter with nothing tagged had none (stage 49b: Smucker's
-    961.7m of write-downs in its quarter to 2026-01-31 read as none, as its later 10-Qs tag no zero). None when nothing
-    in the year is tagged."""
+    """An item a filer tags only in the periods it occurs in (a write-down, a gain on a sale: us.IMPAIRMENTS,
+    us.UNUSUAL): its trailing 12 months to `end` as ttm() gives them, else the quarters ending in the year to `end`
+    that are tagged, a fiscal year's last quarter as the year less its nine months; a quarter with nothing tagged had
+    none (Smucker's later 10-Qs tag no zero after a quarter's write-downs). None when nothing in the year is tagged."""
     t = ttm(vals, end)
     if t is not None:
         return t
@@ -432,14 +431,11 @@ NEXT_REPORT = 380  # days from the last annual year's end to the earliest report
 
 
 def complete(client: Http, cik: int, payload: dict, today: date) -> dict:
-    """companyfacts with the newest annual report added when companyfacts lacks it: since about 2025 it has left out
-    many IFRS 20-Fs (TSMC's for 2025, Deutsche Bank's for 2024 and 2025) though their XBRL is filed. Only once a
-    newer year can have been reported (NEXT_REPORT): the filing list then names the newest 10-K/20-F/40-F, and its XBRL
-    instance (read in memory) adds that year and its comparatives. It waited 485 days, a year plus the 20-F's 4 months,
-    until stage 53: Canada's banks file 32 days after their October year, the consensus moves on to the next year the same
-    week, and the five of them read 不评级 for as long as companyfacts lagged. Also when it holds
-    no annual report at all but has 10-Q facts (stage 49b's untouched test: Exxon's file held only its latest 10-Q,
-    542 facts, and Exxon was typed as having no revenue); a filer with no facts at all is left as it is."""
+    """companyfacts with the newest annual report added when companyfacts lacks it: it leaves out many IFRS 20-Fs
+    (TSMC's, Deutsche Bank's) though their XBRL is filed. Only once a newer year can have been reported (NEXT_REPORT:
+    Canada's banks file 32 days after their October year): the filing list then names the newest 10-K/20-F/40-F, and
+    its XBRL instance (read in memory) adds that year and its comparatives. Also when it holds no annual report at all
+    but has 10-Q facts (Exxon's file held only its latest 10-Q); a filer with no facts at all is left as it is."""
     facts = payload.get("facts", {})
     last = last_annual(facts)
     if (last is None and not facts.get("us-gaap")) or last is not None and days(last, today.isoformat()) <= NEXT_REPORT:
@@ -483,6 +479,16 @@ def covered(table: pd.DataFrame) -> pd.Series:
     field, e.g. MLPs report partners' capital, not stockholders' equity) are filled from Yahoo."""
     need = ["revenue_ttm", "np_ttm", "equity", "rev_yoy", "np_yoy"]
     return (table["gap"].astype(str) == "False") & table.reindex(columns=need).notna().all(axis=1)
+
+
+def ungrown(table: pd.DataFrame) -> pd.Series:
+    """Rows that lack only the growth on the year before, which a new fiscal year or a spin-off can leave without a like
+    period (FedEx and Ferguson in December 2026; growth missing counts as the middle in the score), of a company that is
+    still the one in its accounts: its cover page's share count within a fifth of the quarter's. A merger since (Skydance)
+    multiplies the shares, and the accounts are then another company's."""
+    need = ["revenue_ttm", "np_ttm", "equity"]
+    same = (table["shares_cover"] / table["shares_basic"] - 1).abs() < 0.2
+    return (table["gap"].astype(str) == "False") & table.reindex(columns=need).notna().all(axis=1) & same & ~covered(table)
 
 
 def gaps(codes: list[str]) -> list[str]:

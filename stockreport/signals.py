@@ -1,38 +1,30 @@
-"""The score's ingredients (PLAN.md, "The score: three families"): each component per stock, and its percentile among
-its sector's stocks on the date; and the distress probability the buys screen on. Inputs are point-in-time: the
-universe's latest public reports, prices and consensus, the annual reports public by the date (history.YEARS), for CN
-the quarterly 扣非 profit by notice date (fetch.eastmoney.CN_DEDUCT) and the research reports by publication date
-(fetch.eastmoney.CN_REPORTS)."""
+"""The score's ingredients (docs/PLAN.md, "The score"): each component per stock, and its percentile among its
+sector's stocks on the date. Inputs are point-in-time: the universe's latest public reports, prices and consensus, the
+annual reports public by the date (history.YEARS), for CN the quarterly 扣非 profit by notice date
+(fetch.eastmoney.CN_DEDUCT) and the research reports by publication date (fetch.eastmoney.CN_REPORTS)."""
 
 from datetime import date
 
 import numpy as np
 import pandas as pd
 
-FAMILIES = {  # family -> market -> components (stage 16: growth's three went to quality and momentum)
+FAMILIES = {  # family -> market -> components (growth's three went to quality and momentum)
     "value": {m: ["ep", "fep", "bp", "sp", "ev", "dy", "ep8"] for m in ("cn", "hk", "us")},
-    "quality": {m: [prof, "cash", "prof8", "vol", "iss"]  # stage 30: gm8, debt and roa5 out, net issuance in
-                for m, prof in (("cn", "roe"), ("hk", "roe"), ("us", "gpa"))},
+    "quality": {m: [prof, "cash", "prof8", "vol", "iss"]
+                for m, prof in (("cn", "roe"), ("hk", "roe"), ("us", "opa"))},
     "momentum": {"cn": ["sue", "pg", "rg", "rev"], "hk": ["mom", "pg", "rg", "rev"], "us": ["mom", "pg", "rg", "rev"]},
 }
 MIDDLE = 0.5  # a missing component's percentile in its family's mean: the middle (Gu, Kelly and Xiu 2020)
 LOWER_IS_BETTER = {"vol", "iss"}
 LONG_YEARS, LONG_MIN, PROF_CLIP = 8, 5, (-0.5, 1.5)  # the last 8 fiscal years, at least 5; a yearly ratio on a tiny base
 STALE_YEARS = 2  # the latest of them at most 2 calendar years before the day's (one annual report missing at most)
-# Campbell, Hilscher and Szilagyi (2008), Table 4, failure within 12 months (Gray and Carlisle's distress screen). For a
-# ranking the constant, the index's return in EXRETAVG and the market total in RSIZE drop out; PRICE (log price capped
-# at $15) is left out, a US small-stock term.
-CHS = {"nimta": -20.264, "tlmta": 1.416, "exret": -7.129, "sigma": 1.411, "rsize": -0.045, "cashmta": -2.132, "mb": 0.075}
 SUE_QUARTERS, SUE_MIN = 8, 6  # the change's spread over the preceding 8 quarters, at least 6 of them known
 MIN_ANALYSTS = 3  # forward E/P and the revisions need at least 3 estimates (both now and 91 days ago)
 REV_LAG, REV_WINDOW = 91, 180  # CN: the consensus 91 days ago; a broker's estimate stands 180 days (two reports a year)
 MIN_PEERS = 10  # a sector with fewer scored stocks is ranked with the whole market (too few peers for fifths)
-# Cash backing's scale (stage 44): total assets in the US, as its source scales accruals (Sloan 1996: over average total
-# assets; Hribar and Collins 2002's cash-flow form; AQR's QMJ over total assets), on the trailing 12 months' flows; the
-# revenue scale used before has no source. CN and HK keep revenue: their flows are year to date, and peers often stand on
-# different lengths (on 28 of 93 CN month ends under 90% of the names share one, as few as 52% in a reporting season; in
-# HK half the month ends, typically 64%, interim and annual mixed): revenue over the same months cancels the length,
-# assets would rank a 9-month flow against a 12-month one.
+# Cash backing's scale: total assets in the US, on the trailing 12 months' flows. CN and HK keep revenue: their flows are
+# year to date and peers often stand on different lengths, which revenue over the same months cancels, while assets
+# would rank a 9-month flow against a 12-month one.
 CASH_SCALE = {"us": "assets", "cn": "revenue", "hk": "revenue"}
 
 
@@ -92,13 +84,11 @@ def fy_end(e1_year: pd.Series) -> pd.Series:
 
 
 def forward(df: pd.DataFrame, today: date) -> pd.DataFrame:
-    """The consensus EPS for the next 12 months (eps_ntm), as I/B/E/S and FactSet build their 12-month forward EPS:
-    this fiscal year's estimate (eps_e1) and next year's (eps_e2), each weighted by the share of the next 12 months its
-    fiscal year covers; this year ending in t months (0-12) gives it t/12. Once it has ended (its report still to
-    come), next year's alone, which ends within 12 months (HK's table has no third year). Next year's estimate alone
-    put Micron's P/E in November 2026 on its fiscal year to August 2028, 21 months out, against 13 for a December year
-    end. The analyst count is unchanged (PLAN.md, "Forward E/P"): next year's in the US and HK, which covers this year
-    too; CN's consensus table counts rating institutions, not estimates per year."""
+    """The consensus EPS for the next 12 months (eps_ntm): this fiscal year's estimate (eps_e1) and next year's
+    (eps_e2), each weighted by the share of the next 12 months its fiscal year covers; this year ending in t months
+    (0-12) gives it t/12. Once it has ended (its report still to come), next year's alone, which ends within 12 months
+    (HK's table has no third year). The analyst count is next year's in the US and HK, which covers this year too;
+    CN's consensus table counts rating institutions, not estimates per year."""
     left = ((fy_end(df["e1_year"]) - pd.Timestamp(today)).dt.days / 365.25 * 12).clip(0, 12) / 12
     this_year = (left * df["eps_e1"]).where(left > 0, 0.0)
     return df.assign(eps_ntm=(this_year + (1 - left) * df["eps_e2"]).where(left.notna()))
@@ -106,16 +96,13 @@ def forward(df: pd.DataFrame, today: date) -> pd.DataFrame:
 
 def long_run(years: pd.DataFrame, day: str, rate: pd.Series | None = None) -> pd.DataFrame:
     """Per stock, from its last LONG_YEARS fiscal years public by `day` (history.YEARS: code, year, core, assets, roa,
-    currency, avail), at least LONG_MIN of them: the average ROA (prof8; Gray and Carlisle's franchise power) and the
-    normal year's profit (norm8, for signals.components' ep8): the average ROA × the latest year's total assets, Damodaran's
-    scaled average (Investment Valuation, ch. 22: the average return × today's size, so a company that grew its
-    capital or its share count over the years isn't judged on a smaller company's profit, as an average of the
-    amounts would), in the quote currency at `rate` (quote-currency units per unit of each currency; None: one
-    currency). On assets, not the book: a book shrunk
-    or turned negative by buybacks, payouts or pre-listing preferred shares makes a return on it meaningless
-    (Eastmoney's ROE put Wynn Macau's 2020 loss at +470%), and assets are what every market's tables give each year.
-    None when the latest year is more than STALE_YEARS before the day's: the US history lacks some foreign filers'
-    newer annual reports (on 2026-11-13 Toyota's ended in fiscal 2020), and their figures aren't today's company."""
+    currency, avail), at least LONG_MIN of them: the average ROA (prof8) and the normal year's profit (norm8, for
+    signals.components' ep8): the average ROA × the latest year's total assets, so a company that grew over the years
+    isn't judged on a smaller company's profit, in the quote currency at `rate` (quote-currency units per unit of each
+    currency; None: one currency). On assets, not the book: a book shrunk or turned negative by buybacks, payouts or
+    pre-listing preferred shares makes a return on it meaningless, and assets are what every market's tables give each
+    year. None when the latest year is more than STALE_YEARS before the day's: the US history lacks some foreign
+    filers' newer annual reports."""
     y = years[(years["avail"] != "") & (years["avail"] <= day)].sort_values(["code", "year"])
     y = y.groupby("code").tail(LONG_YEARS).copy()
     y["prof"] = y["roa"].clip(*PROF_CLIP)
@@ -128,14 +115,12 @@ def long_run(years: pd.DataFrame, day: str, rate: pd.Series | None = None) -> pd
 
 def issuance(counts: pd.DataFrame, splits: pd.DataFrame, exact: bool = False) -> pd.Series:
     """Net share issuance (iss; lower is better): the log change in split-adjusted shares outstanding over a year,
-    log(shares ÷ (before × the splits between)): the payout leg of Asness, Frazzini and Pedersen's quality minus junk
-    (2019; AQR's published factor), Pontiff and Woodgate (2008), Fama and French's (2008) net share issues. A buyback
-    reads below 0, a placement or a stock-paid acquisition above. counts: code -> shares, before (the count a year
-    earlier), since (its day). splits: code, date, ratio (new shares per old, a bonus issue's 1 + bonus per share).
-    exact: counts as of their days (CN's daily totals), the ratios dated after `since`; else report counts, which a
-    later report restates for a split in some years only (SEC's, Eastmoney's HK EPS): of 1 and the products of
-    consecutive splits after `since`, the one closest to the change in logs (as history.us_books puts SEC's counts in
-    today's units), so a split is never read as issuance and the issuance beside it is kept. None where either count
+    log(shares ÷ (before × the splits between)). A buyback reads below 0, a placement or a stock-paid acquisition
+    above. counts: code -> shares, before (the count a year earlier), since (its day). splits: code, date, ratio (new
+    shares per old, a bonus issue's 1 + bonus per share). exact: counts as of their days (CN's daily totals), the
+    ratios dated after `since`; else report counts, which a later report restates for a split in some years only
+    (SEC's, Eastmoney's HK EPS): of 1 and the products of consecutive splits after `since`, the one closest to the
+    change in logs, so a split is never read as issuance and the issuance beside it is kept. None where either count
     is missing or not positive."""
     c = counts[(counts["shares"] > 0) & (counts["before"] > 0)]
     change = np.log(c["shares"] / c["before"])
@@ -153,32 +138,11 @@ def issuance(counts: pd.DataFrame, splits: pd.DataFrame, exact: bool = False) ->
     return change.reindex(counts.index)
 
 
-def distress(df: pd.DataFrame) -> pd.Series:
-    """Campbell-Hilscher-Szilagyi's failure logit without its constant (higher = more likely to fail), outside the
-    financial sector (universe.fin_sector: its liabilities are largely clients' money, policies or funds' debt):
-    trailing profit as a quarter's over market value + liabilities, liabilities and cash over it, the 12-month log
-    return as a monthly average, 3-month volatility, log market value and market over book (book + a tenth of the
-    gap, as CHS adjust it; still not positive: the highest). Each input winsorized at its 5th and 95th percentile
-    among those names, as CHS winsorize theirs. NaN where liabilities or cash are missing: not screened."""
-    col = lambda c: df[c] if c in df else pd.Series(np.nan, index=df.index)
-    fin = df["fin_sector"].astype(bool)
-    liab = col("liabilities").fillna(col("liab_y"))
-    mta, book = df["mcap"] + liab, df["bps"] * col("shares")
-    adj = book + 0.1 * (df["mcap"] - book)
-    x = {"nimta": df["np_ttm"] / 4 / mta, "tlmta": liab / mta, "exret": np.log1p(col("ret_12m")) / 12,
-         "sigma": col("vol_3m"), "rsize": np.log(df["mcap"]), "cashmta": col("cash") / mta,
-         "mb": (df["mcap"] / adj).mask(adj <= 0, np.inf)}
-    bounds = lambda v: v[~fin].replace(np.inf, np.nan).quantile([0.05, 0.95])
-    return sum(CHS[k] * v.clip(*bounds(v)) for k, v in x.items()).where(~fin)
-
-
 def ev_read(df: pd.DataFrame) -> pd.Series:
     """Where EBIT/EV is read: outside the financial sector (universe.fin_sector), whose consolidated cash and debt are
-    largely clients' money, policyholders' or their funds' (stage 50, finding S4): Ameriprise's bank and insurer made its
-    EV 8% of its market value (EV/EBIT 0.6), Apollo's Athene and Equitable's policies made theirs negative, Franklin's and
-    Invesco's consolidated funds' debt twice it. Greenblatt (2006) and Gray and Carlisle (2012) leave financial firms out of
-    EBIT/EV, and Fama and French (1992) SIC 6000-6999 out of book to market. CN's financial sector is the score's
-    financials; HK's adds Eastmoney's 金融 sector (on 2026-12-08 one more listing, 中国信达, which has no EBIT)."""
+    largely clients' money, policyholders' or their funds': Ameriprise's bank and insurer would make its EV 8% of its
+    market value, and Apollo's Athene would make its EV negative. CN's financial sector is the score's financials;
+    HK's adds Eastmoney's 金融 sector."""
     return ~df["fin_sector"].astype(bool)
 
 
@@ -191,7 +155,9 @@ def components(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None) ->
     the same fiscal year at both dates (Chan, Jegadeesh and Lakonishok 1996), both with at least 3 estimates. EBIT/EV
     not in the financial sector (ev_read); net issuance (issuance) for every stock, financials too (a bank's placement dilutes as
     any company's does); revenue and profit growth are the latest report's against a year
-    earlier (CN and HK year to date, US trailing 12 months); the long-run columns come from long_run, ep8 being its
+    earlier (CN and HK year to date, US trailing 12 months); US profitability is operating profit over total assets (Ball,
+    Gerakos, Linnainmaa and Nikolaev 2015), not gross profit: some companies count depreciation and depletion in their cost
+    of sales and some don't, so Ovintiv's gross margin read 61% and Devon's, the same business, 25%; the long-run columns come from long_run, ep8 being its
     normal year's profit over today's market value (Graham's price over average earnings, scaled as Damodaran's)."""
     fin = df["financial"].astype(bool)
     col = lambda c: df[c] if c in df else pd.Series(np.nan, index=df.index)
@@ -217,17 +183,15 @@ def components(df: pd.DataFrame, market: str, cn: pd.DataFrame | None = None) ->
         "rg": col("rev_growth"), "pg": col("np_growth"),
     }, index=df.index)
     if market == "us":
-        out["gpa"] = (df["gp_ttm"] / df["assets"]).where(~fin & (df["assets"] > 0))
+        out["opa"] = (col("ebit") / df["assets"]).where(~fin & (df["assets"] > 0))
     if market == "cn":
         out["sue"] = cn["sue"].reindex(df.index) if cn is not None else np.nan
     return out
 
 
 def peers(df: pd.DataFrame) -> pd.Series:
-    """Each stock's peer group: its sector, financials apart from the rest (their components differ), as MSCI's
-    multi-factor indexes rank value and quality within sectors and Asness, Porter and Stevens (2000) find industry-
-    relative value and momentum the better predictors. A group under MIN_PEERS stocks joins the whole market's
-    financials or the rest ("" + the flag)."""
+    """Each stock's peer group: its sector, financials apart from the rest (their components differ). A group under
+    MIN_PEERS stocks joins the whole market's financials or the rest ("" + the flag)."""
     fin = df["financial"].astype(bool).map({True: "|金融", False: ""})
     group = df["sector"].astype(str) + fin
     return group.where(group.map(group.value_counts()) >= MIN_PEERS, "全市场" + fin)
@@ -243,14 +207,11 @@ NORMAL_FOR = ["ep", "fep", "ev"]  # a cyclical's trailing and forward profit, re
 
 
 def normal_year(pct: pd.DataFrame, df: pd.DataFrame) -> pd.DataFrame:
-    """A cyclical's (df["cyclical"]: cycle.flags, the same test in the build and the history) trailing E/P, forward E/P
-    and EBIT/EV percentiles are its normal year's: the 8-year scaled profit's E/P (ep8) among the peers, so a peak isn't
-    read as cheap three times nor a trough as dear, and its value family keeps every company's weights (four of its seven
-    measures read profit; the history keeps no normal EBIT in CN and HK, so EBIT/EV reads ep8 too) (stage 50 (d), finding S3; Graham and Dodd's average earnings, Damodaran's normalization
-    of cyclical firms, "Investment Valuation" ch. 22). Kept where ep8 is missing (fewer than 5 years: no normal year
-    known). On the history, among cyclicals, the rank correlation with the next 12 months' return against the peers
-    rose in CN (0.112 to 0.119) and the US's and CN's cyclicals at a peak lagged their peers; HK's peaks, mostly the state
-    resource companies of 2021-25, led theirs (docs/BACKTEST.md section 50)."""
+    """A cyclical's (df["cyclical"]: cycle.flags, the same test in the build and the history) trailing E/P, forward
+    E/P and EBIT/EV percentiles are its normal year's: the 8-year scaled profit's E/P (ep8) among the peers, so a peak
+    isn't read as cheap three times nor a trough as dear, and its value family keeps every company's weights (the
+    history keeps no normal EBIT in CN and HK, so EBIT/EV reads ep8 too). Kept where ep8 is missing (fewer than 5
+    years: no normal year known)."""
     cyc = df.get("cyclical", pd.Series(False, index=df.index)).fillna(False).astype(bool) & pct["ep8"].notna()
     out = pct.copy()
     for c in NORMAL_FOR:
@@ -260,13 +221,13 @@ def normal_year(pct: pd.DataFrame, df: pd.DataFrame) -> pd.DataFrame:
 
 
 def percentiles(comp: pd.DataFrame, df: pd.DataFrame, market: str) -> pd.DataFrame:
-    """Each component as a percentile among its peers (1 = best). US financials have no gross profit: their
-    profitability is ROE (Novy-Marx's gross profitability excludes them). A cyclical's trailing profit reads its normal
+    """Each component as a percentile among its peers (1 = best). US financials' profitability is
+    ROE: their assets are mostly clients' money. A cyclical's trailing profit reads its normal
     year (normal_year)."""
     used, group = sorted({c for fam in FAMILIES.values() for c in fam[market]}), peers(df)
     pct = pd.DataFrame({c: peer_rank(-comp[c] if c in LOWER_IS_BETTER else comp[c], group) for c in used},
                        index=comp.index)
     if market == "us":
         fin = df["financial"].astype(bool)
-        pct.loc[fin, "gpa"] = peer_rank(comp.loc[fin, "roe"], group[fin])
+        pct.loc[fin, "opa"] = peer_rank(comp.loc[fin, "roe"], group[fin])
     return normal_year(pct, df)

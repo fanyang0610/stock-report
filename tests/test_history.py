@@ -1,4 +1,4 @@
-"""History tables (Phase 7): SEC and Yahoo annual results, Yahoo monthly prices, weekly snapshots."""
+"""History tables: SEC and Yahoo annual results, Yahoo monthly prices, weekly snapshots."""
 
 import json
 import os
@@ -82,7 +82,7 @@ def test_upsert_each_writes_the_yearly_rows(tmp_path):
 
 
 def test_history_is_point_in_time(tmp_path, monkeypatch):
-    """The backtest runs v2 on past days: a report filed after `today` must not be used (Phase 9)."""
+    """The backtest runs on past days: a report filed after `today` must not be used."""
     from stockreport import history
     rows = [{"code": "X", "fy_end": f"{y}-12-31", "filed": f"{y + 1}-02-20", "currency": "USD", "ni": 10.0 * y,
              "equity": 100.0, "shares": 10.0} for y in (2020, 2021, 2022)]

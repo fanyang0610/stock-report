@@ -1,13 +1,13 @@
-"""Research stage 12, part 1: reading a WeChat message that isn't the screening keyword (PLAN.md "The router").
-Layers, so the bot keeps answering when DeepSeek is slow or down:
+"""Reading a WeChat message that isn't the keyword (docs/PLAN.md, "Reading a message"). Layers, so the bot keeps
+answering when DeepSeek is slow or down:
 - 2, no AI: an exact code (600519, 0700, $AAPL) or an exact full name (贵州茅台, Apple Inc.) that names one company;
 - 3, DeepSeek (the fast model, JSON, temperature 0): the intent and the companies mentioned with its guessed names and
   tickers. They are hints: code confirms each against the official listings (research/listings.py, US lines only if
   the Nasdaq screener has them as ordinary shares, so no ETFs, notes or warrants) and Eastmoney's search box;
 - 4, ask: several companies fit, none does, the text is vague, or DeepSeek can't be reached: one short numbered
-  question, answered by "1" or a name without AI (the listener keeps it open in data/state.json).
-Layer 1, the exact keyword, is the listener's (listener.is_keyword). One issuer's lines are one company (Eastmoney's
-ORG_CODE, else the SEC's CIK): 比亚迪 is 002594 and 01211, led by the code you named, else its A, then H, then US line."""
+  question, answered by "1" or a name without AI (the listener keeps it open in data/state.json). Layer 1, the exact
+  keyword, is the listener's (listener.is_keyword). One issuer's lines are one company (Eastmoney's ORG_CODE, else the
+  SEC's CIK): 比亚迪 is 002594 and 01211, led by the code you named, else its A, then H, then US line."""
 
 import functools
 import logging
@@ -241,7 +241,7 @@ def confirm(c: dict, box: bool = True) -> tuple[list[str], bool]:
     there (loosely), and the search box's first hit for its name; and whether a name confirmed them. A ticker no name
     confirms isn't taken on its own (the question asks); a ticker and a name pointing at different companies give
     both, so the question asks. Without the box (DeepSeek says it isn't listed): its ticker and names only, as the box
-    suggests any company whose name shares a word ("Ant Group": First Watch Restaurant Group, 2026-11-30)."""
+    suggests any company whose name shares a word ("Ant Group": First Watch Restaurant Group)."""
     t = at(code_of(str(c.get("ticker") or ""), True))
     n = named(c.get("name"), True) or named(c.get("name_en"), True)
     s = []

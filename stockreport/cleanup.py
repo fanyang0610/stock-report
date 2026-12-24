@@ -1,6 +1,6 @@
-"""Storage retention (PLAN.md Method section 11). Only ever deletes dated entries inside
-data/raw, data/snapshots (each market's last of every month stays), reports and logs, and research folders
-(data/research/<market>/<code>) not used for a while."""
+"""Storage retention (docs/PLAN.md, "Storage"). Only ever deletes dated entries inside data/raw, data/snapshots (each
+market's last of every month stays), reports and logs, and research folders (data/research/<market>/<code>) not used
+for a while."""
 
 import logging
 import shutil
@@ -27,7 +27,7 @@ def size_of(path: Path) -> int:
 
 
 def month_ends(today: date) -> set[Path]:
-    """The snapshot days kept for good (D7): each market's last of every finished month, the only record of the live
+    """The snapshot days kept for good: each market's last of every finished month, the only record of the live
     score's inputs as they stood (forward E/P, revisions, EBIT/EV), ~1.35 MB a day for the three."""
     last = {}
     for f in sorted((DATA / "snapshots").glob("????-??-??/*.csv.gz")):

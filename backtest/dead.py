@@ -1,12 +1,9 @@
-"""Stage 27: the names a survivor-only history leaves out (docs/archive/STAGES-1-30.md 27, docs/BACKTEST.md section 30).
-Free sources that keep delisted names, as verified on 2026-11-23: Tencent's kline endpoints (raw and
-back-adjusted monthly closes, CN and HK, delisted names included; Eastmoney's push2his has the same but drops a burst of
-calls), Eastmoney's HK list and results (partly), Baostock (CN:
-the delisted A-shares' daily prices and quarterly financials by publication date). Nothing here runs in the app; only
-extracted tables are kept (data/backtest/), raw responses are parsed in memory.
+"""The names a survivor-only history leaves out, from the free sources that keep them: Tencent's kline endpoints (raw and
+back-adjusted monthly closes, CN and HK), Eastmoney's HK list and results (partly) and Baostock (the delisted A-shares'
+daily prices and quarterly financials by publication date). Nothing here runs in the app; only extracted tables are kept
+(data/backtest/), raw responses are parsed in memory.
 
   uv run python -m backtest.dead hk-prices      # monthly closes and total returns of the HK names with no Yahoo history
-  uv run python -m backtest.dead us-filers      # the large SEC filers that stopped filing, and how they ended
   uv run --group backtest python -m backtest.dead cn-prices    # delisted A-shares' daily prices and valuation (Baostock)
   uv run --group backtest python -m backtest.dead cn-results   # and their quarterly results by publication date
   uv run --group backtest python -m backtest.dead cn-annual    # every delisted A-share's yearly revenue, profit and ROE
@@ -14,7 +11,6 @@ extracted tables are kept (data/backtest/), raw responses are parsed in memory.
 
 import functools
 import logging
-import os
 import sys
 import time
 from multiprocessing import Pool
@@ -23,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from backtest.fetch import BT, write
-from stockreport.fetch import HISTORY, Http, each, eastmoney, sec
+from stockreport.fetch import HISTORY, Http, each, eastmoney
 
 log = logging.getLogger("backtest.dead")
 RAW, ADJUSTED = ("https://web.ifzq.gtimg.cn/appstock/app/kline/kline", "https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get")
@@ -96,110 +92,6 @@ def hk_prices() -> None:
     out = pd.concat(frames)
     write(out.round({"close": 4, "ret": 6}), HK_DEAD)
     log.info("hk dead prices: %d of %d codes with prices, %d rows", out["code"].nunique(), len(todo), len(out))
-
-
-US_DEAD = BT / "us_dead.csv.gz"
-TAKEOVER_FORMS = {"SC TO-T", "SC 14D9", "SC 14D1", "DEFM14A", "425", "S-4"}
-MIN_REVENUE = 1e9  # a filer's largest yearly revenue: the size of the history's smaller top-800 names (BACKTEST.md section 30)
-
-
-def ending(http: Http, cik: int) -> dict | None:
-    """How a filer that stopped filing ended, from its filing list: bankrupt (an 8-K Item 1.03 in the year before its
-    last periodic report or after it), taken over (a tender offer, merger proxy or merger registration then), else
-    other (a deregistration, going private, a new CIK after a holding-company reorganisation, a foreign filer's
-    change of form). The EDGAR list ('recent', up to 1000 filings) reaches back past the end for a company that
-    stopped filing."""
-    r = http.get(sec.SUBMISSIONS.format(cik=cik)).json()["filings"]["recent"]
-    f = pd.DataFrame({"date": r["filingDate"], "form": r["form"], "items": r["items"]})
-    periodic = f[f["form"].isin(["10-K", "10-K405", "10-KSB", "10-Q", "20-F", "40-F"])]
-    if periodic.empty:
-        return None
-    last = periodic["date"].max()
-    window = f[f["date"] >= (pd.Timestamp(last) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")]
-    bankrupt = window["items"].str.split(",").map(lambda x: "1.03" in x).any()
-    taken = window["form"].isin(TAKEOVER_FORMS).any()
-    return {"cik": cik, "last_filed": last, "cause": "bankrupt" if bankrupt else "taken over" if taken else "other"}
-
-
-def us_filers() -> None:
-    """The SEC frames' large filers that are no longer listed and stopped filing (the dead filers of docs/archive/STAGES-1-30.md,
-    stage 27), one row each with its last figures and how it ended."""
-    f = pd.read_csv(HISTORY / "us_frames.csv.gz")
-    f["cik"] = f["cik"].astype(int)
-    live = set(sec.load_ciks().dropna().astype(int))
-    big, last = f.groupby("cik")["revenue"].max(), f.groupby("cik")["year"].max()
-    todo = [c for c in big.index if big[c] >= MIN_REVENUE and c not in live and last[c] <= 2024]
-    log.info("us dead filers: %d", len(todo))
-    got = [g for g in each(sec.make_http, ending, todo, 4) if g]
-    out = pd.DataFrame(got).merge(f.sort_values("year").groupby("cik").last().reset_index(), on="cik")
-    out = out.rename(columns={"year": "last_year", "revenue": "revenue_last", "ni": "ni_last", "equity": "equity_last"})
-    out["revenue_max"] = out["cik"].map(big)
-    write(out, US_DEAD)
-    log.info("us dead filers: %d classified: %s", len(out), out["cause"].value_counts().to_dict())
-
-
-def us_rates(months: list[str]) -> pd.DataFrame:
-    """The yearly rate at which large SEC filers (revenue of $1bn or more) that were public on a month end went
-    bankrupt, and were taken over, in the 12 months after it (a periodic report filed in that window was the last), by
-    the filer's last published year: a loss or negative equity, or neither. Pooled over `months`; the frames' last year
-    is 2025, so a filer that stopped filing after 2024 is missing and later months aren't asked."""
-    f = pd.read_csv(HISTORY / "us_frames.csv.gz")
-    f["cik"] = f["cik"].astype(int)
-    f = f[f["revenue"] >= MIN_REVENUE]
-    f["loss"] = (f["ni"] < 0) | (f["equity"] < 0)
-    dead = pd.read_csv(US_DEAD).set_index("cik")
-    live = set(sec.load_ciks().dropna().astype(int))
-    out = {}
-    for m in months:
-        day = pd.Period(m, "M").end_time.strftime("%Y-%m-%d")
-        end = (pd.Period(m, "M") + 12).end_time.strftime("%Y-%m-%d")
-        year = int(m[:4]) - (1 if m[5:] >= "04" else 2)  # the latest year published by then
-        g = f[f["year"] == year].copy()
-        g["last_filed"] = g["cik"].map(dead["last_filed"]).fillna("9999")
-        g["cause"] = g["cik"].map(dead["cause"])
-        g = g[g["last_filed"] > day]  # still filing on the month end
-        for loss, h in g.groupby("loss"):
-            out[(m, bool(loss))] = {"n": len(h), "bankrupt": int(((h["cause"] == "bankrupt") & (h["last_filed"] <= end)).sum()),
-                                    "taken": int(((h["cause"] == "taken over") & (h["last_filed"] <= end)).sum())}
-    t = pd.DataFrame(out).T.rename_axis(["month", "loss"]).groupby("loss").sum()
-    t["bankrupt_rate"], t["taken_rate"] = t["bankrupt"] / t["n"], t["taken"] / t["n"]
-    return t
-
-
-def us_haircut(rates: pd.DataFrame, snaps: dict, picks: dict[str, pd.Series], windows: pd.DataFrame, dead_return: float) -> pd.Series:
-    """Each cohort's 12-month return with the bankruptcies a survivor-only list leaves out put back: the share of the list's
-    names with a loss or negative equity (the snapshot's) times the loss group's bankruptcy rate, plus the rest times the
-    other's, of the money earns `dead_return` (Shumway 1997: -30% in the delisting month for a NYSE or AMEX name; Shumway
-    and Warther 1999: -55% for a Nasdaq one) instead of the list's return."""
-    out = {}
-    for d, w in windows["ret"].items():
-        s = snaps[d]["snap"].reindex(picks[d].index)
-        loss = ((s["np_ttm"] < 0) | (s["bps"] < 0)).mean()
-        p = loss * rates.at[True, "bankrupt_rate"] + (1 - loss) * rates.at[False, "bankrupt_rate"]
-        out[d] = (1 - p) * w + p * dead_return
-    return pd.Series(out)
-
-
-SHUMWAY = {"NYSE or AMEX": -0.30, "Nasdaq": -0.55, "total loss": -1.0}  # a performance delisting's return in its month (1997; 1999), and the bound
-
-
-def us_correction(picks: dict[str, dict[str, pd.Series]], windows: dict[str, pd.DataFrame]) -> dict:
-    """The US lists' 12-month results with the bankruptcies put back (us_haircut), per list and per delisting return:
-    the mean return over the fund and the share of windows ahead of it, with the survivor-only figures beside them, and
-    the rates used. A bound, not a rebuild: the SEC's frames have the dead filers' figures but no prices, so a dead
-    filer can't be ranked into a list."""
-    from backtest import run
-    snaps = run.load("us")
-    months = sorted(set().union(*(w.index for w in windows.values())))
-    rates = us_rates([m for m in months if m <= "2023-12"])
-    out = {"rates": rates.reset_index().to_dict("records")}
-    for kind, w in windows.items():
-        row = {"survivors": {"excess": float((w["ret"] - w["fund"]).mean()), "beat": float((w["ret"] > w["fund"]).mean())}}
-        for label, r in SHUMWAY.items():
-            c = us_haircut(rates, snaps, picks[kind], w, r)
-            row[label] = {"excess": float((c - w["fund"]).mean()), "beat": float((c > w["fund"]).mean())}
-        out[kind] = row
-    return out
 
 
 # ---------------------------------------------------------------- CN delisted A-shares (Baostock)
@@ -301,7 +193,7 @@ def _report(job: tuple[str, int, int, tuple[str, ...]]) -> dict:
     return out
 
 
-CN_ANNUAL = HISTORY / "cn_dead_annual.csv.gz"  # read by research/fade.py (stage 25's failure share, stage 26's persistence)
+CN_ANNUAL = HISTORY / "cn_dead_annual.csv.gz"
 ANNUAL_FROM = "2012-01-01"  # a company that left earlier has no window in the revenue tables (2009 on, 3 years behind)
 
 
@@ -356,14 +248,9 @@ def cn_results() -> None:
 
 # ---------------------------------------------------------------- the tables the history reads (backtest/panel.py)
 
-def survivors_only() -> bool:
-    """SURVIVORS_ONLY=1 builds the history as before stage 27 (to rerun a "before")."""
-    return os.environ.get("SURVIVORS_ONLY") == "1"
-
-
 def hk_prices_table(last_month: str) -> pd.DataFrame:
     """The HK names that stopped trading (or whose last month is before the Yahoo table's), as Yahoo's monthly rows."""
-    if survivors_only() or not HK_DEAD.exists():
+    if not HK_DEAD.exists():
         return pd.DataFrame(columns=["code", "month", "close", "ret"])
     d = pd.read_csv(HK_DEAD, dtype={"code": str})
     gone = d.groupby("code")["month"].max() < last_month
@@ -374,8 +261,8 @@ def hk_prices_table(last_month: str) -> pd.DataFrame:
 def cn_tables() -> dict[str, pd.DataFrame] | None:
     """The delisted A-shares in the shapes of data/backtest's CN tables: results (业绩报表: YTD figures by notice date),
     balance (debt ratio), and the daily rows (close, the exchange's price move, turnover, whether it traded, the share
-    count of the latest report). None when the tables aren't there or SURVIVORS_ONLY=1."""
-    if survivors_only() or not (CN_DAILY.exists() and CN_RESULTS.exists()):
+    count of the latest report). None when the tables aren't there."""
+    if not (CN_DAILY.exists() and CN_RESULTS.exists()):
         return None
     daily = pd.read_csv(CN_DAILY, dtype={"code": str})
     r = pd.read_csv(CN_RESULTS, dtype={"code": str})
@@ -411,17 +298,6 @@ def cn_tables() -> dict[str, pd.DataFrame] | None:
     return {"results": res.drop(columns="shares"), "balance": bal, "daily": daily, "shares": res[["code", "notice_date", "shares"]]}
 
 
-def entered(market: str, codes: pd.Series) -> int:
-    """How many of the delisted names this module adds are in the history's frame (CN and HK; 0 under SURVIVORS_ONLY)."""
-    if survivors_only() or market == "us":
-        return 0
-    if market == "cn":
-        gone = set(pd.read_csv(CN_NAMES, dtype={"code": str})["code"]) if CN_NAMES.exists() and cn_tables() else set()
-    else:
-        gone = set(hk_prices_table(pd.read_csv(HISTORY / "hk_monthly.csv.gz", usecols=["month"])["month"].max())["code"])
-    return int(codes[codes.isin(gone)].nunique())
-
-
 def cn_valuations(ends: set[str], tables: dict) -> pd.DataFrame:
     """The delisted names' rows for the month ends in Eastmoney's valuation table's shape: close, the day's move, market
     value (close × the share count of the latest report published by then), shares. P/E and P/B are left out
@@ -439,4 +315,4 @@ def cn_valuations(ends: set[str], tables: dict) -> pd.DataFrame:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    {"hk-prices": hk_prices, "us-filers": us_filers, "cn-prices": cn_prices, "cn-results": cn_results, "cn-annual": cn_annual}[sys.argv[1]]()
+    {"hk-prices": hk_prices, "cn-prices": cn_prices, "cn-results": cn_results, "cn-annual": cn_annual}[sys.argv[1]]()

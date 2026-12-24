@@ -11,9 +11,6 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from dotenv import dotenv_values
-
-from stockreport.config import ROOT
 from stockreport.fetch import Http, sec
 from stockreport.research import STATEMENT, num
 
@@ -21,18 +18,18 @@ IMPAIRMENTS = ["AssetImpairmentCharges", "GoodwillAndIntangibleAssetImpairment",
                "ImpairmentOfIntangibleAssetsExcludingGoodwill", "ImpairmentOfLongLivedAssetsHeldForUse",
                "TangibleAssetImpairmentCharges", "OtherAssetImpairmentCharges",
                "ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill", "ImpairmentOfIntangibleAssetsFinitelived",
-               "ImpairmentOfOilAndGasProperties"]  # the last three: stage 53 (Charter's 6.3bn of franchises, Diamondback's 5.1bn)
+               "ImpairmentOfOilAndGasProperties"]  # the last three: (Charter's 6.3bn of franchises, Diamondback's 5.1bn)
 # write-downs, some of them parts of others (Smucker's 961.7m: goodwill 507.5m and indefinite-lived brands 454.2m, the
 # latter under a tag of its own): a period's is the largest tagged (written). Williams tagged no goodwill written down in
 # 2016 beside 873m of pipelines, and that year's 9% margin made it a cyclical; Viatris 25m of "asset impairments" beside
-# 3bn of goodwill (stage 51). A line that mixes them with restructuring stays out: that recurs (stage 49b)
+# 3bn of goodwill. A line that mixes them with restructuring stays out: that recurs
 IMPAIRMENTS_IFRS = ["ImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss",
                     "AdjustmentsForImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", "ImpairmentLossRecognisedInProfitOrLoss",
                     "ImpairmentLossRecognisedInProfitOrLossPropertyPlantAndEquipment"]  # net of reversals first (a 20-F
-# or 40-F filer's: Franco-Nevada's 1,173m mine in Panama, 2023; stage 51)
+# or 40-F filer's: Franco-Nevada's 1,173m mine in Panama, 2023)
 CLAIMS = ["LiabilityForFuturePolicyBenefits", "PolicyholderContractDeposits", "PolicyholderFunds", "LiabilityForClaimsAndClaimsAdjustmentExpense",
           "LiabilityForUnpaidClaimsAndClaimsAdjustmentExpenseNet", "LiabilityForFuturePolicyBenefitsAndUnpaidClaimsAndClaimsAdjustmentExpense"]
-# what an insurer inside the group owes its insured (stage 53), some lines parts of others: the largest tagged
+# what an insurer inside the group owes its insured, some lines parts of others: the largest tagged
 EXTRA = {  # key -> (us-gaap concepts, ifrs-full concepts); a (total, part) pair stands for total - part
     "cogs": (sec.DURATION["cost"], ["CostOfSales"]),
     "claims_cost": (sec.DURATION["claims"], []),
@@ -48,7 +45,7 @@ EXTRA = {  # key -> (us-gaap concepts, ifrs-full concepts); a (total, part) pair
                         ["ProfitLossAttributableToNoncontrollingInterests"]),
     "da": (["DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet", "DepreciationAndAmortization",
             "Depreciation"], ["DepreciationAndAmortisationExpense", "AdjustmentsForDepreciationAndAmortisationExpense"]),
-    # stage 53 (sheet.bought). US GAAP's line is bought intangibles (what a company develops itself is expensed); under
+    # (accounts.bought_share) US GAAP's line is bought intangibles (what a company develops itself is expensed); under
     # IFRS it carries its own software and development too
     "amortized": (["AmortizationOfIntangibleAssets"], ["AmortisationIntangibleAssetsOtherThanGoodwill",
                                                        "AdjustmentsForAmortisationExpense", "AmortisationExpense"]),
@@ -87,8 +84,7 @@ EXTRA_INSTANT = {
     "deposits": (["Deposits"], ["DepositsFromCustomers"]),
     "contract_liab": (["ContractWithCustomerLiabilityCurrent", "ContractWithCustomerLiability", "DeferredRevenueCurrent"],
                       ["CurrentContractLiabilities", "ContractLiabilities"]),
-    # non-operating stakes and long-term investments at book (their income is outside operating income, which is the
-    # DCF's EBIT): the total where tagged, else its parts (Amazon's private stakes, Apple's long-term securities)
+    # non-operating stakes and long-term investments at book (their income is outside operating income): the total where tagged, else its parts (Amazon's private stakes, Apple's long-term securities)
     "lt_invest": (["LongTermInvestments"], []),
     "inv_equity": (["EquityMethodInvestments"], ["InvestmentsAccountedForUsingEquityMethod",
                                                  "InvestmentsInAssociatesAccountedForUsingEquityMethod"]),
@@ -98,21 +94,6 @@ EXTRA_INSTANT = {
     "inv_other": (["OtherLongTermInvestments", "EquitySecuritiesFvNiNoncurrent"], []),
 }
 INVEST_PARTS = ("inv_equity", "inv_securities", "inv_private", "inv_other")
-UNUSUAL = {  # the items a 10-Q/10-K tags apart (stage 48, oneoff.py), trailing twelve months, pre-tax: a gain raises the
-    # profit (as filed: a loss is negative), a charge lowers it. Each list is one item, its tags merged (the first that has
-    # a period: some are parts of others); the items are apart, so the gains add up (oneoff.GAINS)
-    "gains": ["GainLossOnSaleOfPropertyPlantEquipment", "GainLossOnDispositionOfAssets", "GainLossOnDispositionOfAssets1",
-              "DisposalGroupNotDiscontinuedOperationGainLossOnDisposal", "GainLossOnSaleOfBusiness", "GainsLossesOnSalesOfAssets"],
-    "marks": ["EquitySecuritiesFvNiGainLoss"],  # listed stakes marked to market
-    "marks_private": ["EquitySecuritiesWithoutReadilyDeterminableFairValueUpwardPriceAdjustmentAnnualAmount"],  # unlisted
-    # stakes written up on a priced round (Amazon's in Anthropic: $63bn over the year to 2026-09)
-    "restructuring": ["RestructuringCharges", "RestructuringCosts"],
-    "debt_gain": ["GainsLossesOnExtinguishmentOfDebt"],  # debt bought back or converted (Lumentum: a loss of $7.8bn)
-    "discontinued": ["IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity",  # after tax: a business
-                     "IncomeLossFromDiscontinuedOperationsNetOfTax"],  # sold, in the net profit and not in the forecasts
-}  # and the write-downs (latest: IMPAIRMENTS)
-
-
 def written(found: list[float | None], net: bool = False) -> float | None:
     """A period's write-down out of the lines that may carry it: the largest (US GAAP has no reversals, so a negative is
     a year less a nine-month figure under another tag, not a write-down); `net` (IFRS): the first that isn't 0, the lines
@@ -169,18 +150,17 @@ def parse_statements(code: str, payload: dict) -> pd.DataFrame:
 
 
 def with_second(st: pd.DataFrame, second: pd.DataFrame | None, large: float, funds: bool = False) -> tuple[pd.DataFrame, dict[str, list[str]]]:
-    """Cash and debt lines a filer tags with its own extension, which SEC's companyfacts (the standard taxonomies only)
-    leaves out, from the second source (Yahoo) for the same year end, where its figure is more than `large` above ours
-    (the cross-check's large gap: a line missing, not a difference of definition); which years, by line.
+    """Cash and debt lines a filer tags with its own extension, which SEC's companyfacts (the standard taxonomies
+    only) leaves out, from the second source (Yahoo) for the same year end, where its figure is more than `large`
+    above ours (the cross-check's large gap: a line missing, not a difference of definition); which years, by line.
     - cash: the short-term investments, in a year with none in the standard tags (NVIDIA's FY2026 10-K puts 52bn of
-      securities under nvda:MarketableSecuritiesAndEquitySecuritiesFVNI, so its cash read 10.6bn). Only where the balance
-      sheet has current assets: without them there are no short-term investments to add, and Yahoo's figure is an
-      insurer's bond portfolio (KKR: 133bn beside 17bn of cash, the policies it backs not in the debt; stage 51).
-    - debt (stage 51): Yahoo's long-term debt, where ours is missing or below it. A missing one counted as none: 46 US
-      members in December 2026, Vale's 21bn and Akamai's 4bn among them. The part due within a year stays out, as
-      Yahoo's total adds operating leases, whose rent is already in operating profit. Not a fund house's (`funds`):
-      Yahoo's line holds the loans of the funds it consolidates, which their own assets repay (Franklin: 17.3bn beside
-      2.6bn of its own and 0.1bn of interest)."""
+      securities under nvda:MarketableSecuritiesAndEquitySecuritiesFVNI, so its cash read 10.6bn). Only where the
+      balance sheet has current assets: without them there are no short-term investments to add, and Yahoo's figure is
+      an insurer's bond portfolio (KKR: 133bn beside 17bn of cash, the policies it backs not in the debt).
+    - debt: Yahoo's long-term debt, where ours is missing or below it. A missing one would count as none (Vale's 21bn,
+      Akamai's 4bn). The part due within a year stays out, as Yahoo's total adds operating leases, whose rent is
+      already in operating profit. Not a fund house's (`funds`): Yahoo's line holds the loans of the funds it
+      consolidates, which their own assets repay (Franklin: 17.3bn beside 2.6bn of its own and 0.1bn of interest)."""
     used = {"cash": [], "debt": []}
     if second is None or not len(second):
         return st, used
@@ -200,25 +180,6 @@ def with_second(st: pd.DataFrame, second: pd.DataFrame | None, large: float, fun
     return st, used
 
 
-REGULATORY = re.compile(r"^(Net|Other)?Regulatory(Assets|Liabilit)")  # ASC 980's balances (stage 49c)
-
-
-def rate_regulated(payload: dict) -> bool | None:
-    """Whether the company applies ASC 980, Regulated Operations: a regulatory asset or liability tagged in its latest
-    10-K (at that year's end). ASC 980 applies only where a regulator sets the rates to recover the costs of service plus
-    a return, and those costs are recovered (ASC 980-10-15-2), so a balance under it is the filer's own statement that
-    its rates are rate-of-return regulated. On 2025's 10-Ks: Duke, Edison, NextEra, AEP, Xcel, Entergy, PG&E, Dominion,
-    Con Edison, PSEG, AES and Southern (NetRegulatoryAssets) tag one; the merchant generators Constellation, Vistra,
-    NRG and Talen none. None without an annual report in SEC's data (a 20-F filer)."""
-    facts = payload.get("facts") or {}
-    year_end = sec.last_annual(facts)
-    if year_end is None:
-        return None
-    return any(REGULATORY.match(name) and any(x.get("form", "").startswith("10-K") and x.get("end") and
-                                              abs(sec.days(x["end"], year_end)) <= 31 for x in c.get("units", {}).get("USD", []))
-               for name, c in facts.get("us-gaap", {}).items())
-
-
 def latest(code: str, payload: dict, today: date) -> dict:
     """The trailing twelve months to the latest 10-Q/10-K against the twelve months a year earlier (fetch/sec.py), the
     same trailing months of pretax profit, interest, capex and depreciation, the latest equity and the latest filing's
@@ -235,9 +196,7 @@ def latest(code: str, payload: dict, today: date) -> dict:
         ahead = sec.annual(gaap, EXTRA_INSTANT["scheduled"][0], "USD", instant=True)
         extra["amortized"] = ahead[max(ahead)] if ahead and sec.days(max(ahead), f["period"]) <= 380 else None
     get = lambda names: sec.values(gaap, names)
-    unusual = {k: sec.occurred(get(names), f["period"]) for k, names in UNUSUAL.items()}  # stage 48 (oneoff.py)
-    unusual["impairments"] = written([sec.occurred(get([n]), f["period"]) for n in IMPAIRMENTS])
-    extra["unusual"] = {k: v for k, v in unusual.items() if v}
+    extra["restructuring"] = sec.occurred(get(EXTRA["restructuring"][0]), f["period"])
     so_far = sec.year_to_date(sec.revenue(get, sec.DURATION["revenue"], sec.CHECKS["us-gaap"]), f["period"])
     progress = so_far and {"period": f["period"], "ni": None} | so_far  # the consensus's basis is the source's quarters
     return {"period": f["period"], "months": 12, "basis": "TTM", "progress": progress, "notice": f.get("notice_date"), "equity": f.get("equity"),
@@ -363,6 +322,18 @@ def from_annual(st: pd.DataFrame) -> dict:
         f"{k}{s}": val(row, k) for k in ("revenue", "ni", "gp", "ocf") for s, row in (("", r), ("_prior", prior))}
 
 
+def quarters(payload: dict) -> pd.DataFrame:
+    """The trailing twelve months' profit and revenue and the equity at each quarter's end since 2015, with the day they were first
+    filed: the report's P/E line. Empty for a company that files once a year (20-F)."""
+    gaap, get, filed = payload.get("facts", {}).get("us-gaap", {}), lambda names: sec.values(gaap, names), {}
+    for f in (f for n in sec.DURATION["np"] for f in gaap.get(n, {}).get("units", {}).get("USD", [])):
+        if f.get("form", "").startswith(("10-Q", "10-K")) and "start" in f and f["end"] >= sec.HISTORY_FROM:
+            filed[f["end"]] = min(filed.get(f["end"], f["filed"]), f["filed"])
+    ni, sales, equity = get(sec.DURATION["np"]), sec.revenue(get, sec.DURATION["revenue"], sec.CHECKS["us-gaap"]), get(sec.INSTANT["equity"])
+    rows = [{"period": e, "notice": d, "ni": sec.ttm(ni, e), "revenue": sec.ttm(sales, e), "equity": sec.near(equity, e, None, 5)} for e, d in sorted(filed.items())]
+    return pd.DataFrame(rows, columns=["period", "notice", "ni", "revenue", "equity"]).dropna(subset=["ni"])
+
+
 def companyfacts(code: str) -> dict:
     cik = sec.update_ciks(date.today()).drop_duplicates("code").set_index("code")["cik"].get(code)
     if cik is None:
@@ -382,13 +353,9 @@ def data(http: Http, path: str) -> dict:
     return http.get("https://api.nasdaq.com/api/" + path, params={"assetclass": "stocks"}).json().get("data") or {}
 
 
-def parse_consensus(forecast: dict, target: dict, ratings: dict, surprise: dict | None = None) -> dict:
+def parse_consensus(forecast: dict, target: dict, ratings: dict) -> dict:
     """Nasdaq: EPS by fiscal year (the year it ends in) with the estimate count, the consensus target and range, the
-    buy / hold / sell counts behind it, and the last four quarters' reported EPS on the consensus's own basis (Zacks's:
-    before items it deems non-recurring, mostly the companies' adjusted figures; Snowflake's are GAAP), which
-    forecasts.trailing_eps measures the consensus's growth from."""
-    actual = [{"quarter": datetime.strptime(r["fiscalQtrEnd"], "%b %Y").strftime("%Y-%m"), "eps": num(r.get("eps"))}
-              for r in ((surprise or {}).get("earningsSurpriseTable") or {}).get("rows") or []]
+    buy / hold / sell counts behind it."""
     rows = (forecast.get("yearlyForecast") or {}).get("rows") or []
     eps = {str(datetime.strptime(r["fiscalEnd"], "%b %Y").year): num(r.get("consensusEPSForecast")) for r in rows}
     count = {str(datetime.strptime(r["fiscalEnd"], "%b %Y").year): num(r.get("noOfEstimates")) for r in rows}
@@ -396,42 +363,13 @@ def parse_consensus(forecast: dict, target: dict, ratings: dict, surprise: dict 
     return {"source": "Nasdaq", "eps": eps, "estimates": count, "analysts": max(count.values(), default=None),
             "target_mean": num(ov.get("priceTarget")), "target_low": num(ov.get("lowPriceTarget")),
             "target_high": num(ov.get("highPriceTarget")),
-            "ratings": {k: num(ov.get(k)) for k in ("buy", "hold", "sell")}, "rating": ratings.get("meanRatingType"),
-            "actuals": actual}
+            "ratings": {k: num(ov.get(k)) for k in ("buy", "hold", "sell")}, "rating": ratings.get("meanRatingType")}
 
 
 def consensus(code: str) -> dict:
     http, sym = nasdaq(), code.replace(".", "-")
-    try:
-        surprise = data(http, f"company/{sym}/earnings-surprise")
-    except RuntimeError:  # without it the consensus stands, its basis unmeasured (forecasts.trailing_eps says so)
-        surprise = {}
     return parse_consensus(data(http, f"analyst/{sym}/earnings-forecast"), data(http, f"analyst/{sym}/targetprice"),
-                           data(http, f"analyst/{sym}/ratings"), surprise)
-
-
-EQUIBLES = "https://api.equibles.com/v1/stocks/{}/analyst-estimates"  # docs: equibles.com/docs/api/endpoints/analyst-estimates
-equibles_key = lambda: dotenv_values(ROOT / ".env").get("EQUIBLES_API_KEY")  # free: 100 calls a day (your account)
-
-
-def parse_equibles(payload: dict) -> dict:
-    """Equibles' revenue consensus by fiscal year, keyed by the year the fiscal year ends (as Yahoo's): the whole
-    company's averages ("FY ending 2027-01-31"), in their currency; {} without any."""
-    out, currency = {}, None
-    for r in payload.get("data") or []:
-        fy = re.fullmatch(r"FY ending (\d{4})-\d{2}-\d{2}", r.get("period") or "")
-        if (fy and r.get("metric") == "Revenue" and r.get("statistic") == "Average" and not r.get("dimensions")
-                and not r.get("analyst") and num(r.get("value")) is not None):
-            out[fy.group(1)], currency = num(r["value"]), currency or r.get("unit")
-    return {"revenue": out, "currency": currency, "provider": payload.get("provider")} if out else {}
-
-
-def equibles(code: str) -> dict:
-    """The second source of US revenue forecasts (stage 33; Yahoo's is the first): only with EQUIBLES_API_KEY in .env.
-    Checked with the key 2026-11-30 on NVDA: FY ending 2027-01-31 423.8bn, 2028 726.2bn USD (Aggregated)."""
-    resp = Http(min_interval=1.0, headers={"Authorization": f"Bearer {equibles_key()}"}).get(
-        EQUIBLES.format(code), params={"metric": "Revenue", "limit": 100})
-    return parse_equibles(resp.json())
+                           data(http, f"analyst/{sym}/ratings"))
 
 
 def parse_flows(short: dict, insider: dict) -> dict:

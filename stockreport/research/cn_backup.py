@@ -2,11 +2,11 @@
 indicators (CompanyFinanceService.getFinanceReport2022, a-stock-data §6.4: exact yuan values under field codes, every
 report since listing, the consolidated period-end basis, cumulative as Eastmoney's) and, for depreciation and
 amortization, which Sina doesn't carry, THS's cash-flow supplement (basic.10jqka.com.cn, a-stock-data 备用源速查: three
-lines to four significant figures, its fixed-asset line with the right-of-use assets' depreciation in it, as on 600519,
-600036, 601088 and 601899 in 2025). Sina over THS for the statements: THS gives amounts rounded to 万 / 亿 under Chinese
-titles only. Rows come out under Eastmoney's field names, so cn.statement_rows builds the same columns. Serial, two
-seconds apart, and a 401, 403 or 501 stops that host for the rest of the process. Not carried: banks' bad loans, provisions, capital and
-margin and insurers' solvency (Eastmoney's main indicators only). The comparison: PLAN.md Status."""
+lines to four significant figures, its fixed-asset line with the right-of-use assets' depreciation in it). Sina over
+THS for the statements: THS gives amounts rounded to 万 / 亿 under Chinese titles only. Rows come out under Eastmoney's
+field names, so cn.statement_rows builds the same columns. Serial, two seconds apart, and a 401, 403 or 501 stops that
+host for the rest of the process. Not carried: banks' bad loans, provisions, capital and margin and insurers' solvency
+(Eastmoney's main indicators only)."""
 
 import json
 import logging
@@ -26,7 +26,7 @@ MONTHS = {"03-31": 3, "06-30": 6, "09-30": 9, "12-31": 12}
 KIND = {"03-31": "一季报", "06-30": "中报", "09-30": "三季报", "12-31": "年报"}
 LATEST_DUE = 125  # days after a period's end by which its own report is out (the annual's deadline is 4 months)
 # Eastmoney's field -> Sina's codes, the first present (the layouts name the same figure differently); matched value for
-# value on 9 companies of the four templates, every period (PLAN.md Status). TRADFINASSET and HOLDINVEDUE stand for two
+# value on 9 companies of the four templates, every period. TRADFINASSET and HOLDINVEDUE stand for two
 # Eastmoney fields each (before and after the 2018 accounting standard): mapped once, so no sum counts them twice.
 INCOME = {"TOTAL_OPERATE_INCOME": ("BIZTOTINCO",), "OPERATE_INCOME": ("BIZINCO",), "OPERATE_COST": ("BIZCOST",),
           "SALE_EXPENSE": ("SALESEXPE",), "MANAGE_EXPENSE": ("MANAEXPE",), "BUSINESS_MANAGE_EXPENSE": ("BIZADMINEXPEN",),

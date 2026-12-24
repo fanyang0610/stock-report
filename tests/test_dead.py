@@ -1,4 +1,4 @@
-"""Stage 27: the names a survivor-only history leaves out (backtest/dead.py)."""
+"""The names a survivor-only history leaves out (backtest/dead.py)."""
 
 import pandas as pd
 import pytest
@@ -40,13 +40,3 @@ def test_total_return_keeps_a_collapse_a_collapse():
     raw = pd.Series([10.0, 10.0, 1.0], index=months(3))  # -90%: not a split ratio against an adjusted close that fell too
     adj = pd.Series([10.0, 10.0, 1.0], index=months(3))
     assert dead.total_return(raw, adj).iloc[2] == pytest.approx(-0.9)
-
-
-def test_us_haircut_puts_the_bankruptcies_back():
-    rates = pd.DataFrame({"bankrupt_rate": [0.001, 0.02]}, index=pd.Index([False, True], name="loss"))
-    snap = pd.DataFrame({"np_ttm": [1.0, -1.0, 1.0, -1.0], "bps": [1.0] * 4}, index=list("abcd"))
-    picks = {"2020-01": pd.Series(0.25, index=list("abcd"))}
-    windows = pd.DataFrame({"ret": [0.10]}, index=["2020-01"])
-    out = dead.us_haircut(rates, {"2020-01": {"snap": snap}}, picks, windows, -0.30)
-    p = 0.5 * 0.02 + 0.5 * 0.001  # half the list loses money
-    assert out["2020-01"] == pytest.approx((1 - p) * 0.10 + p * -0.30)

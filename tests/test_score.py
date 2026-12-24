@@ -1,20 +1,18 @@
-"""The score's math (PLAN.md, "The score" and "Lists"): percentiles among sector peers, families, grades, the SUE, the
-revisions and forward E/P, the long-run components, the distress logit, the list's places, picks, screen and equal
-amounts, the Hold and Sell lists and their sector cap, and the card's key risk, on small made-up frames."""
+"""The score's math (score.py, signals.py): percentiles among sector peers, families, grades, the SUE, the revisions and
+forward E/P, and the long-run components, on small made-up frames."""
 
 from datetime import date
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from stockreport import lists
+from stockreport import reasons
 from stockreport import universe as uni
 from stockreport.fetch import frames
-from stockreport.config import CONFIG
-from stockreport.score import grade, phrase, ranked, score
-from stockreport.signals import CHS, cn_deduct, cn_revisions, distress, forward, long_run, quarters
+from stockreport.reasons import phrase
+from stockreport.score import grade, ranked, score
+from stockreport.signals import cn_deduct, cn_revisions, forward, long_run, quarters
 
 DAY = date(2026, 10, 24)
 
@@ -38,8 +36,8 @@ def test_percentiles_rank_within_the_market_and_less_issuance_is_better():
     s = score(universe(), "hk")
     assert s["p_ep"].tolist() == pytest.approx(np.arange(1, 11) / 10)
     assert s["p_iss"].tolist() == pytest.approx(np.arange(1, 11) / 10)  # fewer new shares, higher percentile
-    assert phrase(s.loc["C9"], "iss", "hk") == "股本一年没有增加（-3.9%）" and phrase(s.loc["C0"], "iss", "hk") == "股本一年增加（+5.1%）"
-    assert phrase(s.assign(c_iss=0.0002).loc["C9"], "iss", "hk") == "股本一年没有增加（+0.0%）"
+    assert phrase(s.loc["C9"], "iss", "hk") == "股本一年减少（-3.9%）" and phrase(s.loc["C0"], "iss", "hk") == "股本一年增加（+5.1%）"
+    assert phrase(s.assign(c_iss=0.0002).loc["C9"], "iss", "hk") == "股本一年没有增加"
     assert s.loc["C9", "score"] == pytest.approx(1.0) and s.loc["C9", "score_rank"] == 1
     assert s.loc["C0", "g_value"] == "E" and s.loc["C9", "g_quality"] == "A"
 
@@ -57,7 +55,7 @@ def test_a_missing_component_counts_at_the_middle_of_its_family():
     assert cn["f_momentum"].tolist() == pytest.approx(np.arange(1, 11) / 10)  # profit and revenue growth still rank
     three = (cn["f_value"] + cn["f_quality"] + cn["f_momentum"]) / 3
     assert cn["score"].tolist() == pytest.approx(three.tolist())
-    # one strong component among missing ones no longer tops the family (stage 16: it landed in the tails too often)
+    # one strong component among missing ones doesn't top the family
     few = universe(analysts=0)
     few.loc["C5", ["bps", "revenue_ttm", "div_yield"]] = [-1.0, -1.0, np.nan]  # C5 keeps only E/P ...
     few.loc["C5", "np_ttm"] = 100.0                                            # ... and it is the best
@@ -66,11 +64,12 @@ def test_a_missing_component_counts_at_the_middle_of_its_family():
 
 
 def test_us_financials_profitability_is_roe_among_financials():
-    df = universe(financial=[True, True, True] + [False] * 7, np_ttm=[3.0, 1.0, 2.0] + [1.0] * 7, bps=1.0)  # ROE 30/10/20%
+    df = universe(financial=[True, True, True] + [False] * 7, np_ttm=[3.0, 1.0, 2.0] + [1.0] * 7, bps=1.0,  # ROE 30/10/20%
+                  ebit=np.arange(10.0))
     s = score(df, "us")
-    assert s.loc[["C0", "C1", "C2"], "p_gpa"].tolist() == pytest.approx([1.0, 1 / 3, 2 / 3])
-    assert s.loc["C9", "p_gpa"] == pytest.approx(1.0)  # the best gross profit ÷ assets among the others
-    assert "ROE 高（30%）" in s.loc["C0", "why"]  # the card words it as ROE, not gross profit
+    assert s.loc[["C0", "C1", "C2"], "p_opa"].tolist() == pytest.approx([1.0, 1 / 3, 2 / 3])
+    assert s.loc["C9", "p_opa"] == pytest.approx(1.0)  # the best operating profit ÷ assets among the others
+    assert phrase(s.loc["C0"], "opa", "us") == "ROE 高（30%）"  # the card words it as ROE, not operating profit
 
 
 def test_us_financials_are_banks_insurers_brokers_and_lenders(tmp_path, monkeypatch):
@@ -84,7 +83,7 @@ def test_us_financials_are_banks_insurers_brokers_and_lenders(tmp_path, monkeypa
 
 def test_the_financial_sectors_leverage_isnt_read(tmp_path, monkeypatch):
     """Fee businesses beside the score's financials (asset managers, insurance brokers, exchanges): their consolidated
-    liabilities are clients' money, policies or funds' debt, so neither the failure logit nor debt ÷ assets is read."""
+    liabilities are clients' money, policies or funds' debt, so debt ÷ assets isn't read (test_reasons.py)."""
     monkeypatch.setattr(frames, "SIC", tmp_path / "sic.csv.gz")
     pd.DataFrame({"code": ["1", "2", "3", "4"], "sic": [6282.0, 6411.0, 6798.0, 7372.0]}).to_csv(frames.SIC, index=False)
     us = pd.DataFrame({"financial": [False, False, False, False, True], "cik": [1, 2, 3, 4, None]},
@@ -92,11 +91,8 @@ def test_the_financial_sectors_leverage_isnt_read(tmp_path, monkeypatch):
     assert uni.fin_sector(us, "us").tolist() == [True, True, False, False, True]  # a REIT borrows against its own assets
     hk = pd.DataFrame({"financial": [True, False, False], "sector": ["金融", "金融", "房地产"]}, index=["00939", "00388", "00016"])
     assert uni.fin_sector(hk, "hk").tolist() == [True, True, False]
-    df = universe(fin_sector=[True] + [False] * 9, liabilities=50.0, cash=5.0, vol_3m=0.3, ret_12m=0.0)
-    s = score(df, "hk")
-    assert np.isnan(s.loc["C0", "distress"]) and s["distress"].notna().sum() == 9
+    s = score(universe(fin_sector=[True] + [False] * 9), "hk")
     assert not np.isnan(s.loc["C0", "c_sp"])  # the rest of its scoring stays: not one of the score's financials
-    assert s.loc["C0", "risk"] != "负债率 90%" and score(df.assign(fin_sector=False), "hk").loc["C0", "risk"] == "负债率 90%"
 
 
 def test_grades_are_fifths():
@@ -131,17 +127,12 @@ def test_sue_uses_only_reports_noticed_by_the_day():
     assert after.loc["A", "deduct_ttm"] == pytest.approx(15 + 17 + 25 + 30)
 
 
-def test_hold_and_sell_names_keep_at_most_two_per_sector():
-    ranked = pd.DataFrame({"sector": list("aaabbbcd")}, index=list("12345678"))
-    assert list(lists.capped(ranked, 5, 2).index) == ["1", "2", "4", "5", "7"]
-
-
 def test_peers_are_the_sector_and_a_small_sector_ranks_with_the_market():
     s = score(universe(30, sector=["a"] * 12 + ["b"] * 12 + ["c"] * 6), "hk")
     assert s.loc["C11", "p_ep"] == 1.0 and s.loc["C12", "p_ep"] == pytest.approx(1 / 12)  # the best of a, the worst of b
     assert s.loc["C24", "peers"] == "全市场" and s.loc["C24", "p_ep"] == pytest.approx(25 / 30)  # 6 in c: all 30
     assert s.loc["C11", "g_value"] == "A" and s.loc["C12", "g_value"] == "E"
-    assert s.loc["C11", "why"].startswith("同行中")  # worded against its sector
+    assert phrase(s.loc["C11"], "ep", "hk").startswith("同行中市盈率低")  # worded against its sector
 
 
 def test_forward_ep_and_revisions_need_three_estimates():
@@ -150,7 +141,7 @@ def test_forward_ep_and_revisions_need_three_estimates():
     assert np.isnan(s.loc["C0", "c_fep"]) and s.loc["C1", "c_fep"] == pytest.approx(0.2)  # 2.0 ÷ the price 10
     assert np.isnan(s.loc["C1", "c_rev"]) and s.loc["C0", "c_rev"] == pytest.approx(0.02)  # (1.2 − 1.0) ÷ 10
     assert phrase(s.loc["C0"], "rev", "hk") == "分析师 3 个月上调 2028 财年盈利预测（+20%）"  # the year revised
-    assert phrase(s.loc["C1"], "fep", "hk") == "预期市盈率低（未来 12 个月 PE 5.0）"  # 5 a sector: against the market
+    assert phrase(s.loc["C1"], "fep", "hk") == "预期市盈率低（5.0 倍）"  # 5 a sector: against the market
 
 
 def test_forward_eps_weighs_this_and_next_fiscal_year_by_the_next_12_months():
@@ -182,155 +173,26 @@ def test_cn_revisions_take_each_brokers_latest_estimate_and_undo_bonus_shares():
 
 
 def picks_field() -> pd.DataFrame:
-    a = pd.DataFrame({"sector": "a", "score": np.linspace(0.9, 0.1, 20), "float_value": 1.0}, index=[f"A{k}" for k in range(20)])
-    a.loc["A19", "float_value"] = 40.0  # the sector's largest company, with the worst score
-    b = pd.DataFrame({"sector": "b", "score": [0.8, 0.7, 0.6, 0.5, 0.4], "float_value": 6.0}, index=[f"B{k}" for k in range(5)])
+    a = pd.DataFrame({"sector": "a", "score": np.linspace(0.9, 0.1, 20), "mcap": 1.0}, index=[f"A{k}" for k in range(20)])
+    a.loc["A19", "mcap"] = 40.0  # the sector's largest company, with the worst score
+    b = pd.DataFrame({"sector": "b", "score": [0.8, 0.7, 0.6, 0.5, 0.4], "mcap": 6.0}, index=[f"B{k}" for k in range(5)])
     df = pd.concat([a, b])
-    return df.assign(financial=False, distress=0.0, sta=0.0, name=df.index)
+    return df.assign(financial=False, name=df.index)
 
 
-def test_exact_score_ties_go_to_the_larger_free_float_then_the_lower_code_whatever_the_row_order():
+def test_exact_score_ties_go_to_the_larger_company_then_the_lower_code_whatever_the_row_order():
     df = picks_field()
     df.loc[["A1", "A2", "A3"], "score"] = 0.9  # four names tie with A0
-    df.loc["A1", "float_value"] = 2.0  # the largest of the four
+    df.loc["A1", "mcap"] = 2.0  # the largest of the four
     for rows in (df, df.iloc[::-1], df.sample(frac=1, random_state=7)):
         assert ranked(rows).index[:4].tolist() == ["A1", "A0", "A2", "A3"]
     families = pd.DataFrame([[26, 28, 20, 26], [29, 16, 28, 27]], index=["X1", "X2"]) / 29  # both average 25/29
-    noisy = pd.DataFrame({"score": families.mean(axis=1), "float_value": [1.0, 4.0]})  # one bit apart as floats
+    noisy = pd.DataFrame({"score": families.mean(axis=1), "mcap": [1.0, 4.0]})  # one bit apart as floats
     assert noisy["score"].iloc[0] != noisy["score"].iloc[1] and ranked(noisy).index.tolist() == ["X2", "X1"]
     same = universe(10, mom_12_1=0.0, np_ttm=1.0, revenue_ttm=10.0, bps=1.0, roe=0.05, debt_ratio=0.5, ocf_ttm=2.0,
                     gp_ttm=1.0, ocf_ytd=2.0, div_yield=0.0, vol_1y=0.3, rev_growth=0.0, np_growth=0.0, iss=0.0)
     s = score(same.iloc[::-1], "hk")  # every name ties, listed backwards: ranked by code, not by row
     assert s["score"].nunique() == 1 and s.sort_index()["score_rank"].tolist() == list(range(1, 11))
-
-
-def test_a_distressed_name_or_large_accruals_can_be_bought_and_are_a_sells_reasons(monkeypatch):
-    # stage 51: only data, a red flag, a broken thesis or the size leave a name out; distress and accruals are the
-    # recovery case's test and a Sell's reasons
-    df = picks_field()
-    df.loc["A0", "distress"], df.loc["A1", "sta"] = 5.0, 0.3
-    assert lists.buyable(df, "us")[["A0", "A1"]].all()
-    sell = df.assign(rating="卖出", estimate=-0.05, place=0.01, gap=0.5, c_rev=-0.02, iss=0.0)
-    why = lists.sell_reasons(sell.assign(financial=False), sell.loc[["A0", "A1"]])
-    assert why["A0"].endswith("综合风险（亏损、负债、股价波动和下跌）在非金融股中排前 4%") and "应计利润在全市场最高的一成" in why["A1"]
-    assert why["A0"].startswith("预期一年回报（对照大盘）在 25 家里排在最后 1%；内在价值（对照大盘）只有现价的 50%；分析师 3 个月内下调了盈利预测")
-
-
-def test_hk_small_caps_and_partnerships_cant_be_bought(monkeypatch):
-    monkeypatch.setitem(CONFIG["lists"], "small_share", {"hk": 0.05})
-    df = picks_field()  # 89 of free-float value: A19 40, B 30, the other 19 A names 1 each
-    hk = lists.buyable(df, "hk")  # the names that start past 95% of the value (84.55 of 89): A15 to A18
-    assert lists.buyable(df, "us").all() and hk.sum() == 21 and not hk[["A15", "A16", "A17", "A18"]].any() and hk["A14"]
-    df.loc["B0", "name"] = "Western Midstream Partners LP"
-    assert not lists.buyable(df, "us")["B0"] and lists.buyable(df, "us")["B1"]
-
-
-def case_pool(n: int = 8) -> pd.DataFrame:
-    """n pool names: M0..M3 with a moat (10 years read, most beaten, the edge falling with the number), R0..R3 cheap on
-    normal earnings, safe and turning (the turn weakening with the number); every other measure alike."""
-    k = np.arange(n // 2, dtype=float)
-    moat = pd.DataFrame({"track": 0.9 - k / 10, "edge": 0.06 - k / 100, "gpa": 0.3 - k / 20, "held": 0.0, "growth": 0.05,
-                         "years": 10, "p_ep8": 0.3, "c_rev": 0.0, "margin_up": np.nan, "revenue_up": np.nan},
-                        index=[f"M{i}" for i in range(n // 2)])
-    rec = pd.DataFrame({"track": 0.3, "edge": -0.02, "gpa": 0.1, "held": 0.0, "growth": 0.0, "years": 10,
-                        "p_ep8": 0.9 - k / 20, "c_rev": 0.01 - k / 200, "margin_up": [1.0, 1.0, 0.0, 0.0],
-                        "revenue_up": [1.0, 0.0, 1.0, 0.0]}, index=[f"R{i}" for i in range(n // 2)])
-    d = pd.concat([moat, rec])
-    return d.assign(distress=0.0, safe=True, financial=False, sector=["a", "a", "b", "b"] * 2, mcap=100.0, gap=1.2,
-                    estimate=[0.08, 0.06, 0.04, 0.02, 0.07, 0.05, 0.03, 0.01])
-
-
-def test_each_buy_has_a_moat_or_a_recovery_case_and_a_cut_forecast_breaks_the_recovery():
-    from stockreport import buys
-    d = case_pool()
-    cols = ["track", "edge", "years", "gap"]
-    got = buys.cases(d.drop(columns=cols), d[cols])
-    assert got.loc[[f"M{i}" for i in range(4)], "case"].eq("moat").all()
-    assert got.loc[["R0", "R1", "R2"], "case"].eq("recovery").all()
-    assert pd.isna(got.at["R3", "case"])  # c_rev 0.01 - 3/200 < 0: forecasts cut, the thesis broken whatever else
-    d.loc["M0", "years"] = 7  # under MOAT_YEARS of returns read: no moat case
-    d.loc["M1", "edge"] = -0.001  # beaten in most years, but its median under the stable cost
-    d.loc["M2", "gap"] = 0.95  # a moat priced above its value against its market: not at a fair price
-    d.loc["M3", "c_rev"] = -0.01  # a moat whose forecasts were cut: the thesis broken too
-    d.loc["R0", "safe"] = False  # in the riskier half on distress: can't wait
-    d.loc["R1", "p_ep8"] = 0.4  # dear on normal earnings
-    got = buys.cases(d.drop(columns=cols), d[cols])
-    assert got.loc[["M0", "M1", "M2", "M3", "R0", "R1"], "case"].isna().all() and got["case"].notna().sum() == 1
-
-
-def test_buys_go_by_the_estimate_then_size_then_code_with_the_buffer_and_the_cap(monkeypatch):
-    from stockreport import buys
-    d = case_pool()
-    cols = ["track", "edge", "years", "gap"]
-    got = buys.cases(d.drop(columns=cols), d[cols])
-    first = buys.order(got, pd.Index([]), 4, None)
-    assert first.index.tolist() == ["M0", "R0", "M1", "R1", "M2", "R2", "M3"]  # every name with a case, by the estimate
-    one = buys.order(got, pd.Index([]), 4, 1)  # at most one a sector: each sector's best, in order
-    assert one.index.tolist() == [first.index[first["sector"] == x][0] for x in pd.unique(first["sector"])]
-    tie = got.assign(estimate=0.5)
-    tie.loc["M3", "mcap"] = 200.0
-    assert buys.order(tie, pd.Index([]), 4, None).index[:2].tolist() == ["M3", "M0"]  # the larger, then the code
-    last = first.index[4]  # fifth of the order: past 4 x 0.8 = 3, within 4 x 1.2 = 5
-    kept = buys.order(got, pd.Index([last]), 4, None)
-    assert kept.index[:4].tolist() == first.index[:3].tolist() + [last]
-    assert buys.order(got, pd.Index([first.index[5]]), 4, None).index[3] == first.index[3]  # sixth: it goes
-
-
-def test_a_buy_its_report_does_not_confirm_leaves_its_sectors_place_to_the_next(monkeypatch):
-    """The cap counts confirmed names: capped before the reports were read, A's failure left sector x one name short."""
-    from stockreport import buys
-    from stockreport.research import rating
-    c = pd.DataFrame({"case": "recovery", "sector": ["x", "x", "x", "x", "y"]}, index=list("ABCDE"))
-    monkeypatch.setattr(rating, "build", lambda market, code, today: {"rating": "持有" if code == "A" else "买入"})
-    monkeypatch.setattr(buys, "lines", lambda r, v: {"case_line": "x"})
-    assert buys.confirm(c, "us", date(2026, 12, 13), 13, 2).index.tolist() == ["B", "C", "E"]
-    assert buys.confirm(c, "cn", date(2026, 12, 13), 3).index.tolist() == ["B", "C", "D"]
-
-
-def test_the_buys_pool_is_the_members_tables_own_ranking_and_an_older_table_keeps_the_last_lists():
-    from stockreport import buys
-    t = pd.DataFrame({"code": ["A", "B"], "rating": ["买入", "持有"], "estimate": [0.03, 0.001], "rank_pct": [0.9, 0.5],
-                      "gap": [1.4, 0.8], "level": ["low", "medium"], "main": "dcf", "type": "ordinary", "late": [None, True],
-                      "ratio": [2.0, 1.0], "bear": [1.6, 0.5], "bull": [2.4, 1.5],
-                      "track": [0.8, None], "edge": [0.03, None], "moat_years": [10, None]})
-    got = buys.pool("cn", date(2026, 12, 13), t)
-    assert got.at["A", "rating"] == "买入" and got.at["B", "estimate"] == 0.001  # read, never re-rated
-    assert got.at["A", "gap"] == 1.4 and got.at["A", "years"] == 10 and got["late"].tolist() == [False, True]
-    # Hold's: the range that holds the price (1) and the value's: A 1.12-1.68 of the price, B 0.4-1.2
-    assert got["width"].tolist() == [pytest.approx(np.log(1.68)), pytest.approx(np.log(1.2 / 0.4))]
-    assert (got.at["A", "low"], got.at["B", "high"]) == pytest.approx((1.12, 1.2))
-    old = t.drop(columns=["estimate", "rank_pct", "gap"])  # saved before stage 51
-    assert buys.pool("cn", date(2026, 12, 13), old) is None
-
-
-def test_the_buys_record_reads_the_last_years_public_by_the_day():
-    from stockreport import buys
-    rows = [{"code": "A", "year": y, "avail": f"{y + 1}-04-30", "rev": 100.0 * 1.1 ** (y - 2015), "core": 10.0 + 2 * (y == 2025),
-             "gm": 0.4, "assets": 200.0} for y in range(2015, 2026)]
-    rows += [{"code": "B", "year": y, "avail": f"{y + 1}-04-30", "rev": 50.0, "core": 5.0, "gm": 0.2, "assets": 100.0}
-             for y in range(2012, 2020)]  # B's latest year is 2019: stale in 2026
-    got = buys.record("cn", "2026-05-01", pd.DataFrame(rows))
-    assert got.index.tolist() == ["A"]
-    a = got.loc["A"]
-    assert a["gpa"] == pytest.approx(0.4 * 100 * 1.1 ** 10 / 200) and a["growth"] == pytest.approx(0.1)
-    assert a["revenue_up"] == 1 and a["margin_up"] == 1  # 2025: 12 over revenue up 10%, against 2024: 10
-    assert buys.record("cn", "2026-04-29", pd.DataFrame(rows)).at["A", "margin_up"] == 0  # 2025 not yet public
-
-
-def test_distress_logit_weighs_campbell_hilscher_szilagyi_with_winsorized_inputs():
-    k = np.arange(21.0)
-    df = pd.DataFrame({"mcap": 100.0, "liabilities": 100.0 + 10 * k, "np_ttm": 8.0 - k, "bps": 5.0, "shares": 10.0,
-                       "ret_12m": 0.2 - k / 50, "vol_3m": 0.2 + k / 50, "cash": 20.0 - k / 2, "financial": False,
-                       "fin_sector": False},
-                      index=[f"S{i}" for i in range(21)])
-    x = distress(df)
-    mta = 300.0  # S10, the median on every input, isn't clipped: market value 100 + liabilities 200
-    want = (CHS["nimta"] * (-2 / 4) / mta + CHS["tlmta"] * 200 / mta + CHS["exret"] * 0 + CHS["sigma"] * 0.4
-            + CHS["rsize"] * np.log(100) + CHS["cashmta"] * 15 / mta + CHS["mb"] * 100 / (50 + 0.1 * 50))
-    assert x["S10"] == pytest.approx(want) and x["S20"] > x["S10"] > x["S0"]
-    df.loc["S0", "bps"], df.loc["S1", "bps"] = -30.0, -2000.0  # negative books: the highest market-to-book, capped
-    y = distress(df)
-    assert np.isfinite(y["S1"]) and y["S1"] - x["S1"] == pytest.approx(y["S0"] - x["S0"])  # both at the 95th percentile
 
 
 def test_long_run_takes_the_years_public_by_the_day():
@@ -353,12 +215,12 @@ def test_long_run_average_profit_is_in_the_quote_currency_and_a_stale_history_ha
     assert lr.loc["J"].isna().all()  # latest fiscal year 2020: the history isn't today's company
     s = score(universe(norm8=[0.0] * 9 + [5.0]), "us")
     assert s.loc["C9", "c_ep8"] == pytest.approx(5.0 / 100)  # over today's market value
-    assert phrase(s.loc["C9"], "ep8", "cn") == "多年平均扣非盈利水平的市盈率低（PE 20.0）"
+    assert phrase(s.loc["C9"], "ep8", "cn") == "按多年平均利润算的市盈率低（20.0 倍）"
 
 
 def test_long_run_normal_profit_is_scaled_to_todays_assets():
     # a company that doubled its assets (an acquisition paid in shares) at a steady 10% ROA: the average of the amounts
-    # (Graham's, stage 16) judged today's company on the smaller one's profit; Damodaran's scaled average doesn't
+    # (Graham's) judged today's company on the smaller one's profit; Damodaran's scaled average doesn't
     years = pd.DataFrame({"code": "G", "year": range(2018, 2026), "assets": [100.0] * 4 + [200.0] * 4, "roa": 0.1,
                           "gm": 0.5, "avail": "2026-04-30"})
     years["core"] = years["roa"] * years["assets"]
@@ -401,208 +263,48 @@ def test_ev_adds_preferred_stock_and_in_cn_perpetuals_booked_as_equity(tmp_path,
     assert uni.yahoo_balance(df, "us", "USD")["ev"].tolist() == [123.0, 142.0, 115.0, 115.0]  # + the preferred stock only
 
 
-def rated(n: int = 100) -> pd.DataFrame:
-    """n names scored 0..1 by position (the last is the best), all among the largest, 6 sectors, volatility rising
-    with the position modulo 7."""
-    x = np.linspace(0, 1, n)
-    df = universe(n).assign(score=x, f_value=x, f_quality=x, f_momentum=x, mcap_rank=np.arange(n, 0, -1), distress=0.0,
-                            sta=0.0)
-    return df.assign(sector=[f"s{k % 6}" for k in range(n)], vol_1y=[0.10 + (k % 7) / 100 for k in range(n)])
+def test_a_new_listing_is_in_the_field_and_its_missing_past_reads_as_the_middle():
+    """Until 2026-12-24 a year's listing was asked for: SpaceX, Anthropic and 长鑫科技 were left out."""
+    days = pd.bdate_range("2025-11-03", "2026-12-22").strftime("%Y-%m-%d")
+    p = pd.concat([pd.DataFrame({"code": c, "date": d, "close": 10.0, "prev_close": 10.0, "volume": 1e7, "amount": 1e8})
+                   for c, d in (("OLD", days), ("NEW", days[-22:]))])
+    kept = uni.screen(pd.DataFrame(index=["OLD", "NEW"]), p, date(2026, 12, 24), "us", {"stages": {}})
+    assert list(kept.index) == ["OLD", "NEW"]
+    m = uni.price_metrics(p, ["OLD", "NEW"])
+    assert m.loc["OLD", ["mom_12_1", "vol_1y"]].notna().all() and m.loc["NEW", ["mom_12_1", "vol_1y"]].isna().all()
 
 
-def test_hold_is_research_s_hold_whose_price_and_value_agree_most_closely(monkeypatch):
-    monkeypatch.setitem(CONFIG["lists"], "largest", 400)
-    df = lists.estimated(rated()).assign(width=0.5, low=0.8, high=1.3)  # the history's bands on the score: 卖出 C0-C11, 买入 C47 up
-    assert df.loc["C11", "rating"] == "卖出" and df.loc["C12", "rating"] == "持有" and df.loc["C47", "rating"] == "买入"
-    df.loc["C30", "width"] = 0.1  # the narrowest range: first, whatever its volatility
-    df.loc["C99", "width"] = 0.01  # narrower still, but rated 买入: not a Hold
-    df.loc["C5", "width"] = 0.01  # rated 卖出: not a Hold either
-    h = lists.holds(df, 6, pd.Index(["C40"]))
-    assert h.index[0] == "C30" and h["rating"].eq("持有").all() and "C40" not in h.index
-    assert h.iloc[1:]["vol_1y"].is_monotonic_increasing and h["sector"].value_counts().max() <= 2  # then the steadiest
-    assert h.loc["C30", "reason"] == "预期一年回报（对照大盘）在 100 家里排前 69%（前 53% 是买入，最后 12% 是卖出）；股价和价值相对接近：对照大盘的价值在现价的 80% 至 130%"
-    df.loc["C31", "vol_1y"] = np.nan  # no volatility: dropped (rule 5)
-    assert "C31" not in lists.holds(df, 6, pd.Index([])).index
-    h = lists.holds(rated(), 6, pd.Index([]))  # the history: no range, the steadiest prices among the 持有
-    assert h["vol_1y"].is_monotonic_increasing and h.iloc[0]["reason"].endswith("股价波动小（近一年年化 10%）")
-    monkeypatch.setitem(CONFIG["lists"], "largest", 60)  # only the 60 largest: C40 and up here
-    assert (lists.holds(df, 6, pd.Index([]))["mcap_rank"] <= 60).all()
-
-
-def test_sell_is_the_bottom_of_the_ranking(monkeypatch):
-    monkeypatch.setitem(CONFIG["lists"], "largest", 90)  # C0..C9 are the 10 smallest: not rated
-    s = lists.sells(rated(), 5)  # the history's bands on the score: 卖出 the bottom 12%, C0-C11
-    assert s.index.tolist() == ["C10", "C11"]
-    df = rated().assign(estimate=np.linspace(-0.05, 0.05, 100), rating=["卖出"] * 30 + ["持有"] * 70)
-    df.loc["C25", "estimate"] = -0.06  # the lowest estimate: first, whatever its score
-    df.loc["C12", "f_momentum"] = 0.95  # strong momentum is in the score: no protection beside it
-    s = lists.sells(df, 5)
-    assert s.index[0] == "C25" and "C12" in s.index and s["sector"].value_counts().max() <= 2
-    s = lists.sells(df, 5, out=pd.Index(["C25"]))  # a buy or its bench isn't rated Sell too
-    assert "C25" not in s.index and len(s) == 5
-
-
-def test_the_sell_and_hold_buffer_counts_places_after_the_sector_cap(monkeypatch):
-    """Where the cap of 2 a sector binds, the list's last places lie past raw rank 12: the buffer counts the capped
-    order (the first 8 capped names, then current names within the first 12 capped)."""
-    x = np.linspace(0, 1, 30)  # C0 the lowest estimate; C2-C5 are sector x's third to sixth
-    df = universe(30).assign(score=x, f_value=x, f_quality=x, f_momentum=0.5, distress=0.0, sta=0.0, estimate=x,
-                             mcap_rank=np.arange(1, 31), width=np.nan, sector=["x"] * 6 + [f"y{k}" for k in range(24)],
-                             vol_1y=0.1 + x)
-    capped = ["C0", "C1"] + [f"C{k}" for k in range(6, 30)]  # C14 is the capped 11th (raw 15th), C16 the 13th
-    assert lists.sells(df.assign(rating="卖出"), 10).index.tolist() == capped[:10]
-    kept = lists.sells(df.assign(rating="卖出"), 10, current=pd.Index(["C14", "C16"])).index.tolist()
-    assert kept == capped[:8] + ["C14", "C12"] and "C16" not in kept  # within 12 capped: kept; the 13th: not
-    held = lists.holds(df.assign(rating="持有"), 10, pd.Index([]), pd.Index(["C14"]))  # the steadiest first: the same order
-    assert held.index[:10].tolist() == capped[:8] + ["C14", "C12"] and len(held) == 15  # and the bench of 5
-
-
-def test_hk_hold_and_sell_come_from_buys_band_cn_and_us_from_the_400_largest(monkeypatch):
-    monkeypatch.setitem(CONFIG["lists"], "small_share", {"hk": 0.05})
-    monkeypatch.setitem(CONFIG["lists"], "largest", 3)
-    value = [50.0, 20, 10, 5, 4, 3, 2, 2, 1, 1, 1, 1]  # the top 95%: V0-V7 (V7 starts at 94); 8 × 1.2: within 10th
-    df = pd.DataFrame({"float_value": value, "mcap_rank": range(1, 13)}, index=[f"V{k}" for k in range(12)])
-    assert lists.biggest(df, "hk", pd.Index([])).tolist() == [True] * 8 + [False] * 4
-    assert lists.biggest(df, "hk", pd.Index(["V9", "V10"]))[["V9", "V10"]].tolist() == [True, False]
-    us = lists.biggest(df, "us", pd.Index(["V3", "V4"]))  # the count: 3, a current name within ceil(3.6) = 4
-    assert us.tolist() == [True] * 4 + [False] * 8
-
-
-def test_the_buffer_keeps_a_current_name_until_it_falls_past_120_percent_of_the_cut():
-    order = pd.Index([f"N{k}" for k in range(20)])
-    b = lists.buffered(order, pd.Index(["N10", "N12"]), 10)  # new names in the top 8 first, current ones in the top 12
-    assert b[:10].tolist() == [f"N{k}" for k in range(8)] + ["N10", "N8"] and "N12" not in b[:10]
-    assert lists.buffered(order, pd.Index(["N1"]), 1)[0] == "N1"  # one place: the current name stays while second
-    assert lists.buffered(order, pd.Index(["N2"]), 1)[0] == "N0"  # third: it goes
-    assert lists.buffered(order, pd.Index([]), 3).equals(order)  # nothing rated before: the order as it is
-
-
-def test_a_current_hold_goes_once_research_no_longer_rates_it_hold(monkeypatch):
-    monkeypatch.setitem(CONFIG["lists"], "largest", 400)
-    df = lists.estimated(rated())
-    df.loc["C50", "vol_1y"] = 0.001  # the steadiest, rated 买入 now: its report would say so, so it leaves Hold
-    assert "C50" not in lists.holds(df, 6, pd.Index([]), pd.Index(["C50"])).index
-
-
-def test_the_previous_ratings_are_the_newest_earlier_reports(tmp_path, monkeypatch):
-    log = pd.DataFrame({"date": ["2026-10-22", "2026-10-23", "2026-10-23", "2026-10-23", "2026-10-23", "2026-10-24"],
-                        "market": ["cn", "cn", "cn", "cn", "us", "cn"],
-                        "bucket": ["buy", "buy", "removed", "sell", "buy", "buy"],
-                        "ticker": ["000001", "600519", "000002", "000003", "AAPL", "000004"]})
-    log.to_csv(tmp_path / "picks.csv", index=False)
-    monkeypatch.setattr(lists, "PICKS", tmp_path / "picks.csv")
-    got = lists.rated("cn", DAY)  # before 2026-10-24, the newest: 10-23's; the review's removal isn't a rating
-    assert got["buy"].tolist() == ["600519"] and got["sell"].tolist() == ["000003"] and got["hold"].empty
-    assert lists.rated("hk", DAY)["buy"].empty and lists.rated("cn", date(2026, 10, 1))["buy"].empty
-
-
-def test_the_ratings_leave_out_the_holdings_check():
-    """No portfolio enters the lists (2026-11-02): no holdings file, no holding rows, no `hold` command."""
-    assert not any(hasattr(lists, x) for x in ("held", "check", "recorded", "cycle", "HOLDINGS", "hold"))
-    out = lists.build(rated().assign(lot=100, period="2026-06-30"), "cn", DAY)
-    assert set(out["list"]) <= {"buy", "next", "hold", "hold_next", "sell", "veto"}
-    assert (out["list"] == "hold").sum() == 10 and (out["list"] == "sell").sum() == 10
-    assert set(out.loc[out["list"] == "hold", "code"]).isdisjoint(out.loc[out["list"] == "buy", "code"])
-    assert (out["recheck"] == "2027-10-24").all()  # every rating's horizon: 12 months
-
-
-def test_key_risk_names_a_loss_heavy_debt_or_a_big_fall_first():
-    df = universe(np_ttm=[-1.0] + [1.0] * 9, ret_6m=[0.0, -0.4] + [0.0] * 8, debt_ratio=[0.5, 0.5, 0.75] + [0.3] * 7)
+def test_ev_is_not_read_in_the_financial_sector():
+    df = universe(ebit=np.arange(1.0, 11.0), ev=np.full(10, 100.0), fin_sector=[True] + [False] * 9)
     s = score(df, "hk")
-    assert s.loc["C0", "risk"] == "近 12 个月亏损"
-    assert s.loc["C1", "risk"] == "近 6 个月下跌 40%" and s.loc["C2", "risk"] == "负债率 75%"
-    assert s.loc["C9", "risk"] == "无明显短板" and s.loc["C3", "risk"].startswith("最弱一项：")
+    assert np.isnan(s.loc["C0", "c_ev"]) and np.isnan(s.loc["C0", "p_ev"])  # an asset manager: its EV holds clients' money
+    assert s.loc["C1", "c_ev"] == pytest.approx(0.02) and not s.loc["C0", "financial"]
 
 
-def test_a_reason_reads_well_and_a_weakness_reads_badly():
-    s = score(universe(mom_12_1=np.linspace(-0.5, -0.05, 10)), "hk")  # C9 is best on everything but still fell 5%
-    assert "走弱" not in s.loc["C9", "why"]  # its best percentile, but not a reason to buy
-    assert s.loc["C9", "risk"] == "最弱一项：近一年股价走弱（-5%）"  # the one figure that reads badly
+def test_a_cyclical_reads_its_normal_year_in_place_of_the_trailing_profit():
+    norm8 = np.arange(10.0, 0.0, -1.0)  # the normal year ranks the other way round
+    df = universe(ebit=np.arange(1.0, 11.0), ev=np.full(10, 100.0), norm8=norm8,
+                  cyclical=[False] * 9 + [True])
+    s = score(df, "hk")
+    c9 = s.loc["C9"]
+    assert c9["p_ep"] == c9["p_ev"] == c9["p_ep8"] == pytest.approx(0.1)  # its peak no longer reads as cheap
+    assert s.loc["C8", "p_ep"] == pytest.approx(0.9)  # the others keep their trailing profit
+    assert c9["c_ep"] == pytest.approx(10 / 100)  # the figure itself stays the trailing one
+    assert "ep" not in reasons.ranked(c9, "hk", every=True) and "ep8" in reasons.ranked(c9, "hk", every=True)  # the card doesn't word the trailing E/P
+    df.loc["C9", "norm8"] = np.nan  # fewer than 5 years: no normal year known, the trailing profit stands
+    assert score(df, "hk").loc["C9", "p_ep"] == pytest.approx(1.0)
 
 
-def test_words_follow_the_figure_not_the_rank():
-    s = score(universe(mom_12_1=[-0.1] + [-0.2] * 9), "hk")  # C0's best component is momentum, still a fall
-    assert s.loc["C0", "why"].startswith("近一年股价走弱（-10%）")
-    assert s.loc["C0", "weak"].startswith("市净率高（PB 10.00）")  # its worst ratios, worded as such
-
-
-def ratings_of(out: pd.DataFrame) -> dict[str, pd.Index]:
-    return {k: pd.Index(out.loc[out["list"] == k, "code"]) for k in ("buy", "hold", "sell")}
-
-
-def test_between_reviews_the_names_stand_and_only_prices_and_removals_change():
-    """The review calendar (stage 18): the month's first report rates; later builds keep its names at today's prices,
-    a Buy that leaves the data is replaced by the next of the review's bench (stage 51: in order, no sector places), a
-    Sell isn't replaced."""
-    top = rated().sort_values("score", ascending=False).index[:13]
-    chosen = pd.DataFrame({"case": "moat", "strength": np.linspace(1, 0.5, 13), "case_line": "护城河，价格合理：测试"}, index=top)
-    review = lists.build(rated().assign(lot=100, period="2026-06-30"), "cn", DAY, chosen=chosen)
-    buys = review[review["list"] == "buy"]
-    assert buys["code"].tolist() == top[:10].tolist() and buys["case_line"].eq("护城河，价格合理：测试").all()
-    assert review.loc[review["list"] == "next", "code"].tolist() == top[10:].tolist()
-    assert (review["rated"] == DAY.isoformat()).all()
-    cur = ratings_of(review)
-    buy, sell = cur["buy"][0], cur["sell"][0]
-    later = rated().assign(lot=100, period="2026-06-30", price=12.0)
-    later["score"] = later["score"].to_numpy()[::-1]  # the score turned upside down: at a review every list would change
-    later = later.drop([buy, sell])
-    out = lists.build(later, "cn", date(2026, 10, 28), cur, review)
-    now = ratings_of(out)
-    assert set(now["buy"]) == set(cur["buy"]) - {buy} | {top[10]} and set(now["hold"]) == set(cur["hold"])
-    assert set(now["sell"]) == set(cur["sell"]) - {sell} and len(now["sell"]) == 9
-    assert (out.loc[out["list"] != "veto", "price"] == 12.0).all() and (out["rated"] == DAY.isoformat()).all()
-    assert (out["recheck"] == "2027-10-24").all() and "weight" not in out  # no amounts
-
-
-def test_the_review_is_the_months_first_report(tmp_path, monkeypatch):
-    pd.DataFrame({"date": ["2026-10-30", "2026-11-02"], "market": "cn", "bucket": "buy",
-                  "ticker": "600519"}).to_csv(tmp_path / "picks.csv", index=False)
-    (tmp_path / "2026-11-02").mkdir()
-    rows = pd.DataFrame({"list": ["buy"], "code": ["600519"], "rated": ["2026-11-02"], "case": ["moat"]})
-    rows.to_csv(tmp_path / "2026-11-02" / "cn_lists.csv", index=False)
-    monkeypatch.setattr(lists, "PICKS", tmp_path / "picks.csv")
-    monkeypatch.setattr(lists, "REPORTS", tmp_path)
-    assert lists.standing("cn", date(2026, 11, 9))["code"].tolist() == ["600519"]  # November's report rated: it stands
-    assert lists.standing("cn", date(2026, 11, 2)) is None  # the month's first report is the review
-    rows.drop(columns="case").to_csv(tmp_path / "2026-11-02" / "cn_lists.csv", index=False)
-    assert lists.standing("cn", date(2026, 11, 9)) is None  # lists from before stage 51's Buy: reviewed
-    assert lists.standing("cn", date(2026, 12, 1)) is None and lists.standing("us", date(2026, 11, 9)) is None
-    rows.drop(columns="rated").to_csv(tmp_path / "2026-11-02" / "cn_lists.csv", index=False)
-    assert lists.standing("cn", date(2026, 11, 9)) is None  # lists from before the calendar: reviewed, not guessed
-
-
-def test_a_sell_cards_reasons_leave_out_the_fall_in_price(monkeypatch):
-    monkeypatch.setitem(CONFIG["lists"], "largest", 400)
-    s = score(universe(20, ret_6m=-0.5, np_ttm=[-1.0] * 2 + [1.0] * 18), "hk").assign(distress=0.0, mcap_rank=range(1, 21))
-    sell = lists.sells(s, 4, market="hk")
-    assert len(sell) and not sell["risk"].str.contains("下跌|走弱").any() and sell["risk"].str.contains("亏损").any()
-
-
-def test_abnormal_turnover_is_the_months_share_turnover_over_the_years():
-    days = pd.bdate_range("2025-11-03", "2026-11-27").strftime("%Y-%m-%d")
-    late = days > "2026-10-28"
-    vol = np.where(late, 300.0, 100.0)  # the last month trades three times the year's usual
-    p = pd.DataFrame({"date": np.tile(days, 3), "code": np.repeat(["A", "B", "D"], len(days)), "close": 1.0,
-                      "prev_close": 1.0, "volume": np.concatenate([vol, np.full(len(days), 50.0), vol])})
-    p.loc[(p["code"] == "B") & (p["date"] > "2026-11-10"), "volume"] = 0  # B suspended for most of the month
-    free = p[["date", "code"]].assign(free_shares=1000.0)
-    free.loc[(free["code"] == "D") & free["date"].isin(days[late]), "free_shares"] = 3000.0  # D: a lock-up ends
-    r = uni.abnormal_turnover(p, free, ["A", "B", "C", "D"])
-    year = days[days > "2025-11-27"]
-    month = (year > "2026-10-28").sum()
-    assert r["A"] == pytest.approx(300 / ((300 * month + 100 * (len(year) - month)) / len(year)))
-    assert r["D"] == pytest.approx(1.0)  # three times the volume on three times the shares: no surge
-    assert np.isnan(r["B"]) and np.isnan(r["C"])  # under 10 days traded in the month; no prices
-
-def test_abnormal_turnover_on_a_saved_sample_reads_the_days_tradable_shares():
-    """西安奕材's lock-up ended on 2026-10-28 (tradable A shares 269 million → 3.1 billion): its volume tripled while its
-    share turnover fell. Real 通达信 volume and Eastmoney's tradable shares give Baostock's own turnover ratio."""
-    x = pd.read_csv(Path(__file__).parent / "data" / "cn_turnover_sample.csv", dtype={"code": str, "date": str})
-    prices = x[["date", "code", "volume"]].assign(close=1.0, prev_close=1.0)
-    r = uni.abnormal_turnover(prices, x[["date", "code", "free_shares"]], ["688783", "600519"])
-    year = x[x["date"] > "2025-11-27"]
-    ratio = lambda c, col: (year.loc[(year["code"] == c) & (year["date"] > "2026-10-28"), col].mean()
-                            / year.loc[year["code"] == c, col].mean())
-    for code in ("688783", "600519"):
-        assert r[code] == pytest.approx(ratio(code, "turn"), rel=1e-3)  # Baostock's turn, an independent source
-    assert r["688783"] == pytest.approx(0.27, abs=0.01) and ratio("688783", "volume") > 2.9  # not a surge
+def test_cyclical_type_reads_the_margin_history_known_that_day():
+    from stockreport import cycle
+    rows = []
+    for code, margins in {"MINE": [0.2] * 6 + [0.05, 0.2], "STEADY": [0.2] * 8, "SHORT": [0.2, 0.2, 0.05],
+                          "BANKISH": [0.2] * 6 + [0.05, 0.2]}.items():
+        for i, m in enumerate(margins):
+            rows.append({"code": code, "year": 2015 + i, "rev": 100.0, "core": 100 * m, "avail": f"{2016 + i}-04-30"})
+    years = pd.DataFrame(rows)
+    ind = pd.DataFrame({"industry": ["Metals & Mining", "Metals & Mining", "Metals & Mining", "Bank (Money Center)"],
+                        "sector": ["Materials", "Materials", "Materials", "Financials"]},
+                       index=["MINE", "STEADY", "SHORT", "BANKISH"])
+    assert list(cycle.cyclicals(years, "2026-12-08", ind)) == ["MINE"]  # halved margin, a commodity sector, 8 years
+    assert list(cycle.cyclicals(years, "2021-12-31", ind)) == []  # the halving year (2021) wasn't public yet

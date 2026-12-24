@@ -1,14 +1,13 @@
-"""AI notes (PLAN.md, "Results review" and "Cards"): the card text DeepSeek reads in the results review, and the words
-it writes back in that same call: the note, and one Chinese line on what a company does from the text code fetched
-(PLAN.md, "Report"). Both are words only (rule 2): a note with any figure is dropped, so a number on a card always
-comes from code and data, and so is a line."""
+"""AI notes (docs/PLAN.md, "Results review"): the card text DeepSeek reads in the results review, and the words it
+writes back in that same call: the note, and one Chinese line on what a company does from the text code fetched. Both
+are words only (rule 2): a note with any figure is dropped, so a number on a card always comes from code and data, and
+so is a line."""
 
 import re
 
 import pandas as pd
 
 from stockreport.fetch import profiles
-from stockreport.lists import big_words
 
 MARKET_NAMES = {"cn": "A股", "us": "美股", "hk": "港股"}
 NOTE_MAX = 40  # width in Chinese characters; digits, Latin letters and ASCII symbols count half
@@ -17,18 +16,20 @@ NOTE_MAX = 40  # width in Chinese characters; digits, Latin letters and ASCII sy
 def card(row: dict, market: str, role: str) -> str:
     """The card's own lines for one name, as DeepSeek reads them."""
     rank = int(row["rank"]) if pd.notna(row.get("rank")) else None
-    case = row.get("case_line") if isinstance(row.get("case_line"), str) else ""  # the Buy's case (buys.lines, stage 51)
-    where = {"buy": f"评级买入，第 {rank} 名（预计跑赢大盘：排名最靠前、投资逻辑成立的 10 只之一" + (f"；{case}）" if case else "）"),
+    said = f"；内在价值 {row['value']:,.2f}，目标价 {row['target']:,.2f}，潜在回报 {row['expected']:+.0%}" if pd.notna(row.get("expected")) else ""
+    by = "质量、动量" if market == "us" else "估值、质量、动量"  # valuation.ORDER
+    end = "的五分之一里规模最大的 10 只之一" if market == "us" else "的 10 只之一"  # lists.BY_SIZE
+    where = {"buy": f"评级买入，第 {rank} 名（{by}合计最靠前{end}{said}）",
              "next": "买入候补（有买入被剔除时替补）",
-             "hold": f"评级持有，第 {rank} 名（预计和大盘差不多：大公司里评为持有、估值最有把握的 10 只之一；{row.get('reason')}）",
+             "hold": f"评级持有，第 {rank} 名（{by}合计最靠前{end}{said}）",
              "hold_next": "持有候补（有持有被剔除时替补）",
-             "sell": f"评级卖出，第 {rank} 名（预计跑输大盘：{big_words(market)}中排名最后的 10 只之一"
-                     + (f"；{row['reason']}）" if isinstance(row.get("reason"), str) and row["reason"] else "）"),
+             "sell": f"评级卖出，第 {rank} 名（{by}合计最靠后{end}{said}）",
              "research": "个股研究（你单独查询的股票，不一定在今日名单上）"}[role]
     graded = pd.notna(row.get("g_value"))
+    text = lambda k: row[k] if isinstance(row.get(k), str) and row[k] else "无"
     lines = [f"股票：{row['code']} {row['name']}（{MARKET_NAMES[market]}，行业：{row.get('sector') or '未知'}）", f"名单：{where}",
-             f"评级：价值{row['g_value']} 质量{row['g_quality']} 动量{row['g_momentum']}（A 最好，E 最差）；"
-             f"理由：{row.get('why')}；风险：{row.get('risk')}" if graded else "评级：今日未评分"]
+             f"和同行比：估值{row['g_value']} 质量{row['g_quality']} 动量{row['g_momentum']}（A 最好，E 最差）；理由：{text('why')}；"
+             f"{'弱项' if role == 'sell' else '强项'}：{text('points')}；{'可能看错的地方' if role == 'sell' else '风险'}：{text('risk')}" if graded else "今日未评分"]
     return "\n".join(lines)
 
 

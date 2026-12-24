@@ -1,14 +1,14 @@
 """Tencent (no key): CN's second source for the daily quote (qt.gtimg.cn, 60 codes a call, GBK, fields split by ~: 3
 price, 4 previous close, 30 time (YYYYMMDDhhmmss), 39 PE-TTM, 45 total market value (100m CNY), 46 P/B, 73 total
-shares; checked 2026-10-19 on 600519 and 688146), and the backup of Yahoo's daily bars in every market (stage 33).
+shares), and the backup of Yahoo's daily bars in every market.
 
-Bars (web.ifzq.gtimg.cn, verified 2026-11-29 against Yahoo on 12 US and 10 HK names): `fqkline` gives raw bars as
-traded (a date range, at most ~1,000 bars a call), `usfqkline` / `hkfqkline` (and `fqkline` for CN) forward-adjusted
-ones (qfq; the last `count` bars, the dates ignored). US symbols need their exchange suffix (NVDA.OQ, BRK.B.N), which the
-quote's field 2 gives. The US adjustment is multiplicative, HK's and CN's subtract each dividend (additive), so a
-return is read from the raw closes and only an event day (an ex-dividend day or a split, where the adjusted series
-stops being the raw one less a constant or over a constant) takes the adjusted series' move: the day's total return,
-as Yahoo's adjusted close gives it. Volumes are in shares in the US and HK (Yahoo's)."""
+Bars (web.ifzq.gtimg.cn; they match Yahoo's): `fqkline` gives raw bars as traded (a date range, at most ~1,000 bars a
+call), `usfqkline` / `hkfqkline` (and `fqkline` for CN) forward-adjusted ones (qfq; the last `count` bars, the dates
+ignored). US symbols need their exchange suffix (NVDA.OQ, BRK.B.N), which the quote's field 2 gives. The US adjustment
+is multiplicative, HK's and CN's subtract each dividend (additive), so a return is read from the raw closes and only
+an event day (an ex-dividend day or a split, where the adjusted series stops being the raw one less a constant or over
+a constant) takes the adjusted series' move: the day's total return, as Yahoo's adjusted close gives it. Volumes are
+in shares in the US and HK (Yahoo's)."""
 
 import logging
 import re
@@ -25,11 +25,10 @@ URL = "https://qt.gtimg.cn/q="
 KLINE = "https://web.ifzq.gtimg.cn/appstock/app/{}/get"
 ADJUSTED = {"us": "usfqkline", "hk": "hkfqkline", "cn": "fqkline"}
 INDEX = {"us": ("us.INX", "SPX"), "hk": ("hkHSI", "HSI"), "cn": ("sh510300", "510300")}  # research's: CN's CSI 300 fund
-SESSION = {"us": "US", "hk": "HK", "cn": "SH"}  # the market's key in the kline's market status ("HK_close_已休市")
 MAX_BARS = 1000  # a larger count is refused ("limit error")
 PATH = DATA / "quotes" / "cn_tencent.csv.gz"
 FIELDS = {"price": 3, "prev_close": 4, "pe_ttm": 39, "mcap": 45, "pb": 46, "shares": 73}
-THROTTLED = {"since": None}  # this run's: Tencent's bars answered 501 with a challenge page (2026-11-29, ~600 calls)
+THROTTLED = {"since": None}  # this run's: Tencent's bars answered 501 with a challenge page (after ~600 calls)
 
 
 class TencentHttp(Http):
@@ -132,8 +131,8 @@ def kline(payload: dict, symbol: str) -> tuple[pd.DataFrame, bool]:
 
 
 def nice(ratio: float) -> float:
-    """A split ratio as the simplest fraction within 2.5% (5/2 for 2.56: 3636's split of 2026-10-15 came with a
-    dividend the same day), else as measured."""
+    """A split ratio as the simplest fraction within 2.5% (5/2 for 2.56: a split with a dividend the same day), else
+    as measured."""
     for q in range(1, 11):
         if (p := round(ratio * q)) and abs(p / q / ratio - 1) <= 0.025:
             return p / q
@@ -214,7 +213,7 @@ def dividends(events: pd.DataFrame) -> pd.DataFrame:
 
 def parse_day(text: str) -> pd.DataFrame:
     """Batch quotes' day (code without its market prefix, date, price, prev, volume): US and HK volumes in shares, as
-    the bars' (checked 2026-11-29 on AAPL, 00700, 00016)."""
+    the bars'."""
     rows = []
     for line in text.split(";"):
         if '"' in line and "=" in line:
@@ -244,11 +243,11 @@ def update_prices(today: date, codes: list[str], market: str) -> str | None:
     """Yahoo's daily bars blocked or failing: the days since each stock's last stored day, into the same table
     (prices/<market>.csv.gz). The index's bars (S&P 500, Hang Seng; one call) are the trading calendar, as Yahoo's.
     The latest day comes from the batch quotes (60 stocks a call) for every stock with no gap and no corporate action
-    (quoted_day); the others take their bars (one call, the adjusted series too where a bar names a dividend or a split),
-    one at a time at PACE, stopping at Tencent's first throttle. The days written are remembered
+    (quoted_day); the others take their bars (one call, the adjusted series too where a bar names a dividend or a
+    split), one at a time at PACE, stopping at Tencent's first throttle. The days written are remembered
     (<market>_backup_days.txt), and Yahoo's bars replace them when it answers again (yahoo.update_prices), dividends
     and splits included; until then a bar's dividends and splits go to Yahoo's tables, and an ex-date whose quote
-    doesn't move the previous close would read as an ordinary day (not yet seen on a trading day)."""
+    doesn't move the previous close would read as an ordinary day."""
     from stockreport.fetch import yahoo
     path, splits = yahoo.PRICES.with_name(f"{market}.csv.gz"), yahoo.SPLITS.with_name(f"{market}_splits.csv.gz")
     keep_from = today - timedelta(days=CONFIG["universe"]["history_days"])
@@ -304,7 +303,7 @@ def update_prices(today: date, codes: list[str], market: str) -> str | None:
     if (ev["kind"] == "split").any():
         merge(splits, ev[ev["kind"] == "split"].rename(columns={"value": "ratio"})[["code", "date", "ratio"]], ["code", "date"])
     missing = sorted(set(behind) - set(new.loc[new["date"] == latest, "code"]))
-    if len(missing) > MISSING_SHARE * len(codes):  # the build would drop them all (2026-11-07: 469 of 800): not built
+    if len(missing) > MISSING_SHARE * len(codes):  # the build would drop them all: not built
         raise RuntimeError(f"Tencent gave {market.upper()}'s {latest} for {len(behind) - len(missing)} of {len(behind)} "
                            f"stocks behind ({'bars throttled' if THROTTLED['since'] else 'no bars'}); the rows got are kept")
     return f"价格来自腾讯（{latest}）" + (f"，{len(missing)} 只缺当日数据未参与排名（{' '.join(missing[:8])}{' 等' if len(missing) > 8 else ''}）"
@@ -321,8 +320,8 @@ def research(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
     """sources.prices' tables from Tencent when Yahoo's fail: two years of daily bars for the stock and its index, ~11
     years of month-end closes as traded (raw monthly bars), and the dividends (on today's share basis, as Yahoo's) and
     splits the daily bars show. Older splits come from the daily build's saved split table (Yahoo's) where the company
-    is in it; older dividends are left out (facts.left_out says so): monthly bars can't be read for them (an additive
-    series with years of dividends taken off makes ordinary months look like splits: the stage 33 review, 00388)."""
+    is in it; older dividends are left out (gather.left_out says so): monthly bars can't be read for them (an additive
+    series with years of dividends taken off makes ordinary months look like splits)."""
     from stockreport.fetch import yahoo
     client = make_http()
     symbol = symbols(client, market, [code]).get(code)
@@ -330,7 +329,7 @@ def research(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
         raise RuntimeError(f"no Tencent symbol for {code}")
     first = today - timedelta(days=731)
     daily, ev = history(client, market, symbol, code, first)
-    if len(daily) < 2:  # none, or one: all Tencent gives a 北交所 code (bj920000, 2026-11-30), or a first day's
+    if len(daily) < 2:  # none, or one: all Tencent gives a 北交所 code (bj920000), or a first day's
         raise NoBars(f"no Tencent bars for {code}")
     index_symbol, index_code = INDEX[market]
     index, _ = history(client, market, index_symbol, index_code, first, adjusted=market == "cn")

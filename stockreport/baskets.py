@@ -1,49 +1,33 @@
-"""Fair comparisons for the three ratings (stage 45, docs/PLAN.md "What to expect"), shared by the history run
-(backtest/qvm.py, the 预期 table) and the live scorecard (track.py), so the two can be read side by side.
+"""Fair comparisons for the three lists' live record (track.py; docs/PLAN.md, "Checks").
 
-For each rating: the list; its **basket** (对照组合), the same sector places, every name the list could be drawn from,
-equal amounts within a sector (Buy: every name that can be bought; Hold and Sell: the large companies); the **broad
-group** the names come from, at the same sector places (Buy: the review's names with an investment case, buys.group,
-stage 51; before it each sector's top fifth by score, group() below; Hold and Sell: the large names rated 持有 or 卖出,
-the ranking's bands, stage 51); and the index fund. So basket → group
-is what the measure does, group → list what drawing the 10 or 20 names adds, and no figure mixes two benchmarks.
+For each list: its **basket** (对照组合), the same sector places, every rated company of the market, equal amounts within
+a sector; the **broad group**, every company with that rating, at the same sector places; and the index fund. So
+basket → group is what the rating does, group → list what drawing ten names from it adds, and no figure mixes two
+benchmarks.
 
 A figure is a monthly series of 12-month results: its mean, the share of periods above zero, and a 95% interval from a
-circular block bootstrap (Politis and Romano 1992) in blocks of BLOCK months. Neighbouring 12-month windows share up to
-11 months, so blocks of 12 would give about two thirds of such a series' variance and blocks of 24 about five sixths:
-the interval is still on the narrow side. One that includes zero is 还没有证明."""
+circular block bootstrap in blocks of BLOCK months. Neighbouring 12-month windows share up to 11 months, so blocks of
+12 would give about two thirds of such a series' variance and blocks of 24 about five sixths: the interval is still on
+the narrow side. One that includes zero is 还没有证明."""
 
 import math
 
 import numpy as np
 import pandas as pd
 
-from stockreport import lists
-from stockreport.score import ranked
+from stockreport.lists import KINDS
 
-KINDS = ("buy", "hold", "sell")
 BLOCK, DRAWS, SEED = 24, 10_000, 45
-TOP = 0.2  # Buy's broad group before stage 51: each sector's top fifth
 
 
-def field(df: pd.DataFrame, kind: str, market: str) -> pd.Index:
-    """The names a rating's list could be drawn from: Buy, every name that can be bought; Hold and Sell, the large
-    companies (lists.biggest)."""
-    mask = lists.buyable(df, market) if kind == "buy" else lists.biggest(df, market, lists.NONE[kind])
-    return df.index[mask]
+def field(df: pd.DataFrame) -> pd.Index:
+    """The companies a list could be drawn from: the snapshot's rated ones (all of a snapshot without ratings)."""
+    return df.index[df["rating"].isin(list(KINDS.values()))] if "rating" in df else df.index
 
 
-def group(df: pd.DataFrame, kind: str, market: str, taken: pd.Index = pd.Index([])) -> pd.Index:
-    """The broad group a list's names come from, by the live rules without the buffer; `taken`: the names the rules
-    leave out before this rating (lists.holds, lists.sells). Hold's and Sell's: the ranking's 持有 and 卖出 bands in
-    their field (lists.estimated: a day's snapshot and the history keep no values, so the score's part alone)."""
-    if kind == "buy":
-        g = ranked(df.loc[field(df, "buy", market)])
-        count = g.groupby("sector")["sector"].transform("size")
-        return g.index[g.groupby("sector").cumcount() < np.ceil(count * TOP)]
-    big = pd.Series(lists.biggest(df, market, lists.NONE[kind]), df.index) & ~df.index.isin(taken)
-    rated = lists.estimated(df)["rating"] == {"hold": "持有", "sell": "卖出"}[kind]  # the band of the ranking (stage 51)
-    return df.index[big & rated & (df["vol_1y"].notna() if kind == "hold" else True)]
+def group(df: pd.DataFrame, kind: str) -> pd.Index:
+    """Every company of the snapshot with the list's rating; none in a snapshot without ratings."""
+    return df.index[df["rating"] == KINDS[kind]] if "rating" in df else df.index[:0]
 
 
 def places(df: pd.DataFrame, names: pd.Index) -> pd.Series:

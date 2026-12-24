@@ -12,9 +12,17 @@ _env = Environment(
     loader=FileSystemLoader(Path(__file__).parent),
     autoescape=select_autoescape(["html", "j2"]),
 )
-_env.filters["pct"] = lambda x: f"{x:+.1%}"
-_env.filters["num"] = lambda x: f"{x:,.2f}"
-_env.filters["pct0"] = lambda x: f"{x:.0%}"
+_env.filters["num"] = lambda x: f"{x:,.2f}" if x is not None else "–"
+
+
+def back(x: float | None) -> str:
+    """A potential return: whole percents, a decimal within 1% of 0, where the rating changes."""
+    if x is None:
+        return "–"
+    return f"{x:+.0%}" if abs(x) >= 0.01 else f"{x:+.1%}" if abs(x) >= 0.0005 else "略高于 0" if x >= 0 else "略低于 0"
+
+
+_env.filters["back"] = back
 
 
 def render_html(report: dict, out: Path) -> Path:
@@ -48,47 +56,44 @@ def fit_bytes(lines: list[str], limit: int) -> str:
 
 
 def text_summary(report: dict, limit: int = 4000) -> str:
-    """The WeChat message: the three ratings in one line and the names the review removed, then per market the 20 Buy
-    names (新 marks a name new since the last report sent), the 10 Hold and the 10 Sell names, the review's hard
-    findings, the 预期 line, and a pointer to the PDF for the cards. Over 90% of `limit` the names gone from the list
-    become a count, then the 新 marks go (the count of new names stays), then US Hold and Sell names keep only their
-    tickers (a US name without its Chinese short name is long), then 预期 keeps only the buys' part, then US Hold and
-    Sell become counts, then every market's; fit_bytes is the last guard."""
-    for level in range(7):
+    """The WeChat message: what the ratings mean, then per market the 10 Buy names with their potential return, the 10 Hold
+    and the 10 Sell names, what the review removed, what changed since the last report sent, what to watch and what the
+    same rules did in the past; at the end where the rest is. Over 97% of `limit` it is shortened in steps (LEVELS), never
+    the Buy names; fit_bytes is the last guard."""
+    for level in range(LEVELS):
         text = "\n".join(summary_lines(report, level))
-        if len(text.encode("utf-8")) <= limit * 0.9:
+        if len(text.encode("utf-8")) <= limit * 0.97:
             break
     return fit_bytes(text.splitlines(), limit)
 
 
+LEVELS = 7  # 1: the names gone become a count; 2: US Hold and Sell by ticker; 3: three things to watch a market; 4: US Hold
+# and Sell by count; 5: every market's; 6: the past in a word
+
+
 def summary_lines(report: dict, level: int = 0) -> list[str]:
-    markets = report["markets"]
-    lines = [f"{'【测试数据】' if report.get('test') else ''}{report['title']} {report['date']}"]
-    if report.get("test"):
-        lines.append("以下为虚构数据，仅用于测试发送。")
-    lines.append("评级：买入 = 预计跑赢大盘；持有 = 预计和大盘差不多；卖出 = 预计跑输大盘（不等于下跌）。只看股票本身，不看持仓。")
-    removed = [f"{m['short']} {p['short']}（{p['reason'].split('（')[0].split('：')[0]}）→ "
-               f"{p.get('replaced_by') or p['status'].removeprefix('由 ').removesuffix(' 替换')}" for m in markets for p in m["removed"]]
-    lines += ["审核剔除：" + "；".join(removed)] if removed else []
-    for m in markets:
-        new = {p["ticker"] for p in (m.get("changes") or {}).get("new", [])}
+    due = sorted({m["recheck"] for m in report["markets"] if m.get("recheck")})  # one date for all, else each market's own
+    lines = [f"{'【测试数据】以下为虚构数据，仅用于测试发送。' if report.get('test') else ''}{report['title']} {report['date']}",
+             "买入：一年的潜在回报（含股息）在 15% 以上；持有：0 到 15%；卖出：低于 0。" + (f"评级到 {due[0]} 复查。" if len(due) == 1 else "")]
+    for m in report["markets"]:
         us = m["code"] == "US"
-        ticker, counts = us and level >= 3, level >= 6 or us and level >= 5
-        join = lambda items: "、".join(p["ticker"] if ticker else p["short"] for p in items)
-        lines += ["", f"【{m['short']}】数据 {m['data_date'][5:]}，买入 {len(m['buys'])} 只，持有到 {m.get('recheck') or '满 12 个月'}："]
-        if m.get("stale"):
-            lines.append(f"注意：{m['stale']}")
-        lines.append("、".join(p["short"] + ("（新）" if p["ticker"] in new and level < 2 else "") for p in m["buys"]))
-        if ch := m.get("changes"):
-            gone = ("移出 " + "、".join(ch["gone"]) if level < 1 else f"移出 {len(ch['gone'])} 只") if ch["gone"] else "没有移出"
-            lines.append(f"与 {ch['since'][5:]} 发给你的相比：新进 {len(new)} 只，{gone}")
+        join = lambda items: "、".join(p["ticker"] if us and level >= 2 else p["short"] for p in items)
+        lines += ["", f"【{m['short']}】数据 {m['data_date'][5:]}" + (f"，评级到 {m['recheck']} 复查" if len(due) > 1 and m.get("recheck") else "")]
+        lines += [f"注意：{m['stale']}"] if m.get("stale") else []
+        lines.append("买入：" + "、".join(p["short"] + (f" {back(p['expected'])}" if p.get("expected") is not None else "") for p in m["buys"]))
         for word, items in (("持有", m["holds"]), ("卖出", m["sells"])):
-            lines.append(f"{word} {len(items)} 只" + ("，名单见 PDF" if counts else "：" + join(items)) if items else f"{word}：无")
-        flagged = [p for k in ("holds", "sells") for p in m[k] if p.get("review_kind") == "hard"]
-        if flagged:
-            lines.append("审核发现：" + "；".join(f"{p['short']}（{p['review'].split('（')[0].split('：', 1)[1]}）" for p in flagged))
-        if m.get("review"):
-            lines.append(m["review"])
-        lines.append("预期：" + m["expect"]["short"] + (m["expect"].get("rated", "") if level < 4 else ""))
-    return lines + ["", "每家公司做什么、为什么这样评级、风险、一手多少钱和审核结果见 PDF。历史模拟不代表未来，退市的美股和较早退市的港股不在里面；"
-                        "不构成投资建议。"]
+            lines.append(f"{word}：" + ("无" if not items else f"{len(items)} 只，名单见 PDF" if level >= (4 if us else 5) else join(items)))
+        if m["removed"]:
+            lines.append("审核剔除：" + "；".join(f"{p['short']}（{p['reason'].split('（')[0].split('：')[0]}）"
+                                             + (f"，由 {p['replaced_by']} 补上" if p.get("replaced_by") else "") for p in m["removed"]))
+        if ch := m.get("changes"):
+            new = "、".join(p["short"] for p in ch["new"]) if level < 1 and len(ch["new"]) <= 5 else ""
+            gone = "、".join(ch["gone"]) if level < 1 and len(ch["gone"]) <= 5 else ""
+            lines.append(f"变化：和 {ch['since'][5:]} 的买入名单比，" + (f"新进 {len(ch['new'])} 只" + (f"（{new}）" if new else "") + f"，移出 {len(ch['gone'])} 只"
+                                                              + (f"（{gone}）" if gone else "") if ch["new"] or ch["gone"] else "没有变化"))
+        found, seen = m.get("alerts") or [], m.get("watch") or []
+        if watch := found + (seen[:max(0, 3 - len(found))] if level >= 3 else seen):  # what the review found is never cut
+            lines.append("留意：" + "；".join(watch))
+        lines += [m["review"]] if m.get("review") else []
+        lines += [f"过去：{m['expect']['short']}"] if level < 6 else []
+    return lines + ["", "每只股票的理由、主要风险、内在价值、目标价和最少要花多少钱，以及每个市场最大十家公司的评级，见 PDF。单只股票看错很常见；过去的数字里没有后来退市的美股和较早退市的港股，比实际好看。不构成投资建议。"]

@@ -6,182 +6,137 @@
 <style>
   @page { size: A4; margin: 11mm 11mm 12mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
-         font-size: 9.2pt; line-height: 1.5; color: #1f2329; }
+  body { margin: 0; font-family: "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif; font-size: 9.7pt; line-height: 1.45; color: #1f2329; }
   h1 { font-size: 19pt; margin: 0; }
-  h2 { font-size: 14pt; margin: 0 0 1mm; }
-  h3 { font-size: 11pt; margin: 5mm 0 1.5mm; padding-bottom: 0.8mm; border-bottom: 1.5px solid #1f2329; break-after: avoid; }
+  h2 { font-size: 15pt; margin: 4mm 0 1mm; }
+  h2, .head, section.market > .warn { break-after: avoid; }
+  h3 { font-size: 12pt; margin: 5mm 0 1mm; padding-bottom: 0.8mm; border-bottom: 1.5px solid #1f2329; break-after: avoid; }
   h3 .count { font-weight: 400; color: #646a73; font-size: 9pt; margin-left: 2mm; }
-  p { margin: 0 0 1.2mm; }
-  .sub, .muted { color: #646a73; }
-  .small { font-size: 8.3pt; }
+  p { margin: 0 0 1mm; }
+  .muted, .lbl { color: #646a73; }
+  .small { font-size: 8.8pt; }
   .warn { color: #c41d1d; font-weight: 600; }
+  .buy { color: #237804; } .hold { color: #1d39c4; } .sell { color: #c41d1d; }
   .test-banner { border: 2px solid #d4380d; color: #d4380d; background: #fff2e8; font-weight: 600; padding: 2mm 3mm; margin: 3mm 0; }
   .watermark { position: fixed; top: 45%; left: 0; right: 0; text-align: center; font-size: 72pt;
                color: rgba(212, 56, 13, 0.08); transform: rotate(-30deg); pointer-events: none; z-index: -1; }
-  section.market, section.back { break-before: page; }
+  section.market { margin-top: 7mm; } section.back { break-before: page; }
   /* page 1 */
-  .todo { margin: 2mm 0 2mm; font-size: 8.9pt; line-height: 1.4; }
-  .todo p { margin: 0 0 0.6mm; }
-  .todo .mk { border: 1px solid #dfe2e6; border-left: 4px solid #2f54eb; border-radius: 2px; padding: 1.6mm 3mm; margin-bottom: 2mm;
-              break-inside: avoid; }
-  .todo .mk h4 { margin: 0 0 1mm; font-size: 10.5pt; }
-  .todo .mk h4 .sub { font-weight: 400; font-size: 8.5pt; margin-left: 2mm; }
-  .k { color: #646a73; display: inline-block; min-width: 13mm; }
-  .new { display: inline-block; font-size: 7.5pt; color: #fff; background: #2f54eb; border-radius: 2px; padding: 0 1mm; margin-left: 0.6mm;
-         vertical-align: 1px; line-height: 1.35; }
-  .guide { background: #f7f8fa; padding: 1.5mm 3mm; margin-top: 2mm; font-size: 8pt; line-height: 1.4; color: #3c4149; }
-  .guide p { margin: 0 0 0.8mm; }
-  table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-weight: 600; color: #646a73; font-size: 8.3pt; border-bottom: 1px solid #c9cdd4; padding: 0.8mm 1.5mm; }
-  td { padding: 1mm 1.5mm; vertical-align: top; border-bottom: 1px solid #eef0f3; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  /* market pages */
-  .expect { background: #f0f5ff; border-left: 3px solid #2f54eb; padding: 1.5mm 3mm; margin: 2mm 0 1mm; }
-  .changes { margin: 1.5mm 0 0; }
-  .card { border-bottom: 1px solid #e5e7eb; padding: 1.3mm 0 1.5mm; break-inside: avoid; }
-  .card .top { display: flex; align-items: baseline; gap: 2mm; }
-  .card .rank { font-weight: 700; color: #2f54eb; min-width: 6mm; }
-  .card .who { flex: 1; }
-  .card .who b { font-size: 10.2pt; }
-  .card .right { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .card .line { padding-left: 8mm; }
-  .card .biz { color: #3c4149; }
-  .lbl { color: #8f959e; }
-  .why { color: #237804; } .risk { color: #ad4e00; } .steady { color: #1d39c4; }
-  .grade { display: inline-block; min-width: 9.5mm; text-align: center; font-size: 8pt; font-weight: 600; border-radius: 2px;
-           padding: 0 0.8mm; margin-right: 0.6mm; }
+  .mk { border: 1px solid #dfe2e6; border-left: 4px solid #2f54eb; border-radius: 2px; padding: 1.6mm 3mm 1mm; margin-top: 2.4mm;
+        break-inside: avoid; font-size: 9.6pt; line-height: 1.42; }
+  .mk h4 { margin: 0 0 0.8mm; font-size: 11.5pt; }
+  .row { display: flex; gap: 2mm; margin-bottom: 0.8mm; }
+  .row .k { flex: 0 0 9mm; font-weight: 600; }
+  .new { font-size: 7.5pt; color: #fff; background: #2f54eb; border-radius: 2px; padding: 0 1mm; margin-left: 0.6mm; vertical-align: 1px; }
+  .guide { background: #f7f8fa; padding: 1.6mm 3mm 0.8mm; margin-top: 2.6mm; font-size: 8.8pt; line-height: 1.45; color: #3c4149; }
+  /* cards */
+  .card { border-bottom: 1px solid #d5d9de; padding: 1.4mm 0 1.6mm; break-inside: avoid; }
+  .top { display: flex; align-items: baseline; gap: 2mm; }
+  .rank { font-weight: 700; color: #646a73; min-width: 5mm; }
+  .who { flex: 1; } .who b { font-size: 11.5pt; }
+  .back-pct { white-space: nowrap; font-variant-numeric: tabular-nums; } .back-pct b { font-size: 12.5pt; }
+  .strip { display: flex; background: #f7f8fa; border-radius: 2px; margin: 0.5mm 0 0.7mm; padding: 0.4mm 2mm; font-variant-numeric: tabular-nums; }
+  .strip { font-size: 8.5pt; white-space: nowrap; } .strip span { flex: 1 1 auto; }
+  .say { display: flex; gap: 2mm; } .say .lbl { flex: 0 0 15mm; }
+  .grade { display: inline-block; font-weight: 600; border-radius: 2px; padding: 0 1.2mm; margin-right: 0.8mm; }
   .gA { background: #d9f7be; } .gB { background: #f4ffb8; } .gC { background: #f0f0f0; }
-  .gD { background: #fff1b8; } .gE { background: #ffccc7; } .gNone { background: #f7f7f7; color: #bbb; }
+  .gD { background: #fff1b8; } .gE { background: #ffccc7; } .gNone { background: #f7f7f7; color: #999; }
   .rv-hard { color: #c41d1d; font-weight: 600; } .rv-soft { color: #ad6800; } .rv-ok { color: #237804; } .rv-wait { color: #646a73; }
-  .ai { color: #646a73; }
-  .k.s买入 { color: #237804; font-weight: 600; } .k.s持有 { color: #2f54eb; font-weight: 600; } .k.s卖出 { color: #c41d1d; font-weight: 600; }
-  .tag.test { font-size: 8pt; padding: 0 1.5mm; border-radius: 2px; background: #fff2e8; color: #d4380d; border: 1px solid #ffbb96; }
-  .compare { font-size: 8.3pt; margin: 1mm 0 0.8mm; break-inside: avoid; }
-  .compare td { padding: 0.35mm 1.5mm; line-height: 1.35; }
-  .compare th, .compare .num { width: 17%; }
-  .compare th:first-child { width: 49%; }
-  .compare th.num { text-align: right; }
-  .compare tr.say td { font-weight: 600; background: #f7f8fa; }
+  .tag { font-size: 8pt; padding: 0 1.5mm; border-radius: 2px; background: #fff2e8; color: #d4380d; border: 1px solid #ffbb96; }
+  /* tables */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 600; color: #646a73; font-size: 8.8pt; border-bottom: 1px solid #c9cdd4; padding: 0.8mm 1.5mm; }
+  td { padding: 0.9mm 1.5mm; vertical-align: top; border-bottom: 1px solid #eef0f3; }
+  tr, .whole { break-inside: avoid; }
+  .word { white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .past { font-size: 8.6pt; margin: 0.5mm 0 1mm; break-inside: avoid; }
+  .past td { padding: 0.35mm 1.5mm; line-height: 1.4; } .past .num { width: 17%; }
+  .past tr:first-child td { font-weight: 600; background: #f7f8fa; }
   /* back pages */
-  .back { font-size: 8pt; line-height: 1.37; color: #3c4149; }
-  .back h4 { margin: 2.4mm 0 0.8mm; font-size: 9.5pt; color: #1f2329; }
-  .back p { margin-bottom: 0.8mm; }
-  footer { margin-top: 1.5mm; padding-top: 1.2mm; border-top: 1px solid #c9cdd4; color: #646a73; font-size: 8.3pt; }
+  .back { font-size: 9pt; line-height: 1.42; color: #3c4149; }
+  .back h4 { margin: 2.1mm 0 0.6mm; font-size: 10.5pt; color: #1f2329; break-after: avoid; }
+  footer { margin-top: 2mm; padding-top: 1.2mm; border-top: 1px solid #c9cdd4; color: #646a73; font-size: 8.8pt; }
 </style>
 </head>
 <body>
-{% macro grades(p) %}{% for k, g in p.grades.items() %}<span class="grade g{{ g }}">{{ k[0] }} {{ g or "–" }}</span>{% endfor %}{% endmacro %}
-{% macro rv(p) %}{% if p.review_shown %}<span class="rv-{{ p.review_kind or 'wait' }}">{{ '审核：' if p.review_kind == 'ok' }}{{ p.review_shown }}</span>{% endif %}{% endmacro %}
-{% macro who(p, m) %}<b>{{ p.name }}</b> <span class="muted">{{ p.ticker }}{% if p.name_en %} · {{ p.name_en }}{% endif %}{% if p.sector %} · {{ p.sector }}{% endif %}</span>{% endmacro %}
+{% macro row(word, cls="muted") %}<div class="row"><span class="k {{ cls }}">{{ word }}</span><span>{{ caller() }}</span></div>{% endmacro %}
+{% macro names(items) %}{% for p in items %}{{ p.short }}{% if not loop.last %}、{% endif %}{% else %}无{% endfor %}{% endmacro %}
+{% macro card(p, m, cls, points, risk) %}
+  <div class="card">
+    <div class="top"><span class="rank">{{ p.rank }}</span>
+      <span class="who"><b>{{ p.name }}</b>{% if m.changes and cls == "buy" and p in m.changes.new %}<span class="new">新</span>{% endif %}
+        <span class="muted small">{{ [p.ticker, p.name_en, p.sector] | select | join(" · ") }}</span></span>
+      <span class="small"><span class="muted">同行比</span> {% for k, g in p.grades.items() %}<span class="grade g{{ g }}">{{ k }} {{ g or "–" }}</span>{% endfor %}</span>
+      {% if p.expected is number %}<span class="back-pct {{ cls }}"><span class="small">潜在回报</span> <b>{{ p.expected | back }}</b></span>{% endif %}</div>
+    {% if p.business or p.foreign %}<div class="small muted">{{ p.business }}{% if p.foreign %} {{ p.foreign }}。{% endif %}</div>{% endif %}
+    <div class="strip"><span>现价 <b>{{ p.price | num }}</b></span>{% if p.value is number and p.up is number %}<span>内在价值 <b>{{ p.value | num }}</b> {{ p.above | back }}</span><span>12 个月目标价 <b>{{ p.target | num }}</b> {{ p.up | back }}</span>{% if p.dividend and p.dividend >= 0.001 %}<span>股息 {{ "%.1f%%" | format(p.dividend * 100) }}</span>{% endif %}{% endif %}<span>最少买 {{ p.lot_text }}</span>{% if p.sure %}<span>置信度 <b>{{ p.sure }}</b></span>{% endif %}{% if p.recheck %}<span>复查 {{ p.recheck }}</span>{% endif %}</div>
+    {% if p.why %}<div class="say"><span class="lbl">理由</span><span>{{ p.why }}</span></div>{% endif %}
+    {% if p.points %}<div class="say"><span class="lbl">{{ points }}</span><span>{{ p.points }}</span></div>{% endif %}
+    {% if p.review_kind == "hard" %}<div class="say"><span class="lbl">首要风险</span><span class="rv-hard">{{ p.review_shown }}</span></div>{% endif %}
+    {% if p.review_kind == "event" %}<div class="say"><span class="lbl">近期事件</span><span class="rv-soft">{{ p.review_shown }}</span></div>{% endif %}
+    {% if p.risk %}<div class="say"><span class="lbl">{{ risk }}</span><span>{{ p.risk }}</span></div>{% endif %}
+    {% if p.note or p.review_kind in ("ok", "soft", "wait") %}<div class="say"><span class="lbl">AI 审核</span><span>{% if p.review_kind not in ("hard", "event") %}<span class="rv-{{ p.review_kind }}">{{ p.review_shown }}</span>{% if p.note %}。{% endif %}{% endif %}{{ p.note or "" }}</span></div>{% endif %}
+    {% if p.research %}<div class="small muted">{{ p.research }}</div>{% endif %}
+  </div>
+{% endmacro %}
 {% if r.test %}<div class="watermark">测试数据</div>{% endif %}
 
-<section class="overview">
-  <h1>{{ r.title }} {{ r.date }}{% if r.test %} <span class="tag test">测试数据</span>{% endif %}</h1>
-  <div class="sub">{% for m in r.markets %}{{ m.short }}数据 {{ m.data_date }}{% if not loop.last %} · {% endif %}{% endfor %} · 每个市场：买入 10 / 持有 10 / 卖出 10</div>
+<section>
+  <h1>{{ r.title }} {{ r.date }}{% if r.test %} <span class="tag">测试数据</span>{% endif %}</h1>
+  <div class="muted">每个市场：买入、持有、卖出各 10 只。买入后面的百分数是 12 个月的潜在回报（含股息）。</div>
   {% if r.test %}<div class="test-banner">测试数据：本报告所有公司、价格和评分均为虚构，仅用于测试微信发送与手机打开效果。</div>{% endif %}
-
-  <h3>今天要做什么</h3>
-  {% set stale = r.markets | map(attribute="stale") | unique | list %}{% set one_stale = stale | length == 1 and stale[0] %}
-  {% if one_stale %}<p class="warn small">{{ stale[0] }}（三个市场都是）</p>{% endif %}
-  <div class="todo">
   {% for m in r.markets %}
-    <div class="mk">
-      <h4>{{ m.name }}<span class="sub">数据 {{ m.data_date }}</span></h4>
-      {% if m.stale and not one_stale %}<p class="warn">{{ m.stale }}</p>{% endif %}
-      {% if m.removed %}<p><span class="k">剔除</span>{% for p in m.removed %}{{ p.short }}：<span class="rv-hard">{{ p.reason.split("（")[0].split("：")[0] }}</span>{% if p.replaced_by %}，由 {{ p.replaced_by }} 替补{% else %}，{{ p.status }}{% endif %}{% if not loop.last %}；{% endif %}{% endfor %}</p>{% endif %}
-      <p><span class="k s买入">买入</span><b>{{ m.buys | length }} 只，持有到 {{ m.recheck }}：</b>{% for p in m.buys %}{{ p.short }}{% if not loop.last %}、{% endif %}{% endfor %}</p>
-      {% if m.changes %}<p class="small"><span class="k">变化</span>与 {{ m.changes.since }} 发给你的买入名单相比{% if not m.changes.new and not m.changes.gone %}没有变化{% else %}：新进 {{ m.changes.new | length }} 只，移出 {{ m.changes.gone | length }} 只{% if m.changes.gone and m.changes.gone | length <= 8 %}（{{ m.changes.gone | join("、") }}）{% endif %}{% endif %}</p>{% endif %}
-      <p><span class="k s持有">持有</span>{% for p in m.holds %}{{ p.short }}{% if not loop.last %}、{% endif %}{% else %}无{% endfor %}</p>
-      <p><span class="k s卖出">卖出</span>{% for p in m.sells %}{{ p.short }}{% if not loop.last %}、{% endif %}{% else %}无{% endfor %}</p>
-      <p class="small"><span class="k">预期</span>{{ m.expect.short }}{{ m.expect.rated }}</p>
-    </div>
-  {% endfor %}
+  <div class="mk">
+    <h4>{{ m.short }} <span class="muted small" style="font-weight:400">数据 {{ m.data_date }}{% if m.recheck %} · 评级到 {{ m.recheck }} 复查{% endif %}</span></h4>
+    {% if m.stale %}<p class="warn">{{ m.stale }}</p>{% endif %}
+    {% call row("买入", "buy") %}{% for p in m.buys %}<b>{{ p.short }}</b>{% if p.expected is number %} {{ p.expected | back }}{% endif %}{% if not loop.last %}、{% endif %}{% endfor %}{% endcall %}
+    {% call row("持有", "hold") %}{{ names(m.holds) }}{% endcall %}
+    {% call row("卖出", "sell") %}{{ names(m.sells) }}{% endcall %}
+    {% if m.removed %}{% call row("剔除") %}{% for p in m.removed %}{{ p.short }}（{{ p.reason.split("（")[0].split("：")[0] }}）{% if p.replaced_by %}，由 {{ p.replaced_by }} 补上{% endif %}{% if not loop.last %}；{% endif %}{% endfor %}{% endcall %}{% endif %}
+    {% if m.changes %}{% call row("变化") %}和 {{ m.changes.since }} 发给你的买入名单比，{% if m.changes.new or m.changes.gone %}新进 {{ m.changes.new | length }} 只，移出 {{ m.changes.gone | length }} 只{% if m.changes.gone and m.changes.gone | length <= 8 %}（{{ m.changes.gone | join("、") }}）{% endif %}{% else %}没有变化{% endif %}{% endcall %}{% endif %}
+    {% if m.alerts or m.watch %}{% call row("留意") %}{% if m.alerts %}<span class="warn">{{ m.alerts | join("；") }}</span>{% if m.watch %}；{% endif %}{% endif %}{{ m.watch | join("；") }}{% endcall %}{% endif %}
+    {% call row("过去") %}{{ m.expect.short }}{% endcall %}
   </div>
+  {% endfor %}
   <div class="guide">{% for g in r.guide %}<p>{{ g | safe }}</p>{% endfor %}</div>
 </section>
 
 {% for m in r.markets %}
 <section class="market">
-  <h2>{{ m.name }}{% if r.test %} <span class="tag test">测试数据</span>{% endif %}</h2>
-  <div class="sub">数据日期 {{ m.data_date }}{% if m.rated %} · 评级日 {{ m.rated }}（卡片上的评级、评分和理由按评级日，价格是最新的），下月第一份报告重新评级{% endif %} · 价格单位 {{ m.unit }}</div>
+  <h2>{{ m.short }}{% if r.test %} <span class="tag">测试数据</span>{% endif %}</h2>
+  <div class="muted small head">数据日期 {{ m.data_date }} · 价格单位：{{ m.unit }}{% if m.rated %} · 名单 {{ m.rated }} 选出，下月第一份报告重选{% endif %}</div>
   {% if m.stale %}<p class="warn">{{ m.stale }}</p>{% endif %}
-  <div class="expect"><b>预期（历史模拟）：</b>{{ m.expect.line }}</div>
-  {% if m.expect.table %}
-  <table class="compare"><thead><tr><th></th><th class="num">买入 10</th><th class="num">持有 10</th><th class="num">卖出 10</th></tr></thead>
-    <tbody>{% for label, cells in m.expect.table %}<tr{% if loop.first %} class="say"{% endif %}><td>{{ label }}</td>{% for c in cells %}<td class="num">{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
-  <p class="small muted">{{ m.expect.note }}</p>
-  {% endif %}
-  {% if m.live %}<p class="small">{{ m.live }}</p>{% endif %}
-
-  <h3>买入<span class="count">{{ m.buys | length }} 只，预计跑赢大盘：{{ m.field }}里排名最靠前、投资逻辑成立的，按排名先后，持有 12 个月</span></h3>
-  {% if m.changes %}<p class="small muted changes">与 {{ m.changes.since }} 的名单相比：{% if m.changes.new %}新进 {{ m.changes.new | length }} 只（标「新」）{% else %}没有新进{% endif %}{% if m.changes.gone %}；移出 {{ m.changes.gone | join("、") }}{% endif %}。</p>{% endif %}
-  {% if m.cluster %}<p class="small">{{ m.cluster }}</p>{% endif %}
-  {% for p in m.buys %}
-  <div class="card buy">
-    <div class="top"><span class="rank">{{ p.rank }}</span><span class="who">{{ who(p, m) }}{% if m.changes and p in m.changes.new %}<span class="new">新</span>{% endif %}</span>
-      <span class="right"><b>{{ p.price | num }}</b> <span class="muted small">{{ p.lot_text }} · 复查 {{ p.recheck }}</span></span></div>
-    {% if p.business %}<div class="line biz small">{{ p.business }}</div>{% endif %}
-    <div class="line">{{ grades(p) }} <span class="lbl">为什么买：</span><span class="why">{{ p.case_line or p.why }}</span></div>
-    {% if p.value_line %}<div class="line small">{{ p.value_line }}；{{ p.bear_line }}</div>
-    <div class="line small">{{ p.cash_line }}</div>
-    {% if p.assumes_line %}<div class="line small">{{ p.assumes_line }}</div>{% endif %}
-    <div class="line small">{{ p.wrong_line }}</div>{% endif %}
-    <div class="line"><span class="lbl">{{ p.risk_label }}：</span><span class="risk">{{ p.risk_text }}</span>{% if p.review_kind == 'ok' %}　{{ rv(p) }}{% endif %}</div>
-    {% if p.review_shown and p.review_kind != 'ok' %}<div class="line small">{{ rv(p) }}</div>{% endif %}
-    {% if p.note %}<div class="line small ai">AI 点评：{{ p.note }}</div>{% endif %}
-    {% if p.research %}<div class="line small">{{ p.research }}</div>{% endif %}
-  </div>
-  {% endfor %}
   {% if m.review %}<p class="warn small">{{ m.review }}</p>{% endif %}
-
+  {% for kind, word, items, points, risk, line in [("buy", "买入", m.buys, "强项", "主要风险", " 15% 以上"), ("hold", "持有", m.holds, "强项", "主要风险", " 0 到 15%"), ("sell", "卖出", m.sells, "弱项", "可能看错", "低于 0")] %}
+  <h3><span class="{{ kind }}">{{ word }}</span><span class="count">{{ items | length }} 只，潜在回报{{ line }}{% if items and items[0].of %}；从{{ " " if m.field[0].isascii() }}{{ m.field }}里评为{{ word }}的 {{ items[0].of }} 只中选出{% endif %}</span></h3>
+  {% if kind == "buy" and m.cluster %}<p class="small head">{{ m.cluster }}。</p>{% endif %}
+  {% for p in items %}{{ card(p, m, kind, points, risk) }}{% else %}<p class="muted">今天没有。</p>{% endfor %}
+  {% endfor %}
   {% if m.removed %}
-  <h3>审核剔除<span class="count">{{ m.removed | length }} 只，买入由候补的下一名替补，持有由同行业的下一名，没有则由下一名</span></h3>
-  <table><tbody>{% for p in m.removed %}<tr><td style="width:30%"><b>{{ p.name }}</b> <span class="muted">{{ p.ticker }} · 原{{ "持有" if p["from"] == "hold" else "买入" }}第 {{ p.rank }} 名</span></td>
-    <td class="rv-hard">{{ p.reason }}</td><td style="width:24%">{% if p.replaced_by %}由 {{ p.replaced_by }} 替补{% else %}{{ p.status }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+  <h3>审核剔除<span class="count">{{ m.removed | length }} 只，由同一评级的下一名补上</span></h3>
+  <table><tbody>{% for p in m.removed %}<tr><td style="width:30%"><b>{{ p.name }}</b> <span class="muted small">{{ p.ticker }} · 原{{ "持有" if p["from"] == "hold" else "买入" }}第 {{ p.rank }}</span></td>
+    <td class="rv-hard">{{ p.reason }}</td><td style="width:24%">{% if p.replaced_by %}由 {{ p.replaced_by }} 补上{% else %}{{ p.status }}{% endif %}</td></tr>{% endfor %}</tbody></table>
   {% endif %}
   {% if m.vetoes %}<p class="small muted">不列入（你的否决）：{% for v in m.vetoes %}{{ v.ticker }} {{ v.name }} {{ v.reason }}{% if not loop.last %}；{% endif %}{% endfor %}</p>{% endif %}
-
-  <h3>持有<span class="count">{{ m.holds | length }} 只，预计和大盘差不多：{{ m.big }}里评为持有、估值最有把握的，复查 {{ m.recheck }}</span></h3>
-  <p class="small muted">{{ m.expect.hold }}</p>
-  {% for p in m.holds %}
-  <div class="card hold">
-    <div class="top"><span class="rank">{{ p.rank }}</span><span class="who">{{ who(p, m) }}</span>
-      <span class="right"><b>{{ p.price | num }}</b> <span class="muted small">{{ p.lot_text }} · 复查 {{ p.recheck }}</span></span></div>
-    {% if p.business %}<div class="line biz small">{{ p.business }}</div>{% endif %}
-    <div class="line">{{ grades(p) }} <span class="lbl">为什么持有：</span><span class="steady">{{ p.reason }}</span></div>
-    <div class="line"><span class="lbl">{{ p.risk_label }}：</span><span class="risk">{{ p.risk_text }}</span>{% if p.review_kind == 'ok' %}　{{ rv(p) }}{% endif %}</div>
-    {% if p.review_shown and p.review_kind != 'ok' %}<div class="line small">{{ rv(p) }}</div>{% endif %}
-    {% if p.note %}<div class="line small ai">AI 点评：{{ p.note }}</div>{% endif %}
-    {% if p.research %}<div class="line small">{{ p.research }}</div>{% endif %}
-  </div>
-  {% else %}<p class="muted">今天没有符合条件的股票。</p>
-  {% endfor %}
-
-  <h3>卖出<span class="count">{{ m.sells | length }} 只，预计跑输大盘：{{ m.big }}里排名最后的，复查 {{ m.recheck }}</span></h3>
-  <p class="small muted">{{ m.expect.sell }}</p>
-  {% for p in m.sells %}
-  <div class="card sell">
-    <div class="top"><span class="rank">{{ p.rank }}</span><span class="who">{{ who(p, m) }}</span>
-      <span class="right"><b>{{ p.price | num }}</b> <span class="muted small">{{ p.lot_text }}{% if p.recheck %} · 复查 {{ p.recheck }}{% endif %}</span></span></div>
-    {% if p.business %}<div class="line biz small">{{ p.business }}</div>{% endif %}
-    <div class="line">{{ grades(p) }} <span class="lbl">为什么卖出：</span><span class="risk">{{ p.sell_why }}</span>{% if p.review_kind in ('ok', 'wait') %}　<span class="rv-wait small" style="white-space:nowrap">{{ '审核：' if p.review_kind == 'ok' }}{{ p.review_shown }}</span>{% endif %}</div>
-    {% if p.review_shown and p.review_kind not in ('ok', 'wait') %}<div class="line small">{{ rv(p) }}</div>{% endif %}
-    {% if p.note %}<div class="line small ai">AI 点评：{{ p.note }}</div>{% endif %}
-    {% if p.research %}<div class="line small">{{ p.research }}</div>{% endif %}
-  </div>
-  {% endfor %}
+  {% if m.large %}<div class="whole">
+  <h3>最大的十家公司<span class="count">按市值；它们的估值、评级，以及在不在名单里、为什么</span></h3>
+  <table class="small"><thead><tr><th>公司</th><th class="num">现价</th><th class="num">内在价值</th><th class="num">目标价</th><th class="num">潜在回报</th><th class="word">评级</th><th>在不在名单里</th></tr></thead>
+    <tbody>{% for p in m.large %}<tr><td><b>{{ p.short.removeprefix(p.ticker) }}</b> <span class="muted">{{ p.ticker }}</span></td><td class="num">{{ p.price | num }}</td><td class="num">{{ p.value | num }}</td><td class="num">{{ p.target | num }}</td>
+      <td class="num">{{ p.expected | back }}</td><td class="word {{ {"买入": "buy", "持有": "hold", "卖出": "sell"}[p.rating] }}">{{ p.rating or "–" }}</td><td>{{ p.where }}</td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
 </section>
 {% endfor %}
 
 <section class="back">
-  <h2>附：方法、依据和审核规则</h2>
-  {% for title, text in r.method %}<h4>{{ title }}</h4><p>{{ text }}</p>{% endfor %}
-  <h4>预期的依据</h4>
-  {% for m in r.markets %}<p><b>{{ m.name }}：</b>{% for line in m.expect.detail %}{{ line }} {% endfor %}</p>{% endfor %}
-  <p>{{ r.common }}</p>
+  <h2>附：过去的效果、方法和名词</h2>
+  {% for m in r.markets %}<h4>{{ m.short }}：同样的规则过去的效果</h4>
+  <table class="past"><thead><tr><th></th><th class="num">买入 10</th><th class="num">持有 10</th><th class="num">卖出 10</th></tr></thead>
+    <tbody>{% for label, cells in m.expect.table %}<tr><td>{{ label }}</td>{% for c in cells %}<td class="num">{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+  <p>{{ m.expect.note }}{% if m.live %}{{ m.live }}{% endif %}</p>{% endfor %}
+  <p>{{ r.how }}{{ r.common }}</p>
+  {% for title, text in r.method %}<h4>{{ title }}</h4><p>{{ text | safe }}</p>{% endfor %}
   <footer>
-    {% for m in r.markets %}{{ m.name }} 数据日期 {{ m.data_date }}{% if m.stale %}（<span class="warn">{{ m.stale }}</span>）{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}<br>
     {% if r.storage_warning %}<span class="warn">{{ r.storage_warning }}</span><br>{% endif %}
     本报告由程序根据公开数据自动生成，不构成投资建议。{% if r.test %}<b>（测试数据）</b>{% endif %}
   </footer>

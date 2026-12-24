@@ -1,9 +1,9 @@
-"""Research stage 9: the accounting checks and the fact sheet's arithmetic, on small hand-computed samples."""
+"""The accounting checks and the fact sheet's arithmetic, on small hand-computed samples."""
 
 import pandas as pd
 import pytest
 
-from stockreport.research import checks, sheet
+from stockreport.research import accounts, checks, sheet
 
 YEARS = pd.DataFrame([  # t-2, t-1, t
     {"period": "2023-12-31", "revenue": 900, "assets": 900, "ni": 60},
@@ -33,8 +33,7 @@ def test_piotroski_f_score():
 
 
 def test_altman_z_and_z2():
-    z = checks.altman(YEARS, market_cap=2000)
-    assert z["z"] == pytest.approx(3.716786, abs=1e-5) and z["z_zone"] == "safe"
+    z = checks.altman(YEARS)
     assert z["z2"] == pytest.approx(3.717, abs=1e-6) and z["z2_zone"] == "safe"
 
 
@@ -49,25 +48,16 @@ def test_quality_screen_exemption_b():
 
 
 def test_income_counts_raises_and_cuts():
-    out = checks.income(YEARS, {"2021": 1.0, "2022": 1.0, "2023": 1.2, "2024": 1.1, "2025": 1.3}, price=26, yields={})
-    assert (out["raises"], out["holds"], out["cuts"]) == (2, 1, 1) and out["yield"] == pytest.approx(0.05)
-    out = checks.income(YEARS, {"2021": 0.0401, "2022": 0.03995, "2023": 0.0398, "2024": 0.05, "2025": 0.0499}, price=26, yields={})
+    out = checks.income(YEARS, {"2021": 1.0, "2022": 1.0, "2023": 1.2, "2024": 1.1, "2025": 1.3}, yields={})
+    assert (out["raises"], out["holds"], out["cuts"]) == (2, 1, 1)
+    out = checks.income(YEARS, {"2021": 0.0401, "2022": 0.03995, "2023": 0.0398, "2024": 0.05, "2025": 0.0499}, yields={})
     assert (out["raises"], out["holds"], out["cuts"]) == (1, 3, 0)  # 招金矿业: 0.04 a year, translated at each year's rate
 
 
 def test_ttm_from_year_to_date():
     st = pd.DataFrame([{"period": "2025-09-30", "months": 9, "ni": 70}, {"period": "2025-12-31", "months": 12, "ni": 100},
                        {"period": "2026-09-30", "months": 9, "ni": 80}])
-    assert sheet.ttm(st, "ni") == 110  # 80 + 100 - 70
-
-
-def test_quarters_from_year_to_date():
-    st = pd.DataFrame([{"period": p, "months": m, "revenue": r, "ni": r / 10} for p, m, r in (
-        ("2025-03-31", 3, 10), ("2025-06-30", 6, 25), ("2025-09-30", 9, 45), ("2025-12-31", 12, 70),
-        ("2026-03-31", 3, 12), ("2026-06-30", 6, 30))])
-    q = sheet.quarters(st)
-    assert list(q["revenue_q"]) == [10, 15, 20, 25, 12, 18]
-    assert list(q["revenue_yoy"].tail(2)) == pytest.approx([0.2, 0.2])
+    assert accounts.ttm(st, "ni") == 110  # 80 + 100 - 70
 
 
 def test_crosscheck_leaves_out_a_large_gap():
@@ -103,6 +93,19 @@ def test_split_basis_restores_unadjusted_years():
     a = pd.DataFrame({"shares": [5.13e9, 4.75e9, 17.77e9, 16.98e9]})
     splits = pd.DataFrame({"date": ["2020-08-31"], "ratio": [4.0]})
     assert list(sheet.split_basis(a, splits)) == pytest.approx([20.52e9, 19.0e9, 17.77e9, 16.98e9])
+    late = pd.DataFrame({"date": ["2026-05-08"], "ratio": [5.0]})  # Carvana's split after its last annual report
+    a = pd.DataFrame({"shares": [1.30e8, 1.376e8], "notice": ["2025-02-20", "2026-02-18"]})
+    assert list(sheet.split_basis(a, late)) == pytest.approx([6.5e8, 6.88e8]) and sheet.split_since(late, "2026-10-28") == 1.0
+
+
+def test_the_twelve_months_known_at_each_date():
+    """The P/E line: every quarter's trailing twelve months from the day it was filed, annual reports where there is nothing else."""
+    a = pd.DataFrame({"period": ["2024-12-31", "2025-12-31"], "notice": ["2025-02-10", "2026-02-10"], "ni": [100.0, 120.0], "revenue": [900.0, 1000.0],
+                      "equity": [500.0, 550.0], "shares": [10.0, 11.0]})
+    st = pd.DataFrame({"period": ["2025-09-30", "2026-03-31"], "notice": ["2025-10-30", "2026-04-30"], "ni": [110.0, 130.0], "revenue": [970.0, 1010.0], "equity": [540.0, 560.0]})
+    got = sheet.twelve(a, st, {"period": "2026-06-30", "notice": "2026-07-30", "ni": 140.0, "revenue": 1100.0, "equity": 570.0, "shares": 20.0}).set_index("period")
+    assert got["ni"].to_dict() == {"2024-12-31": 100.0, "2025-09-30": 110.0, "2025-12-31": 120.0, "2026-03-31": 130.0, "2026-06-30": 140.0}
+    assert got["shares"].tolist() == [10.0, 11.0, 11.0, 11.0, 20.0] and got.loc["2026-03-31", "notice"] == "2026-04-30"  # today's count only today
 
 
 def test_management_and_auditor_titles():
@@ -130,15 +133,3 @@ def test_cash_below_profit_needs_a_profit():
     assert checks.earnings_signals(a)["cash_below_profit_widening"] is True
     loss = a.assign(ni=[-10.0, -12.0], ocf=[8.0, 12.0])
     assert checks.earnings_signals(loss)["cash_below_profit_widening"] is None
-
-
-def test_return_on_capital_without_the_stakes_valued_apart():
-    # US filer: operating income 30 (the stakes' income left out), tax 25%; capital = equity 200 + debt 50 - cash 30 -
-    # stakes 120 = 100, so the return is 22.5% (with the stakes in, 10.2%); sales to capital 300 / 100 = 3
-    from stockreport.research import value
-    a = pd.DataFrame([{"period": f"{2021 + i}-12-31", "revenue": 300.0, "gp": 120.0, "op_income": 30.0, "ni": 20.0,
-                       "pretax": 32.0, "tax": 8.0, "interest": 2.0, "assets": 500.0, "equity": 200.0, "debt": 50.0,
-                       "cash": 30.0, "nonop": 120.0, "shares": 10.0, "ocf": 40.0, "capex": 10.0} for i in range(5)])
-    h = sheet.history(a, {}, "general", "us")
-    assert h[-1]["roic"] == pytest.approx(30 * 0.75 / 100)
-    assert value.sales_to_capital({"history": h, "valuation": {"balance": {}}}, {})[0] == pytest.approx(3.0)

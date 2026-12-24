@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from stockreport import universe
-from stockreport.fetch import eastmoney, hkex, hkgb, yahoo
+from stockreport.fetch import eastmoney, hkex, yahoo
 
 SAMPLES = Path(__file__).parent / "data"
 load = lambda name: json.loads((SAMPLES / name).read_text(encoding="utf-8"))
@@ -44,12 +44,6 @@ def test_board_lots_from_hkex_list_of_securities():
     assert lots.to_dict() == {"00001": 500, "00002": 500, "00003": 1000, "00005": 400, "00700": 100}
 
 
-def test_hkgb_benchmark_10_year_yield():
-    df = hkgb.parse_closings((SAMPLES / "hkgb_closings_sample.xls").read_bytes())  # real workbook 2026-10-16
-    assert df.iloc[-1].to_dict() == {"date": "2026-10-16", "market": "hk", "y10": 3.994}
-    assert len(df) == 11 and df["date"].is_monotonic_increasing
-
-
 def test_trading_days_ignore_a_stray_row_and_a_lagging_index():
     # Real HK prices (Yahoo, 2026-10-08..20): ^HSI has no 2026-10-20 row though its stocks traded (10-19 was a holiday).
     prices = pd.read_csv(SAMPLES / "hk_prices_2026-10-20_sample.csv", dtype={"code": str, "date": str})
@@ -75,7 +69,7 @@ def test_a_zero_90_day_estimate_is_missing():
 
 
 def test_hk_ebit_lines_one_row_per_report():
-    """Long income rows (RPT_HKF10_FN_INCOME_PC, one per item) -> one row per report with research/sheet.ebit's lines:
+    """Long income rows (RPT_HKF10_FN_INCOME_PC, one per item) -> one row per report with research/accounts.ebit's lines:
     Tencent's 2026 Q3 year to date (real amounts, CNY), associates' and joint ventures' shares summed (the JV row
     made up), a line the report doesn't have left empty; EBIT = pretax + finance costs - interest income - the shares."""
     row = lambda item, amount, period="2026-09-30 00:00:00": {

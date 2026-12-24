@@ -11,10 +11,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from stockreport import buys, crosscheck, cycle, deliver, history, lists, report, review, signals, track, verdicts
+from stockreport import crosscheck, cycle, deliver, history, lists, report, review, signals, track, valuation, verdicts
 from stockreport.cleanup import cleanup
 from stockreport.config import CONFIG, DATA, REPORTS, ROOT, setup_logging
-from stockreport.fetch import eastmoney, profiles
+from stockreport.fetch import eastmoney, profiles, write
 from stockreport.fetch import fetch as fetch_market
 from stockreport.listener import listen
 from stockreport.render import html_to_pdf, render_html, text_summary
@@ -23,7 +23,7 @@ from stockreport.score import score
 from stockreport.universe import build_cn, build_hk, build_us
 
 log = logging.getLogger("stockreport")
-SHOW = ["rank", "code", "name", "sector", "price", "g_value", "g_quality", "g_momentum", "score", "why"]
+SHOW = ["rank", "code", "name", "sector", "price", "value", "target", "expected", "g_value", "g_quality", "g_momentum", "sure", "flags"]
 
 
 def scored(market: str, today: date) -> tuple[pd.DataFrame, dict]:
@@ -50,37 +50,32 @@ def scored(market: str, today: date) -> tuple[pd.DataFrame, dict]:
     if market == "us":
         pref = history.us_preferred(universe, today)[["pref_share", "pref_div_share"]]
         universe = universe.join(pref).fillna({"pref_share": 0.0, "pref_div_share": 0.0})
-    universe["cyclical"] = cycle.flags(market, universe, years, today.isoformat())  # stage 50 (d): the normal year
+    universe["cyclical"] = cycle.flags(market, universe, years, today.isoformat())  # their normal year
     return score(universe, market, cn), info
 
 
-def build_market(market: str, today: date) -> None:
-    """Fetch (failed steps keep their cache), score and list one market -> its lists CSV and snapshot. A market whose
-    daily prices couldn't be updated (Yahoo's and Tencent's bars both failing) isn't built: its newest earlier lists stand, with their date (AGENTS.md rule 4).
-    Its day-old closes against the fresh quote would drop every stock that moved over 1% (2026-11-07 06:30, Yahoo HTTP
-    403s: 469 of the US 800), and the lists would come from the rest."""
+def score_market(market: str, today: date) -> tuple[pd.DataFrame, dict]:
+    """Fetch (failed steps keep their cache) and score one market -> its snapshot. A market whose daily prices failed
+    stops here: its day-old closes against the fresh quote would drop every stock that moved over 1%, and the lists
+    would come from the rest."""
     failed, backups = fetch_market(market, today)
     report.save_failed(today, market, failed, backups)
     if "prices" in failed:
         raise RuntimeError(f"{market.upper()} daily prices not updated; the report keeps the newest earlier lists")
     df, info = scored(market, today)
-    snap = DATA / "snapshots" / today.isoformat()
-    snap.mkdir(parents=True, exist_ok=True)
-    df.to_csv(snap / f"{market}.csv.gz", compression="gzip")  # first: its members' table reads it
-    try:  # its members' values, which research compares a stock with and the Buy list reads (research/market.py)
-        from stockreport.research import damodaran
-        from stockreport.research import market as members
-        try:
-            damodaran.update_premium(today)
-        except Exception as e:  # the last saved premium stands
-            log.warning("Damodaran's monthly premium: %s", e)
-        members.values(market, today)
-    except Exception:
-        log.exception("%s members couldn't be valued; research values them when asked", market.upper())
-    prev, current = lists.standing(market, today), lists.rated(market, today)
-    chosen = None if prev is not None else \
-        buys.choose(df, market, today, current["buy"], pd.Index(list(lists.vetoed(market, today, df))))  # a review
-    out_lists = lists.build(df, market, today, current, prev, chosen, None if prev is not None else buys.pool(market, today))
+    write(df.reset_index(), DATA / "snapshots" / today.isoformat() / f"{market}.csv.gz")
+    return df, info | {"failed": failed, "backups": backups}
+
+
+def rate_market(market: str, today: date, df: pd.DataFrame, info: dict) -> None:
+    """The market's values, ratings and lists, once every market's snapshot is written: a company listed in two of
+    them has one forecast, often the other market's (valuation.forecasts): rated before that market's day was in, a
+    list could differ from the same day's company report."""
+    snap, failed, backups = DATA / "snapshots" / today.isoformat(), info["failed"], info["backups"]
+    valued = valuation.values(market, today, anew=True)
+    df = df.join(valued[lists.VALUED])
+    write(df.reset_index(), snap / f"{market}.csv.gz")  # with the ratings: the live record's groups
+    out_lists = lists.build(valued.drop(columns="code").join(df[df.columns.difference(valued.columns)]), market, today)
     try:  # the results review's sources and passages (no DeepSeek: the review runs when you ask for a report)
         review.gather(market, out_lists, today)
     except Exception:
@@ -114,9 +109,9 @@ def build_market(market: str, today: date) -> None:
     have = {c[2:]: f"{df[c].notna().mean():.0%}" for c in df.columns if c.startswith("p_")}
     print(f"Scored {len(df)}; components present: {have}")
     print("\n".join(drift))
-    show = out_lists.assign(score=out_lists["score"].round(3), strength=out_lists["strength"].astype(float).round(3))
-    for name, words in (("buy", "case_line"), ("hold", "reason"), ("sell", "weak")):
-        part = show.loc[show["list"] == name, SHOW[:-1] + [words, "risk"]]
+    print(f"Ratings: {df['rating'].value_counts().to_dict()}")
+    for name in lists.KINDS:
+        part = out_lists.loc[out_lists["list"] == name, SHOW].round({"score": 3, "expected": 3, "value": 2, "target": 2})
         print(f"\n== {name} ({len(part)})\n" + part.to_string(index=False))
     print(f"\nWrote {(out / f'{market}_lists.csv').relative_to(ROOT)} and the snapshot {(snap / f'{market}.csv.gz').relative_to(ROOT)}")
 
@@ -124,13 +119,14 @@ def build_market(market: str, today: date) -> None:
 def run(markets: list[str]) -> int:
     """Build each market, then the report once; a market that fails keeps its newest earlier lists. No DeepSeek
     calls: the results review runs when you ask for a report (`review`, `send`, the keyword)."""
-    started, today, crashed = time.monotonic(), date.today(), []
-    for market in markets:
-        try:
-            build_market(market, today)
-        except Exception:
-            log.exception("%s build failed; the report shows its newest earlier lists", market.upper())
-            crashed.append(market)
+    started, today, crashed, built = time.monotonic(), date.today(), [], {}
+    for step in (lambda m: built.update({m: score_market(m, today)}), lambda m: rate_market(m, today, *built[m])):
+        for market in [m for m in markets if m not in crashed]:
+            try:
+                step(market)
+            except Exception:
+                log.exception("%s build failed; the report shows its newest earlier lists", market.upper())
+                crashed.append(market)
     try:  # the scorecard's new cohorts and month-end marks (never stops the report)
         track.update(today, track.loaders())
     except Exception:
@@ -262,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     research = sub.add_parser("research", help="single-stock research report (PDF and text summary)")
     research.add_argument("code", nargs="?", help="ticker, e.g. 600519, 00700 or AAPL")
     research.add_argument("--facts", action="store_true", help="write the fact sheet (data/research/<market>/<code>/facts.json)")
-    research.add_argument("--value", action="store_true", help="value and rate it (stage 10: data/research/<market>/<code>/valuation.json)")
+    research.add_argument("--value", action="store_true", help="value and rate it (data/research/<market>/<code>/valuation.json)")
     research.add_argument("--model", help="DeepSeek model for the words (default: config.toml's research_words.model)")
     research.add_argument("--queue", action="store_true", help="answer the WeChat research requests the listener queued")
     research.add_argument("--keep", action="store_true", help="refresh what the members' valuations read, then value them (`run` starts it)")

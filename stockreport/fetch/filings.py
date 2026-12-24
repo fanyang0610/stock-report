@@ -20,7 +20,7 @@ US_PERIODIC = ("10-K", "10-Q", "20-F", "40-F")
 US_ANNUAL = ("10-K", "20-F", "40-F")
 SKIP = re.compile(r"摘要|英文|取消|更正|補充|环境|環境|ESG|社會責任|社会责任|Environmental|Sustainab|Supplement", re.I)
 # HKEXnews' tier-two categories of the other periodic reports (the bracket of the search's LONG_TEXT). A filing can
-# carry two: in 208 HK names on 2026-11-13, 93 of 241 annual reports were filed as "Annual Report / Environmental,
+# carry two: in 208 HK names, 93 of 241 annual reports were filed as "Annual Report / Environmental,
 # Social and Governance Information/Report" (Meituan, Xiaomi, HSBC, CLP), and one separate ESG report under the annual
 # tag too (BYD's 2025 Sustainability Report), so an annual-tagged filing is the annual report when its title says so.
 HK_INTERIM = {"Interim/Half-Year Report", "Quarterly Report"}
@@ -117,7 +117,7 @@ def parse_us(payload: dict, cik: int) -> list[dict]:
 
 
 # An 8-K's Item 3.01 covers both a notice of delisting or of failing a listing rule and a company's own move to another
-# exchange (Skydance, Nasdaq to the NYSE, 2026-09-25): the item's text tells them apart (the item's fixed heading,
+# exchange (Skydance, Nasdaq to the NYSE): the item's text tells them apart (the item's fixed heading,
 # which names both, is skipped).
 ITEM_301 = re.compile(r"(?is)Item\s*3\.01\.?\s*(?:Notice of Delisting or Failure to Satisfy a Continued Listing Rule or\s*"
                       r"Standard;?\s*Transfer of Listing\.?)?(.*?)(?=Item\s*\d\.\d\d|$)")

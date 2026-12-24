@@ -4,6 +4,8 @@ review's per-stock queries parse them (fetch/filings.py), and SEC forms with the
 import json
 from pathlib import Path
 
+import pytest
+
 from stockreport import events
 from stockreport.fetch import filings
 
@@ -70,3 +72,18 @@ def test_hk_periodic_report_by_its_category_and_title():
     assert filings.hk_report(rows["01698"])["title"].startswith("ANNOUNCEMENT OF THE SECOND QUARTER 2026")
     assert filings.hk_report(rows["01698"], annual=True)["title"] == "2025 ANNUAL REPORT"
     assert filings.hk_report(rows["00700"], annual=True)["title"] == "ANNUAL REPORT 2025"
+
+
+def test_inside_information_is_never_routine():
+    """先声药业's chairman under investigation (2026-12-18), filed under 更換董事 as well."""
+    filed = {"title": "內幕消息以及根據上市規則第13.51(2)及13.51B(2)條作出的公告", "category": "公告及通告 - [內幕消息 / 更換董事或重要行政職能]"}
+    assert events.classify("hk", filed) == "other"
+    assert events.classify("hk", {"title": "董事委任", "category": "公告及通告 - [更換董事]"}) == "routine"
+
+
+@pytest.mark.parametrize("market, title, late", [
+    ("us", "NT 10-K: Late annual report notice", True), ("us", "10-K: Annual report", False),
+    ("cn", "关于延期披露2025年度报告及2026年第一季度报告的公告", True), ("cn", "关于无法按期披露年度报告的提示性公告", True), ("cn", "2026年三季度报告", False),
+    ("hk", "延遲刊發全年業績公告", True), ("hk", "延遲刊發截至二零二六年六月三十日止年度之全年業績", True), ("hk", "全年業績公告延遲刊發及暫停買賣", True), ("hk", "全年業績公佈", False)])
+def test_a_late_notice_is_read_from_the_title_only(market, title, late):
+    assert events.is_late(market, title) is late

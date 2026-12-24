@@ -1,5 +1,5 @@
-"""Universe and metrics: filter the market, keep the top N by market value and compute the trailing figures the
-score (signals.py) and the cards use (PLAN.md, the method). Figures are kept as reported, not winsorized: the score
+"""Universe and metrics: filter the market, keep the top N by market value and compute the trailing figures the score
+(signals.py) and the cards use (docs/PLAN.md, "The score"). Figures are kept as reported, not winsorized: the score
 uses percentiles, and the cards show them."""
 
 import logging
@@ -12,16 +12,17 @@ import pandas as pd
 
 from stockreport import crosscheck
 from stockreport.config import CONFIG, DATA
-from stockreport.fetch import eastmoney, frames, hkex, index, nasdaq, sec, swclass, tdx, yahoo
+from stockreport.fetch import abroad, eastmoney, frames, hkex, nasdaq, sec, swclass, tdx, yahoo
 from stockreport.research import damodaran
-from stockreport.research.sheet import ebit
+from stockreport.research.accounts import ebit
 from stockreport.signals import forward, fy_end, issuance
+from stockreport.valuation import company
 
 log = logging.getLogger(__name__)
 A_SHARE = re.compile(r"^(60[0-5]\d{3}|68[89]\d{3}|00[0-3]\d{3}|30[01]\d{3})$")
 NEEDED = ["np_ttm", "revenue_ttm", "bps"]  # a stock without these is dropped (rule 5); growth isn't scored
 CN_FINANCIAL = ["银行", "非银金融"]  # 申万 level 1: banks, brokers, insurers and 多元金融 (leasing, trusts)
-# The score's financials (PLAN.md, "How each ingredient is built"): banks, insurers, brokers and other lenders, whose
+# The score's financials (docs/PLAN.md, "The score"): banks, insurers, brokers and other lenders, whose
 # balance sheet is the product. US: SEC SIC 6000-6199 (credit institutions) and 6300-6399 (insurance carriers) too.
 US_SIC = [(6000, 6199), (6300, 6399)]
 # The financial sector, whose leverage isn't read (fin_sector): US SIC 6000-6499, finance and insurance.
@@ -45,20 +46,18 @@ def us_financial(industry: pd.Series, cik: pd.Series) -> pd.Series:
 
 
 def us_sector(df: pd.DataFrame) -> pd.Series:
-    """The US peer sector (stage 50): Damodaran's (damodaran.sectors: his classification, an ADR's home line, else its
-    SEC SIC code's majority), "Other" where none. Nasdaq's sectors filed Altria, BAT and Philip Morris under Health Care
-    and Ciena under Utilities; on the history Damodaran's explain more of the next month's returns between groups than
-    Nasdaq's in 72% of months, and of gross margins and debt in 99-100% (docs/BACKTEST.md section 50)."""
+    """The US peer sector: Damodaran's (damodaran.sectors: his classification, an ADR's home line, else its SEC SIC
+    code's majority), "Other" where none. Nasdaq's own sectors file Altria under Health Care and Ciena under
+    Utilities, and explain less of what moves together."""
     return damodaran.sectors("us", df, us_sic(df["cik"])).fillna("Other")
 
 
 def fin_sector(df: pd.DataFrame, market: str) -> pd.Series:
-    """The financial sector (PLAN.md, "Lists", Sell): the score's financials and the fee businesses beside them (asset
-    managers, insurance brokers, exchanges), whose consolidated liabilities are largely clients' money, policies or
-    their funds' debt, so leverage doesn't mean distress there (Fama and French 1992; Ohlson 1980 fitted his failure
-    score without them). The failure logit (signals.distress) and debt ÷ assets aren't read for them. CN 申万 银行 and
-    非银金融 (the score's financials already); HK Eastmoney's 金融 sector; US SEC SIC 6000-6499 (finance and insurance:
-    real estate and REITs, 6500 and up, borrow against their own assets)."""
+    """The financial sector: the score's financials and the fee businesses beside them (asset managers, insurance
+    brokers, exchanges), whose consolidated liabilities are largely clients' money, policies or their funds' debt, so
+    leverage doesn't mean distress there: debt ÷ assets isn't read for them. CN 申万 银行 and 非银金融 (the score's financials
+    already); HK Eastmoney's 金融 sector; US SEC SIC 6000-6499 (finance and insurance: real estate and REITs, 6500 and
+    up, borrow against their own assets)."""
     fin = df["financial"].astype(bool)
     if market == "hk":
         return fin | (df["sector"] == "金融")
@@ -97,33 +96,13 @@ def ttm(results: pd.DataFrame, need: list[str] | None = None) -> pd.DataFrame:
     return latest.set_index("code")
 
 
-def moved(prices: pd.DataFrame, day: str | None) -> pd.Series:
-    """Each stock's price change after `day` (chained close ÷ previous close, so bonus shares and splits don't count)."""
-    after = prices[prices["date"] > day] if day else prices.iloc[:0]
-    return (after["close"] / after["prev_close"]).groupby(after["code"]).prod()
-
-
-def cn_float(mcap: pd.Series, weights: pd.Series, since: pd.Series | None = None) -> pd.Series:
-    """CN free-float value: market value × the CSI 300's float factor (a member's index weight over its share of the
-    members' market value; the median factor outside the index), as total value counts state holdings that never
-    trade (PLAN.md, "Lists"). The weights are CSI's month-end file's, so each member's value is taken at that date
-    (today's ÷ its price change `since`): with today's, a member that fell after the month end got a factor larger in
-    proportion. Market value where the file is missing."""
-    w = weights.reindex(mcap.index).dropna()
-    if w.empty:
-        return mcap
-    then = mcap[w.index] / (since.reindex(w.index).fillna(1.0) if since is not None else 1.0)
-    factor = (w / w.sum()) / (then / then.sum())
-    return mcap * factor.reindex(mcap.index).fillna(factor.median())
-
-
 def statement_ebit(rows: pd.DataFrame, market: str, period: pd.Series) -> pd.Series:
     """Trailing-12-month EBIT from Eastmoney's income lines (eastmoney.CN_EBIT, eastmoney.HK_EBIT), each report's on
-    research/sheet.ebit's definitions (the research report's operating profit: without investment income, fair-value
-    changes and interest income, plus interest expense), summed like revenue (ttm). Kept where its latest report is
-    at most LAG_DAYS older than the one the rest of the stock's figures come from (`period`): Eastmoney updates its HK
-    statements and main indicators on different days (on 2026-11-28 中国石油's Q3 had indicators and no statement,
-    小米's the reverse), and a newer statement is kept; an older one, or none, leaves Yahoo's (yahoo_balance)."""
+    research/accounts.ebit's definitions (the research report's operating profit: without investment income,
+    fair-value changes and interest income, plus interest expense), summed like revenue (ttm). Kept where its latest
+    report is at most LAG_DAYS older than the one the rest of the stock's figures come from (`period`): Eastmoney
+    updates its HK statements and main indicators on different days, and a newer statement is kept; an older one, or
+    none, leaves Yahoo's (yahoo_balance)."""
     if rows.empty:
         return pd.Series(np.nan, index=period.index)
     if "start" in rows:  # a fiscal-year change gives two reports for one period end (00653's 2024-12-31): the new year's
@@ -135,34 +114,33 @@ def statement_ebit(rows: pd.DataFrame, market: str, period: pd.Series) -> pd.Ser
 
 
 def yahoo_balance(df: pd.DataFrame, market: str, quote: str) -> pd.DataFrame:
-    """Trailing EBIT and Yahoo's latest debt, cash (with short-term investments), minorities, preferred stock and
-    liabilities in the quote currency (fetch/yahoo.py), EV = market value + debt + minorities + preferred stock − cash
-    (the claims ahead of common holders, at carrying value: preferred stock, and in CN the perpetual bonds booked as
-    equity; the book value and earnings per share already leave them out, history.py), and the latest fiscal year's
-    scaled total accruals (sta, the buys' screen). EBIT is the operating profit of the company's own statements (op_ttm,
-    quote currency): what US filers report to the SEC as operating income where they tag it, CN and HK operating profit
-    from Eastmoney's statements (statement_ebit); else Yahoo's, which is pretax profit plus interest and so carries
-    investment gains, fair-value changes and one-off items below operating income (PLAN.md, EBIT/EV). A debt, minorities or preferred line Yahoo doesn't list is none; without a cash line the
-    balance sheet wasn't read: no EBIT or no cash leaves EBIT/EV out (rule 5)."""
+    """Trailing EBIT and Yahoo's latest debt, cash (with short-term investments), minorities and preferred stock in
+    the quote currency (fetch/yahoo.py), EV = market value + debt + minorities + preferred stock − cash (the claims
+    ahead of common holders, at carrying value: preferred stock, and in CN the perpetual bonds booked as equity; the
+    book value and earnings per share already leave them out, history.py). EBIT is the operating profit of the
+    company's own statements (op_ttm, quote currency): what US filers report to the SEC as operating income where they
+    tag it, CN and HK operating profit from Eastmoney's statements (statement_ebit); else Yahoo's, which is pretax
+    profit plus interest and so carries investment gains, fair-value changes and one-off items below operating income.
+    A debt, minorities or preferred line Yahoo doesn't list is none; without a cash line the balance sheet wasn't
+    read: no EBIT or no cash leaves EBIT/EV out (rule 5)."""
     path = yahoo.gaps_path(market)
     y = pd.read_csv(path, dtype={"code": str}).drop_duplicates("code", keep="last").set_index("code") \
         if path.exists() else pd.DataFrame(columns=["yahoo", "currency"])
     y = y[y["yahoo"] == "ok"].reindex(df.index).reindex(columns=["currency", "ebit_ttm", "debt", "cash", "minority",
-                                                                  "pref", "other_equity", "liabilities", "sta"])
+                                                                  "pref", "other_equity"])
     fx = yahoo.load_fx()
     rate = (fx.get(quote, np.nan) / y["currency"].map(fx)).where(y["currency"] != quote, 1.0)
     if market == "cn":  # China's 其他权益工具 (preferred shares and perpetual bonds) is Yahoo's OtherEquityInterest, equal to
         # Eastmoney's line (招商银行 199.989bn, 比亚迪 17.08bn) and holding the preferred shares: the larger line. In the
         # US and HK that line is other reserves (携程's equals its whole equity), so they take the preferred stock only
         y["pref"] = y[["pref", "other_equity"]].clip(lower=0).max(axis=1)
-    items = y[["debt", "cash", "minority", "pref", "liabilities"]].mul(rate, axis=0)
+    items = y[["debt", "cash", "minority", "pref"]].mul(rate, axis=0)
     ebit = y["ebit_ttm"] * rate
     if "op_ttm" in df:
         ebit = df["op_ttm"].where(df["op_ttm"].notna(), ebit)
     have = ebit.notna()
     ev = df["mcap"] + (items[["debt", "minority", "pref"]].fillna(0).sum(axis=1) - items["cash"]).where(have)
-    return df.assign(ebit=ebit, ev=ev, cash=items["cash"].where(have), liab_y=items["liabilities"],
-                     sta=y["sta"])
+    return df.assign(ebit=ebit, ev=ev, cash=items["cash"].where(have))
 
 
 def estimates(df: pd.DataFrame, table: pd.DataFrame, per_unit: pd.Series) -> pd.DataFrame:
@@ -185,16 +163,14 @@ def recent_trend(table: pd.DataFrame, today: date, info: dict) -> pd.DataFrame:
 
 
 def trading_days(prices: pd.DataFrame) -> np.ndarray:
-    """The market's trading days: days with prices for at least half as many stocks as its busiest day, so one
-    stock's stray newer row doesn't make a day, and an index that skipped a day (Yahoo's ^HSI, 2026-10-20) doesn't
-    remove one."""
+    """The market's trading days: days with prices for at least half as many stocks as its busiest day, so one stock's
+    stray newer row doesn't make a day, and an index that skipped a day (Yahoo's ^HSI at times) doesn't remove one."""
     n = prices.groupby("date")["code"].nunique()
     return np.sort(n.index[n >= n.max() / 2].to_numpy())
 
 
 def price_metrics(prices: pd.DataFrame, codes: list[str]) -> pd.DataFrame:
-    """12-1 month momentum, the 12- and 6-month returns (the distress probability; a card's key risk) and 1-year and
-    3-month volatility from returns chained as close / prev-close (ex-rights adjusted), on the market's trading days."""
+    """12-1 month momentum, the 6-month return and 1-year volatility from returns chained as close / prev-close (ex-rights adjusted), on the market's trading days."""
     dates = trading_days(prices)
     px = prices[prices["code"].isin(codes)]
     traded = px["volume"] > 0
@@ -210,31 +186,12 @@ def price_metrics(prices: pd.DataFrame, codes: list[str]) -> pd.DataFrame:
     out = pd.DataFrame(index=codes)
     if len(t0):
         out["mom_12_1"] = (level.loc[t1] / level.loc[t0[-1]] - 1).where(first <= t0[-1])
-    if len(t0):
-        out["ret_12m"] = (level.iloc[-1] / level.loc[t0[-1]] - 1).where(first <= t0[-1])
     if len(t6):
         out["ret_6m"] = (level.iloc[-1] / level.loc[t6[-1]] - 1).where(first <= t6[-1])
-    year, quarter = wide[wide.index > (last - timedelta(days=365)).isoformat()], wide.iloc[-63:]
+    year = wide[wide.index > (last - timedelta(days=365)).isoformat()]
     out["vol_1y"] = year.std() * np.sqrt(252)
     out.loc[year.count() < 120, "vol_1y"] = np.nan
-    out["vol_3m"] = (quarter.std() * np.sqrt(252)).where(quarter.count() >= 40)  # the distress model's SIGMA
     return out
-
-
-def abnormal_turnover(prices: pd.DataFrame, free: pd.DataFrame, codes: list[str]) -> pd.Series:
-    """Liu, Stambaugh and Yuan's (2019) abnormal turnover: the last month's average daily share turnover over the last
-    12 months' (the month inside the year), on the days traded; at least 10 and 120 such days, else missing. A day's
-    share turnover is its volume over its tradable shares (`free`: eastmoney.update_cn_free), so a lock-up's expiry
-    or a placement doesn't read as a surge."""
-    dates = trading_days(prices)
-    last = date.fromisoformat(dates[-1])
-    px = prices[prices["code"].isin(codes) & (prices["volume"] > 0) & prices["date"].isin(dates)
-                & (prices["date"] > (last - timedelta(days=365)).isoformat())]
-    px = px.merge(free, on=["date", "code"]).assign(turn=lambda x: x["volume"] / x["free_shares"])
-    month = px[px["date"] > (last - timedelta(days=30)).isoformat()].groupby("code")["turn"].agg(["mean", "count"])
-    year = px.groupby("code")["turn"].agg(["mean", "count"])
-    ratio = (month["mean"] / year["mean"]).where((month["count"] >= 10) & (year["count"] >= 120))
-    return ratio.reindex(codes)
 
 
 def cn_issuance(shares: pd.Series, ago: pd.DataFrame, today: date) -> pd.Series:
@@ -249,25 +206,42 @@ def cn_issuance(shares: pd.Series, ago: pd.DataFrame, today: date) -> pd.Series:
     return issuance(counts, splits, exact=True)
 
 
-def dividends(path: Path, today: date) -> pd.Series:
-    """Cash dividends per share (quote currency) with ex-dates in the last 365 days."""
+def bonus_since(period: pd.Series, today: date) -> pd.Series:
+    """How many shares one share of the report's date has become by today's bonus issues (送转): the report's per-share
+    figures are on the old count, so without it a 40% bonus after the third quarter leaves the book value per share
+    40% too high."""
+    path = DATA / "fundamentals" / "cn_dividends.csv.gz"
     if not path.exists():
-        return pd.Series(dtype=float)
-    div = pd.read_csv(path, dtype={"code": str, "ex_date": str})
-    return div[div["ex_date"] > (today - timedelta(days=365)).isoformat()].groupby("code")["dps"].sum()
+        return pd.Series(1.0, period.index)
+    b = pd.read_csv(path, dtype={"code": str, "ex_date": str}).reindex(columns=["code", "ex_date", "bonus"])
+    b = b[(b["bonus"] > 0) & (b["ex_date"] <= today.isoformat()) & (b["ex_date"] > b["code"].map(period).fillna("9999"))]
+    return (1 + b["bonus"]).groupby(b["code"]).prod().reindex(period.index).fillna(1.0)
+
+
+def dividends(df: pd.DataFrame, market: str, today: date) -> pd.DataFrame:
+    """The last year's cash dividends per share (dps_ttm, quote currency; company.a_year) and what of them can be counted on (dps_next,
+    company.lasting), which the yield in the score, the card and the target all read. A payment stands as the company's own
+    table has it (Yahoo's, read whole each week): the daily one keeps the amount paid on the shares before a split or a bonus
+    issue, and lacks a few (思格新能's was nine times too high, 云南白药's autumn payment was missing)."""
+    path = Path(str(yahoo.DIVIDENDS).format(market))
+    daily = [pd.read_csv(path, dtype={"code": str, "ex_date": str})] if path.exists() else []
+    own = [t.assign(code=c, ex_date=t["ex_date"].astype(str).str[:10]) for c in df.index if len(t := company.table(market, c, "dividends"))]
+    paid = pd.concat([*daily, *own, pd.DataFrame(columns=["code", "ex_date", "dps"])], ignore_index=True).drop_duplicates(["code", "ex_date"], keep="last")
+    paid = paid[paid["ex_date"] >= (today - timedelta(days=400)).isoformat()].assign(dps=pd.to_numeric(paid["dps"]))
+    year = pd.Series({c: company.a_year(t, pd.Timestamp(today))["dps"].sum() for c, t in paid.groupby("code")}, dtype=float).reindex(df.index).fillna(0)
+    lasts = [company.lasting(market, c, pd.Timestamp(today), d, e, p) if d else 0.0 for c, d, e, p in zip(df.index, year, df["eps_ntm"], df["price"])]
+    return df.assign(dps_ttm=year, dps_next=lasts, div_yield=lasts / df["price"])
 
 
 def screen(df: pd.DataFrame, prices: pd.DataFrame, today: date, market: str, info: dict) -> pd.DataFrame:
-    """Traded on the last day, listed at least a year, 20-day average turnover above the minimum."""
+    """Traded on the last day, 20-day average turnover above the minimum. New listings are in: some are among the
+    market's largest. What a short history can't give (a year's price trend, eight years' profits) is missing, and
+    counts as the middle."""
     cfg = CONFIG["universe"]
     last = str(trading_days(prices)[-1])
     today_px = prices[prices["date"] == last].set_index("code")
     df = df[df.index.isin(today_px.index[today_px["volume"] > 0])]
     info["stages"]["traded on last day"] = len(df)
-    first_seen = prices.groupby("code")["date"].min()
-    listed_before = (today - timedelta(days=cfg["min_listing_days"])).isoformat()
-    df = df[first_seen.reindex(df.index) <= listed_before]
-    info["stages"]["listed >= 1 year"] = len(df)
     recent = np.sort(prices["date"].unique())[-20:]
     turnover = prices[prices["date"].isin(recent)].groupby("code")["amount"].sum() / len(recent)
     df = df.assign(turnover_20d=turnover.reindex(df.index).fillna(0))
@@ -284,29 +258,27 @@ def top_by_value(df: pd.DataFrame, info: dict) -> pd.DataFrame:
 
 
 def ratios(df: pd.DataFrame) -> pd.DataFrame:
-    """Per-share numbers and multiples, from price, mcap, shares, np_ttm, revenue_ttm, bps, dps_ttm
-    and consensus EPS (all in the quote currency)."""
+    """Per-share numbers and multiples, from price, mcap, shares, np_ttm, revenue_ttm and bps (all in the quote currency)."""
     df["eps_ttm"] = df["np_ttm"] / df["shares"]
     df["sps_ttm"] = df["revenue_ttm"] / df["shares"]
     df["pe"] = (df["mcap"] / df["np_ttm"]).where(df["np_ttm"] > 0)
     df["pb"] = (df["price"] / df["bps"]).where(df["bps"] > 0)
     df["ps"] = (df["mcap"] / df["revenue_ttm"]).where(df["revenue_ttm"] > 0)
-    df["ey"] = df["np_ttm"] / df["mcap"]
-    df["by"] = df["bps"] / df["price"]
     df["roe"] = (df["np_ttm"] / (df["bps"] * df["shares"])).where(df["bps"] > 0)  # none on a negative book
-    df["div_yield"] = df["dps_ttm"] / df["price"]
-    payout = (df["dps_ttm"] / df["eps_ttm"]).where(df["eps_ttm"] > 0, 0).clip(0, 1)
-    df["retention"] = 1 - payout
-    df["fwd_pe"] = (df["price"] / df["eps_ntm"]).where(df["eps_ntm"] > 0) if "eps_ntm" in df else np.nan  # signals.forward
-    df["fwd_growth"] = (df["eps_e3"] / df["eps_e1"]).where((df["eps_e1"] > 0) & (df["eps_e3"] > 0)) ** 0.5 - 1
     return df
 
 
+def pe_apart(df: pd.DataFrame) -> pd.Series:
+    """The quote source's trailing P/E stands for another profit than ours: of the other sign or half as much again. A gap
+    under a hundredth of sales is no conflict, as in the US check (crosscheck): 中集集团 earned 0.1 or 0.2 billion on sales
+    of over 150, and its P/E reads 391 or 208."""
+    theirs = df["mcap"] / df["pe_ttm_em"].replace(0, np.nan)
+    other = ((df["pe_ttm_em"] > 0) != (df["np_ttm"] > 0)) | ((df["pe"] / df["pe_ttm_em"]).sub(1).abs() > 0.5)
+    return df["pe_ttm_em"].notna() & other & ((theirs - df["np_ttm"]).abs() > 0.01 * df["revenue_ttm"].abs())
+
+
 def finish(df: pd.DataFrame, info: dict, checks: dict) -> tuple[pd.DataFrame, dict]:
-    """Drop stocks failing a check (first failing reason is recorded) and clip cash conversion (the DeepSeek notes'
-    figure). It explodes when profit is tiny (兖煤澳大利亚 31.6) and mixes consolidated cash flow with attributable
-    profit, so it is clipped and left out below a minimum net margin."""
-    cfg = CONFIG["universe"]
+    """Drop stocks failing a check (first failing reason is recorded)."""
     bad = pd.Series(False, index=df.index)
     for reason, mask in checks.items():
         mask = mask.fillna(False) & ~bad
@@ -314,8 +286,6 @@ def finish(df: pd.DataFrame, info: dict, checks: dict) -> tuple[pd.DataFrame, di
         bad |= mask
     df = df[~bad].copy()
     info["stages"]["complete, consistent data"] = len(df)
-    margin = df["np_ttm"] / df["revenue_ttm"].where(df["revenue_ttm"] > 0)
-    df["cash_conv"] = df["cash_conv"].clip(*cfg["cash_conv_range"]).where(margin >= cfg["cash_conv_min_margin"])
     return df, info
 
 
@@ -337,34 +307,29 @@ def build_cn(today: date) -> tuple[pd.DataFrame, dict]:
     df["price"] = df["close"]
     df["tdx_close"] = prices[prices["date"] == last].set_index("code")["close"].reindex(df.index)
     df = df.join(price_metrics(prices, list(df.index)))
-    df["abturn"] = abnormal_turnover(prices, eastmoney.load_cn_free(), list(df.index))
     df["iss"] = cn_issuance(df["shares"], eastmoney.load_cn_shares_ago(), today)
     fund = ttm(load_results())
     df = df.join(fund.reindex(columns=["period", "notice_date", "revenue_ttm", "np_ttm", "bps", "eps", "ocfps",
                                        "gross_margin", "rev_yoy", "np_yoy", "revenue", "np"]))
+    df[["bps", "eps", "ocfps"]] = df[["bps", "eps", "ocfps"]].div(bonus_since(df["period"], today), axis=0)
     # cash backing on the latest report's year to date (operating cash flow per share × today's shares)
     df = df.rename(columns={"revenue": "revenue_ytd", "np": "np_ytd"}).assign(ocf_ytd=df["ocfps"] * df["shares"])
     balance = load_results("balance").dropna(subset=["debt_ratio"]).sort_values("period")
     df["debt_ratio"] = balance.groupby("code")["debt_ratio"].last().reindex(df.index) / 100
-    df["dps_ttm"] = dividends(DATA / "fundamentals" / "cn_dividends.csv.gz", today).reindex(df.index).fillna(0)
-    df = ratios(forward(join_consensus(df, DATA / "fundamentals" / "cn_consensus.csv.gz", CONSENSUS), today))
+    df = dividends(ratios(forward(join_consensus(df, DATA / "fundamentals" / "cn_consensus.csv.gz", CONSENSUS), today)), "cn", today)
     df["rev_growth"] = df["rev_yoy"] / 100
     df["np_growth"] = df["np_yoy"] / 100
     df["gross_margin"] = df["gross_margin"] / 100
-    df["cash_conv"] = (df["ocfps"] / df["eps"]).where(df["eps"] > 0)
     df["sector"] = swclass.level1().reindex(df.index).fillna("未分类")
     df["financial"] = df["sector"].isin(CN_FINANCIAL)
     df["fin_sector"] = fin_sector(df, "cn")
-    df["float_value"] = cn_float(df["mcap"], index.load(), moved(prices, index.as_of()))
     df["op_ttm"] = statement_ebit(load_results("ebit"), "cn", df["period"])
     df = yahoo_balance(df, "cn", "CNY")
 
     checks = {
         "missing fundamentals": df[NEEDED].isna().any(axis=1),
-        "missing price history": df[["mom_12_1", "vol_1y"]].isna().any(axis=1),
         "quote vs daily close differ >1%": (df["tdx_close"] / df["price"] - 1).abs() > 0.01,
-        "P/E disagrees with source": df["pe_ttm_em"].notna() & (((df["pe_ttm_em"] > 0) != (df["np_ttm"] > 0))
-                                                              | ((df["pe"] / df["pe_ttm_em"]).sub(1).abs() > 0.5)),
+        "P/E disagrees with source": pe_apart(df),
         "P/B disagrees with source": (df["pb"] / df["pb_mrq_em"]).sub(1).abs() > 0.5,
     }
     return finish(df, info, checks | crosscheck.checks(df, "cn", info))
@@ -372,16 +337,18 @@ def build_cn(today: date) -> tuple[pd.DataFrame, dict]:
 
 def us_fundamentals() -> pd.DataFrame:
     """SEC companyfacts rows, and Yahoo rows for the companies SEC has no recent quarterly numbers for
-    (mostly foreign filers), converted to US dollars."""
+    (mostly foreign filers), converted to US dollars; last, SEC rows without a year-earlier figure where Yahoo has nothing."""
     money = ["revenue_ttm", "np_ttm", "gp_ttm", "ocf_ttm", "op_ttm", "equity", "liabilities", "assets"]
     cols = ["period", "notice_date", "rev_yoy", "np_yoy", "source", "currency"] + money
     read = lambda p: pd.read_csv(p, dtype={"code": str, "period": str, "notice_date": str})
     facts = read(sec.TABLE)
-    facts = facts[sec.covered(facts)].assign(source="SEC", currency="USD")
+    facts = facts.assign(source="SEC", currency="USD")
+    full, bare = facts[sec.covered(facts)], facts[sec.ungrown(facts)]
     gaps = read(yahoo.GAPS) if yahoo.GAPS.exists() else pd.DataFrame(columns=["code", "yahoo"])
     gaps = gaps[gaps["yahoo"] == "ok"].assign(source="Yahoo").reindex(columns=["code"] + cols)
     gaps[money] = gaps[money].div(gaps["currency"].map(yahoo.load_fx()), axis=0)
-    both = pd.concat([facts, gaps[~gaps["code"].isin(facts["code"])]]).set_index("code").reindex(columns=cols)
+    both = pd.concat([full, gaps[~gaps["code"].isin(full["code"])]])
+    both = pd.concat([both, bare[~bare["code"].isin(both["code"])]]).set_index("code").reindex(columns=cols)
     # a quarter of SEC filers tag neither gross profit nor a cost of revenue (Mastercard, Oracle, GE): Yahoo's
     # standardized gross profit (the cross-checks' second source) fills it, in USD
     yahoo_gp = gaps.set_index("code")["gp_ttm"]
@@ -421,17 +388,15 @@ def build_us(today: date) -> tuple[pd.DataFrame, dict]:
     df["bps"] = df["equity"] / df["shares"]
     df["debt_ratio"] = df["liabilities"] / df["assets"]
     df["gross_margin"] = df["gp_ttm"] / df["revenue_ttm"]
-    df["cash_conv"] = (df["ocf_ttm"] / df["np_ttm"]).where(df["np_ttm"] > 0)
     df["rev_growth"], df["np_growth"] = df["rev_yoy"], df["np_yoy"]
-    df["dps_ttm"] = dividends(Path(str(yahoo.DIVIDENDS).format("us")), today).reindex(df.index).fillna(0)
-    df = ratios(forward(join_consensus(df, nasdaq.CONSENSUS, CONSENSUS), today))
+    df = dividends(ratios(forward(join_consensus(df, nasdaq.CONSENSUS, CONSENSUS), today)), "us", today)
     trend = pd.read_csv(yahoo.US_TREND, dtype={"code": str}).set_index("code") if yahoo.US_TREND.exists() else \
         pd.DataFrame(columns=["e1_year", "eps_e2", "eps_e2_90", "analysts", "currency"])
     df = estimates(df, recent_trend(trend.reindex(df.index), today, info), 1 / trend["currency"].map(yahoo.load_fx()).reindex(df.index))
-    df = yahoo_balance(df, "us", "USD").assign(float_value=df["mcap"])  # US float ≈ total value by sector (PLAN.md, "Lists")
+    df = yahoo_balance(df, "us", "USD")
 
-    # the screener's price against the closes up to its own day: a failed fetch keeps an older list (2026-11-12: the
-    # 11-10 list against 11-11's closes dropped 456 names that had simply moved), and its shares are still good
+    # the screener's price against the closes up to its own day: a failed fetch keeps an older list,
+    # whose names have simply moved and whose shares are still good
     fetched = nasdaq.load_list()["fetched"].astype(str).str[:10]
     days = np.sort(prices["date"].unique())
     near = days[days <= fetched.max()][-3:] if len(fetched) and (days <= fetched.max()).any() else days[-3:]
@@ -440,25 +405,28 @@ def build_us(today: date) -> tuple[pd.DataFrame, dict]:
     checks = {
         "no recent fundamentals (SEC or Yahoo)": df["source"].isna(),
         "missing fundamentals": df[NEEDED].isna().any(axis=1),
-        "missing price history": df[["mom_12_1", "vol_1y"]].isna().any(axis=1),
         "listing price vs Yahoo closes differ >1%": listed_px > 0.01,
     }
     df["financial"] = us_financial(df["industry"], df["cik"])
     df["sector"] = us_sector(df)
     df["fin_sector"] = fin_sector(df, "us")
+    df = df.join(abroad.load())
     return finish(df, info, checks | crosscheck.checks(df, "us", info))
 
 
 def hk_fundamentals(currency: pd.Series) -> pd.DataFrame:
-    """The latest Eastmoney report per company with TTM revenue and profit, in HKD. Eastmoney converts
-    every company's amounts to CNY at each period-end rate: they go back to the reporting currency at
-    that rate (Yahoo's close, ~0.5% from Eastmoney's) before the TTM sum, then to HKD at today's rate. Year-to-date
-    revenue, profit and operating cash flow stay in the reporting currency (their ratios are what's used)."""
+    """The latest Eastmoney report per company with TTM revenue and profit, in HKD. Eastmoney converts every company's
+    amounts to CNY at each period-end rate: they go back to the reporting currency at that rate (Yahoo's close, ~0.5%
+    from Eastmoney's) before the TTM sum, then to HKD at today's rate. Year-to-date revenue, profit and operating cash
+    flow stay in the reporting currency (their ratios are what's used). A first- or third-quarter announcement often
+    has no balance sheet: the book value is then the last reported one."""
     rows = pd.read_csv(eastmoney.HK_RESULTS, dtype={"code": str, "period": str, "start": str, "date_type": str})
     rows["currency"] = rows["code"].map(currency)
     rows = rows[rows["currency"].notna()]
     money = ["revenue", "np", "bps", "ocf"]
     rows[money] = rows[money].div(yahoo.cny_per(rows["currency"], rows["period"]), axis=0)
+    rows = rows.sort_values(["code", "period"], kind="stable")
+    rows["bps"] = rows.groupby("code")["bps"].ffill(limit=1)
     df, fx = ttm(rows), yahoo.load_fx()
     df[["revenue_ttm", "np_ttm", "bps"]] = df[["revenue_ttm", "np_ttm", "bps"]].mul(df["currency"].map(fx["HKD"] / fx), axis=0)
     if eastmoney.HK_EBIT.exists():  # the same way: CNY at each period end's rate, back to the reporting currency, HKD
@@ -486,23 +454,14 @@ def build_hk(today: date) -> tuple[pd.DataFrame, dict]:
     df = top_by_value(df, info)
     df = df.join(price_metrics(prices, list(df.index)))
     df["gross_margin"], df["debt_ratio"] = df["gross_margin"] / 100, df["debt_ratio"] / 100
-    df["cash_conv"] = (df["ocf"] / df["np"]).where(df["np"] > 0)
     df["revenue_ytd"], df["np_ytd"], df["ocf_ytd"] = df["revenue"], df["np"], df["ocf"]  # reporting currency
     df["report_currency"] = cons["report_currency"].reindex(df.index)  # the deep dive's data check compares np_ytd
     df["rev_growth"], df["np_growth"] = df["rev_yoy"] / 100, df["np_yoy"] / 100  # year to date, reporting currency
-    df["dps_ttm"] = dividends(Path(str(yahoo.DIVIDENDS).format("hk")), today).reindex(df.index).fillna(0)
     est, fx = ["eps_e0", "eps_e1", "eps_e2", "eps_e2_90"], yahoo.load_fx()
     cons[est] = cons[est].mul(cons["currency"].map(fx["HKD"] / fx), axis=0)
-    df = ratios(forward(df.join(cons[["analysts", "e1_year"] + est]).assign(eps_e3=np.nan, notice_date=None), today))
+    df = dividends(ratios(forward(df.join(cons[["analysts", "e1_year"] + est]).assign(eps_e3=np.nan, notice_date=None), today)), "hk", today)
     df = estimates(df, recent_trend(cons, today, info), 1.0)  # already in HKD
-    listed = pd.read_csv(yahoo.HK_SHARES, dtype={"code": str}).drop_duplicates("code").set_index("code")["shares_class"] \
-        if yahoo.HK_SHARES.exists() else pd.Series(dtype=float)
-    listed = listed.reindex(df.index)  # HK-listed shares only (an A+H issuer's H shares); never more than all shares
-    df["listed_value"] = listed.where(listed <= df["shares"], df["shares"]) * df["price"]
-    df["float_value"] = df["listed_value"].fillna(df["mcap"])  # what can be bought in HK (PLAN.md, "Lists")
     df = yahoo_balance(df, "hk", "HKD")
-    # Yahoo has two estimate years, so the 2-year expected EPS growth runs from last year's actual to next year
-    df["fwd_growth"] = (df["eps_e2"] / df["eps_e0"]).where((df["eps_e0"] > 0) & (df["eps_e2"] > 0)) ** 0.5 - 1
     df["financial"] = df["industry_type"].fillna("").str.split("-").str[-1].isin(CONFIG["peers"]["financial_industries_hk"])
     df["sector"] = df["industry_type"].fillna("").str.split("-").str[0].replace("", "未分类")
     df["fin_sector"] = fin_sector(df, "hk")
@@ -512,9 +471,7 @@ def build_hk(today: date) -> tuple[pd.DataFrame, dict]:
         "no reporting currency (Yahoo)": cons["report_currency"].reindex(df.index).isna(),
         "missing fundamentals": df[NEEDED].isna().any(axis=1),
         "no report in the last 300 days": pd.to_datetime(df["period"]) < pd.Timestamp(today - timedelta(days=300)),
-        "missing price history": df[["mom_12_1", "vol_1y"]].isna().any(axis=1),
-        "P/E disagrees with source": df["pe_ttm_em"].notna() & (((df["pe_ttm_em"] > 0) != (df["np_ttm"] > 0))
-                                                              | ((df["pe"] / df["pe_ttm_em"]).sub(1).abs() > 0.5)),
+        "P/E disagrees with source": pe_apart(df),
         "P/B disagrees with source": (df["pb"] / df["pb_ttm_em"]).sub(1).abs() > 0.5,
     }
     return finish(df, info, checks | crosscheck.checks(df, "hk", info))

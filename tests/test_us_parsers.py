@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from stockreport.fetch import fred, nasdaq, sec, yahoo
+from stockreport.fetch import abroad, nasdaq, sec, yahoo
 
 SAMPLES = Path(__file__).parent / "data"
 load = lambda name: json.loads((SAMPLES / name).read_text(encoding="utf-8"))
@@ -50,12 +50,6 @@ def test_chart_drops_the_bar_of_an_open_session():
     assert prices["date"].max() == "2024-06-12"
 
 
-def test_fred_skips_holidays():
-    df = fred.parse_observations(load("us_fred_sample.json"), "us")
-    assert "2026-10-12" not in set(df["date"])  # Columbus Day, value "."
-    assert df.iloc[0].to_dict() == {"date": "2026-10-15", "market": "us", "y10": 5.1}
-
-
 def test_companyfacts_ttm_is_ytd_plus_last_year_minus_prior_ytd():
     # Cut from AAPL's real companyfacts (2026-10-17): the concepts used, 10-Q/10-K filings since 2024-07.
     row = sec.parse_facts("AAPL", load("us_companyfacts_aapl_sample.json"), date(2026, 10, 17))
@@ -80,7 +74,7 @@ def test_bank_revenue_is_net_interest_plus_noninterest_income():
     assert row["revenue_ttm"] == row["nii_ttm"] + row["nonint_ttm"] == pytest.approx(21.367e9)
 
 
-# Real facts (2026-10-19) behind Phase 12's SEC-vs-Yahoo gaps, cut to the TTM to 2026-06-30 (H1 2026 + FY2025 - H1 2025).
+# Real facts (2026-10-19) behind the SEC-vs-Yahoo gaps, cut to the TTM to 2026-06-30 (H1 2026 + FY2025 - H1 2025).
 FIXES = load("us_companyfacts_fixes_sample.json")
 facts = lambda code: sec.parse_facts(code, FIXES[code], date(2026, 10, 19))
 
@@ -205,13 +199,13 @@ def test_an_empty_revenue_line_takes_yahoos_operating_revenue():
 
 
 def test_a_20f_filers_trailing_year_needs_the_second_sources_revenue_to_be_its_own():
-    from stockreport.research import facts
+    from stockreport.research import gather
     st = pd.DataFrame([{"period": "2025-12-31", "months": 12, "currency": "DKK", "revenue": 309e9, "ni": 102e9}])
     t = {"period": "2026-09-30", "currency": "DKK", "revenue": 754e9, "ni": 105e9}
     gross = pd.DataFrame([{"period": "2025-12-31", "revenue": 729e9}])  # Novo's OperatingRevenue: gross sales
-    assert facts.trailing_or_annual(st, t, gross)["period"] == "2025-12-31"  # its own fiscal year instead
+    assert gather.trailing_or_annual(st, t, gross)["period"] == "2025-12-31"  # its own fiscal year instead
     same = gross.assign(revenue=310e9)
-    assert facts.trailing_or_annual(st, t | {"revenue": 320e9}, same)["period"] == "2026-09-30"
+    assert gather.trailing_or_annual(st, t | {"revenue": 320e9}, same)["period"] == "2026-09-30"
 
 
 def test_timeseries_net_income_and_shares_for_the_cross_checks():
@@ -225,9 +219,6 @@ def test_timeseries_ebit_debt_cash_and_minorities_for_ebit_ev():
     gm = yahoo.parse_timeseries("GM", s["GM"], date(2026, 11, 1))
     assert gm["ebit_ttm"] == pytest.approx(5.248e9) and gm["debt"] == pytest.approx(128.743e9)  # GM Financial's included
     assert gm["cash"] == pytest.approx(27.805e9) and gm["minority"] == pytest.approx(1.712e9) and gm["period"] == "2026-09-30"
-    assert gm["sta"] == pytest.approx(-0.0841, abs=1e-4)  # FY2025: working capital −9.1bn ... less depreciation, ÷ assets
-    googl = yahoo.parse_timeseries("GOOGL", s["GOOGL"], date(2026, 11, 1))  # no annual D&A: the reconciled depreciation
-    assert googl["sta"] == pytest.approx(-0.0365, abs=1e-4)  # its profit's gap to cash is investment gains, not accruals
     tencent = yahoo.parse_timeseries("00700", s["00700"], date(2026, 11, 1))
     assert tencent["currency"] == "CNY" and tencent["ebit_ttm"] == pytest.approx(302.946e9)
 
@@ -246,18 +237,6 @@ def test_ev_is_market_value_plus_debt_and_minorities_less_cash_in_the_quote_curr
     assert df.at["00700", "ebit"] == pytest.approx(300 * rate)
     assert df.at["00700", "ev"] == pytest.approx(5000 + (470 + 87 - 460) * rate)
     assert df.at["X", "ev"] == pytest.approx(95.0) and pd.isna(df.at["Y", "ev"])  # no debt line: 0; no EBIT: no EV
-
-
-def test_cn_free_float_scales_market_value_by_the_csi_300_factor():
-    import pandas as pd
-    from stockreport import universe
-    mcap = pd.Series({"bank": 300.0, "chip": 100.0, "small": 50.0})
-    w = pd.Series({"bank": 0.5, "chip": 0.5})  # the bank's state holdings: half the weight its value would give
-    f = universe.cn_float(mcap, w)
-    assert f["bank"] / f["chip"] == pytest.approx(1.0) and f["small"] == pytest.approx(50 * (2 / 3 + 2) / 2)
-    # the weights are a month-end file's: a member that halved since keeps the factor it had then
-    halved = universe.cn_float(mcap.where(mcap.index != "chip", 50.0), w, pd.Series({"chip": 0.5}))
-    assert halved["chip"] / 50.0 == pytest.approx(f["chip"] / 100.0) and halved["bank"] / 300 == pytest.approx(f["bank"] / 300)
 
 
 def test_us_trend_takes_next_years_estimate_now_and_90_days_ago():
@@ -331,3 +310,77 @@ def test_yahoo_balance_carries_the_preferred_stock_and_other_equity_lines():
                                          item("quarterlyOtherEquityInterest", 2.0e9)]}}
     row = yahoo.parse_timeseries("OXY", payload, date(2026, 11, 20))
     assert row["pref"] == 8.287e9 and row["other_equity"] == 2.0e9
+
+
+def test_the_share_of_sales_outside_a_companys_own_country():
+    asml = [("China", 0.29), ("Taiwan", 0.26), ("South Korea", 0.25), ("United States", 0.13), ("Netherlands", 0.0), ("EMEA", 0.02), ("Japan", 0.05)]
+    assert abroad.outside(asml, "Netherlands") == 1.0  # its own country is named: the region line is the rest of the region
+    assert abroad.outside([("Canada [member]", 0.63), ("United States [member]", 0.26), ("Other International [member]", 0.11)], "Canada") == pytest.approx(0.37)
+    assert abroad.outside([("North America", 0.99), ("International", 0.01)], "Canada") == pytest.approx(0.01)  # only its region is named
+    assert abroad.outside([("Asia Excluding Japan", 0.4), ("Japan", 0.6)], "Japan") == pytest.approx(0.4)
+    assert abroad.outside([("Retail Banking", 0.6), ("Wholesale Banking", 0.4)], "India") is None  # not a table of places
+
+
+def test_a_companys_country_is_where_it_is_run_from():
+    assert abroad.home("Canada", "CO", "CO", "10-K") == "United States"  # Ovintiv, in Denver
+    assert abroad.home("Canada", "A0", "Alberta, Canada", "10-K") == "Canada"  # Imperial Oil
+    assert abroad.home("United States", "A4", "Newfoundland, Canada", "40-F") == "Canada"  # Fortis
+    assert abroad.home("United States", "L2", "Ireland", "10-K") == "United States"  # Medtronic: an American filer
+    assert abroad.home("Germany", "NY", "NY", "20-F") == "Germany"  # Deutsche Bank's New York branch is SEC's address
+
+
+def test_a_write_down_tagged_in_one_quarter_is_in_the_trailing_year():
+    # Smucker: 961.7m in the quarter to 2026-01-31, its fiscal year to 2026-04-30 (whose nine months carry it), no zero
+    # tagged after: the year to 2026-10-31 has it; the year before the quarter doesn't
+    vals = {("2025-11-01", "2026-01-31"): 961.7, ("2025-05-01", "2026-01-31"): 961.7, ("2025-05-01", "2026-04-30"): 961.7}
+    assert sec.ttm(vals, "2026-10-31") is None
+    assert sec.occurred(vals, "2026-10-31") == pytest.approx(961.7)  # Q3 961.7 + Q4 (961.7 - 961.7)
+    assert sec.occurred(vals, "2025-10-31") is None
+    late = {("2025-05-01", "2026-04-30"): 100.0, ("2025-05-01", "2026-01-31"): 40.0}  # the year's last quarter: 60
+    assert sec.occurred(late, "2026-10-31") == pytest.approx(60.0)
+    # a write-down only the 10-K tags (the year's goodwill test): its last quarter's, whole; with a tagged first quarter
+    # of 30, the rest
+    assert sec.occurred({("2025-05-01", "2026-04-30"): 100.0}, "2026-07-31") == pytest.approx(100.0)
+    q1 = {("2025-05-01", "2026-04-30"): 100.0, ("2025-05-01", "2025-07-31"): 30.0}
+    assert sec.occurred(q1, "2026-07-31") == pytest.approx(70.0)  # Q1 2025-07-31 is outside the year to 2026-07-31
+    assert sec.occurred(q1 | {("2026-05-01", "2026-07-31"): 5.0}, "2026-07-31") == pytest.approx(75.0)
+
+
+def test_a_periods_write_down_is_its_largest_line():
+    # Williams tagged no goodwill written down in 2016 beside 873m of pipelines; Viatris 25m beside 3bn of goodwill
+    from stockreport.research import us
+    assert us.written([None, 0.0, 873.0]) == 873.0 and us.written([25.0, 2962.0]) == 2962.0
+    assert us.written([-1900.0, None]) is None and us.written([0.0]) == 0.0 and us.written([]) is None
+    assert us.written([-68.0, 12.0], net=True) == -68.0  # an IFRS filer's, net of reversals: a gain that doesn't recur
+
+
+def test_complete_adds_the_annual_report_when_companyfacts_holds_only_10qs(monkeypatch):
+    """Exxon's companyfacts held only its latest 10-Q, so it had no revenue history."""
+    from datetime import date
+    from types import SimpleNamespace
+
+    from stockreport.fetch import sec
+    calls = []
+
+    class Client:
+        def get(self, url, ok=None):
+            calls.append(url)
+            if "submissions" in url:
+                return SimpleNamespace(json=lambda: {"filings": {"recent": {
+                    "form": ["10-Q", "10-K"], "reportDate": ["2026-09-30", "2025-12-31"], "isInlineXBRL": [1, 1],
+                    "accessionNumber": ["0001-26-000002", "0001-26-000001"], "primaryDocument": ["q.htm", "k.htm"],
+                    "filingDate": ["2026-11-01", "2026-02-18"]}}})
+            return SimpleNamespace(status_code=200, content=b"")
+    annual = {"us-gaap": {"NetIncomeLoss": {"units": {"USD": [
+        {"start": "2025-01-01", "end": "2025-12-31", "val": 28.8, "form": "10-K"}]}}}}
+    monkeypatch.setattr(sec, "parse_instance", lambda raw, form, filed, accn: annual)
+    only_q = {"facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": [
+        {"start": "2026-07-01", "end": "2026-09-30", "val": 7.5, "form": "10-Q"}]}}}}}
+    out = sec.complete(Client(), 34088, only_q, date(2026, 12, 8))
+    assert sec.last_annual(out["facts"]) == "2025-12-31" and "k_htm.xml" in calls[-1]
+    october = {"facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": [
+        {"start": "2023-11-01", "end": "2024-10-31", "val": 7.8, "form": "40-F"}]}}}}}
+    assert sec.last_annual(sec.complete(Client(), 1, october, date(2025, 12, 14))["facts"]) == "2025-12-31"  # 409 days on:
+    # a Canadian bank files a month after its year
+    calls.clear()  # a filer with no facts at all (some foreign filers): left as it is, nothing fetched
+    assert sec.complete(Client(), 1, {"cik": 1}, date(2026, 12, 8)) == {"cik": 1} and not calls

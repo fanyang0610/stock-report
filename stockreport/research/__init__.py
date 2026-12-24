@@ -1,14 +1,12 @@
-"""Single-stock research (PLAN.md "Single-stock research", stages 9-12). Stage 9: per-stock data fetched on demand into
-data/research/<market>/<code>/ (small extracted tables; raw responses are parsed in memory), Damodaran's datasets,
-the listings name resolution reads, and the fact sheet (`research CODE --facts`)."""
+"""Single-stock research: per-stock data fetched on demand into data/research/<market>/<code>/ (small extracted
+tables; raw responses are parsed in memory), Damodaran's classification, the listings name resolution reads, the fact
+sheet (`research CODE --facts`), the words and the report."""
 
 import json
 import logging
 import math
 import os
 import time
-from contextlib import contextmanager
-from contextvars import ContextVar
 from datetime import date
 from pathlib import Path
 
@@ -23,14 +21,14 @@ ROOT = DATA / "research"
 # three markets' statements so the checks and the fact sheet read one layout. equity is the parent's, with its preferred
 # shares and perpetual securities (pref), which book value per common share leaves out. invest_income, fv_change and
 # interest_income are the income of the non-operating assets (nonop: stakes and financial investments at book, cash
-# apart) that sheet.ebit takes out of operating profit where a market's tables carry them. securities (US): the short-term
+# apart) that accounts.ebit takes out of operating profit where a market's tables carry them. securities (US): the short-term
 # investments SEC's standard tags carry, already in cash (empty: none tagged; us.with_second). impairments (US): the
-# year's tagged write-downs, pre-tax (us.IMPAIRMENTS; sheet.history's operating profit is before them, stage 49b). deposits
-# (US, CN): what customers have deposited (facts.lender, stage 51). minority_profit (US): the profit that belongs to the
-# other owners of the subsidiaries (HK, CN: pretax - tax - ni, sheet.history; stage 51, value.minorities). amortized,
-# intangibles_paid, finite (US, stage 53): the year's amortization of intangible assets, what was paid for such assets
-# outside acquisitions and the amortized ones at book (sheet.bought_share). restructuring (US, stage 53): the year's
-# charge (sheet.uneven). claims (US, stage 53): what it owes its insured (sheet.backing).
+# year's tagged write-downs, pre-tax (us.IMPAIRMENTS; accounts.history's operating profit is before them). deposits
+# (US, CN): what customers have deposited (kinds.lender). minority_profit (US): the profit that belongs to the
+# other owners of the subsidiaries (HK, CN: pretax - tax - ni, accounts.history). amortized,
+# intangibles_paid, finite (US): the year's amortization of intangible assets, what was paid for such assets
+# outside acquisitions and the amortized ones at book (accounts.bought_share). restructuring (US): the year's
+# charge (accounts.uneven). claims (US): what it owes its insured (accounts.backing).
 KEYS = ["revenue", "cogs", "gp", "sga", "rd", "op_income", "interest", "pretax", "tax", "ni", "ni_core", "eps", "da",
         "ocf", "capex", "div_paid", "buyback", "sbc", "assets", "cur_assets", "cur_liab", "cash", "receivables",
         "inventory", "ppe", "goodwill", "intangibles", "liabilities", "debt", "lt_debt", "equity", "pref", "minority",
@@ -61,29 +59,8 @@ def folder(market: str, code: str) -> Path:
     return path
 
 
-KEPT: ContextVar[bool] = ContextVar("kept", default=False)
-
-
-@contextmanager
-def kept():
-    """While a market's members are valued (market.values): every company's tables are read as the daily build keeps them
-    (keep.refresh), whatever their age, and nothing is downloaded; a table that isn't kept is missing."""
-    token = KEPT.set(True)
-    try:
-        yield
-    finally:
-        KEPT.reset(token)
-
-
-def level() -> int:
-    """A missing table's log level: a warning in a report; not while a market's members are read, where it is common."""
-    return logging.DEBUG if KEPT.get() else logging.WARNING
-
-
 def fresh(path: Path, days: int) -> bool:
-    """A cached table written within `days` days (0: today only); any, while the kept tables are read (kept)."""
-    if KEPT.get():
-        return path.exists()
+    """A cached table written within `days` days (0: today only)."""
     return path.exists() and (date.today() - date.fromtimestamp(path.stat().st_mtime)).days <= days
 
 
@@ -92,8 +69,6 @@ def cached(path: Path, days: int, make):
     stale cache when there is one (rule 4: never fail the whole report)."""
     if fresh(path, days):
         return load(path)
-    if KEPT.get():
-        raise FileNotFoundError(f"{path} isn't kept")
     try:
         value = make()
     except Exception as e:

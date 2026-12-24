@@ -1,9 +1,8 @@
-"""What the valuation of a market's members reads, kept in their research folders (stage 49d; PLAN.md "Storage"): the
-same tables a research report's valuation reads, downloaded by the same function (facts.inputs), so the members' table
-the lists read and a report are one appraisal. The daily build starts the refresh once its report is written (start,
-work): members never kept first, then those whose snapshot shows a newer period than was asked for, then the oldest once a
-week; statements and their second source monthly unless a report was filed. A refused source stops the day's refresh: the
-kept tables stand whatever their age."""
+"""What the valuation of a market's members reads, kept in their research folders: the same tables a research report's
+valuation reads, downloaded by the same function (gather.inputs), so the lists and a report agree. The daily build
+starts the refresh once its report is written (start, work): members never kept first, then those whose snapshot shows
+a newer period than was asked for, then the oldest once a week; statements and their second source monthly unless a
+report was filed. A refused source stops the day's refresh: the kept tables stand whatever their age."""
 
 import fcntl
 import logging
@@ -11,13 +10,15 @@ import subprocess
 import sys
 import time
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 
 import pandas as pd
 
+from stockreport import valuation
 from stockreport.config import DATA
 from stockreport.config import ROOT as PROJECT
 from stockreport.fetch import yahoo
-from stockreport.research import load, sheet
+from stockreport.research import gather, load, sheet
 
 log = logging.getLogger(__name__)
 WEEK, MONTH = 6, 30  # days a kept table is fresh: the consensus, summary and dividends; the statements
@@ -41,7 +42,7 @@ def share(market: str, codes) -> float:
     """The part of these companies whose valuation inputs are kept."""
     root, codes = DATA / "research" / market, list(codes)
     need = ("statements.csv.gz", "bonus.json" if market == "cn" else "monthly.csv.gz")  # a folder written before
-    # stage 49d has no bonus.json: its dividends would read as none
+    # a folder without bonus.json: its dividends would read as none
     return sum(all((root / c / n).exists() for n in need) for c in codes) / len(codes) if codes else 0.0
 
 
@@ -76,18 +77,24 @@ def due(market: str, today: date) -> list[tuple[str, str, int]]:
     return [(c, p, age) for _, _, c, p, age in sorted(rows)]
 
 
+@lru_cache(1)
+def members(today: date) -> pd.DataFrame:
+    return valuation.snapshots(today)
+
+
 def one(market: str, code: str, today: date, accounts: int) -> str:
     """Refresh one company's kept tables; its accounts' latest period."""
     from stockreport.research import facts, folder, save, sources
-    from stockreport.research import market as members
-    f, row = folder(market, code), members.rows(market, today).get(code)
+    f, r = folder(market, code), members(today)
+    row = r.loc[f"{market}:{code}"] if f"{market}:{code}" in r.index else None
     if not all(facts.fresh(f / f"{n}.csv.gz", WEEK) for n in ("dividends", "monthly", "splits")):
         for n, t in sources.actions(market, code, today).items():
             save(f / f"{n}.csv.gz", t)
-    quote = facts.snapshot_quote(row) if row and row["price"] > 0 else None  # a line's share class is told by it (us.with_classes)
-    g = facts.inputs(market, code, today, accounts, WEEK, WEEK, quote)
-    if market == "us" and (new := facts.results(market, g, today)):  # a quarter released before SEC's data has it
-        facts.latest_results(market, code, g, new, today)
+    quote = {"price": float(row["price"]), "mcap": None if pd.isna(row["mcap"]) else float(row["mcap"]), "date": row["snapshot"]} \
+        if row is not None and row["price"] > 0 else None  # a line's share class is told by it (us.with_classes)
+    g = gather.inputs(market, code, today, accounts, WEEK, WEEK, quote)
+    if market == "us" and (new := gather.results(market, g, today)):  # a quarter released before SEC's data has it
+        gather.latest_results(market, code, g, new, today)
     return str((g["latest"] if market == "us" else load(f / "statements.csv.gz").sort_values("period").iloc[-1])["period"])
 
 
@@ -134,9 +141,7 @@ def start() -> None:
 
 def work() -> int:
     """Every market's refresh, then its members' values on the new inputs; until midnight, as the next build starts its
-    own. One at a time (data/research/keep.lock): a second waits, then does what is still due. Hong Kong before the US,
-    whose table reads it (market.place)."""
-    from stockreport.research import market as members
+    own. One at a time (data/research/keep.lock): a second waits, then does what is still due."""
     lock = open(LOCK, "w")
     fcntl.flock(lock, fcntl.LOCK_EX)
     today = date.today()
@@ -144,8 +149,7 @@ def work() -> int:
     for market in ("cn", "hk", "us"):
         try:
             done = refresh(market, today, until)
-            members.values.cache_clear()
-            members.values(market, today, anew=done > 0)
+            valuation.values(market, today, anew=done > 0)
         except Exception:
             log.exception("%s: the members' valuation inputs couldn't be refreshed", market.upper())
     return 0

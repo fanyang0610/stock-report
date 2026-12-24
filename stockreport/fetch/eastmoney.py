@@ -1,7 +1,8 @@
-"""Eastmoney datacenter (datacenter-web.eastmoney.com): CN daily valuation, quarterly results, balance sheets, dividends
-and the ChinaBond 10-year yield; the HK list and main indicators; the company id (ORG_CODE, one per issuer across A/H/ADR
-lines) for the issuer dedupe; CN tradable shares by day (the share turnover's base); CN and HK income-statement lines for the score's EBIT (research/sheet.ebit). History: CN annual results (扣非 EPS), CN valuations at half-year ends since 2018-12, HK
-main indicators since 2015, and the market-wide 业绩预告 table."""
+"""Eastmoney datacenter (datacenter-web.eastmoney.com): CN daily valuation, quarterly results, balance sheets and
+dividends; the HK list and main indicators; the company id (ORG_CODE, one per issuer across A/H/ADR lines) for the
+issuer dedupe; CN and HK income-statement lines for the score's
+EBIT (research/accounts.ebit). History: CN annual results (扣非 EPS), CN valuations at half-year ends since 2018-12 and HK
+main indicators since 2015."""
 
 import logging
 from datetime import date, timedelta
@@ -9,13 +10,13 @@ from datetime import date, timedelta
 import pandas as pd
 
 from stockreport.config import CONFIG, DATA
-from stockreport.fetch import HISTORY, Http, merge, needs_refresh, save_raw, save_rates, stale, upsert_each, write
+from stockreport.fetch import HISTORY, Http, merge, needs_refresh, save_raw, write
 
 log = logging.getLogger(__name__)
 URL = "https://datacenter-web.eastmoney.com/api/data/v1/get"
 A_SHARES = '(SECURITY_TYPE_CODE in ("058001001","058001008"))'
 MAIN_PAGE = 50  # 主要财务指标 (RPT_F10_FINANCE_MAINFINADATA) refuses pages of 100 rows or more as "9701 服务器繁忙" since
-# 2026-12-02 (50 answered, 100, 200 and 500 refused, 2026-12-04); the other reports take larger pages
+# 2026-12-02 (50 answered; 100, 200 and 500 refused); the other reports take larger pages
 http = Http(min_interval=1.0)
 
 
@@ -63,34 +64,6 @@ def update_quotes() -> None:
         raise RuntimeError(f"only {len(df)} quotes for {latest}; the source may still be updating")
     write(df, path)
     log.info("cn quotes: %d stocks for %s", len(df), latest)
-
-
-CN_FREE = DATA / "prices" / "cn_free.csv.gz"
-
-
-def update_cn_free(days: list[str]) -> None:
-    """Each trading day's tradable A shares (RPT_VALUEANALYSIS_DET's FREE_SHARES_A: the base of the day's share
-    turnover, as Baostock's turn; checked 2026-11-29 on 1,773 names, within 0.04%) for every A-share, over `days`
-    (the daily prices' days, tdx): a missing day is fetched (one request; the first run backfills the year), a day
-    before them dropped."""
-    old = pd.read_csv(CN_FREE, dtype={"code": str, "date": str}) if CN_FREE.exists() else None
-    have = set(old["date"]) if old is not None else set()
-    frames = [old[old["date"] >= min(days)]] if old is not None else []
-    todo = [d for d in sorted(days) if d not in have]
-    for i, day in enumerate(todo, 1):
-        rows = datacenter("RPT_VALUEANALYSIS_DET", f"(TRADE_DATE='{day}')", "SECURITY_CODE,FREE_SHARES_A", page_size=5000)
-        if len(rows) >= 4000:  # Eastmoney's table can lag the packages or be filling in: fetched on the next run
-            frames.append(pd.DataFrame(rows).rename(columns={"SECURITY_CODE": "code", "FREE_SHARES_A": "free_shares"})
-                          .assign(date=day).dropna())
-        if frames and (i % 25 == 0 or i == len(todo)):
-            write(pd.concat(frames)[["date", "code", "free_shares"]], CN_FREE)
-            log.info("cn tradable shares: %d of %d days", i, len(todo))
-    if old is not None and not todo and len(frames[0]) < len(old):
-        write(frames[0], CN_FREE)
-
-
-def load_cn_free() -> pd.DataFrame:
-    return pd.read_csv(CN_FREE, dtype={"code": str, "date": str})
 
 
 CN_SHARES_AGO = DATA / "fundamentals" / "cn_shares_ago.csv.gz"
@@ -148,7 +121,7 @@ CN_RESULTS = {"SECURITY_CODE": "code", "NOTICE_DATE": "notice_date", "BASIC_EPS"
               "BPS": "bps", "MGJYXJJE": "ocfps", "XSMLL": "gross_margin", "WEIGHTAVG_ROE": "roe"}  # eps_deduct: 扣非 EPS
 
 
-# The general layout's income lines for EBIT (research/sheet.ebit, research/cn.py's statement_rows): 营业利润 less
+# The general layout's income lines for EBIT (research/accounts.ebit, research/cn.py's statement_rows): 营业利润 less
 # 投资收益, 公允价值变动收益 and interest income (财务费用's, and a finance subsidiary's inside revenue), plus 财务费用's
 # interest expense; banks', insurers' and brokers' rows have none of them, and EBIT/EV isn't read for them
 CN_EBIT = {"SECURITY_CODE": "code", "NOTICE_DATE": "notice_date", "OPERATE_PROFIT": "op_income",
@@ -277,16 +250,8 @@ def update_reports(today: date, days: int = 300) -> None:
     log.info("cn research reports: %d estimates since %s (%d pages)", len(rows), start, page)
 
 
-def update_yield() -> None:
-    """ChinaBond 10-year government bond yield (%), as republished by Eastmoney."""
-    rows = datacenter("RPTA_WEB_TREASURYYIELD", "", "SOLAR_DATE,EMM00166466", sort="SOLAR_DATE",
-                      sort_type="-1", page_size=20, max_pages=1)
-    save_rates(pd.DataFrame([{"date": r["SOLAR_DATE"][:10], "market": "cn", "y10": r["EMM00166466"]}
-                             for r in rows if r["EMM00166466"] is not None]), "cn")
-
-
 CN_ANNUAL, CN_VALUATION = HISTORY / "cn_annual.csv.gz", HISTORY / "cn_valuation.csv.gz"
-CN_FORECASTS, CN_DEDUCT = HISTORY / "cn_forecasts.csv.gz", HISTORY / "cn_deduct.csv.gz"
+CN_DEDUCT = HISTORY / "cn_deduct.csv.gz"
 DEDUCT_FIELDS = {"SECURITY_CODE": "code", "NOTICE_DATE": "notice_date", "KCFJCXSYJLR": "deduct"}
 ANNUAL_FIELDS = DEDUCT_FIELDS | {"TOTAL_ASSETS_PK": "assets"}  # fiscal years: total assets, for the long-run ROA
 
@@ -299,10 +264,10 @@ def deduct_table(rows: list[dict], period: str) -> pd.DataFrame:
 
 def update_cn_deduct(today: date) -> None:
     """Year-to-date 扣非 net profit (CNY) of every A-share for every quarter since 2015 and every fiscal year since
-    2009, from 主要财务指标 (RPT_F10_FINANCE_MAINFINADATA, with the first notice date): E/P and the SUE (PLAN.md, the
-    score), and with each fiscal year's total assets the long-run figures (history.cn_years; 8 years back from the
-    history run's first years). 业绩报表 has 扣非 EPS only in half-year and annual reports. Each period once; one still
-    reporting daily; the fiscal years once more for a table saved before they carried total assets."""
+    2009, from 主要财务指标 (RPT_F10_FINANCE_MAINFINADATA, with the first notice date): E/P and the SUE, and with each
+    fiscal year's total assets the long-run figures (history.cn_years). 业绩报表 has 扣非 EPS only in half-year and annual
+    reports. Each period once; one still reporting daily; the fiscal years once more for a table saved before they
+    carried total assets."""
     have, fresh = periods_in(CN_DEDUCT), not needs_refresh(CN_DEDUCT, today, True)
     if have and "assets" not in pd.read_csv(CN_DEDUCT, nrows=0).columns:
         have = {p for p in have if not p.endswith("12-31")}
@@ -317,14 +282,10 @@ def update_cn_deduct(today: date) -> None:
             log.info("cn 扣非 %s: %d rows", p, len(rows))
 VALUATION_FIELDS = {"SECURITY_CODE": "code", "TRADE_DATE": "trade_date", "CLOSE_PRICE": "close",
                     "TOTAL_MARKET_CAP": "mcap", "TOTAL_SHARES": "shares", "PE_TTM": "pe_ttm", "PB_MRQ": "pb_mrq", "PS_TTM": "ps_ttm"}
-FORECAST_FIELDS = {"SECURITY_CODE": "code", "SECURITY_NAME_ABBR": "name", "NOTICE_DATE": "notice_date",
-                   "REPORT_DATE": "period", "PREDICT_FINANCE_CODE": "item_code", "PREDICT_FINANCE": "item",
-                   "PREDICT_TYPE": "type", "PREDICT_AMT_LOWER": "amount_low", "PREDICT_AMT_UPPER": "amount_high",
-                   "ADD_AMP_LOWER": "yoy_low", "ADD_AMP_UPPER": "yoy_high", "PREYEAR_SAME_PERIOD": "prior_year"}
 
 
-def periods_in(path, column: str = "period") -> set[str]:
-    return set(pd.read_csv(path, usecols=[column], dtype=str)[column]) if path.exists() else set()
+def periods_in(path) -> set[str]:
+    return set(pd.read_csv(path, usecols=["period"], dtype=str)["period"]) if path.exists() else set()
 
 
 def update_cn_history(today: date) -> None:
@@ -332,7 +293,7 @@ def update_cn_history(today: date) -> None:
     while its reports are still coming in), and the valuation table on the last trading day of every
     half-year since 2018-12 (Eastmoney has nothing earlier)."""
     have, frames = periods_in(CN_ANNUAL), []
-    for year in range(2009, today.year):  # 2009-2014 for the Phase 13 base rates
+    for year in range(2009, today.year):  # from 2009: a past month end's 8- and 10-year averages reach back that far
         period = date(year, 12, 31)
         if period.isoformat() not in have or (is_open(period, today) and needs_refresh(CN_ANNUAL, today)):
             rows = datacenter("RPT_LICO_FN_CPD", f"(REPORTDATE='{period}'){A_SHARES}", ",".join(CN_RESULTS))
@@ -352,25 +313,6 @@ def update_cn_history(today: date) -> None:
                 break
     if frames:
         merge(CN_VALUATION, pd.concat(frames), ["code", "period"])
-
-
-def forecast_table(rows: list[dict]) -> pd.DataFrame:
-    """业绩预告 rows -> one row per stock, period, indicator and notice: the range of the amount and of
-    the change on a year earlier (%), the type (预增, 扭亏, ...) and last year's figure."""
-    df = pd.DataFrame(rows, columns=list(FORECAST_FIELDS)).rename(columns=FORECAST_FIELDS)
-    df["notice_date"], df["period"] = df["notice_date"].str[:10], df["period"].str[:10]
-    return df
-
-
-def update_forecasts(today: date, backfill_days: int = 400) -> None:
-    """The market-wide 业绩预告 table, daily from a week before the newest stored notice (the first
-    time, the last `backfill_days` days)."""
-    have = periods_in(CN_FORECASTS, "notice_date")
-    since = (date.fromisoformat(max(have)) - timedelta(days=7) if have else today - timedelta(days=backfill_days)).isoformat()
-    rows = datacenter("RPT_PUBLIC_OP_NEWPREDICT", f"(NOTICE_DATE>='{since}')", ",".join(FORECAST_FIELDS),
-                      sort="NOTICE_DATE,SECURITY_CODE,REPORT_DATE,PREDICT_FINANCE_CODE", sort_type="1,1,1,1")
-    merge(CN_FORECASTS, forecast_table(rows), ["code", "period", "item_code", "notice_date"])
-    log.info("cn forecasts: %d rows since %s", len(rows), since)
 
 
 HK_LIST, HK_RESULTS = DATA / "quotes" / "hk_list.csv.gz", DATA / "fundamentals" / "hk_results.csv.gz"
@@ -423,7 +365,7 @@ HK_EBIT_ITEMS = {"除税前溢利": "pretax", "融资成本": "interest", "利�
 
 
 def hk_ebit_table(rows: list[dict]) -> pd.DataFrame:
-    """Long income-statement rows (one per item) -> code, period, start, date type and the lines research/sheet.ebit
+    """Long income-statement rows (one per item) -> code, period, start, date type and the lines research/accounts.ebit
     reads (amounts in CNY at the period end's rate, as the main indicators); associates' and joint ventures' shares
     summed, a line the report doesn't have left empty."""
     df = pd.DataFrame(rows, columns=["SECURITY_CODE", "REPORT_DATE", "START_DATE", "DATE_TYPE_CODE", "STD_ITEM_NAME", "AMOUNT"])
@@ -464,7 +406,7 @@ def update_hk_history(today: date) -> None:
     if HK_RESULTS.stat().st_mtime <= HK_HISTORY.stat().st_mtime:
         return
     weekly = pd.read_csv(HK_RESULTS, dtype={"code": str, "period": str, "start": str, "date_type": str})
-    if "roe" in weekly:  # a weekly table fetched before Phase 7 has no eps/roe: wait for the next one
+    if "roe" in weekly:  # an old weekly table has no eps/roe: wait for the next one
         merge(HK_HISTORY, weekly.drop(columns=HK_CURRENT), ["code", "period", "date_type"])
 
 

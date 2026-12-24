@@ -104,40 +104,6 @@ def test_half_day_volume_zero_still_traded():
     assert track.traded(p, "2026-12-31") == {"A", "C"}
 
 
-def snap() -> pd.DataFrame:
-    """36 names: 20 technology, 10 financial, 6 utilities (the last a partnership); the score falls with the code."""
-    sectors = ["Information Technology"] * 20 + ["Financials"] * 10 + ["Utilities"] * 6
-    value = [3.0] * 20 + [3.0] * 10 + [1.8] * 5 + [1.0]
-    n = len(sectors)
-    return pd.DataFrame({"name": [f"N{i}" for i in range(35)] + ["Pipe Partners L.P."], "sector": sectors,
-                         "float_value": value, "mcap_rank": range(1, n + 1), "financial": [False] * 20 + [True] * 10 + [False] * 6,
-                         "distress": float("nan"), "sta": float("nan"), "score": [1 - i / n for i in range(n)],
-                         "vol_1y": [0.2 + i / 100 for i in range(n)], "f_value": [1 - i / n for i in range(n)],
-                         "f_quality": [1 - i / n for i in range(n)], "f_momentum": 0.5, "abturn": float("nan"),
-                         "c_ep": float("nan"), "c_ep8": float("nan")}, index=[f"C{i}" for i in range(n)])
-
-
-def test_a_cohorts_baskets_and_broad_groups(monkeypatch):
-    """Each rating's basket: the list's sector places (here the buys 2 technology and 1 finance), every name the list
-    could be drawn from in equal amounts within its sector (the partnership can't be bought); the broad groups at the
-    same places: Buy's, each sector's top fifth by score; Hold's and Sell's, the ranking's 持有 and 卖出 bands (a day's
-    snapshot keeps no values: the score's part alone, stage 51)."""
-    picks = pd.DataFrame({"bucket": ["buy", "buy", "buy", "hold", "sell"], "ticker": ["C0", "C1", "C20", "C25", "C33"]})
-    got = track.comparisons(picks, "us", snap())
-    part = {g: x.set_index("code")["weight"] for g, x in got.groupby("group")}
-    assert set(part) == {"basket", "buy_group", "hold_basket", "hold_group", "sell_basket", "sell_group"}
-    assert part["basket"]["C0"] == pytest.approx(2 / 3 / 20) and part["basket"]["C20"] == pytest.approx(1 / 3 / 10)
-    assert "C30" not in part["basket"] and part["basket"].sum() == pytest.approx(1)  # no utilities among the buys
-    assert sorted(part["buy_group"].index) == ["C0", "C1", "C2", "C20", "C21", "C3"]  # a fifth of 20 and of 10
-    assert len(part["hold_basket"]) == 10 and part["hold_basket"]["C20"] == pytest.approx(1 / 10)  # Hold's one sector
-    assert set(part["hold_group"].index) == {f"C{i}" for i in range(21, 30)}  # its 持有 (12% to 47%), less the buy C20
-    assert set(part["sell_group"].index) <= {"C30", "C31", "C32", "C33", "C34", "C35"}  # the weakest, at its places
-    assert "buy_group" not in set(track.comparisons(picks, "us", snap(), broad=False)["group"])
-    monkeypatch.setattr(track.buys, "group", lambda m, d: pd.Index(["C1", "C5", "C21", "C99"]) if d == "2026-12-07" else None)
-    case = track.comparisons(picks, "us", snap(), "2026-12-07")  # stage 51: the review's names with a case
-    assert sorted(case.loc[case["group"] == "buy_group", "code"]) == ["C1", "C21", "C5"]  # those in the day's snapshot
-
-
 def test_update_records_once_and_keeps_marks(tmp_path, monkeypatch):
     for name, path in (("DATA", tmp_path), ("PICKS_LOG", tmp_path / "picks.csv"),
                        ("COHORTS", tmp_path / "cohorts.csv.gz"), ("MARKS", tmp_path / "marks.csv")):

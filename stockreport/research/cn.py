@@ -54,7 +54,7 @@ def statement_rows(income: list[dict], balance: list[dict], cash: list[dict], ma
     lumps interest paid in): the fact sheet takes them from the dividend table. The general layout's 营业利润 counts
     the income of non-operating assets: 投资收益 (associates' share, disposals, dividends, wealth products),
     公允价值变动收益, the interest income inside 财务费用 and a finance subsidiary's 利息收入 inside revenue (茅台's,
-    earned on the 拆出资金 counted as cash); they are kept apart (sheet.ebit) with the assets at book (NONOP).
+    earned on the 拆出资金 counted as cash); they are kept apart (accounts.ebit) with the assets at book (NONOP).
     Financial firms' investment income is their business: not kept apart."""
     by = lambda rows: {r["REPORT_DATE"][:10]: r for r in rows}
     inc, bal, cf, mf = by(income), by(balance), by(cash), by(main)
@@ -96,7 +96,7 @@ def statement_rows(income: list[dict], balance: list[dict], cash: list[dict], ma
 
 def statements(code: str) -> pd.DataFrame:
     """Eastmoney's statements; when it refuses or fails, Sina's with THS's depreciation (cn_backup), in the same columns
-    and marked by `source`, so the report says so and the next day's asks Eastmoney again (facts.gather)."""
+    and marked by `source`, so the report says so and the next day's asks Eastmoney again (gather.gather)."""
     try:
         return eastmoney_statements(code).assign(source="Eastmoney")
     except Exception as e:
@@ -151,22 +151,20 @@ def consensus(code: str, today: date) -> dict:
                         "neutral": num(r.get("RATING_NEUTRAL_NUM")), "reduce": num(r.get("RATING_REDUCE_NUM")),
                         "sell": num(r.get("RATING_SALE_NUM"))},
             "target_high": num(r.get("DEC_AIMPRICEMAX")), "target_low": num(r.get("DEC_AIMPRICEMIN")),
-            "industry": r.get("INDUSTRY_BOARD"), "reports": reports} | profit_forecasts(code, eps)
+            "industry": r.get("INDUSTRY_BOARD"), "reports": reports, "brokers": broker_forecasts(code)}
 
 
-def profit_forecasts(code: str, eps: dict) -> dict:
-    """Eastmoney's F10 profit forecast page: `brokers`, each dated broker forecast of EPS and profit (its 预测明细 table,
-    stage 37; no revenue by broker), and `revenue`, the same brokers' revenue (营业总收入, the statements' revenue) by estimated year, from Eastmoney's F10 profit
-    forecast (its 预测统计 table: the 研报一致预期 panel, whose EPS it repeats), for the years the EPS consensus has; empty
-    when the page fails (Yahoo's revenue then stands alone, forecasts.revenue_years, and the forecasts are undated)."""
+def broker_forecasts(code: str) -> list[dict]:
+    """Each broker's dated forecast of EPS and profit (the 预测明细 table of Eastmoney's F10 profit forecast page); empty when
+    the page fails (the forecasts are then undated)."""
     market = secucode(code).split(".")[1]
     try:
         payload = Http(min_interval=1.0, headers={"Referer": "https://emweb.securities.eastmoney.com/"}).get(
             "https://emweb.securities.eastmoney.com/PC_HSF10/ProfitForecast/PageAjax", params={"code": f"{market}{code}"}).json()
     except Exception as e:
         log.warning("%s Eastmoney profit forecasts: %s", code, e)
-        return {"revenue": {}, "brokers": []}
-    return {"revenue": revenue_rows(payload.get("yctj_list") or [], eps), "brokers": broker_rows(payload.get("ycmx") or [])}
+        return []
+    return broker_rows(payload.get("ycmx") or [])
 
 
 def broker_rows(rows: list[dict]) -> list[dict]:
@@ -178,11 +176,6 @@ def broker_rows(rows: list[dict]) -> list[dict]:
                     "name": x.get("ORG_NAME_ABBR"), "eps": {y: num(x.get(f"EPS{i}")) for y, i in years},
                     "profit": {y: num(x.get(f"PARENT_NETPROFIT{i}")) for y, i in years}})
     return out
-
-
-def revenue_rows(rows: list[dict], eps: dict) -> dict:
-    return {str(x["YEAR"]): num(x.get("TOTAL_OPERATE_INCOME")) for x in rows
-            if x.get("YEAR_MARK") == "E" and str(x.get("YEAR")) in eps and num(x.get("TOTAL_OPERATE_INCOME"))}
 
 
 def valuation(code: str) -> pd.DataFrame:
@@ -227,9 +220,7 @@ def flows(code: str, today: date) -> dict:
     survey = since(optional("RPT_ORG_SURVEYNEW", f, "NOTICE_DATE", 50), "NOTICE_DATE", half)  # one row per meeting
     each = lambda rows, fn: None if rows is None else [fn(r) for r in rows]
     return {
-        "margin": {"balance": m(0), "date": margin[0]["DATE"][:10] if margin else None, "balance_60d": m(59),
-                   "balance_250d": m(249), "share_of_float": num(margin[0].get("RZYEZB")) if margin else None,
-                   "short_balance": num(margin[0].get("RQYE")) if margin else None},
+        "margin": {"balance": m(0), "date": margin[0]["DATE"][:10] if margin else None, "balance_60d": m(59)},
         "holders": each(holders, lambda h: {"date": h["END_DATE"][:10], "count": num(h.get("HOLDER_NUM")),
                                             "change": num(h.get("HOLDER_NUM_RATIO"))}),
         "lockups": each(lifts, lambda x: {"date": x["FREE_DATE"][:10], "type": x.get("FREE_SHARES_TYPE"),

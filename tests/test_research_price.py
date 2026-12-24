@@ -1,10 +1,10 @@
-"""Stage 32 (D1, D3, D4): the price with its own date, the results refetch, and the labels and warnings."""
+"""The price with its own date, the results refetch, and the labels and warnings."""
 
 from datetime import date
 
 import pytest
 
-from stockreport.research import compare, facts, rating, report, sheet, sources
+from stockreport.research import compare, facts, gather, rating, report, sheet, sources
 
 DAY = "2026-11-27"  # the markets' last trading day before the reports of Sunday 2026-11-29
 
@@ -76,28 +76,20 @@ def test_results_after_the_statements_refetch_them(monkeypatch):
     """NVIDIA's results of 11-17 were in its filings while its figures ended 2026-07-26 (filed 08-26)."""
     g = {"latest": {"period": "2026-07-26", "notice": "2026-08-26"}, "street": {"next_earnings": []},
          "filings": [{"date": "2026-11-17", "kind": "earnings", "title": "8-K: Results of operations; Item 9.01"}]}
-    assert facts.results("us", g, date(2026, 11, 29))["date"] == "2026-11-17"
-    assert facts.results("us", g | {"filings": []}, date(2026, 11, 29)) is None
+    assert gather.results("us", g, date(2026, 11, 29))["date"] == "2026-11-17"
+    assert gather.results("us", g | {"filings": []}, date(2026, 11, 29)) is None
     calls = []
 
-    def gather(market, code, today, renew=False):
+    def again(market, code, today, renew=False):
         calls.append(renew)
         if renew:
             raise StopIteration  # the refetch was asked for; the rest of the build isn't this test's
         return g
-    monkeypatch.setattr(facts, "gather", gather)
+    monkeypatch.setattr(gather, "gather", again)
     monkeypatch.setattr(facts, "fresh", lambda path, days: False)
     with pytest.raises(StopIteration):
         facts.build("us", "NVDA", date(2026, 11, 29))
     assert calls == [False, True]
-
-
-def test_the_margin_shown_is_the_one_used():
-    """NVIDIA's DCF of 2026-11-29: 53.5% from year 10, moving towards its 8-year median of 34.9%."""
-    path = {"margin": [0.586, 0.56, 0.535], "target_margin": 0.3489, "margin_source": "own 8-year median",
-            "margin_gap": 0.2371, "margin_spell": 3}
-    assert compare.long_margin(path) == 0.535
-    assert compare.margin_words(path) == "趋向自身 8 年中位数 34.9%；最近 12 个月的利润率比它高 23.7 个百分点，已持续 3 年以上，按同类差距的历史速度收窄"
 
 
 def test_one_analysts_target_is_not_a_consensus():
@@ -110,18 +102,17 @@ def test_one_analysts_target_is_not_a_consensus():
     assert rating.street_target(nasdaq) == (232.59, None)
 
 
-def test_the_ranking_says_where_a_part_has_no_measured_skill():
-    e = {"weights": {"score": 0.029, "gap": 0.023}, "at": {"score": 0.8, "gap": 0.95}, "parts": {"score": 0.0087, "gap": 0.0104},
-         "scored": True}
-    us = compare.parts_line({"market": "us", "gap": 4.76, "estimate": e})
-    assert "现价的 4.76 倍，差距大于 95% 的成分股" in us and us.endswith("所以美股的排名把握最小")
-    assert "把握最小" not in compare.parts_line({"market": "cn", "gap": 4.76, "estimate": e})
-
-
-def test_page_one_leads_with_what_the_price_needs():
-    # stage 42b: the warnings of stages 32-42b went; the measured reliability line is on the back page
-    needs = {"reverse": {"needs": [{"multiple": 5.0, "margin": 0.3, "share": 0.02}]}}
-    growth = compare.lead({"type": "fast_grower", "main": "dcf", "methods": {}} | needs)
-    assert len(growth) == 1 and growth[0].startswith("现价需要：10 年后营收")
-    assert compare.lead({"type": "loss_making"}) == [] and compare.lead({"type": "ordinary", "main": "dcf"}) == []
-    assert "第 49 节" in compare.RELIABILITY and "一年内看不出" in compare.RELIABILITY
+@pytest.mark.parametrize("kind, quote, status, held, risk", [
+    ("investigation", "the U.S. Attorney's Office served us with a grand jury subpoena seeking information", None, False, True),
+    ("investigation", "公司收到中国证监会《立案告知书》", "不评级", True, False),
+    ("investigation", "the SEC charged the Company with accounting fraud", "不评级", False, False),
+    ("sanctions", "added the Company to the Entity List", None, False, True),
+    ("delisting", "公司股票被实施退市风险警示", "不评级", True, False)])
+def test_an_open_investigation_is_said_first_and_leaves_the_rating(monkeypatch, kind, quote, status, held, risk):
+    """NVIDIA, 2026-12-24: accounts that carry a value carry a target and a rating; false or doubted ones carry none."""
+    found = {"kind": kind, "words": "", "hard": True, "quote": quote, "date": "2026-12-09", "type": "10-Q 2026-12-09"}
+    monkeypatch.setattr(rating.review, "cached", lambda market, code: {"findings": [found]})
+    got = rating.flags({"market": "us", "code": "X"})
+    assert (got[0], got[2]) == (status, held) and bool(rating.risks("us", "X")) == risk
+    said = compare.risk_line({"risks": rating.risks("us", "X"), "fair_value": 10.0})
+    assert said is None if not risk else "2026-12-09" in said and quote not in said and "没有算进它的结果" in said  # the quote: the risk page

@@ -1,4 +1,4 @@
-"""Stage 11: the words' checks (AGENTS.md rule 2), the agreement with the screening, the annual report's section cutting
+"""The words' checks (AGENTS.md rule 2), the annual report's section cutting
 on small samples, and the end-to-end dry run of one report from saved data with DeepSeek mocked."""
 
 import json
@@ -9,13 +9,14 @@ import pytest
 
 from stockreport import research
 from stockreport.render import html_to_pdf
-from stockreport.research import compare, report, texts, words
+from stockreport.research import prompts, proofread, report, texts, words
 
 DATA = Path(__file__).parent / "data" / "research_report"
 K = {"rating": ("我们的评级", "持有"), "rev_cagr_5y": ("近 5 年营收年均增长", "+11.9%"), "pe_ttm": ("市盈率", "22.1倍"),
      "pb": ("市净率", "0.8倍"), "pe_peers": ("同行市盈率中位数", "21.5倍")}
 LINES = [{"type": "年报", "date": "2026-04-17", "text": "公司营收增长15.3%，C919 订单饱满。"},
-         {"type": "新闻", "date": "2026-11-01", "text": "某公司：维持高分红政策不变"}]
+         {"type": "新闻", "date": "2026-11-01", "text": "某公司：维持高分红政策不变"},
+         {"type": "年报", "date": "2026-02-01", "text": "We expect demand to stay strong next year."}]
 
 
 @pytest.mark.parametrize("text, src, why", [
@@ -39,39 +40,16 @@ LINES = [{"type": "年报", "date": "2026-04-17", "text": "公司营收增长15.
     ("市盈率{pe_ttm}低于同行{pe_peers}", [], "contradicts"),
     ("市盈率{pe_ttm}，低于同行{pe_peers}", [], "contradicts"),  # the comparison after a comma
     ("市净率{pb}低于市盈率{pe_ttm}", [], "different measures"),
+    ("公司称「we expect demand to stay strong next year」", [3], "English quote"),
 ])
 def test_check(text, src, why):
-    got = words.check(text, src, K, LINES, {"2025"})
+    got = proofread.check(text, src, K, LINES, {"2025"})
     assert (got is None) if why is None else (got is not None and why in got)
 
 
 def test_fill_drops_a_unit_written_after_a_key():
-    assert words.fill("增长{rev_cagr_5y}%，市盈率{pe_ttm}倍", K) == "增长+11.9%，市盈率22.1倍"
-    assert words.fill("共{x}看多", {"x": ("", "42 家中 39 家看多")}) == "共42 家中 39 家看多"
-
-
-def view(rating, fifth, momentum="C", value="C"):
-    f = {"screening": {"rating": rating, "fifth": fifth, "in_universe": True, "g_momentum": momentum, "g_value": value,
-                       "g_quality": "C", "g_growth": "C", "score_rank": 10, "universe": 800}, "peers": {}}
-    return f
-
-
-@pytest.mark.parametrize("ours, rating, fifth, agreement", [
-    ("买入", None, "偏多", "一致"), ("持有", None, "中性", "一致"), ("买入", None, "中性", "部分一致"),
-    ("持有", "卖出", "偏空", "部分一致"), ("买入", None, "偏空", "相反"), ("卖出", "买入", "偏多", "相反"), ("不评级", None, "中性", None)])
-def test_agreement(ours, rating, fifth, agreement):
-    assert compare.screening(view(rating, fifth), {"rating": ours, "type": "ordinary"}, 20.0)["agreement"] == agreement
-
-
-def test_the_screening_s_view_is_the_one_ranking_s():
-    """Novo, off the lists and 买入 in the ranking both sides use, read 中性 by its score alone: a difference that isn't
-    there (stage 53)."""
-    ask = lambda listed, ranked, ours="买入": compare.screening(view(listed, "中性"), {"rating": ours}, 20.0, ranked=ranked)
-    assert (ask(None, "买入")["view"], ask(None, "买入")["agreement"], ask(None, "买入")["drivers"]) == ("买入", "一致", [])
-    assert ask("持有", "买入")["view"] == "持有" and "日期" in ask("持有", "买入")["drivers"][0]  # the month's list stands
-    assert "只有评分" in ask(None, "不评级")["drivers"][0]  # the table couldn't rate it: the score's fifth
-    flagged = compare.screening(view("买入", "看好"), {"rating": "不评级", "reason": "监管立案调查或欺诈认定: in December 2025 …"}, 20.0)
-    assert flagged["agreement"] is None and flagged["drivers"][0].startswith("本报告不评级，原因是监管立案调查或欺诈认定；")
+    assert proofread.fill("增长{rev_cagr_5y}%，市盈率{pe_ttm}倍", K) == "增长+11.9%，市盈率22.1倍"
+    assert proofread.fill("共{x}看多", {"x": ("", "42 家中 39 家看多")}) == "共42 家中 39 家看多"
 
 
 CN = """第二节 公司简介和主要财务指标 ......5
@@ -147,13 +125,13 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
              {"type": "新闻", "date": "2026-11-03", "text": "茅台品牌价值达583.80亿美元，蝉联全球烈酒品牌第一"}]
     item = lambda text, src=(1,), title="": {"title": title, "text": text, "src": list(src)}
     answers = {
-        words.BUSINESS: {"business": [item("主要业务是茅台酒及系列酒的生产与销售"), item("行业龙头地位稳固", [])], "industry": [],
+        prompts.BUSINESS: {"business": [item("主要业务是茅台酒及系列酒的生产与销售"), item("行业龙头地位稳固", [])], "industry": [],
                          "moat": [item("品牌价值达583.80亿美元", [2])], "management": [], "model": "其他"},
-        words.BULL: {"bull": [item("近5年营收年均增长{rev_cagr_5y}", [], "成长稳健")]},
-        words.BEAR: {"bear": [item("市盈率{pe_ttm}，高于同行中位数{ind_pe}", [], "估值不低")]},
-        words.THESIS: {"points": [item("护城河来自品牌", [2], "品牌")], "risks": [item("需求疲软，营收增长放缓到 3%", [1], "需求")],
-                       "outlook": [], "catalysts": [], "change_view": [], "vs_street": item("我们用的资本成本{wacc}", []),
-                       "vs_screening": item("筛选的价值评级{scr_value}", []), "moves": []}}
+        prompts.BULL: {"bull": [item("近5年营收年均增长{rev_cagr_5y}", [], "成长稳健")]},
+        prompts.BEAR: {"bear": [item("市盈率{pe_ttm}，高于同行中位数{ind_pe}", [], "估值不低")]},
+        prompts.THESIS: {"points": [item("护城河来自品牌", [2], "品牌")], "risks": [item("需求疲软，营收增长放缓到 3%", [1], "需求")],
+                       "outlook": [], "catalysts": [], "change_view": [], "moves": [],
+                       "brokers": [item("品牌价值达583.80亿美元，说的是倍数这一步：我们{gap_multiple}", [2], "支持券商的事实")]}}
 
     class Fake:
         def __init__(self, model):
@@ -166,27 +144,33 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
             return {"model": "mock", "calls": 4}
 
     monkeypatch.setattr(words, "Client", Fake)
-    screen, street = compare.screening(f, v, 22.4), compare.street(f, v)
-    w = words.write(f, v, lines, screen["keys"], street, screen)
+    v["street"] |= {"bridge": {"on": "profit", "theirs": 25.0, "usual": 19.0, "now": 20.0, "ahead": 70.0, "coming": 66.0,
+                               "steps": {"multiple": -420.0, "year": 10.0, "rest": 20.0}, "others": {"sales": 5.0, "today": 15.0}}}
+    v["street"] |= {"target": 1768.42, "upside": 0.217, "ours_vs_street": -0.22, "few": None}
+    (home / "valuation.json").write_text(json.dumps(v, ensure_ascii=False))
+    w = words.write(f, v, lines)
     assert w["status"] == "done" and w["moat"][0]["text"] == "品牌价值达583.80亿美元"
     # the fake answers the repair round as the first, so its rewrite repeats a kept item: dropped too (2026-12-04)
     assert [d["why"] for d in w["dropped"]] == ["no source and no key", "repeats an earlier item", "figure not in a cited source: 3"]
     assert w["bear"][0]["text"].startswith("市盈率22.1倍")
     doc = {"code": "600519", "market": "cn", "name": f["name"], "date": "2026-11-09", "lines": lines, "words": w,
            "sections": {"doc": "贵州茅台2025年年度报告", "date": "2026-04-17", "note": None, "parts": ["business"]},
-           "screen": screen | {"keys": None}, "review": {"findings": []}, "timings": {}}
+           "review": {"findings": []}, "timings": {}}
     (home / "report.json").write_text(json.dumps(doc, ensure_ascii=False))
     pages = []
     monkeypatch.setattr(report, "html_to_pdf", lambda page, out: pages.append(page.read_text()) or html_to_pdf(page, out))
     pdf = report.render("cn", "600519")
     assert pdf.exists() and pdf.stat().st_size > 20_000
-    assert "<b>可靠性</b>" in pages[0] and "<h2>预测与估值</h2>" in pages[0]  # stage 45: the tags are tags, not text
+    for part in ("今天值多少", "一年后值多少", "和券商平均目标价的差距从哪来", "支持券商的事实", "和同行比", "置信度", "敏感性：现金流的价值随假设怎么变", "现价假设了什么", "看差、看好和置信度", "内在价值（看差到看好）"):
+        assert part in pages[0], part  # how the one value arises and what stands around it
+    assert "[2]" not in pages[0] and "文字依据" in pages[0]  # one line on what the words rest on, no list of references
+    assert "<b>内在价值</b>" in pages[0] and "5 种估计的加权平均" in pages[0] and "<h2>估值和目标价怎么来的</h2>" in pages[0]  # the tags are tags, not text
     (home / "valuation.json").write_text(json.dumps(v | {"target": None}, ensure_ascii=False))
     report.render("cn", "600519")  # no 12-month target (an asset holder's case): the value is still shown
-    assert "<h2>预测与估值</h2>" in pages[1]
+    assert "<h2>估值和目标价怎么来的</h2>" in pages[1]
     (home / "valuation.json").write_text(json.dumps(v | {"fair_value": None, "target": None}, ensure_ascii=False))
     report.render("cn", "600519")  # without an intrinsic value nothing is forecast or valued: no empty page
-    assert "<h2>预测与估值</h2>" not in pages[2]
+    assert "<h2>估值和目标价怎么来的</h2>" not in pages[2]
     (home / "valuation.json").write_text(json.dumps(v, ensure_ascii=False))
     text = report.summary(f, v, doc)
     assert len(text.encode("utf-8")) <= 4000 and f"评级：{v['rating']}" in text and "护城河来自品牌" in text
@@ -200,41 +184,32 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
                                                (-150.0, -100.0, "亏损扩大 50.0%"), (-10.0, 100.0, "由盈转亏"), (5.0, 0.0, None)])
 def test_a_profits_change_on_a_loss_is_said_in_words(now, before, said):
     # 688795 on the live test of 2026-12-04: a 7.24亿 loss to a 0.38亿 profit over nine months read as -105.2%
-    assert words.change(now, before) == said
+    assert prompts.change(now, before) == said
 
 
 def test_a_point_that_repeats_an_earlier_one_is_dropped():
     lines = [{"type": "年报", "text": "公司依靠数据中心芯片和软件生态获得定价权"}]
     item = lambda title, text: {"title": title, "text": text, "src": [1]}
     log = []
-    got = words.verify({"points": [item("生态护城河", "数据中心芯片和软件生态带来定价权"), item("软件生态", "数据中心芯片和软件生态带来定价权，难以替代"),
+    got = proofread.verify({"points": [item("生态护城河", "数据中心芯片和软件生态带来定价权"), item("软件生态", "数据中心芯片和软件生态带来定价权，难以替代"),
                                    item("客户粘性", "大客户长期合作")]}, {}, lines, set(), log)
     assert [x["title"] for x in got["points"]] == ["生态护城河", "客户粘性"] and log[0]["why"] == "repeats an earlier item"
-    assert not words.alike("数据中心芯片带来定价权", "大客户长期合作，续约率高")
+    assert not proofread.alike("数据中心芯片带来定价权", "大客户长期合作，续约率高")
 
 
-def test_the_rating_s_reason_is_the_codes_and_alternatives_are_said_as_such():
-    assert "{rating_why}" in words.THESIS and "不要自己另找评级的原因" in words.THESIS
-    assert "用「或」" in words.SHARED  # implied growth or implied margin, not both (688795 wrote them as joint needs)
+def test_the_rating_s_reason_is_the_codes():
+    assert "{rating_why}" in prompts.THESIS and "不要自己另找评级的原因" in prompts.THESIS
 
 
 def test_a_gap_is_worded_with_its_direction():
     # 00700 read 比市场低-31.3%: a signed figure after a direction word
-    assert words.gap(0.222) == "高 22.2%" and words.gap(-0.313) == "低 31.3%" and words.gap(None) is None
-
-
-@pytest.mark.parametrize("need, implied, word", [({"share": 0.93}, None, "不高"), ({"share": 0.35}, None, "中等"),
-                                                 ({"share": 0.08}, 0.6, "很高"), (None, 0.55, "不高"), (None, None, None)])
-def test_what_the_price_asks_is_said_from_the_base_rate(need, implied, word):
-    # NVDA's text called its growth expectations too high where 93% of comparable companies reached what it needs
-    got, share = words.asks(need, implied)
-    assert got == word and (share is None) == (word is None)  # the word and its share, two keys (stage 49c)
+    assert prompts.gap(0.222) == "高 22.2%" and prompts.gap(-0.313) == "低 31.3%" and prompts.gap(None) is None
 
 
 def test_the_prompts_hold_the_new_rules():
-    assert "只能照 {price_asks}" in words.SHARED and "前面不要再加高" in words.SHARED
-    assert "只能照 {price_asks} 判断" in words.BEAR
-    assert "为持有时两边都要有，至少一条是股价可能下跌的风险" in words.THESIS
+    assert "只能比较 {price_return} 和 {peer_return}" in prompts.SHARED and "前面不要再加高" in prompts.SHARED
+    assert "只能照规则 6 判断" in prompts.BEAR and "五个估计的加权平均" in prompts.THESIS
+    assert "为持有时两边都要有，至少一条是股价可能下跌的风险" in prompts.THESIS
 
 
 def test_a_rewrite_that_repeats_a_kept_item_is_dropped():
@@ -263,37 +238,28 @@ def test_a_rewrite_that_repeats_a_kept_item_is_dropped():
 def test_a_direction_word_before_a_signed_figure_is_caught(text, shown, why):
     # 00700 read 股价跌-45.4% and 比市场低-31.3% (the live tests of 2026-12-04)
     k = {"ret_12m": ("近 12 个月股价", shown), "gap_key": ("差距", shown)}
-    got = words.check(text, [], k, [], set())
+    got = proofread.check(text, [], k, [], set())
     assert (got or "").startswith(why) if why else got is None
 
 
 def test_a_figure_keeps_its_unit_and_a_key_its_meaning():
-    """Stage 51's reports: 理想汽车's revenue a tenth of itself, Baker Hughes' order guidance "raised to {target}"."""
+    """理想汽车's revenue a tenth of itself, Baker Hughes' order guidance "raised to {target}"."""
     k = {"target": ("12 个月目标价（基准情形，今天的倍数不变）", "54.84美元"), "fcf_yield": ("自由现金流收益率", "-5.9%"),
          "rating_why": ("评级的原因", "预期一年回报排在前 3%，所以买入"), "rank": ("筛选排名", "第 5 名（共 393 只）")}
     lines = [{"type": "业绩公告", "date": None, "text": "Total revenue decreased by 22.3% from RMB144.5 billion to RMB112.3 billion; 8,085,478"}]
-    why = lambda text: words.check(text, [1], k, lines, set())
+    why = lambda text: proofread.check(text, [1], k, lines, set())
     assert "144.5" in why("营收从144.5亿元下降") and "144.5" in why("营收从144.5下降")
     assert why("营收从1445亿元降到1,123亿元，降幅22.3%") is None and why("金额8,085,478") is None  # a table's unit is in its head
     assert why("订单指引上调到{target}以上").startswith("key for another figure") and why("我们的目标价是{target}") is None
     assert why("在成分股里排在前{rating_why}").startswith("a sentence inside") and why("排名靠前：{rating_why}") is None
-    assert words.fill("若{fcf_yield}由负转正", k) == "若自由现金流收益率（-5.9%）由负转正"
-    assert words.fill("自由现金流收益率{fcf_yield}", k) == "自由现金流收益率-5.9%" and words.fill("排名第{rank}", k) == "排名第 5 名（共 393 只）"
-
-
-def test_a_target_that_points_the_other_way_is_explained_and_a_value_of_nothing_has_a_report():
-    from stockreport.research import compare
-    v = {"rating": "卖出", "expected_return": 0.685, "market_return": 0.065}
-    assert "+68.5%" in compare.target_line(v) and "不计入评级" in compare.target_line(v)
-    assert compare.target_line(v | {"rating": "买入"}) is None and compare.target_line(v | {"rating": "持有"}) is None
-    nothing = {"rating": "卖出", "currency": "CNY", "fair_value": 0.0, "fair_relative": 0.0, "bear": 0.0, "bull": 1.2}
-    assert "1.20元" in compare.wrong_line(nothing)  # 南方航空: its value is 0, and its report failed on the division
+    assert proofread.fill("若{fcf_yield}由负转正", k) == "若自由现金流收益率（-5.9%）由负转正"
+    assert proofread.fill("自由现金流收益率{fcf_yield}", k) == "自由现金流收益率-5.9%" and proofread.fill("排名第{rank}", k) == "排名第 5 名（共 393 只）"
 
 
 def test_an_amount_is_named_in_its_own_clause():
     k = {"price": ("现价", "16.10港元"), "target": ("目标价", "27.01港元")}
-    assert words.check("目标价{price}，现价{target}。", [], k, [], set()).startswith("key for another figure")
-    assert words.check("目标价{target}，现价{price}。", [], k, [], set()) is None
+    assert proofread.check("目标价{price}，现价{target}。", [], k, [], set()).startswith("key for another figure")
+    assert proofread.check("目标价{target}，现价{price}。", [], k, [], set()) is None
 
 
 @pytest.mark.parametrize("text, gap, ok", [
@@ -301,6 +267,37 @@ def test_an_amount_is_named_in_its_own_clause():
     ("现价高出{fair_excess}。", "低 72.5%", False), ("现价比它高{fair_excess}。", "高 26.3%", False),
     ("现价比它低{fair_excess}。", "高 26.3%", False), ("内在价值对照大盘是现价的{fair_excess}。", "高 69.9%", False)])
 def test_a_gap_that_names_its_side_follows_its_own_comparison(text, gap, ok):
-    """招金矿业's 现价高出低 72.5% and 长实集团's 是现价的高 69.9% (stage 51): the key says value against price, higher or lower."""
-    found = words.check(text, [], {"fair_excess": ("内在价值（对照大盘）比现价", gap)}, [], set())
+    """招金矿业's 现价高出低 72.5% and 长实集团's 是现价的高 69.9%: the key says value against price, higher or lower."""
+    found = proofread.check(text, [], {"fair_excess": ("内在价值（对照大盘）比现价", gap)}, [], set())
     assert (found is None) if ok else found.startswith("direction twice")
+
+
+def test_each_figure_is_the_one_its_sentence_says():
+    k = {"fair_value": ("内在价值（今天）", "403.47港元"), "value_cash": ("按现金流算的价值", "453.44港元"), "value_gap": ("内在价值比现价（已写明高或低）", "高 12.4%"),
+         "cash_gap": ("按现金流算的价值比现价（已写明高或低）", "高 26.3%"), "pe_now": ("市盈率（未来 12 个月预测，今天）", "10.8倍"), "pe_usual": ("市盈率（未来 12 个月预测，过去六个月平均）", "12.1倍"),
+         "pe_ttm": ("市盈率（过去 12 个月）", "11.8倍"), "ind_pe": ("同行市盈率中位数（过去 12 个月）", "21.0倍"), "growth_needed": ("撑住现价要利润第 3 到 10 年每年增长多少", "+8.5%"),
+         "latest_rev_growth": ("最新一期营收同比", "+1.8%"), "latest_ni_growth": ("最新一期净利润同比", "-0.2%"), "confidence": ("内在价值的置信度", "低")}
+    why = lambda text: proofread.check(text, [], k, [], set()) or ""
+    assert "value_gap" in why("按现金流算的价值{value_cash}，比现价{value_gap}") and not why("按现金流算的价值{value_cash}，比现价{cash_gap}")  # 腾讯, 2026-12-24
+    assert not why("内在价值{fair_value}，比现价{value_gap}")
+    assert "different measures" in why("预测市盈率{pe_now}，同行中位数{ind_pe}") and not why("市盈率{pe_ttm}，同行中位数{ind_pe}")  # forecasts beside the past year: NVIDIA
+    assert "pe_usual" in why("自身近 5 年市盈率中位数{pe_usual}") and not why("低于过去六个月平均的{pe_usual}")
+    assert "growth_needed" in why("若{latest_rev_growth}回到{growth_needed}以上，担忧落空")
+    assert proofread.fill("若{latest_rev_growth}和{latest_ni_growth}转弱", k) == "若最新一期营收同比（+1.8%）和最新一期净利润同比（-0.2%）转弱"
+    log = []
+    assert proofread.verify({"bear": [{"text": "内在价值的置信度{confidence}", "src": []}]}, k, [], set(), log)["bear"] == [] and log[0]["why"] == "our own result as a reason"
+
+
+def test_a_loss_from_outside_the_business_says_so():
+    t = {"ni": -120.9e9, "op_income": -4.1e9, "pretax": -120.5e9}  # Anthropic, the twelve months to September 2026
+    assert prompts.profit(t, "USD") == "-1,209亿美元（其中营业以外的损失 1,164亿美元）"
+    assert prompts.profit({"ni": 10e9, "op_income": 12e9, "pretax": 12.5e9}, "USD") == "100亿美元" and prompts.profit({"ni": None}, "USD") is None
+    assert proofread.fill("2026-11-03单日{move1}", {"move1": ("近 90 天的异动", "2026-11-03 单日 -13.2%")}) == "2026-11-03 单日 -13.2%"  # one date
+
+
+def test_a_filled_key_doesnt_repeat_the_words_before_it():
+    from stockreport.research import proofread
+    k = {"gap": ("", "高 17.2%"), "share": ("", "1%"), "word": ("", "很高")}
+    assert proofread.fill("目标价比市场目标价高{gap}", k) == "目标价比市场目标价高 17.2%"  # Con Edison's 高高
+    assert proofread.fill("比市场低{gap}", k) == "比市场低高 17.2%"  # another word: left for the check that reads it
+    assert proofread.fill("同类公司里只有{share}做到过，要求{word}", k) == "同类公司里只有1%做到过，要求很高"

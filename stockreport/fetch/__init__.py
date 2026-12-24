@@ -17,7 +17,7 @@ import pandas as pd
 from stockreport.config import CONFIG, DATA
 
 log = logging.getLogger(__name__)
-HISTORY = DATA / "history"  # multi-year tables for valuation v2 (PLAN.md Storage)
+HISTORY = DATA / "history"  # the multi-year tables
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
 
@@ -36,8 +36,8 @@ SHORT = 10.0  # seconds a silent host is given
 
 class Http:
     """Serial requests with a minimum gap between calls, retried with backoff. A host that gave no answer in all of a
-    request's tries gets one short try a request until it answers again: with Nasdaq unreachable (2026-12-18 and 19),
-    156 companies at four tries of 30 seconds made the daily build 2 hours instead of 35 minutes."""
+    request's tries gets one short try a request until it answers again: 156 companies at four tries of 30 seconds
+    would make the daily build 2 hours instead of 35 minutes."""
 
     def __init__(self, min_interval: float = 1.0, timeout: float = 30.0, headers: dict | None = None):
         self.client = httpx.Client(headers={"User-Agent": UA} | (headers or {}), timeout=timeout)
@@ -138,9 +138,9 @@ def needs_refresh(path: Path, today: date, open_period: bool = False) -> bool:
 
 
 def stale(path: Path, codes: list[str], today: date, days: int | None = None, spread: bool = False) -> list[str]:
-    """Codes missing from a per-stock table (column `fetched`) or fetched `days` or more ago. With `spread` (the weekly
-    per-company refreshes), the oldest others too, up to a `days`-th of the codes a day: a table fetched in one morning
-    (3,391 companies on 2026-11-22) spreads over the week, and no code waits longer than before."""
+    """Codes missing from a per-stock table (column `fetched`) or fetched `days` or more ago. With `spread` (the
+    weekly per-company refreshes), the oldest others too, up to a `days`-th of the codes a day: a table fetched in one
+    morning spreads over the week, and no code waits longer than before."""
     days = days or CONFIG["fetch"]["fundamentals_refresh_days"]
     if not path.exists():
         return list(codes)
@@ -163,16 +163,6 @@ def write(df: pd.DataFrame, path: Path) -> None:
     tmp.replace(path)
 
 
-def save_rates(new: pd.DataFrame, market: str) -> None:
-    """Upsert 10-year yields (date, market, y10 in %) into data/rates.csv."""
-    if new.empty:
-        raise RuntimeError(f"no recent {market.upper()} 10-year yield")
-    path = DATA / "rates.csv"
-    old = pd.read_csv(path, dtype={"date": str}) if path.exists() else new.iloc[:0]
-    df = pd.concat([old, new]).drop_duplicates(["date", "market"], keep="last").sort_values(["market", "date"])
-    df.to_csv(path, index=False)
-
-
 def merge(path: Path, new: pd.DataFrame, key: list[str], whole: str | None = None) -> pd.DataFrame:
     """Upsert rows into a gzipped CSV table (key columns are compared as text, e.g. "004"); with `whole`, the old
     rows of every value of that column in `new` go first."""
@@ -185,8 +175,8 @@ def merge(path: Path, new: pd.DataFrame, key: list[str], whole: str | None = Non
 
 
 def snapshot(src: Path, market: str, today: date, days: int = 7) -> None:
-    """Append the market's consensus table to data/history/<market>_consensus.csv.gz once a week
-    (column `snapshot`), so estimate revisions have a record."""
+    """Append the market's consensus table to data/history/<market>_consensus.csv.gz once a week (column `snapshot`):
+    the only record of what analysts expected on a past day, which no free source gives afterwards. Nothing reads it yet."""
     dest = HISTORY / f"{market}_consensus.csv.gz"
     if not src.exists() or (dest.exists() and (today - date.fromtimestamp(dest.stat().st_mtime)).days < days):
         return
@@ -198,27 +188,22 @@ def snapshot(src: Path, market: str, today: date, days: int = 7) -> None:
 def steps(market: str, today: date) -> list:
     from stockreport.track import tracked
     if market == "cn":
-        from stockreport.fetch import eastmoney, index, rd, swclass, tdx, tencent, yahoo
+        from stockreport.fetch import eastmoney, swclass, tdx, tencent, yahoo
         return [("prices", lambda: tdx.update_prices(today)),
-                ("tradable shares", lambda: eastmoney.update_cn_free(list(tdx.load_prices()["date"].unique()))),
                 ("shares a year ago", lambda: eastmoney.update_cn_shares_ago(list(tdx.load_prices()["date"].unique()))),
                 ("quotes", lambda: eastmoney.update_quotes()),
                 ("Tencent quotes", lambda: tencent.update_quotes(eastmoney.cn_largest())),
                 ("fundamentals", lambda: eastmoney.update_fundamentals(today)),
                 ("dividends", lambda: eastmoney.update_dividends(today)),
                 ("consensus", lambda: eastmoney.update_consensus(today)),
-                ("10y yield", lambda: eastmoney.update_yield()),
                 ("history", lambda: eastmoney.update_cn_history(today)),
                 ("扣非 history", lambda: eastmoney.update_cn_deduct(today)),
-                ("pre-announcements", lambda: eastmoney.update_forecasts(today)),
                 ("申万 industries", lambda: swclass.update(today)),
                 ("research reports", lambda: eastmoney.update_reports(today)),
-                ("CSI 300 float factors", index.update),
                 ("Yahoo fundamentals", lambda: yahoo.update_gaps(today, [c for c in eastmoney.cn_largest() if c[0] in "036"], "cn")),
-                ("R&D shares", lambda: rd.update("cn", today)),
                 ("consensus snapshot", lambda: snapshot(DATA / "fundamentals" / "cn_consensus.csv.gz", "cn", today))]
     if market == "us":
-        from stockreport.fetch import frames, fred, nasdaq, rd, sec, tencent, yahoo
+        from stockreport.fetch import abroad, frames, nasdaq, sec, tencent, yahoo
         from stockreport.research import damodaran
         codes = lambda: tracked("us", today, nasdaq.candidates())
         return [("listing", nasdaq.update_list),
@@ -230,16 +215,16 @@ def steps(market: str, today: date) -> list:
                 ("FX", lambda: backed(lambda: yahoo.update_fx(us_currencies(yahoo)), lambda: yahoo.fx_backup(us_currencies(yahoo)))),
                 ("consensus", lambda: nasdaq.update_consensus(today, nasdaq.candidates())),
                 ("estimate trend", lambda: yahoo.update_us_trend(today, nasdaq.candidates())),
-                ("10y yield", fred.update_yield),
                 ("Yahoo annual history", lambda: yahoo.update_annual(today, sec.annual_gaps(nasdaq.candidates()), sec.ANNUAL)),
                 ("monthly prices", lambda: yahoo.update_monthly(
                     today, "us", nasdaq.candidates(), {f"{c}=X" for c in sec.history_currencies()})),
                 ("SEC frames", lambda: frames.update(today, sec.load_ciks().reindex(nasdaq.candidates()).dropna())),
+                ("earlier SEC numbers", lambda: frames.predecessors(today)),
+                ("business abroad", lambda: abroad.update(today, nasdaq.candidates())),
                 ("Damodaran's sectors", lambda: damodaran.update(today)),  # the US peer sectors (universe.us_sector)
-                ("R&D shares", lambda: rd.update("us", today)),
                 ("consensus snapshot", lambda: snapshot(nasdaq.CONSENSUS, "us", today))]
     if market == "hk":
-        from stockreport.fetch import eastmoney, hkex, hkgb, rd, tencent, yahoo
+        from stockreport.fetch import eastmoney, hkex, tencent, yahoo
         codes = lambda: tracked("hk", today, eastmoney.hk_candidates())
         return [("company list", lambda: eastmoney.update_hk_list(today)),
                 ("board lots", lambda: hkex.update_lots(today)),
@@ -252,10 +237,8 @@ def steps(market: str, today: date) -> list:
                 ("Yahoo fundamentals", lambda: yahoo.update_gaps(today, eastmoney.hk_candidates(), "hk")),
                 ("FX", lambda: hk_fx(yahoo)),
                 ("US issuer ids", lambda: eastmoney.update_us_orgs(today)),
-                ("10y yield", hkgb.update_yield),
                 ("history", lambda: eastmoney.update_hk_history(today)),
                 ("monthly prices", lambda: yahoo.update_monthly(today, "hk", eastmoney.hk_candidates(), {"HKDCNY=X"})),
-                ("R&D shares", lambda: rd.update("hk", today)),
                 ("consensus snapshot", lambda: snapshot(yahoo.CONSENSUS, "hk", today))]
     raise SystemExit(f"unknown market {market!r}")
 

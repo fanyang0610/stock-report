@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from stockreport.research import cn, cn_backup, facts
+from stockreport.research import cn, cn_backup, gather
 
 DATA = Path(__file__).parent / "data"
 SINA = json.loads((DATA / "research_cn_backup_sample.json").read_text())
@@ -107,11 +107,11 @@ def test_backup_refuses_a_partial_answer(monkeypatch):
 
 def test_backup_table_is_reused_for_its_day_only(tmp_path):
     path = tmp_path / "statements.csv.gz"
-    assert not facts.from_backup(path)
+    assert not gather.from_backup(path)
     pd.DataFrame({"period": ["2025-12-31"]}).to_csv(path, index=False)  # a cache from before the source column
-    assert not facts.from_backup(path)
+    assert not gather.from_backup(path)
     pd.DataFrame({"period": ["2025-12-31"], "source": ["Sina"]}).to_csv(path, index=False)
-    assert facts.from_backup(path)
+    assert gather.from_backup(path)
     st = pd.DataFrame({"months": [12], "da": [1.0], "source": ["Sina"]})
-    assert "取自同花顺" in facts.left_out({"statements": st, "prices": {}})[0]
-    assert "折旧摊销无法取得" in facts.left_out({"statements": st.assign(da=float("nan")), "prices": {}})[0]
+    assert "取自同花顺" in gather.left_out({"statements": st, "prices": {}})[0]
+    assert "折旧摊销无法取得" in gather.left_out({"statements": st.assign(da=float("nan")), "prices": {}})[0]

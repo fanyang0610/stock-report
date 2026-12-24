@@ -1,7 +1,7 @@
-"""CN 申万 industry codes (2021 scheme) per stock, weekly, from swsresearch.com's public change-history file:
-each stock's level-1 industry for the Phase 13 base rates and peer groups (PLAN.md Method 16). The file has
-codes only; the 31 level-1 names are fixed by the scheme. The site's certificate chain isn't in Python's
-trust store, so it is fetched with curl (macOS trust store), as the backtest does."""
+"""CN 申万 industry codes (2021 scheme) per stock, weekly, from swsresearch.com's public change-history file: each
+stock's level-1 industry, its peer group in the score. The file has codes only; the 31 level-1 names are fixed by the
+scheme. The site's certificate chain isn't in Python's trust store, so it is fetched with curl (macOS trust store), as
+the backtest does."""
 
 import subprocess
 import tempfile

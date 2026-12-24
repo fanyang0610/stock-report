@@ -1,4 +1,4 @@
-"""Stage 44: the faults found in the US score's inputs (docs/PLAN.md, Status "Stage 44"; BACKTEST.md section 44): the
+"""The US score's inputs in the history: the
 fiscal year of a 52/53-week year, the history's books (backtest/panel.us_books), and cash backing's scale."""
 
 from datetime import date
@@ -30,7 +30,7 @@ def test_a_year_ending_in_early_january_is_the_year_before(tmp_path, monkeypatch
 def test_history_books_keep_negative_books_untagged_counts_and_mergers(tmp_path, monkeypatch):
     rows = []
     for y in range(2019, 2023):
-        # MCD-like: buybacks took the book below 0 (history.us_books leaves such years out, for the P/B history)
+        # MCD-like: buybacks took the book below 0 and it stays in
         rows.append({"code": "NEG", "fy_end": f"{y}-12-31", "filed": f"{y + 1}-02-20", "currency": "USD", "ni": 5.0,
                      "equity": -2.0, "shares": 800.0 - 10 * (y - 2019), "dil_shares": 805.0})
         # META-like: no shares-outstanding tag, only the diluted weighted count

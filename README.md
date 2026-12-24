@@ -15,7 +15,7 @@ write words, and code checks every quote and figure it writes. The whole thing r
 |---|---|---|
 | ![Screening report summary](docs/images/screening-summary.jpg) | ![Rating cards](docs/images/screening-cards.jpg) | ![Research report](docs/images/research-page1.jpg) |
 
-<sub>Sample pages from 2026-12-14, shown as produced (the reports are in Chinese).</sub>
+<sub>Sample pages, shown as produced (the reports are in Chinese): both reports of 2026-12-24.</sub>
 
 ## Contents
 
@@ -65,31 +65,33 @@ Within about 30 seconds the bot replies with a short text summary and a PDF. For
 
 | Rating | How many | Meaning |
 |---|---|---|
-| 买入 Buy | 10 | Expected to beat the market over the next year: the best-ranked companies that also have an investment case (a moat at a fair price, or a recovery from a low price), at most 2 per sector in the US. |
-| 持有 Hold | 10 | Expected to be in line with the market: large companies in the middle of the ranking whose price and value agree most closely. |
-| 卖出 Sell | 10 | Expected to lag: the lowest-ranked of the largest companies, each with its reasons. In our history the typical one trailed the index fund by 9-13 points a year, while a list's average hides a few that double. |
+| 买入 Buy | 10 | Our 12-month target, with dividends, is 15% or more above the price; the ten that rank best on value, quality and momentum together (US: the largest of the best-ranked fifth, on quality and momentum). |
+| 持有 Hold | 10 | Between the two: the best by the same order. |
+| 卖出 Sell | 10 | The 12-month target, with dividends, is below the price; the ten that rank worst. It says the price is ahead of the value and the trend, not that the shares will fall: in our history the Sells have not lagged in the US and Hong Kong. |
 
-Each stock gets a card: price, **value / quality / momentum grades (A–E)**, why it is on the list, the key risk, the
-cost of one board lot, what the AI review found in its recent filings and news, a short AI note, and a re-check date. A
-Buy's card also gives its case and the evidence for it, its value, the cash the holder can receive, what today's price
-assumes, the value if things go badly and what would change the call.
-Each market's section also says **what to expect** from each rating, from a history simulation and published research:
-the list against the same companies bought without picking, then against the index fund, with an interval.
+Page 1 has the nine lists, what changed, what to watch and how the same rules did in the past. Each stock then gets a card: price,
+**value, 12-month target, dividend and expected return**, how sure the value is, grades beside its peers (valuation, quality, momentum, A–E), **why it is rated so**
+(how the price and the forecast have moved, and the multiple now and usually), **its main risk** (for a Sell: what would prove the rating wrong), the
+least you can buy, what the AI review found in its recent filings and news with a short note (an event at the company itself, such as a fire or an inquiry,
+stands before the main risk, and a Buy's goes to page 1), and a re-check date. Code writes the reason and
+the risk from the figures the valuation read. After each market's cards a table gives its ten largest companies' value, target and rating, and why each is or isn't on a list.
+The back pages hold **what to expect** from each rating, from a history simulation and published research:
+the list against the market's average stock and the index fund, with an interval; then the method and the terms.
 Ratings change at the month's first report; on other days only the prices update, and a pick with a newly found hard
 red flag is swapped for the next one in line.
 
 ### 2. Single-stock research report: text a code or a name
 
 Send `600519`, `0700`, `AAPL`, `贵州茅台`, `茅台`, `腾讯` or `nvidia`. You get an acknowledgement within seconds, then
-about 1–2 minutes later a text summary and a ~10-page sell-side style report in Chinese:
+about 1–2 minutes later a text summary and a 6 to 8-page sell-side style report in Chinese, the decision on page 1:
 
-- a **rating** (买入 / 持有 / 卖出, or 不评级 when a company can't be valued from free data, such as a pre-revenue biotech)
-  , the
-  company's **intrinsic value** with a range, and a **12-month target price** (the analysts' forecasts at today's
-  multiple);
+- a **rating** (买入 / 持有 / 卖出, or 不评级 when a company can't be valued from free data), the company's **intrinsic value**
+  and a **12-month target price**, and how the three follow from each other;
+- the **gap from the brokers' average target**, split into three amounts that add up, and what at the company speaks for and against theirs;
 - the investment thesis, bull and bear cases, a 3-year forecast and the valuation behind the value;
 - business segments, catalysts, risks and an accounting-quality check (Beneish M-score, accrual and cash-flow signals);
-- a comparison with the daily screening's view, explaining any large difference.
+- how the value arises: five estimates and how much each counts, a chart comparing them with the brokers and the price, the
+  value in a bear and a bull case, a confidence level, a sensitivity grid of the cash-flow value, and what today's price assumes.
 
 A company listed in both Shanghai/Shenzhen and Hong Kong (比亚迪, 中国平安) gets one report with a rating per listing.
 An ambiguous name (平安) gets a numbered question back. Indexes, funds, crypto and unlisted companies are out of scope.
@@ -108,7 +110,8 @@ flowchart LR
         F[fetch/<br>free data per market] --> U[universe<br>800 largest liquid stocks]
         U --> S[signals<br>value · quality · momentum]
         S --> SC[score<br>one score per market]
-        SC --> L[lists<br>Buy 10 · Hold 10 · Sell 10]
+        SC --> V[valuation<br>value · target · rating]
+        V --> L[lists<br>Buy 10 · Hold 10 · Sell 10]
         L --> SRC[review sources<br>filings · report passages · news]
     end
     subgraph reply["On a WeChat message (listener)"]
@@ -119,12 +122,11 @@ flowchart LR
     SRC --> R
 ```
 
-- **Daily build.** At 06:30 a launchd job fetches each market's data, scores every stock, builds the lists, gathers
+- **Daily build.** At 06:30 a launchd job fetches each market's data, scores and values every stock, builds the lists, gathers
   the sources the review will read, and renders an unreviewed PDF. A few minutes on weekdays, ~30 minutes on Sundays
   when fundamentals refresh. After the report is written it starts a background process that refreshes what a research
   report's valuation reads, for every company (each weekly, sooner when it reports: 40-45 minutes a day, about 8 hours
-  the first time), and values the whole market the way a research report does, so the lists and the reports agree. No
-  reply waits for it.
+  the first time). The lists and the reports use one valuation, so they agree. No reply waits for it.
 - **Keyword reply.** The listener polls the WeChat bot. On the keyword it runs the results review (cached, about 10
   seconds), re-renders the PDF and sends it.
 - **Any other message** goes to the router: exact codes and full names are matched without AI; otherwise DeepSeek
@@ -140,7 +142,7 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
 
 ### Screening: one rule-based score per market
 
-- **Universe.** The 800 largest stocks per market after liquidity floors, with at least 12 months of prices. Stocks
+- **Universe.** The 800 largest stocks per market after liquidity floors, new listings included. Stocks
   are removed only on facts: data that fails cross-checks with a second source, ST / *ST, suspensions, or a hard red
   flag in a filing. Everything else is left to the score.
 - **Score.** Three families with equal weights. Each ingredient is a percentile among the stock's sector peers
@@ -148,55 +150,41 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
 
   | Family | Ingredients (vary by market, from each market's research) |
   |---|---|
-  | 价值 Value | E/P (CN: on 扣非 recurring profit), forward E/P, B/P, S/P, EBIT/EV, dividend yield, E/P on the 5–8-year average profit |
-  | 质量 Quality | ROE (US: gross profit ÷ assets), cash backing of profit, 8-year ROA, low volatility, net share issuance over the year (less is better) |
+  | 估值 Value | E/P (CN: on 扣非 recurring profit), forward E/P, B/P, S/P, EBIT/EV, dividend yield, E/P on the 5–8-year average profit |
+  | 质量 Quality | ROE (US: operating profit ÷ assets), cash backing of profit, 8-year ROA, low volatility, net share issuance over the year (less is better) |
   | 动量 Momentum | 12-1-month price return (CN: earnings surprise instead, as A-share research finds price momentum doesn't pay), profit growth, revenue growth, analyst revisions |
 
-- **One ranking decides every rating.** Each company gets an estimate of its next year's return against its market, from
-  two places: its score's, and that of its intrinsic value over its price (the research report's own valuation, run for
-  every company). Each place counts for what it has earned in a year: the score's weight is measured per market, the
-  value's across the three. The top 53% are 买入 and the bottom 12% 卖出, the shares sell-side analysts give. A value far
-  from the price moves a company up or down the ranking and no further, so no single odd figure decides a rating.
-- **Lists.** Buy: the best-ranked rated 买入 with an investment case, each confirmed by its own research report built the
-  same day. 护城河，价格合理: returns above the cost of capital in most of the last ten years, at a value no lower than the
-  price against its market. 低估修复: cheap on normal (8-year) profits, financially safe, with a sign of a turn. Hold: those rated
-  持有 among the largest whose price and value agree most closely. Sell: the lowest-ranked among the largest. A listed name keeps its place until it falls
-  past 120% of the cut-off (MSCI's and CSI's buffer), which keeps turnover low.
+- **One valuation decides every rating.** Each company gets five estimates of its value: its sales, its book value and its
+  forecast profit, each at the multiple the market has usually paid for it over the last six months, today's price, and the
+  cash it can pay its holders, discounted at a rate read from other companies. The value is their weighted average, each counting by how
+  close it has come to later prices: today's price about 30%, sales, book value and profit 20% to 23% each, cash flow 6%; the
+  more a company's multiples have moved, the less they count. The 12-month target is that value a year on:
+  grown by a year's normal return, less the dividend. 15% or more of expected return is 买入, below zero 卖出, the rest 持有.
+- **Lists.** The rated companies in the order of value, quality and momentum, a third each (US: quality and momentum, half
+  each, as cheapness beside peers has foretold nothing among large US stocks; a foreign company's scores count by the share of
+  its sales outside its own country): the best ten 买入 and 持有, the worst ten
+  卖出. In the US, where that order has foretold nothing, it only picks the fifth of each rating that qualifies, and the ten largest are taken, as S&P builds its quality index. A listed name keeps its place for the month while its rating stands.
 - **Results review.** The screening's one AI step. DeepSeek reads each listed name's recent non-routine filings, the
   relevant passages of its latest periodic report and recent headlines, and flags findings that must each quote a
   source. Code checks every quote verbatim. A hard red flag from a filing (fraud, insolvency, an agreed sale of the
-  company…) swaps the pick for the next one; soft concerns are shown on the card.
-- **What to expect.** A history simulation per market over month ends from about 2016-2019 to 2026, rerun after each
-  method change and never used to tune the method. Each list is compared first with its **basket** (every name it could
-  have been drawn from, in equal amounts), then with the index fund, with a 95% interval (blocks of 24 months); an
-  interval that includes zero is reported as not proven. As of 2026-12-14, a year, the Buy list against its basket and
-  against the fund: CN +2.2% and +2.9%, US +2.4% and +1.2%, HK +6.4% and +14.1%. Only HK's lead over the fund has an
-  interval above zero, and about half of it is the basket's own. The history ranks on the score alone (past intrinsic
-  values can't be rebuilt), and has today's US listings only and part of HK's delisted names, so these are indications,
-  not promises. Details in [docs/BACKTEST.md](docs/BACKTEST.md).
+  company…) swaps the pick for the next one, an investigation beside sound accounts stays on the card; soft concerns are shown on the card.
+- **What to expect.** The same rules run on every month end from about 2017-2019 to 2025 (with past results for the forecasts,
+  which aren't free), never used to tune the method. A year, the Buys / Holds / Sells / average stock: China +9.6 / +14.4 / +5.3 /
+  +8.9%, US +13.8 / +16.2 / +20.2 / +15.7%, Hong Kong +10.5 / +12.3 / +16.2 / +7.4%. Proven is only, and the wrong way
+  round, the lead of the US and the Hong Kong Sells. A few stocks that doubled lift the Sells: the middle name of the ten made +0.4% in Hong
+  Kong against the Buys' +4.5%. The US history has today's
+  listings only.
 
-### Research reports: valuation by type of company
+### Research reports
 
 - **Fact sheet.** Code assembles every figure for one company: years of statements from the regulator or exchange data
   (SEC XBRL, Eastmoney's statement tables), a second source for each figure (Yahoo), consensus forecasts, prices, peers
   and Damodaran's published industry data.
-- **Playbook by company type** (after Damodaran's life-cycle approach): ordinary business, fast grower, loss-maker,
-  pre-revenue, bank, insurer, broker, cyclical, utility / high-dividend, REIT or holding company. Each type has its own
-  methods, such as a 10-year FCFF DCF, an excess-return model on book equity for financials, a normal-year DCF for
-  cyclicals or a dividend discount model, beside the closest companies' multiples, its own past multiples and what the
-  market pays for accounts like its own.
-- **Measured assumptions.** Growth fades to base rates measured on thousands of companies (how often a company of that
-  size has kept such growth); margins and excess returns fade at measured rates; what a company goes on investing after
-  its growth slows is measured too; a moat graded from data sets how long returns stay above the cost of capital
-  (Morningstar's three-stage structure). One-time charges and the amortization of what was bought with another company
-  are taken out of the profit the forecasts start from.
-- **Value and rating.** The intrinsic value is the type's discounted model at a published rate (the currency's riskless
-  rate, Damodaran's current equity risk premium and his country risk) and reads no price; the multiples stand beside it as
-  a check. The rating is the company's place in its market's one ranking (above), so the report and the lists always
-  agree. The page shows the value's range, what the price assumes, the confidence, and why the target and the rating
-  differ where they do. Accounting and risk checks lower the confidence, a periodic report
-  announced late keeps a company off 买入, and a price that can't be verified leaves it unrated.
-- **Words.** DeepSeek writes the business description, thesis, bull and bear cases, risks and the comparison, from the
+- **Value, target and rating.** The same valuation as the lists', at the day's price, for every type of company. A big gap
+  from the brokers' average target is a reason to check our method, never an input. Accounting and risk checks are shown
+  beside the rating, and a price that can't be verified, or a red flag that puts the accounts or the listing in doubt, leaves the company unrated. An open
+  investigation or a sanction doesn't: it is the first thing the report says.
+- **Words.** DeepSeek writes the business description, thesis, bull and bear cases, risks and what speaks for and against the brokers' target, from the
   fact sheet and sources code gives it. Any figure it writes must be a fact-sheet key or appear in the cited source;
   quotes are checked verbatim.
 
@@ -205,7 +193,7 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
 | Layer | What is used |
 |---|---|
 | Language and packaging | Python 3.12, [uv](https://docs.astral.sh/uv/) (`uv.lock` pins every version) |
-| Data and math | pandas, httpx (HTTP), xlrd (Excel files from Damodaran, CSI and HKEX), pypdf (filing PDFs) |
+| Data and math | pandas, httpx (HTTP), xlrd (Excel files from Damodaran and HKEX), pypdf (filing PDFs) |
 | Reports | Jinja2 HTML templates rendered to PDF by headless Google Chrome |
 | AI | DeepSeek API (`deepseek-flash`), three narrow uses: reading the message, the results review, the research report's words |
 | Delivery | Node.js helper (`bridge/wechat.mjs`) over the `cli-wechat-bridge` npm package |
@@ -213,7 +201,7 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
 | Tests | pytest on saved data samples: scoring and valuation math, parsers, one end-to-end dry run |
 | Releases | GitHub Actions: semantic version tags and release notes on every push to `main` |
 
-About 17,000 lines of app Python in `stockreport/`, plus the backtest harness in `backtest/`.
+About 14,400 lines of app Python in `stockreport/`, plus the history simulation in `backtest/`.
 
 ## Data sources
 
@@ -222,9 +210,9 @@ small extracted tables are kept.
 
 | Market | Prices and quotes | Fundamentals and forecasts | Filings and news | Other |
 |---|---|---|---|---|
-| China A-shares | 通达信 TDX daily packages, Tencent quotes (cross-check) | Eastmoney datacenter (statements, valuation, consensus); Sina and THS statements when Eastmoney fails (research) | CNINFO announcements, Eastmoney news | 申万 industries, CSI 300 weights, ChinaBond 10-year yield |
-| US | Yahoo chart API, Nasdaq screener | SEC EDGAR companyfacts (XBRL), Nasdaq consensus, Yahoo (cross-check) | SEC filing index, Yahoo news | FRED 10-year Treasury yield |
-| Hong Kong | Yahoo chart API, Tencent | Eastmoney HK tables (statements, main indicators), Yahoo consensus | HKEXnews, Eastmoney news | HKEX board lots, HK Government Bond yields |
+| China A-shares | 通达信 TDX daily packages, Tencent quotes (cross-check) | Eastmoney datacenter (statements, valuation, consensus); Sina and THS statements when Eastmoney fails (research) | CNINFO announcements, Eastmoney news | 申万 industries |
+| US | Yahoo chart API, Nasdaq screener | SEC EDGAR companyfacts (XBRL), Nasdaq consensus, Yahoo (cross-check) | SEC filing index, Yahoo news | SEC SIC codes |
+| Hong Kong | Yahoo chart API, Tencent | Eastmoney HK tables (statements, main indicators), Yahoo consensus | HKEXnews, Eastmoney news | HKEX board lots |
 | Research | | Damodaran's datasets and monthly equity risk premium (country risk premiums, industry margins and debt, ratings table) | | |
 
 `crosscheck.py` compares each market's key figures with a second source every day and raises drift alarms.
@@ -249,7 +237,7 @@ uv run python -m stockreport run --market cn     # first run backfills ~13 month
 open reports/$(date +%F)/report.pdf
 ```
 
-The China market needs no keys. For the US add `SEC_USER_AGENT` and `FRED_API_KEY` to `.env`; Hong Kong needs none.
+The China market needs no keys. For the US add `SEC_USER_AGENT` to `.env`; Hong Kong needs none.
 A single company: `uv run python -m stockreport research 600519` writes `reports/<date>/research_600519.pdf`
 (without a DeepSeek key its word sections are marked 暂不可用, the numbers are all there).
 
@@ -258,7 +246,6 @@ A single company: `uv run python -m stockreport research 600519` writes `reports
 | Variable | Needed for |
 |---|---|
 | `SEC_USER_AGENT` | US data: your name and contact email, which the SEC requires |
-| `FRED_API_KEY` | US risk-free rate (a free key from FRED) |
 | `DEEPSEEK_API_KEY` | the results review, reading messages, the research report's words |
 | `EQUITYSIGNALS_WECHAT_RECIPIENT_ID` | who receives the WeChat report |
 
@@ -292,7 +279,7 @@ with the section of the plan that explains it.
 - **Another market or method:** each market's ingredients and rules are written down with their sources in
   [docs/PLAN.md](docs/PLAN.md); the per-market code paths are in `universe.py`, `signals.py` and `research/{cn,us,hk}.py`.
 - **With a coding agent:** [AGENTS.md](AGENTS.md) holds the rules the project was built under (free data only,
-  numbers from code, one stage at a time) and works as instructions for Claude Code or similar tools.
+  numbers from code, one step at a time) and works as instructions for Claude Code or similar tools.
 
 ## Commands
 
@@ -314,8 +301,7 @@ A **verdict** lets you keep a name off Buy and Hold (`veto`) or overrule a soft 
 never changes a number.
 
 Refreshing the "what to expect" figures after a method change: `uv run python -m backtest.run build cn|us|hk`, then
-`uv run python -m backtest.qvm frame cn|us|hk` and `uv run python -m backtest.qvm run cn|us|hk`
-([docs/BACKTEST.md](docs/BACKTEST.md)).
+`uv run python -m backtest.qvm cn|us|hk` and `uv run python -m backtest.lists`.
 
 ## Project layout
 
@@ -323,22 +309,22 @@ Refreshing the "what to expect" figures after a method change: `uv run python -m
 stockreport/            the app
   fetch/                one module per data source
   universe.py           which stocks are scored
-  signals.py            value, quality and momentum ingredients; the distress probability
-  score.py              families, score, grades, card lines
-  lists.py              Buy, Hold, Sell; the buffer and the monthly review calendar
+  signals.py            value, quality and momentum ingredients
+  score.py              families, score, grades
+  valuation/            the five estimates, their weighted average, target, rating and order (lists and reports alike)
+  lists.py              Buy, Hold, Sell and the ten largest; reasons.py writes each card's reason and risk
   review.py             the results review (with passages.py, events.py, quotes.py, notes.py, verdicts.py)
-  report.py, render/    HTML -> PDF and the text summary; expectations.py the "what to expect" words
+  report.py, render/    HTML -> PDF and the text summary; guide.py the method's words, expectations.py the "what to expect" words
   baskets.py            each rating's basket, broad group and interval (shared by the history run and track)
   deliver.py            WeChat sending; listener.py answers messages
-  research/             single-stock research: data and fact sheet, valuation (value.py, dcf.py, fade.py, market.py),
-                        every company's inputs kept for it (keep.py),
-                        rating (rating.py, judge.py), words (words.py, texts.py), report, router, background queue
+  research/             single-stock research: data and fact sheet, every company's valuation inputs (keep.py),
+                        words (texts.py, prompts.py, words.py, proofread.py), report, router, background queue
   track.py, history.py  scorecard and multi-year tables; crosscheck.py second-source checks; cleanup.py retention
 bridge/wechat.mjs       Node helper for the WeChat bot
-backtest/               backtest harness and data builders (not part of the app)
+backtest/               the history simulation and its data builders (not part of the app)
 launchd/                the two launchd jobs
 tests/                  pytest, with small saved data samples in tests/data/
-docs/                   the plan, backtest results, method reviews, images, archive
+docs/                   the plan, and the sample pages above
 data/ reports/ logs/    caches and outputs (git-ignored, kept under 2 GB)
 ```
 
@@ -346,11 +332,8 @@ data/ reports/ logs/    caches and outputs (git-ignored, kept under 2 GB)
 
 | File | What it holds |
 |---|---|
-| [docs/PLAN.md](docs/PLAN.md) | The method, the research behind each choice, the stages and their status. The main reference. |
-| [docs/BACKTEST.md](docs/BACKTEST.md) | History simulations: results, and the commands that produce them. |
-| [docs/reviews/](docs/reviews/) | Independent method reviews whose findings drove later stages (2026-11-13 method review, 2026-11-15 lists check). |
+| [docs/PLAN.md](docs/PLAN.md) | The method and the evidence for it, how each part works, what is still open, and the status. The documents of earlier methods are in the git history. |
 | [AGENTS.md](AGENTS.md) | Rules for coding agents working on the project (`CLAUDE.md` links to it). |
-| [docs/archive/](docs/archive/) | Earlier plans and reviews (the v0 valuation engines, the 2026-10-22 plan) and the entries and Status of stages 1-30 (STAGES-1-30.md, STATUS-2026-11.md). Reference only. |
 
 ## Versions and releases
 
@@ -384,13 +367,14 @@ version is not used: the latest tag is the version.
 | v4.0 – v4.2 | 2026-11-22 | Research valuation rebuilt on measured assumptions and the market's implied return; Sell skips the momentum leaders; ratings change once a month. |
 | v5.0 – v5.2 | 2026-11-28 → 11-29 | The fixes of a second method review; ratings measured against the same companies bought without picking; the A-share Sell rebuilt. |
 | v6.0 – v7.0 | 2026-12-06 → 12-08 | One valuation method per type of company, checked on companies it had never seen; every large company valued the way a research report values it. |
+| v8.0 | 2026-12-19 | One ranking per market rates every company and fills 10 Buy, 10 Hold and 10 Sell. |
+| v9.0 | 2026-12-24 | The valuation rebuilt: one value per company from five estimates weighted by how accurate each has been, one 12-month target and one rating, the same in the lists and the company report. Both reports rewritten. |
 
 ## Limitations
 
 - **Free data has gaps.** A stock whose figures are missing or disagree between sources is dropped, not guessed.
 - **Survivorship.** The history simulation has A-shares delisted since 2019 and some of HK's, but only today's US
-  listings (large bankruptcies are put back at published delisting returns for the US Sell figure); the report states
-  this, and the figures are still on the optimistic side.
+  listings; the report states this, and the figures are on the optimistic side.
 - **Single machine.** The scheduled setup is built for one Mac with one WeChat bot; it is not a hosted service.
 - **Not advice.** The ratings come from a published-factor method applied mechanically. They don't know your
   situation, and the report never advises how to split your money between stocks, funds and bonds.

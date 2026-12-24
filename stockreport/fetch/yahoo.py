@@ -39,19 +39,16 @@ ANNUAL_FIELDS = {"revenue": "TotalRevenue", "gp": "GrossProfit", "op_income": "O
 # ni (net income before preferred dividends, like SEC's NetIncomeLoss) and shares: for the US cross-checks; EBIT,
 # debt, cash (with short-term investments), minorities, preferred stock and other equity interest (CN: 其他权益工具,
 # the preferred shares and perpetual bonds booked as equity; elsewhere other reserves, not read):
-# EBIT/EV and the distress probability; the cash flow's
-# working-capital change and depreciation: the accruals screen (sta), in every market
+# EBIT/EV
 FIELDS = {"revenue": "TotalRevenue", "np": "NetIncomeCommonStockholders", "gp": "GrossProfit",
           "ocf": "OperatingCashFlow", "equity": "StockholdersEquity",
           "liabilities": "TotalLiabilitiesNetMinorityInterest", "assets": "TotalAssets",
           "ni": "NetIncome", "shares": "OrdinarySharesNumber", "ebit": "EBIT", "debt": "TotalDebt",
           "cash": "CashCashEquivalentsAndShortTermInvestments", "minority": "MinorityInterest",
-          "pref": "PreferredStockEquity", "other_equity": "OtherEquityInterest",
-          "wc": "ChangeInWorkingCapital", "da": "DepreciationAndAmortization", "dep": "ReconciledDepreciation"}
+          "pref": "PreferredStockEquity", "other_equity": "OtherEquityInterest"}
 STANDIN = ("TotalRevenue", "OperatingRevenue")  # since 2026-12-08 Yahoo sends no TotalRevenue for any company; its
-# OperatingRevenue was the same figure in 199 of 207 company-years of 52 companies whose files had both (BACKTEST.md
-# section 49d). Where it isn't (Novo's gross sales before rebates, 2.4 times its revenue; Alibaba's 4% lower) the
-# filer's own figure stands and the cross-checks set Yahoo's aside (sheet.crosscheck, facts.trailing_or_annual).
+# OperatingRevenue is the same figure for nearly every company. Where it isn't (Novo's gross sales before rebates, 2.4 times its revenue; Alibaba's 4% lower) the
+# filer's own figure stands and the cross-checks set Yahoo's aside (sheet.crosscheck, gather.trailing_or_annual).
 
 
 def asked(types: str) -> str:
@@ -69,14 +66,13 @@ def standin(result: list[dict]) -> list[dict]:
     return [{"meta": {"type": [n]}, "line": lines.get(n), n: v} for n, v in got.items() if not n.endswith(STANDIN[1])]
 
 
-ANNUAL_AGE_DAYS = 550  # the accruals' fiscal year: its end, the filing ~4 months later, then a year
 BALANCE = ["equity", "liabilities", "assets", "shares", "debt", "cash", "minority", "pref", "other_equity"]
 MAX_AGE_DAYS = 200  # same freshness rule as SEC
 # Half-year and annual reporters (no quarterly figures in the last 400 days: BHP, Unilever, National Grid, HDFC Bank...)
 # report the next half within 3-4 months of its end (UK, EU, Australian listing rules), up to ~300 days after the last.
 HALF_YEAR_AGE_DAYS, QUARTERLY_WITHIN_DAYS = 300, 400
 # market -> (index symbol, its code in the price table, ticker -> Yahoo symbol); the index is the
-# trading calendar (and the benchmark in Phase 6): S&P 500, Hang Seng
+# trading calendar and the benchmark: S&P 500, Hang Seng
 MARKETS = {"us": ("^GSPC", "SPX", lambda c: c.replace(".", "-")), "hk": ("^HSI", "HSI", lambda c: f"{int(c):04d}.HK"),
            "cn": (None, None, lambda c: f"{c}.{'SS' if c.startswith('6') else 'SZ'}")}  # CN: fundamentals only
 BLOCK, BLOCKS = DATA / "yahoo_blocked.json", DATA / "yahoo_blocks.csv"  # the block now; each block's start and end
@@ -98,9 +94,9 @@ def check() -> None:
 
 
 class YahooHttp(Http):
-    """Yahoo's client: a 403 (Yahoo's block: each took ~60 s to come, 2026-11-25) is remembered in data/, so every
-    later Yahoo call, in this run and in the listener's, fails at once until the retry time, when one call tries again;
-    an answer ends the block (its start and end are kept in yahoo_blocks.csv). Other hosts pass through."""
+    """Yahoo's client: a 403 (Yahoo's block: each takes ~60 s to come) is remembered in data/, so every later Yahoo
+    call, in this run and in the listener's, fails at once until the retry time, when one call tries again; an answer
+    ends the block (its start and end are kept in yahoo_blocks.csv). Other hosts pass through."""
 
     def request(self, method: str, url: str, **kw):
         if "yahoo.com" not in url:
@@ -181,7 +177,7 @@ def update_prices(today: date, codes: list[str], market: str = "us") -> None:
                           date.fromisoformat(redo) - timedelta(days=5) if redo else date.max) if c in last else keep_from
     http = make_http()
     index, _ = chart(http, (index_code, index_symbol, start(index_code)))
-    # the newest day: the index's or the largest stock's, whichever is newer (Yahoo's ^HSI skipped 2026-10-20)
+    # the newest day: the index's or the largest stock's, whichever is newer (Yahoo's ^HSI skips a day at times)
     lead = chart(http, (codes[0], symbol(codes[0]), start(codes[0]))) if codes else None
     latest = max(index["date"].max(), lead[0]["date"].max() if lead and len(lead[0]) else "")
     todo = [(c, symbol(c), start(c)) for c in codes[1:] if last.get(c, "") < latest or redo]
@@ -235,9 +231,8 @@ def parse_ecb(payload: dict, currencies: set[str]) -> list[dict]:
 
 
 def fx_backup(currencies: set[str]) -> str:
-    """Yahoo's rates blocked: the ECB's reference rates (frankfurter; verified 2026-11-29 within 0.3% of Yahoo's for
-    CNY, HKD, EUR, GBP, JPY, AUD, CAD, CHF, SGD), the others' last saved rate with its date (the ECB has no TWD, CLP, COP,
-    PEN, KZT or VND)."""
+    """Yahoo's rates blocked: the ECB's reference rates (frankfurter; within 0.3% of Yahoo's), the others' last saved
+    rate with its date (the ECB has no TWD, CLP, COP, PEN, KZT or VND)."""
     payload = Http(min_interval=0.5).get(ECB, params={"base": "USD"}).json()
     rows = parse_ecb(payload, set(currencies) - {"USD"})
     save_fx(rows)
@@ -273,12 +268,6 @@ def parse_timeseries(code: str, payload: dict, today: date) -> dict:
         day, row[key] = points[-1][:2] if recent else (None, None)
         if key == "equity":
             row["balance_period"] = day
-    # Sloan's scaled total accruals (Gray and Carlisle's STA), latest fiscal year: the working-capital increase (the
-    # cash flow's change is negative when it grows) less depreciation, over total assets
-    if (years := series.get("annual" + FIELDS["wc"], [])) and age(years[-1][0]) <= ANNUAL_AGE_DAYS:
-        a = lambda k: near("annual" + FIELDS[k], date.fromisoformat(years[-1][0]))
-        da, assets = a("da") if a("da") is not None else a("dep"), a("assets")
-        row["sta"] = (-years[-1][1] - da) / assets if da is not None and assets else None
     year_ago = end - timedelta(days=365)
     for key, out in (("revenue", "rev_yoy"), ("np", "np_yoy")):
         now = row[f"{key}_ttm"]
@@ -304,14 +293,11 @@ gaps_path = lambda market="us": GAPS if market == "us" else GAPS.with_name(f"{ma
 
 def update_gaps(today: date, codes: list[str], market: str = "us") -> None:
     """Weekly per company. US: the codes SEC has no recent quarterly numbers for first, then the rest of the
-    candidates, whose Yahoo numbers are the second source of the cross-checks; CN and HK: EBIT, debt, cash,
-    minorities and accruals. A table fetched before the accruals (stage 3) or the preferred stock (stage 24) were added
-    is fetched again for every company."""
+    candidates, whose Yahoo numbers are the second source of the cross-checks; CN and HK: EBIT, debt, cash
+    and minorities."""
     check()
     path, symbol = gaps_path(market), MARKETS[market][2]
     todo = stale(path, codes, today, spread=True)
-    if path.exists() and not {"sta", "pref"} <= set(pd.read_csv(path, nrows=0).columns):
-        todo = list(codes)
     upsert_each(path, make_http, timeseries, [(c, symbol(c), today) for c in todo], today, 2, f"yahoo {market} fundamentals")
 
 
@@ -319,7 +305,7 @@ def crumb_http() -> Http:
     """quoteSummary needs Yahoo's A3 cookie (set by fc.yahoo.com, itself a 404) and the crumb for it."""
     check()
     http = make_http()
-    http.get("https://fc.yahoo.com", ok=(200, 404))  # retried: a dropped TLS handshake through a proxy (2026-11-12)
+    http.get("https://fc.yahoo.com", ok=(200, 404))  # retried: a dropped TLS handshake through a proxy
     http.crumb = http.get("https://query1.finance.yahoo.com/v1/test/getcrumb").text
     return http
 
@@ -348,7 +334,7 @@ def parse_trend(code: str, payload: dict) -> dict:
     with last year's actual EPS (0y's yearAgoEps), in the estimate currency; analysts = estimates
     behind next year's EPS; eps_e2_90 = next year's consensus 90 days ago (epsTrend, the same fiscal year), for the
     revisions. Revenue forecasts for the same two fiscal years (rev_e1, rev_e2, the first year rev_year and their
-    currency when Yahoo says it), for valuing the market's members (research/market.py); none when Yahoo repeats 0y's end
+    currency when Yahoo says it), for valuing the market's members (valuation/company.py); none when Yahoo repeats 0y's end
     date for +1y, as the research fact sheet does. Key statistics for the cross-checks: book value and trailing EPS per share in
     HKD (the quote currency), the shares Yahoo's market value counts, and the latest reported period."""
     result = (payload.get("quoteSummary") or {}).get("result") or [{}]
@@ -382,8 +368,8 @@ def trend(client: Http, code: str) -> dict:
 
 
 def update_consensus(today: date, codes: list[str]) -> None:
-    """HK consensus EPS, reporting currency and key statistics, weekly per stock; no estimates: analysts = 0.
-    A table fetched before next year's 90-day-old estimate was added (stage 3) is fetched again for every stock."""
+    """HK consensus EPS, reporting currency and key statistics, weekly per stock; no estimates: analysts = 0. A table
+    without next year's 90-day-old estimate is fetched again for every stock."""
     check()
     todo = stale(CONSENSUS, codes, today, spread=True)
     if CONSENSUS.exists() and "eps_e2_90" not in pd.read_csv(CONSENSUS, nrows=0).columns:

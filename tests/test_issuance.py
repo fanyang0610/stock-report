@@ -1,4 +1,4 @@
-"""Net share issuance (docs/archive/STAGES-1-30.md, stage 30): the measure (signals.issuance), each market's counts on saved samples
+"""Net share issuance: the measure (signals.issuance), each market's counts on saved samples
 (history.us_counts, history.hk_counts; CN's daily totals in universe.cn_issuance), and the quality family's members."""
 
 from datetime import date
@@ -16,7 +16,7 @@ DATA = Path(__file__).parent / "data"
 
 
 def test_quality_is_profitability_cash_backing_the_8_year_roa_low_volatility_and_net_issuance():
-    for market, prof in (("cn", "roe"), ("hk", "roe"), ("us", "gpa")):
+    for market, prof in (("cn", "roe"), ("hk", "roe"), ("us", "opa")):
         assert signals.FAMILIES["quality"][market] == [prof, "cash", "prof8", "vol", "iss"]
     used = {c for fam in signals.FAMILIES.values() for parts in fam.values() for c in parts}
     assert not used & {"gm8", "debt", "roa5"}  # no published premium (Hsu, Kalesnik and Kose 2019)

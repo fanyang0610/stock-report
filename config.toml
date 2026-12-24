@@ -2,13 +2,10 @@
 
 [universe]
 top_n = 800
-min_listing_days = 365
 history_days = 385            # calendar days of daily prices kept (12-1 momentum needs ~252 trading days)
 exclude_name_patterns = ["ST", "退"]
 us_candidates = 1100          # US: largest ordinary shares whose prices and fundamentals are kept (top_n after filters)
 hk_candidates = 1200          # HK: largest ordinary shares whose prices and consensus are kept (top_n after filters)
-cash_conv_range = [-1.0, 3.0] # operating cash flow / net profit is clipped to this range ...
-cash_conv_min_margin = 0.02   # ... and left out (NaN) when the net margin is below this
 
 [universe.min_turnover]       # 20-day average daily turnover, quote currency
 cn = 50_000_000
@@ -25,33 +22,23 @@ financial_industries_us = ["Major Banks", "Commercial Banks", "Savings Instituti
 financial_industries_hk = ["区域性银行", "综合性银行", "人寿与健康保险", "再保险", "多元化保险", "财产与意外伤害保险",
                            "投资银行业与经纪业", "综合性资本市场", "消费信贷", "特殊金融服务"]
 
-[rating]                      # stage 51: one ranking per market (PLAN.md entry 51 (i)-(j); backtest/rank.py)
-# each part's weight: the slope of the 12-month log return on its percentile among the market's members (Grinold and
-# Kahn: IC x volatility x score in return units), each beside the other (they correlate about 0.5). The score's: every
-# month-end (81-109); the US's is near 0 and its interval crosses 0 (no measured skill, said on its pages). The value
-# gap's: converge.py's Frankel-Lee value at 15 yearly dates over the three markets, one weight for all (too few to tell
-# markets apart, and too few for proof: the years differ far more than the weight)
-score_slope = { cn = 0.066, us = 0.010, hk = 0.099 }
-gap_slope = { cn = 0.017, us = 0.017, hk = 0.017 }
-buy_share = 0.53              # J.P. Morgan's published distribution (2026-10-03): Overweight 53%, Neutral 35%,
-sell_share = 0.12             # Underweight 12% of its coverage: the bands of each market's ranking
+[lists]                       # docs/PLAN.md, "The lists"
+names = 10                    # each of 买入, 持有 and 卖出
+bench = 5                     # the next in line of 买入 and of 持有, for the names the results review removes
 
-[lists]                       # PLAN.md, "Lists"
-buys = 10                     # Buy: research's 买入 with an investment case, by the estimate (buys.py, stage 51)
-buy_bench = 3                 # ... the next names confirmed by their research reports, for the review's removals
-buy_cap = { us = 2, cn = 0, hk = 0 }  # ... at most this many a sector (0: none): the risk check (BACKTEST.md section 51)
-small_share = { hk = 0.05 }   # HK small caps not bought: the last 5% of value (Hang Seng's SmallCap band, lists.buyable)
-holds = 10                    # Hold: research's 持有 among the largest names, price and value closest first (lists.holds)
-bench = 5                     # Hold names next in line, for the review's removals
-sells = 10                    # Sell: the lowest of research's ranking among the largest names (lists.sells)
-per_sector = 2                # Hold and Sell names per sector
-largest = 400                 # CN and US: Hold and Sell come from the 400 largest by market value (HK: the small_share band)
-risky = 0.1                   # a Sell card names accruals, new shares or the failure logit in the worst tenth (lists.sell_reasons)
-buffer = 0.2                  # a rated name stays until it falls past 120% of its list's cut (MSCI Quality, CSI 300: lists.buffered)
-
-[cards]
-heavy_debt = 0.7              # debt ÷ assets at or above this is a key risk (not financials): SASAC's 70% warning line
-big_fall = -0.3               # a 6-month return at or below this is a key risk (PLAN.md, "Cards")
+[cards]                       # what a card names as a risk (docs/PLAN.md, "The keyword reply"; reasons.py)
+heavy_debt = 0.7              # debt ÷ assets at or above this (not financials): SASAC's 70% warning line
+owed = 4                      # ... unless the net debt is under this many years of operating profit (Apple, Costco)
+big_fall = -0.3               # a 6-month return at or below this
+cut = -0.1                    # the analysts' profit forecast cut by this much in three months
+peak = 2.0                    # profit this many times its own long-run average ...
+cycle_peak = 1.3              # ... or this many times for a cyclical (cycle.py)
+repriced = 0.2                # today's multiple this far below its six-month average
+dilution = 0.05               # shares added in a year
+dear = 40                     # forward P/E
+growth = 0.3                  # the profit growth forecast for the second twelve months
+swing = 0.5                   # a year's volatility
+near = 0.03                   # the price move that would change the rating
 
 [fetch]
 fundamentals_refresh_days = 7  # per-company tables: none older; the oldest seventh refreshed each day (fetch.stale)
@@ -59,12 +46,12 @@ yahoo_retry_hours = 3         # after a Yahoo 403, every Yahoo call fails at onc
 trend_max_days = 14           # an estimate-trend row older than this: revisions missing (the middle), said
 quarters_kept = 7             # report periods fetched for trailing-12-month numbers
 
-[research]                    # single-stock research (PLAN.md, "Single-stock research"; stockreport/research)
+[research]                    # the company report (docs/PLAN.md, "The company report"; stockreport/research)
 statements = 7                # days a stock's statements, consensus and listings are reused (new filings come weekly)
 daily = 0                     # prices, quotes and flows: refetched each day
 peers = 8                     # peers shown: the same industry in the day's snapshot, nearest in market value
 
-[retention]                   # days (PLAN.md, "Storage and cleanup")
+[retention]                   # days (docs/PLAN.md, "Storage")
 raw = 7
 research = 400                # a stock's folder under data/research not touched for this long is deleted
 snapshots = 30                # read: the newest earlier one (drift alarms), the cohort's day (the scorecard's basket);
@@ -75,11 +62,11 @@ logs = 30
 [storage]
 warn_gb = 2.0
 
-[notes]                       # DeepSeek (PLAN.md, "Results review")
+[notes]                       # DeepSeek (docs/PLAN.md, "Results review")
 base_url = "https://api.deepseek.com"
 model = "deepseek-flash"      # from GET /models on 2026-10-25 (deepseek-flash = DeepSeek-V4.1-Flash, deepseek-v4-pro)
 
-[review]                      # results review, on request (PLAN.md, "Results review"; review.py)
+[review]                      # results review, on request (docs/PLAN.md, "Results review"; review.py)
 budget = 20                   # seconds the keyword reply waits for reviews; the rest finish in the background
 workers = 10                  # DeepSeek calls at a time
 timeout = 30                  # seconds per call
@@ -91,13 +78,13 @@ headline_days = 30            # headlines read ...
 max_headlines = 15            # ... at most this many, newest first
 filing_workers = 4            # per-stock filing searches at a time while the build gathers sources
 
-[crosscheck]                  # data cross-checks and drift alarms (PLAN.md Method 13)
+[crosscheck]                  # data cross-checks and drift alarms (docs/PLAN.md, "Checks")
 cn_tencent = 1200             # CN: the largest A-shares Tencent's quotes are fetched for (the universe reached rank 842)
 agree = 0.01                  # two sources within this agree (financial-data) ...
 large = 0.05                  # ... above this a figure isn't usable (counts: agree / small gap / large gap)
 drop_gap = 0.2                # a valuation input this far off its second source (and unconfirmed) drops the stock
                               # (rule 5). 0.05 = financial-data's rule; measured 5-15% gaps are mostly definitions
-                              # (minority interests, perpetuals, financials' revenue): PLAN.md Method 13
+                              # (minority interests, perpetuals, financials' revenue)
 units_ratio = 20              # consensus EPS this many times off the trailing EPS on a 5%+ net margin: a units error
 basis_ratio = 2               # this year's consensus this far from the trailing EPS: adjusted vs GAAP (counted only)
 drift = { value = 0.05, profit = 0.05, book = 0.05, consensus = 0.2 }  # day-over-day alarms
@@ -109,7 +96,7 @@ window = [300, 700]           # characters before / after each keyword
 workers = 3
 keep_days = 400               # cached filings older than this are deleted
 
-[router]                      # reading a WeChat message that isn't the keyword (PLAN.md "The router"; research/router.py)
+[router]                      # reading a WeChat message that isn't the keyword (docs/PLAN.md, "Reading a message"; research/router.py)
 model = "deepseek-flash"      # the fast model, as for the words (your choice, 2026-11-09)
 temperature = 0
 max_tokens = 600
@@ -118,23 +105,11 @@ pending_minutes = 30          # a numbered question stays open this long (data/s
 options = 5                   # companies a question lists at most
 recent_days = 30              # a research report this recent that disagrees gets a line on the daily card
 
-[research_words]              # the research report's words (PLAN.md "The analysis in words"; research/words.py)
-model = "deepseek-flash"      # your choice (2026-11-09) after stage 11 compared it with deepseek-v4-pro (docs/archive/STATUS-2026-11.md)
+[research_words]              # the research report's words (docs/PLAN.md, "The words"; research/words.py)
+model = "deepseek-flash"      # your choice (2026-11-09), after a comparison with deepseek-v4-pro
 temperature = 0.2
 max_tokens = 3000
 timeout = 150                 # seconds per call
 # USD per 1M tokens at the peak price (input cache hit, cache miss, output), api-docs.deepseek.com 2026-11-09;
 # off-peak (outside 01:00-04:00 and 06:00-10:00 UTC on weekdays) is half
 prices = { "deepseek-flash" = [0.006, 0.3, 1.2], "deepseek-v4-pro" = [0.044, 1.32, 3.96] }
-
-[gdp]                         # nominal GDP growth ahead (PLAN.md "Forecast", stage 38; fetch/gdp.py, research/growth.py)
-# The IMF's World Economic Outlook, October 2026, read from its DataMapper API on 2026-11-30 (it answered 403 on
-# 2026-12-01, so the app never calls it). Update after each Outlook (April, October). The US and China: real growth
-# (NGDP_RPCH) and consumer inflation (PCPIPCH) compounded, since the API has no deflator; the world: its dollar GDP
-# (NGDPD). The past years are the World Bank's, fetched monthly.
-source = "IMF World Economic Outlook, October 2026"
-
-[gdp.growth]
-USA = { "2026" = 0.0598, "2027" = 0.0516, "2028" = 0.0424, "2029" = 0.0384, "2030" = 0.0373, "2031" = 0.0373 }
-CHN = { "2026" = 0.0554, "2027" = 0.0546, "2028" = 0.0566, "2029" = 0.0567, "2030" = 0.0537, "2031" = 0.0537 }
-WLD = { "2026" = 0.0803, "2027" = 0.0554, "2028" = 0.0465, "2029" = 0.0463, "2030" = 0.0459, "2031" = 0.0452 }

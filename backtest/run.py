@@ -1,6 +1,5 @@
-"""Point-in-time month-end snapshots for the backtest (Phase 9) and the history inputs per date, built once per market
-and cached (data/backtest/snap_<market>.pkl); backtest/qvm.py scores them (stage 1). Snapshots built before stage 1
-also carry the old v1 columns (value, score, picks), which nothing reads now.
+"""Point-in-time month-end snapshots for the backtest and the history inputs per date, built once per market
+and cached (data/backtest/snap_<market>.pkl); backtest/qvm.py scores them.
 
   uv run python -m backtest.run build cn|us|hk   # snapshots and history inputs (cached)
 """
@@ -19,8 +18,6 @@ from backtest import panel
 from stockreport import history
 
 log = logging.getLogger("backtest.run")
-IN_SAMPLE_END = "2023-12-31"  # calibrate on month ends up to here, check on the rest (A4)
-QUARTERLY = True  # US: trailing numbers from 10-Qs (Phase 13); False rebuilds the annual-only snapshots
 START = {"us": "2018-01"}  # the SEC table starts with FY2015 and growth needs two years: ~400 US names from 2018
 
 
@@ -41,9 +38,7 @@ def build(market: str) -> None:
     panel.setup_history(market)
     out, started = {}, time.monotonic()
     if market == "cn":
-        cons = consensus_window()  # also the weekly-snapshot table, monthly here, for the revisions
-        pd.concat([e.assign(snapshot=m) for m, e in cons.items()]).rename_axis("code").reset_index().to_csv(
-            panel.HIST / "cn_consensus.csv.gz", index=False, compression="gzip")
+        cons = consensus_window()
         px, res, bal, val = panel.CNPrices(), panel.cn_results(), panel.cn_balance(), panel.cn_valuations()
         tdx_names = pd.concat([pd.read_csv(p, dtype={"code": str}, usecols=["date", "code", "name"])
                                for p in sorted((panel.BT / "tdx").glob("*.csv.gz"))]).dropna(subset=["name"])
@@ -51,8 +46,8 @@ def build(market: str) -> None:
         mon, today_snap = panel.Monthly(market), panel.today_snapshot(market)
         res = history.hk_results() if market == "hk" else panel.us_books(today_snap)
         quarters = pd.read_csv(panel.BT / "us_quarterly.csv.gz", dtype={"code": str, "end": str, "filed": str}).dropna(
-            subset=["end", "filed"]).sort_values(["code", "end"]) if market == "us" and QUARTERLY else None  # backtest.fetch sec
-        bal = panel.BT / "us_balance.csv.gz"  # backtest.fetch sec-balance (stage 44): EBIT/EV's inputs
+            subset=["end", "filed"]).sort_values(["code", "end"]) if market == "us" else None  # backtest.fetch sec
+        bal = panel.BT / "us_balance.csv.gz"  # backtest.fetch sec-balance: EBIT/EV's inputs
         balance = pd.read_csv(bal, dtype={"code": str, "end": str, "filed": str}).dropna(subset=["end", "filed"]).sort_values(
             ["code", "end"]) if market == "us" and bal.exists() else None
     for m in months(market):

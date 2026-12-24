@@ -185,19 +185,25 @@ def label(qname: str, labels: dict[str, str]) -> str:
     return re.sub(r"\s+[Ss]egment$", "", html.unescape(text))
 
 
-def us(code: str, today: date) -> pd.DataFrame:
-    """The latest annual report's breakdowns (its instance and labels read in memory, never stored)."""
+def annual_facts(code: str, today: date) -> tuple[list[dict], dict[str, str], str]:
+    """(the latest annual report's figures, its labels, its title), read in memory, never stored; no figures without one."""
     filing = filings.periodic("us", code, today, annual=True)
     if filing is None:
-        return pd.DataFrame(columns=COLUMNS)
+        return [], {}, ""
     http, base = filings.client("us"), filing["url"].rsplit("/", 1)[0]
     names = [x["name"] for x in http.get(base + "/index.json").json()["directory"]["item"]]
     instance = next((n for n in names if n.endswith("_htm.xml")), None) or next(
         (n for n in names if n.endswith(".xml") and not re.search(r"_(cal|def|lab|pre)\.xml$|FilingSummary", n)), None)
     if instance is None:
-        return pd.DataFrame(columns=COLUMNS)
+        return [], {}, ""
     labels = parse_labels(http.get(f"{base}/MetaLinks.json").json()) if "MetaLinks.json" in names else {}
-    return breakdowns(parse_instance(http.get(f"{base}/{instance}").content), labels).assign(source=filing["title"])
+    return parse_instance(http.get(f"{base}/{instance}").content), labels, filing["title"]
+
+
+def us(code: str, today: date) -> pd.DataFrame:
+    """The latest annual report's breakdowns."""
+    facts, labels, title = annual_facts(code, today)
+    return breakdowns(facts, labels).assign(source=title) if facts else pd.DataFrame(columns=COLUMNS)
 
 
 # HK: the annual report's segment note (HKFRS 8), read from the PDF's layout text so that each column keeps its place.

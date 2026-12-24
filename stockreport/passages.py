@@ -1,10 +1,10 @@
-"""Periodic-report passages for the results review (PLAN.md, "Results review"): code, not DeepSeek, cuts from each
-name's latest periodic report (fetch/filings.periodic) the text around the words of the hard red flags a filing title
-rarely names: a non-standard audit opinion, a going-concern doubt, a regulator's investigation, an agreed sale of the
-company (Kenvue's pending sale to Kimberly-Clark is only in its 10-Q's text). Read in the build for the names whose hard
-flag changes a list (the buys, the Hold names and their benches), at most `per_day` new filings per market a day,
-cached per filing (data/passages/<market>/<code>_<filing>.json); the review reads them with the name's filing titles
-and headlines, in its one DeepSeek call. strict() is what a hard flag quoted from a passage must say."""
+"""Periodic-report passages for the results review (docs/PLAN.md, "Results review"): code, not DeepSeek, cuts from
+each name's latest periodic report (fetch/filings.periodic) the text around the words of the hard red flags a filing
+title rarely names: a non-standard audit opinion, a going-concern doubt, a regulator's investigation, an agreed sale
+of the company (Kenvue's pending sale to Kimberly-Clark is only in its 10-Q's text). Read in the build for the names
+whose hard flag changes a list (the buys, the Hold names and their benches), at most `per_day` new filings per market
+a day, cached per filing (data/passages/<market>/<code>_<filing>.json); the review reads them with the name's filing
+titles and headlines, in its one DeepSeek call. strict() is what a hard flag quoted from a passage must say."""
 
 import json
 import logging

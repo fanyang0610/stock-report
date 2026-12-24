@@ -1,12 +1,12 @@
-"""Research stage 11, part 1: the outside text the report's words read (PLAN.md "The analysis in words"), gathered by
-code into numbered source lines. The latest annual report's sections, cut by their standard headings:
+"""The outside text the report's words read (docs/PLAN.md, "The words"), gathered by code into numbered source lines.
+The latest annual report's sections, cut by their standard headings:
 - CN (CSRC format): the 管理层讨论与分析 section, and in it 主要业务, 核心竞争力, 经营情况, 未来发展 and 可能面对的风险;
 - US 10-K: Item 1 (business), the risk headings of Item 1A and Item 7 (MD&A); a 20-F's Items 4, 3 and 5;
-- HK (the English annual report): the Chairman's Statement, the MD&A, the outlook and the principal risks.
-A CN report whose PDF fonts have no Unicode map (招商银行's) gives way to its issuer's HK annual report. Then the
-latest US results release (8-K Ex-99.1), 12 months of non-routine filing titles, 90 days of headlines, and 6 months of
-broker report titles (CN) or rating changes (US, HK). The cut sections are a small extract cached per stock
-(sections.json); the documents are read in memory and never stored."""
+- HK (the English annual report): the Chairman's Statement, the MD&A, the outlook and the principal risks. A CN report
+  whose PDF fonts have no Unicode map (招商银行's) gives way to its issuer's HK annual report. Then the latest US results
+  release (8-K Ex-99.1), 12 months of non-routine filing titles, 90 days of headlines, and 6 months of broker report
+  titles (CN) or rating changes (US, HK). The cut sections are a small extract cached per stock (sections.json); the
+  documents are read in memory and never stored."""
 
 import logging
 import re
@@ -165,8 +165,7 @@ VIE = ("variable interest entit", "contractual arrangement", "structure contract
 def vie(text: str) -> bool:
     """The report describes a VIE / contractual-arrangement structure: 10 mentions or more, a section of its own
     (Tencent's 2025 annual report 36, Alibaba's 20-F 184, BYD Electronic's, Ping An's and Link's none, one passing
-    mention elsewhere). research/judge.py reads it for China-based issuers only: US banks' VIEs are securitization
-    vehicles."""
+    mention elsewhere)."""
     t = text.lower()
     return sum(t.count(m) for m in VIE) >= 10
 
@@ -240,7 +239,7 @@ def bundle(facts: dict, today: date) -> tuple[list[dict], dict]:
         s = sections(market, code, today)
     except Exception as e:
         log.warning("%s sections: %s", code, e)
-        s = {"parts": {}, "release": None, "note": f"年报读取失败（{type(e).__name__}）", "market": market}
+        s = {"parts": {}, "release": None, "note": "年报这次没有取到", "market": market}
     out = [{"type": "年报", "part": PARTS[t], "date": s["date"], "doc": s["doc"], "text": c}
            for t, text in s["parts"].items() for c in chunks(text, LINE[s["market"]])]
     if s.get("release"):

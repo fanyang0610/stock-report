@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Keyword listener (docs/PLAN.md Method section 9): each `listen` run polls the bot for ~55 s, and
+<!-- Keyword listener (docs/PLAN.md, "Reading a message"): each `listen` run polls the bot for ~55 s, and
      launchd starts the next one 10 s after it ends (StartInterval counts from the exit). Install: see README. -->
 <plist version="1.0">
 <dict>

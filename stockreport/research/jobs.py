@@ -1,9 +1,9 @@
-"""Research stage 12, part 2: the background queue (PLAN.md "The router"). The listener queues a request and sends the
-acknowledgement; `research --queue`, started detached as the background review is, builds each report in turn and
-sends its text summary and PDF, so the listener keeps polling while a report takes its ~15 s to 2 minutes. One worker
-at a time (data/research/worker.lock) takes the requests in order from data/research/queue.json, so one company is
-never built twice at once; a company already waiting isn't queued again, and one built today is resent from its saved
-words (no DeepSeek call)."""
+"""The background queue for company reports (docs/PLAN.md, "Reading a message"). The listener queues a request and
+sends the acknowledgement; `research --queue`, started detached as the background review is, builds each report in
+turn and sends its text summary and PDF, so the listener keeps polling while a report takes its ~15 s to 2 minutes.
+One worker at a time (data/research/worker.lock) takes the requests in order from data/research/queue.json, so one
+company is never built twice at once; a company already waiting isn't queued again, and one built today is resent from
+its saved words (no DeepSeek call)."""
 
 import fcntl
 import json
@@ -37,8 +37,8 @@ def queue():
 
 
 def minutes(line: dict, today: date) -> int:
-    """The acknowledgement's estimate (stage 11's timings, warm 13-32 s, cold about a minute; an A+H company values
-    both lines): 0 when built today, 1 with this week's data cached, else 2."""
+    """The acknowledgement's estimate (about half a minute with this week's data, else a minute or more; an A+H
+    company values both lines): 0 when built today, 1 with this week's data cached, else 2."""
     folder = ROOT / line["market"] / line["code"]
     if (folder / "report.json").exists() and json.loads((folder / "report.json").read_text())["date"] == today.isoformat():
         return 0
@@ -104,7 +104,7 @@ def answer(job: dict, today: date) -> None:
             early = early or str(e).split(": ", 1)[-1]
         except Exception as e:
             log.exception("research report for %s %s failed", line["market"].upper(), line["code"])
-            if re.search(r"[\u4e00-\u9fff]", str(e)):  # a reason written for you (the input it lacks: facts.gather)
+            if re.search(r"[\u4e00-\u9fff]", str(e)):  # a reason written for you (the input it lacks: gather.gather)
                 why = str(e).split(": ", 1)[-1]
     else:
         text = (f"{job['name']} 暂时不能做研究报告：{early}" if early else

@@ -1,9 +1,9 @@
-"""The WeChat listener (PLAN.md Method section 9, "The router"). launchd starts `listen` 10 s after the previous run
-ends; each run long-polls the bot for about 55 s. The keyword (layer 1, no AI) gets today's report from the newest
-lists, after the results review has had its budget (PLAN.md, "Results review"): the text summary, then the PDF; what
-the budget left is finished by a background `review`. Any other message goes to the router (research/router.py:
-an exact code or name, DeepSeek, a numbered question kept open in data/state.json); a research request gets an
-acknowledgement now and its text summary and PDF from the background queue (research/jobs.py)."""
+"""The WeChat listener (docs/PLAN.md, "Reading a message"). launchd starts `listen` 10 s after the previous run ends;
+each run long-polls the bot for about 55 s. The keyword (layer 1, no AI) gets today's report from the newest lists,
+after the results review has had its budget: the text summary, then the PDF; what the budget left is finished by a
+background `review`. Any other message goes to the router (research/router.py: an exact code or name, DeepSeek, a
+numbered question kept open in data/state.json); a research request gets an acknowledgement now and its text summary
+and PDF from the background queue (research/jobs.py)."""
 
 import fcntl
 import json

@@ -1,7 +1,8 @@
-"""The WeChat router (research stage 12): ~50 messages routed with DeepSeek and Eastmoney's search box mocked, on a small
+"""The WeChat router (research/router.py): ~50 messages routed with DeepSeek and Eastmoney's search box mocked, on a small
 sample of the listings (research/listings.py's layout); the background queue; the research record's 12-month math."""
 
 import json
+import os
 from datetime import date
 
 import pandas as pd
@@ -236,6 +237,21 @@ def test_queue_acknowledges_once_and_answers_in_order(sample, tmp_path, monkeypa
     assert json.loads((tmp_path / "queue.json").read_text()) == {"jobs": [], "working": None}
 
 
+def test_a_report_of_the_day_is_sent_again_unless_the_program_has_changed(monkeypatch, tmp_path):
+    from stockreport.research import report
+    monkeypatch.setattr(report, "folder", lambda m, code: tmp_path)
+    monkeypatch.setattr(report, "REPORTS", tmp_path)
+    monkeypatch.setattr(report, "summary", lambda f, v, doc: "summary")
+    (tmp_path / "2026-12-24").mkdir()
+    (tmp_path / "2026-12-24/research_MO.pdf").touch()
+    for name in ("facts", "valuation"):
+        (tmp_path / f"{name}.json").write_text("{}")
+    (tmp_path / "report.json").write_text('{"date": "2026-12-24", "timings": {"total": 60}}')
+    assert report.built_today("us", "MO", date(2026, 12, 24))["summary"] == "summary"
+    os.utime(tmp_path / "report.json", (0, 0))  # written by an older version, before the code last changed
+    assert report.built_today("us", "MO", date(2026, 12, 24)) is None
+
+
 def test_record_twelve_months(monkeypatch, tmp_path):
     monkeypatch.setattr(record, "LOG", tmp_path / "log.csv")
     days = pd.date_range("2025-11-03", "2026-11-20", freq="B").strftime("%Y-%m-%d")
@@ -290,7 +306,7 @@ def test_listener_routes_messages(sample, tmp_path, monkeypatch):
 ANT = "Anthropic PBC（ANT）"
 
 
-@pytest.mark.parametrize("text, action, out", [  # stage 34 (review D5, D6): each message's exact outcome
+@pytest.mark.parametrize("text, action, out", [  # each message's exact outcome
     ("$ANT", "research", ["ANT"]),  # a marked ticker: layer 2, no AI
     ("ant", "ask", f"你指的是哪一家？回复数字或名称：\n1 {ANT}\n- 蚂蚁集团（688688）：未上市，不能研究"),
     ("ANT", "research", ["ANT"]),  # DeepSeek names Anthropic: the ticker's company, so it starts

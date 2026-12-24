@@ -1,163 +1,73 @@
-"""The 预期 figures in plain words (docs/PLAN.md "What to expect"): each market's history run (backtest/qvm.py,
-data/history/expect.json) per rating, the list against its basket first and then against the index fund, the typical
-name beside the mean, the broad group beside the list, the share of periods ahead and an interval (baskets.py). The
-words follow the evidence: an interval that includes zero is 还没有证明."""
+"""What to expect from each list, in plain words (docs/PLAN.md, "What to expect"): what the same rules returned over the
+twelve months after each past month end (backtest/lists.py writes expect.json), beside the market's average stock and its
+index fund. An interval that includes zero is 还没有证明."""
 
 import json
+from pathlib import Path
 
 import pandas as pd
 
-from stockreport import baskets
-from stockreport.config import CONFIG, DATA
-from stockreport.score import NAMES
+from stockreport.baskets import verdict
 
-PATH = DATA / "history" / "expect.json"  # written by the history run
+PATH = Path(__file__).with_name("expect.json")
+NAMES = {"buy": "买入 10", "hold": "持有 10", "sell": "卖出 10"}
+SAID = {"above": "历史上高于平均", "below": "历史上低于平均", "unproven": "还没有证明有差别"}
 EVIDENCE = {
-    "cn": "已发表研究：A 股的价值（尤其 E/P）、业绩超预期后的漂移和低波动长期有效（低波动：Blitz、Hanauer、van Vliet 2021），"
-          "中证红利低波按股息率和低波动选股；价格动量在 A 股 20 年不赚钱，所以 A 股的动量用业绩意外、利润和营收同比和分析师预测调整"
-          "（含 A 股、港股的亚洲 7 个市场里，多数市场股价随预测调整同向：S&P DJI 2017）。",
-    "us": "已发表研究：价值（含 EBIT/EV：Greenblatt、Gray-Carlisle）、质量（含净发行股份：quality-minus-junk 的派息一项）、动量（含利润和"
-          "营收同比）和分析师预测调整在美国有几十年记录（预测调整：Chan、Jegadeesh、Lakonishok 1996），但公开后超额收益平均缩水过半"
-          "（McLean-Pontiff 2016）。",
-    "hk": "已发表研究：港股价值和质量的证据较多，恒生港股通红利低波按股息率和低波动选股，价格动量的证据不一；含港股的亚洲 7 个市场里，"
-          "多数市场股价随分析师预测调整同向（S&P DJI 2017）。",
+    "cn": "已发表研究：A 股的估值（尤其市盈率）、业绩超预期后的漂移和低波动长期有效；价格动量在 A 股 20 年"
+          "不赚钱，所以 A 股评分里的动量主要看业绩和预测的变化。",
+    "us": "已发表研究：估值、质量、动量和分析师预测调整在美国有几十年记录，但公开后超额收益平均"
+          "缩水过半；2018-2026 年的美股大公司里，这些办法几乎都没赚到超额收益。",
+    "hk": "已发表研究：港股估值和质量的证据较多，价格动量的证据不一；含港股的亚洲 7 个市场里，多数市场股价随分析师预测调整同向。",
 }
-HELD = {  # what each market's history holds (stage 27; backtest/dead.py)
-    "cn": "历史含 2019 年以来退市的 A 股（价格和当时公布的财报来自 Baostock；仍上市公司的财务数字是后来修订过的版本）",
-    "hk": "历史含今天仍上市的港股和 2023 年以后退市、东方财富仍保留资料的港股，更早退市的不在里面",
-    "us": "历史只含今天仍上市的美股（没有免费数据保留退市美股的股价）",
+HELD = {  # what each market's history holds (backtest/dead.py)
+    "cn": "历史含 2019 年以来退市的 A 股",
+    "hk": "历史含今天仍上市的港股和 2023 年以后退市的港股，更早退市的不在里面",
+    "us": "历史只含今天仍上市的美股，后来破产、退市的都不在里面，所以三种名单都比实际好看，卖出尤其如此",
 }
-LACKS = {  # components and screens the live lists use that the history lacks (US EBIT/EV from SEC filings, stage 44)
-    "cn": "分析师预测（预期 E/P、预测调整）、EBIT/EV、财务困境概率",
-    "us": "分析师预测（预期 E/P、预测调整）、财务困境概率",
-    "hk": "分析师预测（预期 E/P、预测调整）、EBIT/EV、财务困境概率",
-}
-REBUILT = ("历史里的排名只按评分算：内在价值要用分析师预测，过去的预测没有保存，重建不了；护城河的「价格合理」用价值评分在前一半代替；"
-           "两种投资逻辑（护城河：多年净资产回报高于股权成本；低估修复：按多年平均利润便宜且利润率或营收回升）用当时公布的年报"
-           "重算；分析师预测调整和财务困境概率没有历史。完整的规则从第一份名单起实盘跟踪。")
-STEPS = {"by score, no places": "去掉行业名额", "+ only with a case": "只留投资逻辑成立的",  # backtest/buys.py's steps,
-         "rule": "护城河只在价格合理时买"}  # one change at a time from the old rule
-HALVES = {"choose": "前一段", "check": "后一段"}
+HOW = ("怎么算的：每个月末按当时能看到的数据、同样的规则选股，各持有一年，含股息，没有扣交易成本。过去的分析师预测没有免费的记录，所以历史里的价值用当时过去一年的营收和利润代替预测，"
+       "也没有现金流那一种算法（约占 6%），正常回报都按每年 9% 算。相邻的时段大部分重叠，95% 区间按整段重抽样算；区间含 0 就写「还没有证明」。"
+       "上市不满一年的公司现在参加评级，历史里没有。历史不代表未来。")
 
 
-def buy_note(e: dict, market: str) -> str:
-    """The rebuilt Buy against the rule to stage 50 (its 10 best scores) in each half of the history (backtest/buys.py,
-    expect.json's "buys"), and where the gap of a half it lags comes from: the step of the chain that moves it most."""
-    b = e.get("buys") or {}
-    rule = f"rule cap {CONFIG['lists']['buy_cap'].get(market) or '-'}"
-    if not all((b.get(h) or {}).get(rule) and b[h].get("old top 10") for h in HALVES):
-        return ""
-    gap = {h: b[h][rule]["excess"] - b[h]["old top 10"]["excess"] for h in HALVES}
-    same = {h: abs(g) < 0.0005 for h, g in gap.items()}  # prints as 0.0%
-    said = "；".join(f"{HALVES[h]}（{b[h][rule]['first'][:4]}-{b[h][rule]['last'][:4]}）"
-                     + ("持平" if same[h] else f"{'多' if g >= 0 else '少'}赚 {abs(g):.1%}") for h, g in gap.items())
-    out = f"和旧规则（评分前 10 名、按行业名额）比，这条重建的规则每年：{said}，{'两段都多赚' if min(gap.values()) >= 0.0005 else '没有证明更好'}。"
-    if (worse := [h for h, g in gap.items() if g < 0 and not same[h]]):
-        h = worse[-1]
-        chain = ["old top 10", *[k for k in STEPS if k != "rule"], rule]
-        moves = {STEPS.get(k, STEPS["rule"]): b[h][k]["excess"] - b[h][j]["excess"] for j, k in zip(chain, chain[1:]) if b[h].get(k)}
-        step = min(moves, key=moves.get)
-        out += f"{HALVES[h]}落后主要来自「{step}」这一步（每年 {moves[step]:+.1%}）。"
-    return out
+def _measured() -> dict:
+    return json.loads(PATH.read_text(encoding="utf-8"))
 
 
-NO_SKILL = ("美股的评分排名在这段历史里没有显示出选股能力（排名先后和之后 12 个月的收益几乎无关）：已发表的价值、动量、质量、低波动"
-            "倾斜在 2018-2026 年的美股大公司里自己就几乎没赚钱或亏钱，我们的指标大体跟着它们走。"
-            "所以美股现在的排名里，内在价值和现价的差距比评分占得更重；这一部分只有用简化估值重建的几个年份可查，误差很大，把握最小。")  # stage 44, BACKTEST.md section 44;
-# the weights: section 51
-KINDS = {"buy": "买入 10", "hold": "持有 10", "sell": "卖出 10"}
-VERDICT = {"buy": {"above": "历史上跑赢", "below": "历史上跑输", "unproven": "还没有证明跑赢"},
-           "hold": {"above": "历史上跑赢", "below": "历史上跑输", "unproven": "还没有证明有差别"},
-           "sell": {"above": "历史上反而跑赢", "below": "历史上跑输", "unproven": "还没有证明会跑输"}}
-FUND = {"above": "历史上跑赢", "below": "历史上跑输", "unproven": "还没有证明"}  # a figure against the index fund
-BRIEF = {"above": "跑赢", "below": "跑输", "unproven": "未证明"}  # the WeChat text's words
+def miss(market: str, level: str) -> dict:
+    """How far, in the middle case, the price a year on was from the value of the market's companies at this level of
+    confidence, and the years it was measured on."""
+    e = _measured()[market]
+    return {"miss": e["miss"][level], "from": e["first"][:4], "to": str(pd.Period(e["last"], "M") + 12)[:4]}
 
 
-def signed(x: float | None) -> str:
-    return "–" if x is None else "0.0%" if abs(x) < 0.0005 else f"{x:+.1%}"
-
-
-def interval(f: dict) -> str:
-    return "–" if f.get("lo") is None else f"{signed(f['lo'])} ~ {signed(f['hi'])}"
-
-
-def more(x: float, who: str) -> str:
-    return f"和{who}差不多" if abs(x) < 0.0005 else f"比{who}{'多' if x > 0 else '少'}赚 {abs(x):.1%}"
-
-
-def table(comp: dict, fund: str) -> list[tuple[str, list[str]]]:
-    """The comparison table's rows: (label, one cell per rating)."""
-    cells = lambda fn: [fn(kind, comp[kind]) for kind in KINDS]
-    mean = lambda name: cells(lambda _, c: signed(c[name]["mean"]))
-    ci = lambda name: cells(lambda _, c: interval(c[name]))
-    ahead = lambda name: cells(lambda _, c: f"{c[name]['ahead']:.0%}")
-    return [("结论（和对照组合比）", cells(lambda k, c: VERDICT[k][baskets.verdict(c["basket"])])),
-            ("比对照组合，平均每年", mean("basket")), ("　95% 区间", ci("basket")), ("　领先对照组合的时段", ahead("basket")),
-            ("典型一只比对照组合的典型一只", mean("typical")), ("名单所在大组比对照组合", mean("group")),
-            ("　大组的典型一只比对照组合的典型一只", mean("group_typical")),
-            (f"比{fund}，平均每年", mean("fund")), ("　95% 区间", ci("fund")), (f"　领先{fund}的时段", ahead("fund")),
-            (f"典型一只比{fund}", mean("typical_fund")), (f"对照组合比{fund}（买法本身）", mean("basket_fund"))]
-
-
-def dead_line(e: dict, fund: str) -> str:
-    """US: the history has only today's listings, so the large companies' bankruptcies are put back at Shumway's
-    delisting returns (backtest/dead.py us_correction)."""
-    d = (e.get("dead") or {}).get("sell")
-    if not d:
-        return "历史里只有今天仍上市的公司，后来破产、退市的都不在里面，模拟里的卖出比实际好看。"
-    return (f"按已发表的退市损失把大公司破产放回历史，卖出{more(d['Nasdaq']['excess'], fund)}（最坏按全部亏光算"
-            f"{more(d['total loss']['excess'], fund)}）。")
+def misses(markets: dict[str, str]) -> tuple[str, str]:
+    """Page 1's sentence on how often a value is wrong, and the back page's figures (`markets`: code -> name)."""
+    e = _measured()
+    span = lambda k: "{:.0%} 到 {:.0%}".format(*sorted(e[m]["miss"][k] for m in markets)[::len(markets) - 1]) if len(markets) > 1 else f"{e[[*markets][0]]['miss'][k]:.0%}"
+    return (f"单只股票看错很常见。过去，一年后的股价和我们估的价值，置信度高的公司通常差 {span('高')}，低的差 {span('低')}。A 股和港股里跌得很惨的公司，价值常常估高。"
+            "同样的规则过去选出的名单，多数没有证明能胜过同市场的平均，见各市场的「过去」一行和附录。",
+            "过去一年后的股价和估出的价值，处在中间的公司差多少（高、中、低）：" + "；".join(
+                f"{name} " + "、".join(f"{e[m]['miss'][k]:.0%}" for k in "高中低") for m, name in markets.items()) + "。")
 
 
 def expect(market: str, fund: str) -> dict:
-    """The market page's verdict (`line`), table and notes, Hold's and Sell's paragraphs under their headings, the
-    summary's buys (`short`) and Hold and Sell (`rated`), and the back page's details; "not run yet" where the history
-    run hasn't written this market's comparisons."""
-    runs = json.loads(PATH.read_text(encoding="utf-8")) if PATH.exists() else {}
-    e = runs.get(market, {})
-    if "compare" not in e:
-        none = "历史模拟尚未运行。"
-        return {"line": none, "table": [], "note": "", "short": none, "rated": "", "hold": none,
-                "sell": none, "detail": [EVIDENCE[market]]}
-    comp, n10, r = e["compare"], e["portfolios"]["10"], e["ratings"]
-    fell = lambda x: (f"持有的一年里从高点的最大跌幅（按月末价格），一般 {-x['fall_median']:.0%}（{fund} {-x['fall_fund_median']:.0%}），"
-                      f"最差 {-x['fall_worst']:.0%}（{fund}同期 {-x['fall_worst_fund']:.0%}）")
-    word = {k: VERDICT[k][baskets.verdict(comp[k]["basket"])] for k in KINDS}
-    b = {k: comp[k]["basket"] for k in KINDS}
-    brief = {k: BRIEF[baskets.verdict(b[k])] for k in KINDS}
-    to_fund = {k: baskets.verdict(comp[k]["fund"]) for k in KINDS}
-    lucky = ("有结论的比较也要小心：三个市场共九个这样的比较，区间偏窄，其中一个离开 0 可能是碰巧。"
-             if any(baskets.verdict(b[k]) != "unproven" for k in KINDS) else "")
-    no_skill = NO_SKILL if market == "us" and baskets.verdict(e["rank_corr"]) != "above" else ""
+    """The market's line on page 1 and in the message (`short`), and the back page's table and note."""
+    e = _measured()[market]
+    said = {k: SAID[verdict(e[k])] for k in NAMES}
     end = str(pd.Period(e["last"], "M") + 12)
-    line = ("过去每月建仓、持有一年，和对照组合（同样的行业名额，把名单能选的股票全部等额买入）比，平均每年："
-            + "；".join(f"{KINDS[k]} 只{'多' if b[k]['mean'] >= 0 else '少'}赚 {abs(b[k]['mean']):.1%}，{word[k]}" for k in KINDS)
-            + f"。买入{more(comp['buy']['fund']['mean'], fund)}（{FUND[to_fund['buy']]}），其中对照组合本身"
-              f"{more(comp['buy']['basket_fund']['mean'], fund)}（这是买法，不是选股）。" + no_skill)
-    note = (f"历史模拟：{e['first']} 至 {e['last']} 每月建仓、各持有 12 个月（最后一批到 {end}），共 {e['windows']} 个时段，相邻时段大部分"
-            f"重叠。95% 区间：把连续 {baskets.BLOCK} 个月的结果整段重抽样算出（仍偏窄），含 0 就写「还没有证明」。大组是名单从中挑出的"
-            "那一组，按名单的行业名额算：买入 = 投资逻辑成立的候选，持有 = 大公司里评为持有的，卖出 = 大公司里评为卖出的（历史里只按评分"
-            f"排名）。名单、对照组合和大组都扣一次交易成本。{lucky}{REBUILT}历史里缺{LACKS[market]}；{HELD[market]}。模拟偏乐观，不是保证。"
-            f"买入 10 只最差的一个 12 个月 {n10['worst']:+.0%}（{fund}同期 {n10['worst_fund']:+.0%}）；{fell(n10)}。{buy_note(e, market)}")
-    h, x = r["hold"], r["sell"]
-    calm = h["vol"] / h["fund_vol"]
-    short = (f"历史 {e['first'][:4]}-{end[:4]}：买入比对照组合每年 {signed(b['buy']['mean'])}（{brief['buy']}），比{fund} "
-             f"{signed(comp['buy']['fund']['mean'])}（{BRIEF[to_fund['buy']]}）；最差一年 {n10['worst']:+.0%}（基金 "
-             f"{n10['worst_fund']:+.0%}）；内在价值部分只能实盘跟踪。" + ("评分在历史里没显示出选股能力。" if no_skill else ""))
-    rated = (f"持有比对照 {signed(b['hold']['mean'])}（{brief['hold']}），卖出 {signed(b['sell']['mean'])}（{brief['sell']}）。")
-    hold = (f"历史模拟里持有 10 只{more(comp['hold']['fund']['mean'], fund)}（{FUND[to_fund['hold']]}）；股价波动是{fund}的 "
-            f"{calm:.1f} 倍；{fell(h)}。10 只合起来每月的涨跌通常比大盘{'小' if calm < 1 else '大'}，大盘涨得多时会落后。")
-    sell = (f"历史模拟里卖出 10 只自己平均每年 {x['mean']:+.1%}（{fund} {x['fund_mean']:+.1%}；和基金比：{FUND[to_fund['sell']]}），"
-            f"典型的一只（中位数）比{fund}每年{signed(comp['sell']['typical_fund']['mean'])}（{FUND[baskets.verdict(comp['sell']['typical_fund'])]}）"
-            + ("，平均数被少数大涨的股票拉高" if comp['sell']['fund']['mean'] > comp['sell']['typical_fund']['mean'] else "")
-            + f"；波动是{fund}的 {x['vol'] / x['fund_vol']:.1f} 倍；{fell(x)}。跑输不等于下跌。"
-            + (dead_line(e, fund) if market == "us" else ""))
-    p = e["portfolios"]
-    detail = [f"只买前 5 只：最差的 12 个月相对基金 {p['5']['worst_excess']:+.0%}（10 只 {n10['worst_excess']:+.0%}），名单越短结果越分散。"
-              f"每月建仓、同时持有 12 批的组合，整段历史里从高点的最大跌幅 {-n10['drawdown']:.0%}（{fund} {-e['fund_drawdown']:.0%}）。"]
-    backwards = [f"{NAMES[k]}（前五分之一比后五分之一每 12 个月少 {-v:.1%}）"
-                 for k, v in ((k, e.get("families", {}).get(f"f_{k}", 0)) for k in NAMES) if v <= -0.0005]
-    if backwards:
-        detail.append(f"这段历史里{'、'.join(backwards)}与已发表研究的方向相反；已发表研究的样本长得多，方法不变。")
-    return {"line": line, "table": table(comp, fund), "note": note, "short": short, "rated": rated, "hold": hold,
-            "sell": sell, "detail": detail + [EVIDENCE[market]]}
+    row = lambda fn: [fn(e[k]) for k in NAMES]
+    table = [("结论（和同市场平均比）", list(said.values())), ("平均每年", row(lambda x: f"{x['mean']:+.1%}")),
+             (f"十只里中间的那只（同市场 {e['typical']:+.1%}）", row(lambda x: f"{x['typical']:+.1%}")),
+             (f"比同市场平均（{e['all']:+.1%}）", row(lambda x: f"{x['mean'] - e['all']:+.1%}")),
+             ("　95% 区间", row(lambda x: f"{x['lo']:+.1%} ~ {x['hi']:+.1%}")),
+             ("　领先的时段", row(lambda x: f"{x['ahead']:.0%}")),
+             (f"比{fund}（{e['fund']:+.1%}）", row(lambda x: f"{x['mean'] - e['fund']:+.1%}")),
+             (f"最差的一年（{fund} {e['fund_worst']:+.0%}）", row(lambda x: f"{x['worst']:+.0%}"))]
+    wrong = e["sell"]["mean"] > e["all"]  # the names it said to sell rose more than the market
+    few = "平均数是少数翻倍的股票拉高的" if wrong and e["sell"]["typical"] < e["buy"]["typical"] else ""
+    unproven = [NAMES[k][:2] for k in NAMES if verdict(e[k]) == "unproven"]
+    short = (f"同样的规则在 {e['first'][:4]}-{end[:4]} 年平均每年：" + "、".join(f"{NAMES[k][:2]} {e[k]['mean']:+.0%}" for k in NAMES)
+             + f"；同市场平均 {e['all']:+.0%}，{fund} {e['fund']:+.0%}。"
+             + ("卖出的反而比平均涨得多" + (f"（{few}）" if few else "") + "。" if wrong else "")
+             + ("三种的差别都还没有证明。" if len(unproven) == 3 else f"{'、'.join(unproven)}的差别还没有证明。" if unproven else ""))
+    return {"short": short, "table": table, "note": f"{e['first']} 至 {e['last']} 共 {e['months']} 个月末。{HELD[market]}。{EVIDENCE[market]}"}

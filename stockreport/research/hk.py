@@ -21,14 +21,14 @@ ITEMS = {
     "assets": ["总资产"], "cur_assets": ["流动资产合计"], "cur_liab": ["流动负债合计"],
     "cash": [["现金及等价物", "现金及现金等价物"], ["短期存款"]], "receivables": ["应收帐款"], "inventory": ["存货"],
     "ppe": ["物业厂房及设备"], "goodwill": ["商誉"], "intangibles": ["无形资产"], "liabilities": ["总负债"],
-    # bonds sit under 应付债券, 长期应付款 or 可转换票据及债券 (stage 51: 深圳国际's 13bn and 国航's 47bn weren't counted)
+    # bonds sit under 应付债券, 长期应付款 or 可转换票据及债券 (深圳国际's 13bn, 国航's 47bn)
     "debt": [["短期贷款"], ["长期贷款"], ["应付票据(非流动)"], ["应付债券"], ["长期应付款"], ["可转换票据及债券"],
              ["融资租赁负债(流动)"], ["融资租赁负债(非流动)"]],
     "lt_debt": [["长期贷款"], ["应付票据(非流动)"], ["应付债券"], ["长期应付款"], ["可转换票据及债券"]], "equity": ["股东权益", "归属于母公司股东权益"],
     "pref": [["优先股"], ["永久资本证券", "永续资本证券", "其他权益工具"]],
     "minority": ["少数股东权益", "非控股股东权益"], "retained": ["保留溢利(累计亏损)"],
     "contract_liab": [["合约负债"], ["递延收入(流动)"]], "cip": ["在建工程"],
-    # the income of stakes and cash, outside operating profit (sheet.ebit), and the stakes at book; a fair-value change
+    # the income of stakes and cash, outside operating profit (accounts.ebit), and the stakes at book; a fair-value change
     # has no line of its own (Tencent's sits in 其他收益 with its investments' gains, BYD Electronic's 其他收益 is
     # mostly operating), so financial assets at fair value stay out of the bridge as their gains stay in profit
     "interest_income": ["利息收入"], "invest_income": [["应占联营公司溢利"], ["应占合营公司溢利"]],

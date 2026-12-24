@@ -37,10 +37,10 @@ OPENS = {"cn": "0925", "hk": "0920", "us": "0930"}  # the first trade: the openi
 
 
 def quote_date(stamp: str | None, market: str | None = None) -> str | None:
-    """A Tencent quote's trading date: CN's time is 20261127161452, HK's 2026/11/27 16:09:04, the US's 2026-11-27 13:00:01.
-    With `market`, a time before its first trade (OPENS, local time) dates nothing: a pre-open quote may already carry
-    the day's date (stage 33 (b): its price is the previous close or an auction's indication, not a trade), so neither
-    a stock's 停牌 nor an old price is judged on it. Not yet seen on a trading day."""
+    """A Tencent quote's trading date: CN's time is 20261127161452, HK's 2026/11/27 16:09:04, the US's 2026-11-27
+    13:00:01. With `market`, a time before its first trade (OPENS, local time) dates nothing: a pre-open quote may
+    already carry the day's date (its price is the previous close or an auction's indication, not a trade), so neither
+    a stock's 停牌 nor an old price is judged on it."""
     digits = re.sub(r"\D", "", stamp or "")
     if len(digits) < 8:
         return None
@@ -160,7 +160,7 @@ def parse_summary(payload: dict, today: date) -> dict:
     trend = {t["period"]: t for t in res.get("earningsTrend", {}).get("trend", [])}
     est = {p: {"end": t.get("endDate"), "eps": raw(t.get("earningsEstimate"), "avg"), "eps_low": raw(t.get("earningsEstimate"), "low"),
                "eps_high": raw(t.get("earningsEstimate"), "high"), "analysts": raw(t.get("earningsEstimate"), "numberOfAnalysts"),
-               "revenue": raw(t.get("revenueEstimate"), "avg"), "revenue_ago": raw(t.get("revenueEstimate"), "yearAgoRevenue"),
+               "revenue": raw(t.get("revenueEstimate"), "avg"),
                "eps_90d": raw(t.get("epsTrend"), "90daysAgo")}
            for p, t in trend.items() if p in ("0y", "+1y")}
     rec = (res.get("recommendationTrend", {}).get("trend") or [{}])[0]
@@ -172,9 +172,8 @@ def parse_summary(payload: dict, today: date) -> dict:
     profile = res.get("assetProfile", {})
     return {
         "currency": raw(sd, "currency") or raw(fd, "financialCurrency"), "report_currency": raw(fd, "financialCurrency"),
-        "target_mean": raw(fd, "targetMeanPrice"), "target_median": raw(fd, "targetMedianPrice"),
+        "target_mean": raw(fd, "targetMeanPrice"),
         "target_high": raw(fd, "targetHighPrice"), "target_low": raw(fd, "targetLowPrice"),
-        "rec_mean": raw(fd, "recommendationMean"), "rec_key": raw(fd, "recommendationKey"),
         "analysts": raw(fd, "numberOfAnalystOpinions"),
         "ratings": {k: rec.get(k) for k in ("strongBuy", "buy", "hold", "sell", "strongSell")} if rec else None,
         "estimates": est, "est_currency": ((trend.get("0y") or {}).get("earningsEstimate") or {}).get("earningsCurrency"),
@@ -184,18 +183,13 @@ def parse_summary(payload: dict, today: date) -> dict:
                       for h in res.get("earningsHistory", {}).get("history", [])],
         "next_earnings": [d.get("fmt") for d in cal.get("earnings", {}).get("earningsDate", [])][:1],
         "ex_dividend": (cal.get("exDividendDate") or {}).get("fmt"),
-        "beta": raw(ks, "beta"), "short_float": raw(ks, "shortPercentOfFloat"), "short_ratio": raw(ks, "shortRatio"),
-        "insiders": raw(ks, "heldPercentInsiders"), "institutions": raw(ks, "heldPercentInstitutions"),
-        "float_shares": raw(ks, "floatShares"), "market_cap": raw(sd, "marketCap"),
-        "high_52w": raw(sd, "fiftyTwoWeekHigh"), "low_52w": raw(sd, "fiftyTwoWeekLow"),
+        "short_float": raw(ks, "shortPercentOfFloat"),
         "insider_buys_6m": raw(nsp, "buyInfoCount"), "insider_sells_6m": raw(nsp, "sellInfoCount"),
-        "insider_net_shares_6m": raw(nsp, "netInfoShares"),
         "upgrades_6m": sum(m.get("action") == "up" for m in moves), "downgrades_6m": sum(m.get("action") == "down" for m in moves),
         "target_moves_6m": [{"date": date.fromtimestamp(m["epochGradeDate"]).isoformat(), "firm": m.get("firm"),
                              "grade": m.get("toGrade"), "action": m.get("action"), "target": m.get("currentPriceTarget")}
                             for m in moves[:10]],
-        "sector": profile.get("sector"), "industry": profile.get("industry"), "employees": profile.get("fullTimeEmployees"),
-        "country": profile.get("country"), "business": (profile.get("longBusinessSummary") or "")[:600]}
+        "sector": profile.get("sector"), "industry": profile.get("industry"), "country": profile.get("country")}
 
 
 @lru_cache(maxsize=1)
@@ -213,8 +207,8 @@ def summary(market: str, code: str, today: date) -> dict:
 
 def prices(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
     """Two years of daily closes for the stock and its market's index, 11 years of monthly closes as traded with the
-    splits, and 11 years of dividends (split-adjusted, by ex-date): Yahoo's chart API, else Tencent's bars (stage 33:
-    the same tables, fetch/tencent.research)."""
+    splits, and 11 years of dividends (split-adjusted, by ex-date): Yahoo's chart API, else Tencent's bars (the same
+    tables, fetch/tencent.research)."""
     try:
         return yahoo_prices(market, code, today)
     except Exception as e:
@@ -242,7 +236,7 @@ def yahoo_prices(market: str, code: str, today: date) -> dict[str, pd.DataFrame]
 
 def actions(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
     """11 years of dividends (split-adjusted, by ex-date), splits and monthly closes as traded, with the first trading
-    day: one request, the part of prices() a valuation reads (facts.inputs)."""
+    day: one request, the part of prices() a valuation reads (gather.inputs)."""
     first = int(time.mktime(date(today.year - 11, today.month, 1).timetuple()))
     payload = yahoo.make_http().get(yahoo.URL.format(symbol=symbol(market, code)), params={
         "period1": first, "period2": int(time.time()), "interval": "1mo", "events": "div,split"}).json()
@@ -256,8 +250,8 @@ def actions(market: str, code: str, today: date) -> dict[str, pd.DataFrame]:
 
 
 def price_facts(daily: pd.DataFrame, code: str, index_code: str) -> dict:
-    """Last close and its date, the 52-week range, returns against the index over 1, 3, 6 and 12 months, volatility
-    and beta (weekly returns, 2 years), the worst fall from a high in the last year, and news-pulse's unusual moves
+    """Last close and its date, the 52-week range, returns against the index over 1, 3, 6 and 12 months, volatility,
+    the worst fall from a high in the last year, and news-pulse's unusual moves
     in the last 90 days: a day of 5% or more, or 10% or more over 5 trading days (with the index's move)."""
     px = daily.pivot_table(index="date", columns="code", values="close").sort_index()
     ret = (daily.assign(r=daily["close"] / daily["prev_close"] - 1).pivot_table(index="date", columns="code", values="r")
@@ -266,11 +260,8 @@ def price_facts(daily: pd.DataFrame, code: str, index_code: str) -> dict:
     last = px[code].dropna()
     year = last[last.index >= (pd.Timestamp(last.index[-1]) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")]
     growth = lambda r, n: float((1 + r.tail(n)).prod() - 1) if len(r) >= n else None
-    weekly = lambda r: (1 + r).groupby(pd.to_datetime(r.index).to_period("W")).prod() - 1
-    ws, wi = weekly(s.tail(504)), weekly(ix.tail(504))
     out = {"close": float(last.iloc[-1]), "date": last.index[-1], "high_52w": float(year.max()), "low_52w": float(year.min()),
-           "drawdown_1y": float((year / year.cummax() - 1).min()), "vol_1y": float(s.tail(252).std() * 252 ** 0.5),
-           "beta_2y": float(ws.cov(wi) / wi.var()) if len(ws) > 26 else None}
+           "drawdown_1y": float((year / year.cummax() - 1).min()), "vol_1y": float(s.tail(252).std() * 252 ** 0.5)}
     for months, n in ((1, 21), (3, 63), (6, 126), (12, 252)):
         r, i = growth(s, n), growth(ix, n)
         out[f"ret_{months}m"], out[f"rel_{months}m"] = r, None if r is None or i is None else r - i
@@ -297,7 +288,7 @@ def dividend_years(divs: pd.DataFrame) -> dict[str, float]:
 
 def eps_years(estimates: dict) -> dict[str, float]:
     """Yahoo's current (0y) and next (+1y) fiscal year EPS keyed by the fiscal year's end year; +1y is the year after
-    0y (Yahoo sometimes repeats 0y's end date for it: AAPL, 2026-11-08)."""
+    0y (Yahoo sometimes repeats 0y's end date for it)."""
     e0, e1 = estimates.get("0y") or {}, estimates.get("+1y") or {}
     if not e0.get("end"):
         return {}

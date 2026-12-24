@@ -1,17 +1,15 @@
-"""End-to-end dry run: a saved CN universe (the 400 largest, 2026-10-24) -> score -> the three ratings (the Buy names
-as buys.choose would give them: the 14 best scores with a made-up case, one of them vetoed) -> lists CSV -> PDF + text summary + data/picks.csv, with one of your
-vetoes, HK's lists only from the day before, and the same lists as US's (no index-core advice anywhere); then the same day built again with a results review that found a hard red flag
+"""End-to-end dry run: a saved CN universe (the 400 largest, 2026-10-24) -> score -> the three ratings (a made-up valuation
+that follows the score) -> lists CSV -> PDF + text summary + data/picks.csv, with one of your vetoes, HK's lists only from
+the day before, and the same lists as US's; then the same day built again with a results review that found a hard red flag
 on the top buy and a soft concern on a Hold name."""
 
-import json
 from datetime import date
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 
-from stockreport import deliver, expectations, lists, report, track, verdicts
+from stockreport import deliver, lists, report, track, verdicts
 from stockreport.render import text_summary
 from stockreport.render.testdata import test_report as fake_report
 from stockreport.score import score
@@ -21,138 +19,90 @@ DAY = date(2026, 10, 24)
 
 
 def test_report_dry_run(tmp_path, monkeypatch):
-    for module, attr, path in ((verdicts, "PATH", "verdicts.csv"),
-                               (track, "PICKS_LOG", "picks.csv"), (track, "SENT_LOG", "sent.csv"),
-                               (track, "COHORTS", "cohorts.csv.gz"), (track, "MARKS", "marks.csv"),
-                               (report, "REPORTS", "reports"),
-                               (expectations, "PATH", "expect.json")):
+    for module, attr, path in ((verdicts, "PATH", "verdicts.csv"), (track, "PICKS_LOG", "picks.csv"), (track, "SENT_LOG", "sent.csv"),
+                               (track, "COHORTS", "cohorts.csv.gz"), (track, "MARKS", "marks.csv"), (lists, "PICKS", "picks.csv"),
+                               (lists, "REPORTS", "reports"), (report, "REPORTS", "reports")):
         monkeypatch.setattr(module, attr, tmp_path / path)
     monkeypatch.setattr(report, "date", type("Day", (date,), {"today": staticmethod(lambda: DAY)}))  # built on its day
     monkeypatch.setattr(verdicts, "periods", lambda m: pd.Series(dtype=str))
     df = pd.read_csv(SAMPLES / "cn_universe_sample.csv", dtype={"code": str, "period": str}).set_index("code")
-    df["abturn"] = 0.5 + (np.arange(len(df)) * 7 % len(df)) / len(df) * 2.5  # abnormal turnover 0.5-3.0, spread out
     scored = score(df, "cn", df[["deduct_ttm", "sue"]])
-    top = scored.sort_values("score", ascending=False).index[0]
+    place = scored["score"].rank(pct=True)
+    over = 0.6 + 0.8 * place
+    back = (1 + (over - 1) / 2) * 1.09 - 1
+    scored = scored.assign(value=over * scored["price"], target=(1 + back) * scored["price"], expected=back, order=place,
+                           rating=np.select([back >= 0.15, back < 0], ["买入", "卖出"], "持有"))
+    top = scored["order"].idxmax()
     verdicts.add(top, "veto", "2026-12-31", "测试否决", DAY)
-    fell = {"fall_median": -0.12, "fall_fund_median": -0.10, "fall_worst": -0.30, "fall_worst_fund": -0.28}
-    run = {"first": "2019-01", "last": "2025-09", "windows": 81, "fund_drawdown": -0.365, "portfolios": {
-        n: {"excess": 0.025, "beat": 0.63, "worst": -0.18, "worst_fund": -0.20, "worst_excess": -0.28, "drawdown": -0.23} | fell
-        for n in ("20", "10", "5")}, "ratings": {
-        "hold": {"excess": -0.004, "beat": 0.48, "half": 0.06, "vol": 0.15, "fund_vol": 0.2, "drawdown": -0.2} | fell,
-        "sell": {"excess": -0.04, "beat": 0.3, "mean": 0.02, "fund_mean": 0.06, "vol": 0.3, "fund_vol": 0.2, "drawdown": -0.5}
-        | fell}, "rank_corr": figure(0.02, -0.03, 0.07, 0.6)}
-    # buy against its basket unproven, against the fund above zero; Hold's interval above zero; Sell's below
-    run["compare"] = {kind: {name: figure(0.005, -0.02, 0.03, 0.55) for name in (
-        "basket", "fund", "typical", "typical_fund", "group", "group_fund", "group_typical", "basket_fund")} for kind in
-        ("buy", "hold", "sell")}
-    run["compare"]["buy"]["fund"] = figure(0.025, 0.01, 0.04, 0.63)
-    run["compare"]["buy"]["basket_fund"] = figure(0.02, 0.0, 0.04, 0.6)
-    run["compare"]["hold"]["basket"] = figure(0.03, 0.01, 0.05, 0.7)
-    run["compare"]["sell"]["basket"] = figure(-0.04, -0.07, -0.01, 0.3)
-    (tmp_path / "expect.json").write_text(json.dumps({"cn": run, "us": run}), encoding="utf-8")
 
-    chosen_ = scored.sort_values("score", ascending=False).index[:14]  # buys.choose's names and bench, in order
-    chosen = pd.DataFrame({"case": "moat", "strength": np.linspace(1, 0.5, 14), "case_line": "护城河，价格合理：测试逻辑",
-                           "value_line": "对照大盘的价值 测试", "bear_line": "看错时：测试", "cash_line": "测试现金",
-                           "assumes_line": "测试假设", "wrong_line": "测试改判"}, index=chosen_)
-    out = lists.build(scored, "cn", DAY, chosen=chosen)
+    out = lists.build(scored, "cn", DAY)
     folder = tmp_path / "reports" / DAY.isoformat()
     folder.mkdir(parents=True)
     out.to_csv(folder / "cn_lists.csv", index=False)
     out.to_csv(folder / "us_lists.csv", index=False)
     (tmp_path / "reports" / "2026-10-23").mkdir()
-    out.to_csv(tmp_path / "reports" / "2026-10-23" / "hk_lists.csv", index=False)
+    old = out[out["list"] != "large"].drop(columns=["why", "points", "flags", "sure", "place", "of"])  # a file from before step 2
+    old.assign(reason="值得买的理由", risk="负债率 78%").to_csv(tmp_path / "reports" / "2026-10-23" / "hk_lists.csv", index=False)
     report.save_failed(DAY, "cn", ["prices"])
     first_sell = out.loc[out["list"] == "sell", "code"].iloc[0]  # a research report that rates it otherwise
-    monkeypatch.setattr(report.record, "recent", lambda m, d, n: {first_sell: {"date": "2026-10-20", "rating": "买入",
-                                                                               "type": "fast_grower"}} if m == "cn" else {})
+    monkeypatch.setattr(report.record, "recent", lambda m, d, n: {first_sell: {"date": "2026-10-20", "rating": "买入"}} if m == "cn" else {})
     pdf, summary, sent = report.build(DAY)
 
     buys, sell, hold = (out[out["list"] == k] for k in ("buy", "sell", "hold"))
-    assert buys["code"].tolist() == chosen_[1:11].tolist() and "weight" not in out  # in the case's order, no amounts
-    assert out.loc[out["list"] == "next", "code"].tolist() == chosen_[11:].tolist()
-    assert len(sell) == 10 and sell["sector"].value_counts().max() <= 2 and len(hold) == 10
-    assert set(sell["code"]) == set(lists.sells(scored, 10, market="cn").index)
-    assert sell["reason"].str.startswith("预期一年回报（对照大盘）在").all()  # each Sell's reasons (stage 51)
-    assert set(out.loc[out["list"].isin(["hold", "hold_next"]), "code"]).isdisjoint(out.loc[out["list"].isin(["buy", "next"]), "code"])
-    assert top not in set(buys["code"]) and out.loc[out["list"] == "veto", "code"].tolist() == [top]
-    assert (buys["lot_cost"] == buys["price"] * 100).all() and (out.loc[out["list"] != "veto", "recheck"] == "2027-10-24").all()
-
+    assert len(buys) == len(sell) == len(hold) == 10 and out.loc[out["list"] == "veto", "code"].tolist() == [top]
     lines = summary.splitlines()
     assert lines[0] == "股票报告 2026-10-24" and len(summary.encode("utf-8")) <= 4000 and "已截断" not in summary
-    assert lines[1].startswith("评级：买入 = 预计跑赢大盘；持有 = 预计和大盘差不多")  # the three ratings first
-    assert "卖出 = 预计跑输大盘（不等于下跌）" in lines[1]
     cn = summary.split("【A股】")[1].split("【美股】")[0]
-    assert ("预期：历史 2019-2026：买入比对照组合每年 +0.5%（未证明），比沪深300ETF +2.5%（跑赢）；最差一年 -18%（基金 -20%）；内在价值部分只能"
-            "实盘跟踪。持有比对照 +3.0%（跑赢），卖出 -4.0%（跑输）。") in cn
-    assert "检验不了卖出名单" not in summary  # the history says what it does; it isn't untestable
-    assert "买入 10 只，持有到 2027-10-24" in cn and "等额" not in summary
-    assert "注意：今日部分数据获取失败（prices）" in cn and "持有 10 只：" + "、".join(hold["name"]) in cn
-    assert "卖出 10 只：" + "、".join(sell["name"]) in cn and cn.splitlines()[2].count("、") == 9  # the 10 buys by name
+    assert "注意：今日部分数据获取失败（prices）" in cn and "\n持有：" + "、".join(hold["name"]) in cn
+    assert "\n卖出：" + "、".join(sell["name"]) in cn and f"\n买入：{buys['name'].iloc[0]} +" in cn and "过去：同样的规则" in cn
     hk = summary.split("【港股】")[1]
-    assert "注意：今日未能更新，沿用 2026-10-23 的名单" in hk and "历史模拟尚未运行。" in hk and "卖出 10 只：" in hk
+    assert "注意：今日未能更新，沿用 2026-10-23 的名单" in hk and "\n卖出：" in hk
     html = (folder / "report.html").read_text(encoding="utf-8")
-    assert "你的否决（至 2026-12-31）：测试否决" in html and html.count('class="card buy"') == 30  # CN, US and HK buys
-    assert html.count("护城河，价格合理：测试逻辑") == 30 and html.count("看错时：测试") == 30  # each card's case
-    assert html.count('class="card hold"') == 30 and html.count('class="card sell"') == 30
-    cn_sells = html.split("预计跑输大盘：市值前 400 只里排名最后的")[1].split("</section>")[0]  # stage 51: the ranking's bottom
-    assert "预期一年回报（对照大盘）在" in cn_sells and html.count("预计跑输大盘：") == 3  # each Sell's reasons; its 预期 line
-    assert "个股报告（10-20）：买入，与本榜不同，原因见该报告" in cn_sells and "重建期间" not in cn_sells  # stage 42b: no warning
-    assert not any(w in html + summary for w in ("持仓检查", "持有建议", "复核", "继续持有", "回避"))
-    assert html.index("今天要做什么") < html.index('class="card buy"') < html.index("附：方法、依据和审核规则")
-    us = summary.split("【美股】")[1].split("【港股】")[0]
-    assert "买入比对照组合每年 +0.5%" in us and "比标普500基金 +2.5%（跑赢）" in us and f"{buys.iloc[0]['code']} " in us
-    assert "评分在历史里没显示出选股能力" in us and "选股能力" not in cn  # the US page's finding (stage 44)
-    assert "美股市值前 800 只里排名最靠前、投资逻辑成立的，按排名先后" in html
-    assert "一般 12%（沪深300ETF 10%），最差 30%（沪深300ETF同期 28%）" in html  # each held year's own fall
-    page = html.split('class="expect"')[1]  # CN's 预期: the basket first, then the fund; the table's rows
-    assert ("买入 10 只多赚 0.5%，还没有证明跑赢；持有 10 只多赚 3.0%，历史上跑赢；卖出 10 只少赚 4.0%，历史上跑输。买入比沪深300ETF多赚 2.5%"
-            "（历史上跑赢），其中对照组合本身比沪深300ETF多赚 2.0%") in page
-    assert "九个这样的比较" in page and "大组的典型一只比对照组合的典型一只" in page
-    assert "持有 10 只比沪深300ETF多赚 0.5%（还没有证明）" in html and "和基金比：还没有证明" in html
-    assert html.count('<table class="compare">') == 2 and "比沪深300ETF，平均每年" in page and "名单所在大组比对照组合" in page
-    assert "含 0 就写「还没有证明」" in page and "2019-01 至 2025-09 每月建仓" in page and "最后一批到 2026-09" in page
-    assert "买齐" not in html and "每只等额" not in html + summary
-    assert not any(w in summary + html for w in ("建议配置", "指数基金", "标普500指数基金", "只买 20 只", "指数权重", "从标普500"))
+    assert "你的否决（至 2026-12-31）：测试否决" in html
+    assert html.count('<div class="card">') == 90 and [html.count(f'class="back-pct {k}"') for k in ("buy", "hold", "sell")] == [30] * 3  # CN, US and HK
+    assert html.count("12 个月目标价 <b>") == html.count("内在价值 <b>") == html.count(">最少买 ") == html.count(">复查 ") == 90  # on each card
+    assert html.count("最大的十家公司") == 2 and ("名单，第 " in html or "取前 10" in html) and "五个估计的加权平均" in html
+    was = html.split("<h2>港股")[1].split('class="back"')[0]  # the old file's cards: its words, and a 卖出's risks aren't doubts about it
+    assert was.count("值得买的理由") == 31 and was.count("负债率 78%") == 20 and "可能看错" not in was and "None" not in was
+    assert "个股报告（10-20）当时评为买入，今天按最新的数据评为" in html
+    assert not any(w in html + summary for w in ("建议配置", "只买 20 只", "持仓检查", "继续持有", "三种办法"))  # no portfolio, no advice on money
     assert pdf.stat().st_size > 10_000 and report.newest() == ("2026-10-24", pdf, summary)
     assert sent["ticker"].tolist() == buys["code"].tolist() * 3  # what this text names, in its order
     track.log_sent(DAY, sent)
     track.log_sent(DAY, sent[sent["market"] == "us"].iloc[1:])  # a second reply the same day with another US list: the last one counts
-    assert len(track.load_sent()) == 29 and track.load_sent().groupby("market").size().to_dict() == {"cn": 10, "hk": 10, "us": 9}
-    track.log_sent(DAY, sent)
-    assert len(track.load_sent()) == 30 and set(track.load_sent()["market"]) == {"cn", "us", "hk"}
-    assert set(track.load_sent().loc[track.load_sent()["market"] == "hk", "listed"]) == {"2026-10-23"}
+    assert track.load_sent().groupby("market").size().to_dict() == {"cn": 10, "hk": 10, "us": 9}
     logged = track.load()
     assert len(logged) == 60 and set(logged["market"]) == {"cn", "us"}  # today's lists only (HK's are from the day before)
-    assert set(logged["bucket"]) == {"buy", "hold", "sell"} and logged["score"].notna().all()
 
     first, steady = buys.iloc[0]["code"], hold.iloc[0]["code"]
     hard = {"kind": "investigation", "words": "监管立案调查或欺诈认定", "hard": True, "quote": "关于公司收到立案告知书的公告",
             "date": "2026-10-20", "type": "公告"}
+    fire = hard | {"kind": "other", "words": "其他负面事件", "hard": False, "quote": "关于全资子公司发生火灾的公告"}
     soft = hard | {"kind": "downturn", "words": "行业下行或产品价格下跌", "hard": False, "quote": "白酒批价下跌", "type": "新闻"}
     states = {"cn": {first: {"status": "done", "findings": [hard], "note": "测试点评"},
-                     steady: {"status": "done", "findings": [soft], "note": ""}},
-              "us": {first: {"status": "pending"}}}
+                     buys.iloc[1]["code"]: {"status": "done", "findings": [soft, fire], "note": ""},
+                     steady: {"status": "done", "findings": [soft], "note": ""}}, "us": {first: {"status": "pending"}}}
     pdf, summary, _ = report.build(DAY, states)
-    assert summary.splitlines()[2].startswith("审核剔除：A股 ") and "（监管立案调查或欺诈认定）→ " in summary
+    assert f"审核剔除：{buys['name'].iloc[0]}（监管立案调查或欺诈认定），由 " in summary.split("【A股】")[1].split("【美股】")[0]
+    assert f"\n留意：{buys['name'].iloc[1]}：全资子公司发生火灾" in summary  # an event at a 买入's company, before its industry's weather
     assert "审核进行中 1 只" in summary.split("【美股】")[1].split("【港股】")[0]
     html = (folder / "report.html").read_text(encoding="utf-8")
-    assert "1 只，买入由候补的下一名替补" in html and "关于公司收到立案告知书的公告" in html and "AI 点评：测试点评" not in html
-    assert "市场可能在担心：行业下行或产品价格下跌" in html.split('class="card hold"')[1]  # annotated, still a Hold
-    assert html.count('class="card buy"') == 30  # 10 buys a market: the next name took the removed one's place
+    assert "关于公司收到立案告知书的公告" in html and "市场可能在担心：行业下行或产品价格下跌" in html.split('class="hold">持有')[1]
+    assert html.count('class="back-pct buy"') == 30  # 10 buys a market: the next name took the removed one's place
     logged = track.load()
     assert logged.loc[(logged["market"] == "cn") & (logged["bucket"] == "removed"), "ticker"].tolist() == [first]
     stand_in = logged.loc[(logged["market"] == "cn") & (logged["bucket"] == "replacement"), "ticker"].tolist()
-    assert len(stand_in) == 1 and stand_in[0] in set(logged.loc[logged["bucket"] == "buy", "ticker"])
-    assert f"由 {logged.loc[logged['ticker'] == stand_in[0], 'name'].iloc[0]} 替补" in html  # named as its card names it
-    assert first not in set(logged.loc[(logged["market"] == "cn") & (logged["bucket"] == "buy"), "ticker"])
+    assert len(stand_in) == 1 and first not in set(logged.loc[(logged["market"] == "cn") & (logged["bucket"] == "buy"), "ticker"])
+    old.drop(columns=["target", "expected", "rating", "order"]).to_csv(tmp_path / "reports" / "2026-10-23" / "hk_lists.csv", index=False)
+    report.build(DAY)  # a market's last lists from before the present valuation have no target: its cards still show
+    was = (folder / "report.html").read_text(encoding="utf-8").split("<h2>港股")[1].split('class="back"')[0]
+    assert was.count('<div class="card">') == 30 and "内在价值 <b>" not in was and "None" not in was
 
 
 def test_summary_fits():
-    """A full three-market summary (10 Buy, 10 Hold and 10 Sell names, a removed buy, 预期 with all three) fits under
-    WeChat's 4,000 bytes without cutting a line, with every market's buys by name and its Hold, Sell and 预期 lines:
-    with every US name long and in English (the worst case: Hold and Sell then go by count), and with US names in
-    Chinese as Eastmoney gives them, when every Hold and Sell name is shown."""
+    """A full three-market summary (10 Buy, 10 Hold and 10 Sell names, a removed buy, what to watch, the past) fits under
+    WeChat's 4,000 bytes without cutting a line, with every market's buys by name: with every US name long and in English
+    (the worst case), and with US names in Chinese as Eastmoney gives them, when every Hold and Sell name is shown."""
     worst, usual = fake_report(DAY), fake_report(DAY)
     for k in ("buys", "holds", "sells", "removed"):
         for p in usual["markets"][1][k]:
@@ -162,14 +112,10 @@ def test_summary_fits():
         assert len(summary.encode("utf-8")) <= deliver.MAX_TEXT_BYTES and "已截断" not in summary
         for market in ("【A股】", "【美股】", "【港股】"):
             part = summary.split(market)[1].split("\n\n")[0]
-            assert part.splitlines()[1].count("、") == 9 and "持有 10 只" in part and "卖出 10 只" in part and "预期：" in part
-            if report_ is usual and market != "【美股】":
-                assert "持有 10 只：" in part and "卖出 10 只：" in part
-        assert summary.splitlines()[-1].startswith("每家公司做什么") and "审核剔除：A股 " in summary
-
-
-def figure(mean, lo, hi, ahead):
-    return {"mean": mean, "lo": lo, "hi": hi, "ahead": ahead, "n": 81}
+            assert part.splitlines()[1].startswith("买入：") and part.splitlines()[1].count("、") == 9 and "审核剔除：" in part and "留意：" in part
+            if report_ is usual:
+                assert all(part.split(f"\n{word}：")[1].splitlines()[0].count("、") == 9 for word in ("持有", "卖出")) and "过去：" in part
+        assert summary.splitlines()[-1].startswith("每只股票的理由")
 
 
 def test_live_line_leaves_out_missing_figures():
@@ -183,12 +129,12 @@ def test_live_line_leaves_out_missing_figures():
     assert "停牌或退市的 1 只按最后收盘价计（占卖出 10%）。" in line
     assert report.live_line("hk", cohorts, t.assign(buy=float("nan"), sell=float("nan")), 0) == ""
     assert "第一个月末之后" in report.live_line("hk", cohorts, pd.DataFrame(), 0)
-    assert "停牌或退市的 1 只未计入。" in report.live_line("hk", cohorts, t, 1, None)  # a mark from before stage 28
+    assert "停牌或退市的 1 只未计入。" in report.live_line("hk", cohorts, t, 1, None)  # an older mark
 
 
 def test_the_buys_shared_bets_are_one_computed_sentence():
     buys = [{"sector": "Information Technology", "industry": "Semiconductors", "short": f"T{k}"} for k in range(3)]
     buys += [{"sector": "Information Technology", "industry": "Software", "short": "G"}]
     buys += [{"sector": "Financials", "industry": "Banks", "short": f"F{k}"} for k in range(2)]
-    assert report.cluster(buys, "us") == "最集中的行业：信息技术 4 只；同一细分行业 3 只（T0、T1、T2），它们常一起涨跌。"
-    assert report.cluster(buys[3:] + [{"sector": "Energy", "short": "E"}], "cn") == "最集中的行业：金融 2 只。"
+    assert report.cluster(buys, "us") == "买入里 4 只是信息技术，3 只在同一细分行业（T0、T1、T2），常一起涨跌"
+    assert report.cluster(buys[3:] + [{"sector": "Energy", "short": "E"}], "cn") == ""  # nothing shared worth a line

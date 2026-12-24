@@ -1,8 +1,8 @@
-"""The official listings stage 12's name resolution confirms a company against, stored as data/research/listings.csv.gz
-(weekly): CNINFO's A-share and HK lists (Chinese short names, pinyin initials), HKEX's List of Securities (English
-names; ordinary shares and REITs on the HKD counter, no warrants, CBBCs, ETFs or debt), SEC's ticker file (US names
-and CIKs, no OTC lines), and Eastmoney's ORG_CODE, one per issuer across its A, H and US lines (as the screening's
-issuer dedupe), so 比亚迪 finds 002594 and 01211 as one company."""
+"""The official listings a company's name is confirmed against, stored as data/research/listings.csv.gz (weekly):
+CNINFO's A-share and HK lists (Chinese short names, pinyin initials), HKEX's List of Securities (English names;
+ordinary shares and REITs on the HKD counter, no warrants, CBBCs, ETFs or debt), SEC's ticker file (US names and CIKs,
+no OTC lines), and Eastmoney's ORG_CODE, one per issuer across its A, H and US lines (as the screening's issuer
+dedupe), so 比亚迪 finds 002594 and 01211 as one company."""
 
 import io
 import xml.etree.ElementTree as ET
@@ -64,9 +64,9 @@ def traded(df: pd.DataFrame, today: date) -> pd.Series:
     """Whether each listing has a trading record, read from the daily build's tables at each call, so a company listed
     since the weekly listings counts the morning after its first day. CNINFO's A-share list keeps companies that never
     listed (688688 蚂蚁集团, IPOs withdrawn in 2010) and delisted ones: an A share trades if it is in the day's quotes
-    table, which keeps suspended stocks (002717 on 2026-11-27, its last trade 10-12) and 北交所's. Eastmoney's HK profiles
-    list IPOs days ahead: an HK line trades once its listing date has come (HKEX's list itself has only listed lines).
-    US lines are SEC's exchange-listed ones, as kept. Without the day's table, every line counts as traded."""
+    table, which keeps suspended stocks and 北交所's. Eastmoney's HK profiles list IPOs days ahead: an HK line trades
+    once its listing date has come (HKEX's list itself has only listed lines). US lines are SEC's exchange-listed
+    ones, as kept. Without the day's table, every line counts as traded."""
     ok = pd.Series(True, index=df.index)
     quotes, profiles = DATA / "quotes" / "cn.csv.gz", DATA / "quotes" / "hk_list.csv.gz"
     if quotes.exists():

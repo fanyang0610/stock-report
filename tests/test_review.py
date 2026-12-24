@@ -1,4 +1,4 @@
-"""Results review (PLAN.md, "Results review"), the one DeepSeek step, on saved sources: real non-routine filing titles
+"""Results review (docs/PLAN.md, "Results review"), the one DeepSeek step, on saved sources: real non-routine filing titles
 and headlines of six names (2026-10-25) and DeepSeek's real answers to the checklist, and a passage of Kenvue's 10-Q. A
 quote not in its source is rejected; a hard red flag removes a Buy or Hold name (the next name of its bench takes its
 place) and is only noted on a Sell name; a soft concern only annotates; the company line comes back in the same call;
@@ -55,7 +55,7 @@ def test_an_opinion_on_internal_control_is_soft():
 
 
 def test_a_company_s_own_finding_on_its_controls_is_soft():
-    """NVIDIA's 10-Q of 2026-12-09: two material weaknesses, which no keyword had cut until stage 53."""
+    """NVIDIA's 10-Q of 2026-12-09: two material weaknesses."""
     text = "Item 4. " + "x " * 400 + "our disclosure controls and procedures were not effective as of October 25, 2026 due to material weaknesses"
     assert any("not effective" in p for p in passages.cut(text))
     assert passages.strict("control", "our disclosure controls and procedures were not effective") == ("control", False)
@@ -176,14 +176,14 @@ def test_a_hard_flag_removes_a_buy_or_a_hold_and_is_noted_on_a_sell_name():
     out = review.apply(rows, "cn", st)
     buys = out[out["list"] == "buy"]
     assert set(buys["code"]) == {"601225", "601009", "688585"} and buys["rank"].tolist() == [1, 2, 3]
-    assert buys.set_index("code").at["688585", "replaces"] == "600576"  # the bench's next name (stage 51: no sector
+    assert buys.set_index("code").at["688585", "replaces"] == "600576"  # the bench's next name (no sector
     assert "weight" not in buys  # places, no amounts); the scoreboard pairs them
     removed = out[out["list"] == "removed"].set_index("from")
     assert removed.at["buy", "code"] == "600576" and "立案告知书" in removed.at["buy", "reason"]
     assert removed.at["buy", "status"] == "由 688585 688585 替换"
-    holds = out[out["list"] == "hold"]  # H1 off the Hold list; the next of its sector in Hold's bench takes its place
-    assert holds["code"].tolist() == ["H2", "H4"] and holds["rank"].tolist() == [1, 2]  # the lists' order
-    assert removed.at["hold", "code"] == "H1" and holds.set_index("code").at["H4", "replaces"] == "H1"
+    holds = out[out["list"] == "hold"]  # H1 off the Hold list; the next in line takes its place
+    assert holds["code"].tolist() == ["H2", "H3"] and holds["rank"].tolist() == [1, 2]  # the lists' order
+    assert removed.at["hold", "code"] == "H1" and holds.set_index("code").at["H3", "replaces"] == "H1"
     sell = out[out["list"] == "sell"].iloc[0]
     assert sell["review"].startswith("审核：监管立案调查或欺诈认定") and len(out[out["list"] == "sell"]) == 1
     assert not {"next", "hold_next"} & set(out["list"])
@@ -193,13 +193,23 @@ def test_a_hard_flag_removes_a_buy_or_a_hold_and_is_noted_on_a_sell_name():
     assert kept["review"].endswith("（你已确认，至 2026-12-31：已读公告）")
 
 
+def test_an_investigation_beside_sound_accounts_keeps_the_name_as_its_report_keeps_the_rating():
+    said = "the U.S. Attorney's Office for the Northern District of California served NVIDIA with a grand jury subpoena"
+    of = lambda quote: {"NVDA": {"status": "done", "read": ["passages"], "findings": [
+        {"kind": "investigation", "words": "监管立案调查或欺诈认定", "hard": True, "quote": quote, "date": "2026-12-09", "type": "10-Q 2026-12-09"}]}}
+    rows = pd.DataFrame([row("NVDA", "buy", 1, 0.9), row("AMAT", "next", 2, 0.8)])
+    out = review.apply(rows, "us", of(said))
+    assert out["code"].tolist() == ["NVDA"] and out.iloc[0]["review"].startswith("审核：正被监管机构调查") and out.iloc[0]["alert"] == "正被监管机构调查"
+    assert review.apply(rows, "us", of("charged with accounting fraud")).set_index("list").at["buy", "code"] == "AMAT"
+
+
 def test_a_soft_concern_only_annotates():
     rows = pd.DataFrame([row("00728", "buy", 1, 0.9), row("02650", "next", 2, 0.8), row("00728", "hold", 1, 0.5)])
     out = review.apply(rows, "hk", states("00728", "02650"))
     buy = out[out["list"] == "buy"].iloc[0]
     assert buy["code"] == "00728" and buy["review"].startswith("市场可能在担心：下调指引或业绩下滑")
     assert "removed" not in set(out["list"]) and buy["note"] and not any(ch.isdigit() for ch in buy["note"])
-    assert out[out["list"] == "hold"].iloc[0]["review"].startswith("市场可能在担心")  # kept, annotated
+    assert out[out["list"] == "hold"].iloc[0]["review"].startswith("市场可能在担心：")  # kept, annotated
     read = {c: s | {"read": ["filings", "headlines", "passages"]} for c, s in states("601225").items()}
     clean = review.apply(pd.DataFrame([row("601225", "buy", 1, 0.9)]), "cn", read)
     assert clean.iloc[0]["review"] == "近期公告、新闻和定期报告未见重大风险"  # says what it read
@@ -207,6 +217,31 @@ def test_a_soft_concern_only_annotates():
     assert review.apply(pd.DataFrame([row("601225", "sell", 1, 0.1)]), "cn", sell).iloc[0]["review"] == "近期公告和新闻未见重大风险"
     pending = review.apply(pd.DataFrame([row("601225", "buy", 1, 0.9)]), "cn", {"601225": {"status": "pending"}})
     assert pending.iloc[0]["review"] == "审核进行中"
+
+
+@pytest.mark.parametrize("kind, type_, quote, said, page1", [
+    ("other", "公告", "关于全资子公司发生火灾的公告", "近期事件", "全资子公司发生火灾"),
+    ("other", "公告", "关于子公司被罚款1,200万元，已整改的公告", "近期事件", "关于子公司被罚款1,200万元"),
+    ("management", "新闻", "先声药业任晋生正配合有关机关调查，配偶代行董事长职责", "近期事件", "高管任晋生正配合有关机关调查"),
+    ("other", "公告", "內幕消息公告 - 潛在數據安全事件", "近期事件", "潛在數據安全事件"),
+    ("investigation", "新闻", "某某股份被证监会立案调查", "近期事件", "某某股份被证监会立案调查"),  # soft only as no filing says it yet
+    ("takeover", "新闻", "CrowdStrike's $43.9B all-stock acquisition of Zscaler", "近期事件", "有近期事件，见卡片"),
+    ("customer", "新闻", "ASML Machine Delay Slows A Major Customer's AI Chip Ramp", "近期事件", "有近期事件，见卡片"),
+    ("litigation", "10-Q 2026-10-29", "We are subject to formal and informal inquiries and investigations", "市场可能在担心", ""),  # every quarter's
+    ("other", "新闻", "太平财险贵州分公司被罚103万元，农险、车险违规", "市场可能在担心", ""),
+    ("guidance", "新闻", "第三季度净利同比下降23%", "市场可能在担心", "")])
+def test_an_event_is_something_that_happened_at_the_company(kind, type_, quote, said, page1):
+    found = [{"kind": "downturn", "words": "行业下行", "hard": False, "quote": "行业价格战", "date": "2026-12-01", "type": "新闻"},
+             {"kind": kind, "words": review.KINDS[kind][0], "hard": False, "quote": quote, "date": "2026-12-11", "type": type_}]
+    assert review.line({"status": "done"}, found).startswith(f"{said}：{review.KINDS[kind][0]}")
+    assert review.alert(found, "先声药业") == page1
+    if kind == "takeover":  # a headline's looser words still make it a takeover, never a hard one
+        said = review.verify({"findings": [{"kind": kind, "quote": quote, "source": 1}]}, [{"type": type_, "title": quote, "date": "2026-12-22"}])[0]
+        assert [(x["kind"], x["hard"]) for x in said] == [("takeover", False)]
+
+
+def test_a_name_without_any_source_is_not_called_clean():
+    assert review.line({"status": "done", "read": ["filings", "headlines"], "sources": []}, []) == "近期没有重要公告，也没有新闻"  # 九龙仓
 
 
 def test_cache_is_redone_for_a_new_source_a_new_list_a_new_name_or_after_seven_days():
@@ -231,7 +266,7 @@ def test_the_note_goes_when_code_changes_a_finding(tmp_path, monkeypatch):
 
 
 def test_a_verified_finding_stands_while_its_source_does(tmp_path, monkeypatch):
-    """Stage 53: NVIDIA's subpoena was in one reading of its 10-Q and not in the next, and its rating with it."""
+    """NVIDIA's subpoena was in one reading of its 10-Q and not in the next, and its rating with it."""
     monkeypatch.setattr(review, "CACHE", tmp_path)
     said = "in December 2025, the U.S. Attorney's Office served us with a grand jury subpoena seeking information"
     lines = [{"type": "定期报告", "date": "2026-12-09", "title": said + " concerning a customer.", "doc": "10-Q 2026-12-09"}]

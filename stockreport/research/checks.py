@@ -1,13 +1,13 @@
-"""Accounting checks and the installed skills' numeric tests, from the fiscal years in the shared layout (research.KEYS),
-oldest first. Each returns figures under keys and the published rule it applies; a test whose inputs are missing says
-so (None) rather than passing. Financial companies (banks, insurers, brokers) skip the industrial tests.
-- Beneish (1999) 8-variable M-score, > -1.78 flags likely earnings manipulation; Piotroski (2000) F-score, 9 signals;
-  Altman Z (1968, manufacturers) and Z'' (1995, non-manufacturers and emerging markets) with their zones; Sloan (1996)
-  accruals.
+"""Accounting checks and the installed skills' numeric tests, from the fiscal years in the shared layout
+(research.KEYS), oldest first. Each returns figures under keys and the published rule it applies; a test whose inputs
+are missing says so (None) rather than passing. Financial companies (banks, insurers, brokers) skip the industrial
+tests.
+- Beneish's 8-variable M-score, > -1.78 flags likely earnings manipulation; Piotroski's F-score, 9 signals; Altman's
+  Z'' with its zones; Sloan's accruals.
 - quality-screen: its 7 elimination indicators and exemptions A and B (C needs a judgment of the business model);
-  investment-checklist: gate 2's five numbers and the quick veto (3 years of negative free cash flow); income-investment:
-  dividend record, cover and payout; era-alpha: growth quality, forward items; earnings-review: receivables, inventory
-  and cash conversion against revenue and profit; CN 存贷双高."""
+  investment-checklist: gate 2's five numbers and the quick veto (3 years of negative free cash flow);
+  income-investment: dividend record and payout; earnings-review: receivables, inventory and cash conversion against
+  revenue and profit; CN 存贷双高."""
 
 import math
 
@@ -57,8 +57,7 @@ def beneish(a: pd.DataFrame) -> dict:
         return {"m_score": None, "missing": missing} | x
     m = (-4.84 + 0.920 * x["dsri"] + 0.528 * x["gmi"] + 0.404 * x["aqi"] + 0.892 * x["sgi"] + 0.115 * x["depi"]
          - 0.172 * x["sgai"] + 4.679 * x["tata"] - 0.327 * x["lvgi"])
-    return {"m_score": m, "flag": m > -1.78, "rule": "Beneish 1999: M > -1.78 likely manipulator; fast sales growth alone "
-            "raises M (SGI), so a boom year can flag an honest grower"} | x
+    return {"m_score": m, "flag": m > -1.78} | x
 
 
 def piotroski(a: pd.DataFrame) -> dict:
@@ -77,24 +76,20 @@ def piotroski(a: pd.DataFrame) -> dict:
          "current_ratio_up": gt(cr(t), cr(p)), "no_new_shares": gt(val(p, "shares") * 1.001, val(t, "shares")) if val(p, "shares") else None,
          "margin_up": gt(gm(t), gm(p)), "turnover_up": gt(turn(t, p), turn(p, q))}
     known = [v for v in s.values() if v is not None]
-    return {"f_score": sum(known), "signals_known": len(known), "rule": "Piotroski 2000: 8-9 strong, 0-2 weak"} | s
+    return {"f_score": sum(known), "signals_known": len(known)} | s
 
 
-def altman(a: pd.DataFrame, market_cap: float | None) -> dict:
+def altman(a: pd.DataFrame) -> dict:
+    """Altman's Z'' (1995: non-manufacturers and emerging markets): above 2.6 safe, below 1.1 distress."""
     t = a.iloc[-1]
     ta, tl = val(t, "assets"), val(t, "liabilities")
     wc = None if None in (val(t, "cur_assets"), val(t, "cur_liab")) else val(t, "cur_assets") - val(t, "cur_liab")
     ebit = None if val(t, "pretax") is None else val(t, "pretax") + (val(t, "interest") or 0)
-    x = {"wc_ta": div(wc, ta), "re_ta": div(val(t, "retained"), ta), "ebit_ta": div(ebit, ta),
-         "mve_tl": div(market_cap, tl), "bve_tl": div(val(t, "equity"), tl), "sales_ta": div(val(t, "revenue"), ta)}
-    out = {}
-    if None not in (x["wc_ta"], x["re_ta"], x["ebit_ta"], x["mve_tl"], x["sales_ta"]):
-        z = 1.2 * x["wc_ta"] + 1.4 * x["re_ta"] + 3.3 * x["ebit_ta"] + 0.6 * x["mve_tl"] + 1.0 * x["sales_ta"]
-        out |= {"z": z, "z_zone": "safe" if z > 2.99 else "grey" if z >= 1.81 else "distress"}
-    if None not in (x["wc_ta"], x["re_ta"], x["ebit_ta"], x["bve_tl"]):
-        z2 = 6.56 * x["wc_ta"] + 3.26 * x["re_ta"] + 6.72 * x["ebit_ta"] + 1.05 * x["bve_tl"]
-        out |= {"z2": z2, "z2_zone": "safe" if z2 > 2.6 else "grey" if z2 >= 1.1 else "distress"}
-    return out | x | {"rule": "Altman Z (manufacturers): >2.99 safe, <1.81 distress; Z'': >2.6 safe, <1.1 distress"}
+    x = [div(wc, ta), div(val(t, "retained"), ta), div(ebit, ta), div(val(t, "equity"), tl)]
+    if None in x:
+        return {}
+    z2 = 6.56 * x[0] + 3.26 * x[1] + 6.72 * x[2] + 1.05 * x[3]
+    return {"z2": z2, "z2_zone": "safe" if z2 > 2.6 else "grey" if z2 >= 1.1 else "distress"}
 
 
 def accruals(a: pd.DataFrame) -> dict:
@@ -111,8 +106,8 @@ def window(a: pd.DataFrame, n: int) -> pd.DataFrame:
 
 def fcf(a: pd.DataFrame) -> pd.Series | None:
     """Operating cash flow less capex; None when capex isn't reported at all (a REIT's property purchases aren't
-    capex: missing is not zero). A year without capex is missing too (stage 49c): a filer that reported capex didn't
-    stop investing, its tag changed (Con Edison's from 2023, NextEra's to its own), and counting none read a utility's
+    capex: missing is not zero). A year without capex is missing too: a filer that reported capex didn't stop
+    investing, its tag changed (Con Edison's from 2023, NextEra's to its own), and counting none read a utility's
     operating cash flow as cash kept."""
     return None if a["capex"].isna().all() else a["ocf"] - a["capex"]
 
@@ -175,44 +170,23 @@ def checklist(a: pd.DataFrame, kind: str) -> dict:
             "stars": stars, "fcf_negative_3y": veto}
 
 
-def income(a: pd.DataFrame, dps: dict[str, float], price: float | None, yields: dict[str, float]) -> dict:
+def income(a: pd.DataFrame, dps: dict[str, float], yields: dict[str, float]) -> dict:
     """income-investment: dividends per share by year, raises / holds / cuts (a move within 1% is the rate it was
-    translated at: 招金矿业's 0.04 a share read as five cuts), the 5-year dividend growth, profit and
-    free-cash-flow payout, years the dividend wasn't covered by free cash flow (last 5), the yield against its own
-    5-year average, and the free-cash-flow yield's inputs."""
+    translated at: 招金矿业's 0.04 a share read as five cuts), the 5-year dividend growth, the payout of the profit and the
+    5-year average yield."""
     years = sorted(dps)[-11:]
     steps = [0 if abs(dps[b] - dps[a_]) <= 0.01 * dps[a_] else np.sign(dps[b] - dps[a_]) for a_, b in zip(years, years[1:])]
-    five, t = window(a, 5), a.iloc[-1]
-    paid = five["div_paid"] if "div_paid" in five and five["div_paid"].notna().any() else None
-    cover = None if paid is None or fcf(five) is None else int((fcf(five) < paid).sum())
+    t = a.iloc[-1]
     last = dps[years[-1]] if years else None
     return {"dps": {y: dps[y] for y in years}, "raises": steps.count(1), "holds": steps.count(0), "cuts": steps.count(-1),
             "dps_cagr_5y": cagr(dps.get(years[-1]), dps.get(years[-6]), 5) if len(years) >= 6 else None,
             "payout": div(last * val(t, "shares") if last and val(t, "shares") else val(t, "div_paid"), val(t, "ni")),
-            "fcf_payout": div(val(t, "div_paid") or (last * val(t, "shares") if last and val(t, "shares") else None),
-                              val(t, "ocf") - (val(t, "capex") or 0) if val(t, "ocf") is not None else None),
-            "uncovered_years_5y": cover, "yield": div(last, price),
             "yield_avg_5y": float(np.mean(list(yields.values())[-5:])) if yields else None}
-
-
-def era_alpha(a: pd.DataFrame, quarters: pd.DataFrame) -> dict:
-    """era-alpha's numeric tests: revenue and profit growth over the last quarters (CN) and years, the gross margin's
-    direction over 3 years, growth with cash (operating cash flow up with revenue), and the forward items (contract
-    liabilities, inventory, construction in progress) against revenue."""
-    t, p = a.iloc[-1], a.iloc[-2] if len(a) > 1 else None
-    growth = lambda k: div(val(t, k), val(p, k)) - 1 if div(val(t, k), val(p, k)) is not None else None
-    gm = (a["gp"] / a["revenue"]).tail(4).dropna()
-    return {"revenue_growth": growth("revenue"), "profit_growth": growth("ni"), "ocf_growth": growth("ocf"),
-            "growth_with_cash": None if growth("revenue") is None or growth("ocf") is None else growth("revenue") > 0 and growth("ocf") > 0,
-            "gross_margin_trend": None if len(gm) < 3 else float(gm.iloc[-1] - gm.iloc[0]),
-            "contract_liab_growth": growth("contract_liab"), "inventory_growth": growth("inventory"), "cip_growth": growth("cip"),
-            "quarters": quarters.to_dict("records") if quarters is not None else []}
 
 
 def earnings_signals(a: pd.DataFrame) -> dict:
     """earnings-review's anomaly signals on the latest fiscal year: receivables or inventory growing faster than revenue
-    (where they are at least 5% of revenue), operating cash flow below profit and the gap widening, capex intensity
-    against its 3-year average, and (CN) the share of profit from non-recurring items."""
+    (where they are at least 5% of revenue), and operating cash flow below profit with the gap widening."""
     if len(a) < 2:
         return {}
     t, p = a.iloc[-1], a.iloc[-2]
@@ -220,17 +194,13 @@ def earnings_signals(a: pd.DataFrame) -> dict:
     rev = g(t, "revenue")
     faster = lambda k: None if None in (g(t, k), rev) or (div(val(t, k), val(t, "revenue")) or 0) < 0.05 else g(t, k) > rev
     conv = lambda r: div(val(r, "ocf"), val(r, "ni")) if (val(r, "ni") or 0) > 0 else None  # a loss: cash can't trail it
-    intensity = (a["capex"] / a["revenue"]).dropna()
     return {"receivables_faster": faster("receivables"), "inventory_faster": faster("inventory"),
-            "cash_below_profit_widening": None if None in (conv(t), conv(p)) else conv(t) < 1 and conv(t) < conv(p),
-            "capex_intensity": float(intensity.iloc[-1]) if len(intensity) else None,
-            "capex_intensity_3y": float(intensity.iloc[-4:-1].mean()) if len(intensity) > 3 else None,
-            "non_recurring_share": div(val(t, "ni") - val(t, "ni_core"), val(t, "ni")) if None not in (val(t, "ni"), val(t, "ni_core")) else None}
+            "cash_below_profit_widening": None if None in (conv(t), conv(p)) else conv(t) < 1 and conv(t) < conv(p)}
 
 
 def cn_flags(a: pd.DataFrame, flows: dict) -> dict:
     """CN market flags: 存贷双高 (cash and interest-bearing debt each over 20% of total assets, the common screening
-    rule), goodwill against equity, the pledge ratio, lock-ups ahead (next 12 months) and holders' net selling."""
+    rule), goodwill against equity, the pledge ratio, lock-ups ahead (next 12 months) and holders' sales."""
     t = a.iloc[-1]
     cash, debt = div(val(t, "cash"), val(t, "assets")), div(val(t, "debt"), val(t, "assets"))
     trades = flows.get("holder_trades") or []
@@ -239,5 +209,5 @@ def cn_flags(a: pd.DataFrame, flows: dict) -> dict:
             "cash_and_debt_high": None if None in (cash, debt) else cash > 0.2 and debt > 0.2,
             "goodwill_to_equity": div(val(t, "goodwill"), val(t, "equity")),
             "pledge_ratio": (flows.get("pledge") or {}).get("ratio"),
-            "lockups_ahead": ahead, "holder_net_shares_1y": sum(x["shares"] or 0 for x in trades),
+            "lockups_ahead": ahead,
             "holder_sells_1y": sum(x["direction"] == "减持" for x in trades)}

@@ -1,15 +1,14 @@
-"""Results review (PLAN.md, "Results review"; stage 2): the project's one DeepSeek step, only when you ask for a
-report. The build gathers each name's sources without DeepSeek (gather(): non-routine filings of the last 90 days,
+"""Results review (docs/PLAN.md, "Results review"): the project's one DeepSeek step, only when you ask for a report.
+The build gathers each name's sources without DeepSeek (gather(): non-routine filings of the last 90 days,
 fetch/filings.recent; headlines of the last 30, fetch/news; passages code cut from the latest periodic report,
 passages.py). On request DeepSeek reads them with the card, one call per name at temperature 0 against a fixed
 checklist, JSON out. It screens: every finding quotes one of those lines and code checks the quote (quotes.py); a hard
 red flag must also name its subject in the quote (KINDS) without denying it (DENIAL), and from a passage say it
 plainly (passages.strict). It comments: the note, and the company's line where the business text needs one
 (notes.line). The names on the cards are reviewed first, in their order (the 10 Buy, the 10 Hold, the 10 Sell), then
-the benches (the Buy's next names in order, the next Hold names), `workers` calls at a time within `budget`
-seconds; each review is cached per stock (data/review/<market>/<code>.json) and redone only for a name new to its
-list or renamed, a new filing, passage or headline, a line still missing, or a review over `keep_days` old. apply()
-turns the findings into the lists."""
+the next in line of both, `workers` calls at a time within `budget` seconds; each review is cached per stock
+(data/review/<market>/<code>.json) and redone only for a name new to its list or renamed, a new filing, passage or
+headline, a line still missing, or a review over `keep_days` old. apply() turns the findings into the lists."""
 
 import json
 import logging
@@ -72,6 +71,10 @@ KINDS = {
     "one_off": ("利润来自一次性收益", False, None, None),
     "other": ("其他负面事件", False, None, None),
 }
+CASE = re.compile(r"立案")
+BRANCH = re.compile(r"分公司|支公司|分行|支行|营业部|營業部|分店|\bbranch\b", re.I)
+FALSE_ACCOUNTS = re.compile(r"造假|虚假记载|虛假記載|虚增|虛增|欺诈发行|欺詐發行|accounting fraud|fraudulent (financial|accounting)|"
+                            r"financial (statement |reporting )?fraud", re.I)
 STATUS = {"pending": "审核进行中", "unavailable": "审核暂不可用", "no_sources": "审核暂不可用（未取到公告和新闻）"}
 READ = {"filings": "公告", "headlines": "新闻", "passages": "定期报告"}  # a clean review's line names what it read
 
@@ -216,6 +219,8 @@ def verify(answer: dict, lines: list[dict]) -> tuple[list[dict], int, int]:
                 continue
             kind, altered = plain, altered + (plain != kind)
         else:
+            if kind == "takeover" and src["type"] == "新闻":  # soft from a headline, which says it more loosely than a filing
+                must += r"|acqui|buyout|收[购購]"
             if must and not re.search(must, raw, re.I):
                 kind, altered = "other", altered + 1
             hard = KINDS[kind][1] and src["type"] == "公告"
@@ -246,7 +251,7 @@ def review_one(client: httpx.Client, market: str, row: dict, role: str, lines: l
     business text, also the company's line ('' when dropped)."""
     answer = ask(client, prompt(row, market, role, lines, business))
     findings, rejected, altered = verify(answer, lines)
-    # a finding an earlier reading made stands while its source does, checked again by today's rules (stage 53): DeepSeek
+    # a finding an earlier reading made stands while its source does, checked again by today's rules: DeepSeek
     # picks some of a long report's facts each time, and NVIDIA's grand jury subpoena was in one reading and not the next
     before = [x for x in (cached(market, row["code"]) or {}).get("findings") or []
               if (x["type"], x["date"]) in {(y.get("doc") or y["type"], y["date"]) for y in lines}]
@@ -345,32 +350,68 @@ def stats(states: dict) -> str:
     return "\n".join(out)
 
 
+def named(f: dict) -> str:
+    """The finding's kind in words: an inquiry that leaves the rating standing is one, not a fraud found (Nvidia's subpoena)."""
+    return "正被监管机构调查" if f["kind"] == "investigation" and rated(f) else f["words"]
+
+
 def cite(f: dict) -> str:
     quote = f["quote"] if len(f["quote"]) <= 60 else f["quote"][:60] + "…"
-    return f"{f['words']}（{f['date']} {f['type'].replace(f['date'], '').strip()}：「{quote}」）"  # a passage's type, 10-Q 2026-10-30, has the date
+    return f"{named(f)}（{f['date']} {f['type'].replace(f['date'], '').strip()}：「{quote}」）"  # a passage's type, 10-Q 2026-10-30, has the date
+
+
+def rated(x: dict) -> bool:
+    """A finding that leaves the rating standing, on the lists and in the company's report alike: an investigation or a
+    sanction, the accounts not in question."""
+    return x["kind"] in ("investigation", "sanctions") and not (FALSE_ACCOUNTS.search(x.get("quote") or "") or CASE.search(x.get("quote") or ""))
+
+
+def event(f: dict) -> bool:
+    """A soft finding of something that happened at the company, not a weak market or quarter: what a filing would make a hard
+    red flag, its chief leaving or questioned, a customer lost, controls found wanting; and a lawsuit or another blow told by a filing or the news of the day. A periodic
+    report's lines on lawsuits stand there every quarter (Alphabet's), and a branch's fine is no matter of the company's."""
+    return not BRANCH.search(f["quote"]) and (KINDS[f["kind"]][1] or f["kind"] in ("management", "customer", "control")
+                                              or f["kind"] in ("litigation", "other") and f["type"] in ("公告", "新闻"))
 
 
 def line(state: dict, found: list[dict]) -> str:
-    """The card's review line: hard red flags, else soft concerns, else the status, or what a clean review read."""
-    hard, soft = [f for f in found if f["hard"]], [f for f in found if not f["hard"]]
+    """The card's review line: hard red flags, else soft concerns (an event at the company first, its industry's weather last),
+    else the status, or what a clean review read."""
+    hard = [f for f in found if f["hard"]]
+    soft = sorted((f for f in found if not f["hard"]), key=lambda f: 0 if event(f) else 2 if f["kind"] == "downturn" else 1)
     if hard:
         return "审核：" + "；".join(cite(f) for f in hard[:2])
     if soft:  # the first one: a card has room for one
-        return "市场可能在担心：" + cite(soft[0]) + (f"等 {len(soft)} 条" if len(soft) > 1 else "")
+        return ("近期事件：" if event(soft[0]) else "市场可能在担心：") + cite(soft[0]) + (f"等 {len(soft)} 条" if len(soft) > 1 else "")
     read = [READ[k] for k in READ if k in (state or {}).get("read", ())]  # the sources fetched (run)
     if not state or state.get("status") in STATUS or not read:  # not reviewed: no line
         return STATUS.get(state.get("status"), "审核未见重大风险") if state else ""
+    if state.get("sources") == []:  # everything was fetched and there was nothing in it
+        return "近期没有重要公告，也没有新闻"
     return "近期" + ("、".join(read[:-1]) + "和" + read[-1] if len(read) > 1 else read[0]) + "未见重大风险"
 
 
+def alert(found: list[dict], name: str) -> str:
+    """What page 1 and the message say of a name at once: a hard red flag, else an event at the company in the words of its Chinese
+    source. An English one, or a long one, is only pointed to: our words for its kind could say more than it does."""
+    if hard := next((f for f in found if f["hard"]), None):
+        return named(hard)
+    if not (f := next((f for f in found if event(f)), None)):
+        return ""
+    said = re.split(r"[，；;。！!]|,(?!\d)", f["quote"].removeprefix(name).lstrip("：: 　"))[0]
+    said = re.sub(r"^关于(.+)的公告$", r"\1", re.sub(r"^[內内]幕消息(公告)?[\s\-–—－:：]*", "", said))
+    if f["kind"] == "management" and not re.search(r"董事长|董事長|总裁|總裁|总经理|總經理|总监|總監|行政|高管|关于|關於", said):
+        said = "高管" + said  # 任晋生: a name alone says nothing to a reader
+    return said if re.search(r"[一-鿿]{4}", said) and len(said) <= 30 else "有近期事件，见卡片"
+
+
 def apply(rows: pd.DataFrame, market: str, states: dict | None, confirmed: dict | None = None) -> pd.DataFrame:
-    """The lists after the review (states: code -> state; confirmed: code -> your confirm verdict in force). A Buy or
-    Hold name with a hard red flag is removed (list 'removed', with the reason and the list it came from) and the next
-    name of its bench not blocked takes its place (a Hold name's of its sector first, else the next; a Buy name's the
-    next in order, stage 51; its 'replaces' names the removed one). Sell names keep their place, the finding on their card. Your confirm keeps
-    a name as the lists have it, and its card says so. Every row gets its review line and AI note. Without states (the
-    build), only the bench rows are dropped."""
-    rows, confirmed = rows.assign(review="", note="", replaces=None), confirmed or {}
+    """The lists after the review (states: code -> state; confirmed: code -> your confirm verdict in force). A Buy or Hold
+    name with a hard red flag that withholds its rating (rated) is removed (list 'removed', with the reason and the list it
+    came from), and the next name in line that isn't blocked takes its place (its 'replaces' names the removed one). Sell
+    names keep theirs, the finding on their card. Your confirm keeps a name as the lists have it, and its card says so.
+    Every row gets its review line and AI note. Without states (the build), only the next in line are dropped."""
+    rows, confirmed = rows.assign(review="", alert="", note="", replaces=None), confirmed or {}
     if states is None:
         return rows[~rows["list"].isin(["next", "hold_next"])]
     found = {c: list(states.get(c, {}).get("findings") or []) for c in rows["code"]}
@@ -378,8 +419,9 @@ def apply(rows: pd.DataFrame, market: str, states: dict | None, confirmed: dict 
         rows.at[i, "review"] = line(states.get(r["code"], {}), found[r["code"]])
         if (v := confirmed.get(r["code"])) and rows.at[i, "review"].startswith("审核："):
             rows.at[i, "review"] += f"（你已确认，至 {v['until']}：{v['reason']}）"
+        rows.at[i, "alert"] = alert(found[r["code"]], str(r["name"]))
         rows.at[i, "note"] = states.get(r["code"], {}).get("note") or ""
-    blocked = lambda c: None if c in confirmed else next((f for f in found[c] if f["hard"]), None)
+    blocked = lambda c: None if c in confirmed else next((f for f in found[c] if f["hard"] and not rated(f)), None)
     out = []
     for kind, reserve in (("buy", "next"), ("hold", "hold_next")):
         bench = rows[rows["list"] == reserve].sort_values("rank").to_dict("records")
@@ -388,8 +430,7 @@ def apply(rows: pd.DataFrame, market: str, states: dict | None, confirmed: dict 
             if not (why := blocked(b["code"])):
                 keep.append(b)
                 continue
-            free = [n for n in bench if not blocked(n["code"])]  # a Buy: the next in order (no sector places since
-            replace = next((n for n in free if kind == "hold" and n["sector"] == b["sector"]), free[0] if free else None)  # stage 51)
+            replace = next((n for n in bench if not blocked(n["code"])), None)
             bench = [n for n in bench if n is not replace]
             removed.append(b | {"list": "removed", "from": kind, "reason": cite(why),
                                 "status": f"由 {replace['code']} {replace['name']} 替换" if replace else "候补已用完"})

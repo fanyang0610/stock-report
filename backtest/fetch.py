@@ -1,13 +1,13 @@
-"""Backtest data (Phase 9): point-in-time CN tables from free sources, under data/backtest/. Raw responses
+"""Backtest data: point-in-time CN tables from free sources, under data/backtest/. Raw responses
 are parsed in memory and never stored; every task skips what it already has, so a run can be resumed.
 
-  uv run python -m backtest.fetch eastmoney   # valuation history, results, balance sheets, 业绩预告, yields
+  uv run python -m backtest.fetch eastmoney   # valuation history, results, balance sheets
   uv run python -m backtest.fetch tdx         # 通达信 daily packages (from ~2021-08) and the CSI 300 before
   uv run python -m backtest.fetch reports     # research-report archive for the 2026 consensus window
   uv run python -m backtest.fetch sw          # 申万 industry change history
-  uv run python -m backtest.fetch sec         # US quarterly results (Phase 13) and the annual history with R&D
-  uv run python -m backtest.fetch bonus       # CN bonus shares (送转) since 2017, for net issuance (stage 30)
-  uv run python -m backtest.fetch sec-balance # US operating income, debt and cash by filing date: EBIT/EV's history (stage 44)
+  uv run python -m backtest.fetch sec         # US quarterly results and the annual history with R&D
+  uv run python -m backtest.fetch bonus       # CN bonus shares (送转) since 2017, for net issuance
+  uv run python -m backtest.fetch sec-balance # US operating income, debt and cash by filing date: EBIT/EV's history
 """
 
 import logging
@@ -18,11 +18,10 @@ import time
 from datetime import date, timedelta
 
 import pandas as pd
-from dotenv import dotenv_values
 
-from stockreport.config import DATA, ROOT
+from stockreport.config import DATA
 from stockreport.fetch import Http, each, merge, sec, tdx
-from stockreport.fetch.eastmoney import A_SHARES, CN_RESULTS, FORECAST_FIELDS, datacenter, forecast_table, results_table
+from stockreport.fetch.eastmoney import A_SHARES, CN_RESULTS, datacenter, results_table
 
 log = logging.getLogger("backtest.fetch")
 BT = DATA / "backtest"
@@ -118,32 +117,6 @@ def eastmoney() -> None:
                     frames.append(df.assign(period=p.isoformat(), notice_date=df["notice_date"].str[:10]))
                     log.info("balance %s: %d", p, len(rows))
         write(pd.concat(frames), path)
-    # 5. 业绩预告 since late 2017
-    path = BT / "cn_forecasts.csv.gz"
-    if not path.exists():
-        rows = datacenter("RPT_PUBLIC_OP_NEWPREDICT", "(NOTICE_DATE>='2017-10-01')", ",".join(FORECAST_FIELDS),
-                          sort="NOTICE_DATE,SECURITY_CODE,REPORT_DATE,PREDICT_FINANCE_CODE", sort_type="1,1,1,1",
-                          page_size=5000, max_pages=400)
-        write(forecast_table(rows), path)
-        log.info("forecasts: %d", len(rows))
-    rates()
-
-
-def rates() -> None:
-    """10-year yields: ChinaBond (Eastmoney) and US Treasuries (FRED), since 2015."""
-    path = BT / "rates.csv"
-    if not path.exists():
-        rows = datacenter("RPTA_WEB_TREASURYYIELD", "(SOLAR_DATE>='2015-01-01')", "SOLAR_DATE,EMM00166466",
-                          sort="SOLAR_DATE", sort_type="1", page_size=5000)
-        cn = pd.DataFrame([{"date": r["SOLAR_DATE"][:10], "market": "cn", "y10": r["EMM00166466"]}
-                           for r in rows if r["EMM00166466"] is not None])
-        key = dotenv_values(ROOT / ".env").get("FRED_API_KEY")
-        obs = Http(min_interval=0.5).get("https://api.stlouisfed.org/fred/series/observations", params={
-            "series_id": "DGS10", "api_key": key, "file_type": "json", "observation_start": "2015-01-01"}).json()
-        us = pd.DataFrame([{"date": o["date"], "market": "us", "y10": float(o["value"])}
-                           for o in obs["observations"] if o["value"] not in (".", "")])
-        pd.concat([cn, us]).to_csv(path, index=False)
-        log.info("rates: cn %d, us %d days", len(cn), len(us))
 
 
 def tdx_packages() -> None:
@@ -283,7 +256,7 @@ def sec_facts() -> None:
             log.info("sec facts: %d of %d", i, len(todo))
 
 
-# Stage 44: EBIT/EV's inputs as SEC filings stated them, for the history the live build's Yahoo balance sheet can't give
+# EBIT/EV's inputs as SEC filings stated them, for the history the live build's Yahoo balance sheet can't give
 # (yahoo_balance: debt = Yahoo's TotalDebt, cash with short-term investments). Debt is the first set fully tagged: the
 # non-current long-term debt plus all current debt; long-term debt (current portion included) plus short-term
 # borrowings and commercial paper; its non-current and current parts plus those; the same with finance leases. A
@@ -382,5 +355,5 @@ def bonus() -> None:
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     for task in sys.argv[1:]:
-        {"eastmoney": eastmoney, "tdx": tdx_packages, "reports": reports, "sw": sw, "rates": rates, "sec": sec_facts,
+        {"eastmoney": eastmoney, "tdx": tdx_packages, "reports": reports, "sw": sw, "sec": sec_facts,
          "sec-balance": sec_balance, "bonus": bonus}[task]()

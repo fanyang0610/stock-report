@@ -1,4 +1,4 @@
-"""Filing rules (PLAN.md, "Results review"): each filing classified by kind from its title (CN, HK: and HKEX's
+"""Filing rules (docs/PLAN.md, "Results review"): each filing classified by kind from its title (CN, HK: and HKEX's
 category) or its form and 8-K items (US); routine ones are dropped from the review's sources (fetch/filings.recent)."""
 
 import re
@@ -35,6 +35,9 @@ RULES = {
 }
 # Checked before the routine rules (which drop bond, guarantee and auditor titles): a default, overdue debt or an
 # auditor resigning is a risk filing however it is titled
+# Inside information, and a director's change in standing (an inquiry, a sanction: HK listing rule 13.51B(2)), is news whatever
+# else the filing is tagged with: 先声药业's chairman under investigation was filed under 更換董事 too
+NEWS = r"內幕消息|内幕消息|13\.51B\s*[(（]2[)）]"
 ALARM = r"违约|違約|逾期|未能按期|无法兑付|無法兌付|(会计师事务所|會計師事務所|核數師|核数师|审计机构).{0,6}(辞任|辭任|辞职|辭職)"
 # HK document types (HKEX's top-level category) that are never news
 HK_ROUTINE = r"翌日披露報表|月報表|交易所買賣基金|債券及結構性產品|委任代表表格|展示文件|槓桿及反向|公司資料報表"
@@ -64,7 +67,8 @@ def classify(market: str, row: dict) -> str:
     if re.search(HK_ROUTINE, category.split(" - ")[0]):
         return "routine"
     kind = match("hk", re.sub(r"^海外監管公告\s*-?\s*", "", row["title"]))
-    return match("hk", category) if kind == "other" else kind
+    kind = match("hk", category) if kind == "other" else kind
+    return "other" if kind == "routine" and re.search(NEWS, f"{row['title']} {category}") else kind
 
 
 def match(market: str, text: str) -> str:
@@ -75,7 +79,7 @@ def match(market: str, text: str) -> str:
 
 
 
-# Late periodic reports (stage 46, PLAN.md "Alarms"), read from a filing's title only, never its text. US: Form 12b-25,
+# Late periodic reports, read from a filing's title only, never its text. US: Form 12b-25,
 # whose title is "NT 10-Q: ..." (fetch/filings.us_title). HK: the issuer's announcement that its results will be
 # published late (延遲刊發 ... 業績 / 年報). CN: the notice that a periodic report can't be disclosed on time (延期 /
 # 无法按期 / 未能按期 ... 披露 ... 报告).

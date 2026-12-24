@@ -19,15 +19,14 @@ from stockreport.fetch import nasdaq, sec
 BT = DATA / "backtest"
 HIST = BT / "history"  # history tables as the v2 code reads them (CN rebuilt point-in-time, US/HK linked)
 A_SHARE = re.compile(r"^(60[0-5]\d{3}|68[89]\d{3}|00[0-3]\d{3}|30[01]\d{3})$")
-HORIZONS = {"1m": 30, "3m": 91, "6m": 182, "12m": 365}  # calendar days (CN); 1, 3, 6, 12 months (US, HK)
-BLOWUP = "6m"  # worst_<h>: the lowest month-end total return within the window (Method 17: a blow-up is <= -25%)
-HK_TOP = 410  # HK: the turnover screen needs volumes the monthly table lacks; ~410 names pass it today (Method 1)
+HORIZONS = {"1m": 30, "12m": 365}  # calendar days (CN); 1 and 12 months (US, HK)
+HK_TOP = 410  # HK: the turnover screen needs volumes the monthly table lacks; ~410 names pass it today
 FIN_SW = ("48", "4901", "4902")  # 申万 banks (L1), brokers and insurers (L2)
 
 
 def setup_history(market: str) -> None:
-    """data/backtest/history: CN annual results since 2009, half-year P/B since 2018-06 and 业绩预告 since
-    2017-10, rebuilt from the backtest tables; US/HK tables linked from data/history."""
+    """data/backtest/history: CN annual results since 2009, rebuilt from the backtest tables; the others linked from
+    data/history."""
     HIST.mkdir(parents=True, exist_ok=True)
     history.HISTORY = HIST
     for name in ("us_annual", "us_monthly", "us_splits", "hk_results", "hk_monthly", "hk_splits", "us_frames", "us_sic", "cn_sw",
@@ -39,18 +38,6 @@ def setup_history(market: str) -> None:
         return
     res = cn_results()
     res[res["period"].str.endswith("12-31")].to_csv(HIST / "cn_annual.csv.gz", index=False, compression="gzip")
-    val = cn_valuations()
-    half = val[val["date"].isin(half_year_ends(val["date"].unique()))]
-    half = half.rename(columns={"date": "trade_date", "pb": "pb_mrq", "pe": "pe_ttm"})
-    half["period"] = half["trade_date"].str[:4] + np.where(half["trade_date"].str[5:7] == "06", "-06-30", "-12-31")
-    half[["code", "trade_date", "close", "mcap", "shares", "pe_ttm", "pb_mrq", "period"]].to_csv(
-        HIST / "cn_valuation.csv.gz", index=False, compression="gzip")
-    pd.read_csv(BT / "cn_forecasts.csv.gz", dtype=str).to_csv(HIST / "cn_forecasts.csv.gz", index=False, compression="gzip")
-
-
-def half_year_ends(days) -> list[str]:
-    days = sorted(days)
-    return [d for d, n in zip(days, days[1:] + ["9999"]) if d[5:7] in ("06", "12") and n[:7] != d[:7]]
 
 
 def calendar() -> list[str]:
@@ -66,7 +53,7 @@ def month_ends(days: list[str], start: str, end: str) -> list[str]:
 def cn_results() -> pd.DataFrame:
     """业绩报表 for every quarter since 2009; a missing notice date is filled with the statutory deadline."""
     r = pd.read_csv(BT / "cn_results.csv.gz", dtype={"code": str, "notice_date": str, "period": str})
-    if t := dead.cn_tables():  # the delisted A-shares (stage 27), Baostock's quarterly reports; Eastmoney's where it has them
+    if t := dead.cn_tables():  # the delisted A-shares, Baostock's quarterly reports; Eastmoney's where it has them
         r = pd.concat([r, t["results"][~t["results"]["code"].isin(set(r["code"]))]], ignore_index=True)
     deadline = pd.to_datetime(r["period"]) + pd.to_timedelta(np.where(r["period"].str[5:7] == "12", 120, 62), unit="D")
     r["notice_date"] = r["notice_date"].fillna(deadline.dt.strftime("%Y-%m-%d"))
@@ -89,10 +76,10 @@ def cn_valuations() -> pd.DataFrame:
 class CNPrices:
     """Daily matrices (trading day × A-share): gross return, close, turnover (¥, packages only) and
     whether the stock traded; Eastmoney's daily change before the 通达信 packages, close / exchange
-    prev-close after. Cached in data/backtest/cn_daily.npz."""
+    prev-close after. Cached in data/backtest/cn_daily_dead.npz."""
 
     def __init__(self):
-        path = BT / ("cn_daily.npz" if dead.survivors_only() else "cn_daily_dead.npz")
+        path = BT / "cn_daily_dead.npz"
         if not path.exists():
             self.build(path)
         z = np.load(path, allow_pickle=False)
@@ -100,7 +87,6 @@ class CNPrices:
         self.ret, self.close, self.amount, self.traded = z["ret"], z["close"], z["amount"], z["traded"]
         self.col = {c: i for i, c in enumerate(self.codes)}
         self.level = np.cumprod(np.nan_to_num(self.ret, nan=1.0), axis=0)
-        self.eom = np.array([d[:7] != n[:7] for d, n in zip(self.days, list(self.days[1:]) + ["9999"])])
         self.index = self.csi300()
 
     @staticmethod
@@ -160,9 +146,8 @@ class CNPrices:
             "traded_today": self.traded[t, cols], "first_day": self.days[first]}, index=codes)
 
     def forward(self, day: str, codes: list[str]) -> pd.DataFrame:
-        """Total return from the close of `day` to the last close on or before 30 / 91 / 182 / 365 days later
-        (NaN when that is beyond the data), the index's, and for BLOWUP the worst month-end within the window;
-        a stock that stopped trading stays flat after its last day."""
+        """Total return from the close of `day` to the last close on or before 30 and 365 days later (NaN when that is
+        beyond the data), and the index's; a stock that stopped trading stays flat after its last day."""
         cols, t, last = [self.col[c] for c in codes], self.at(day), self.days[-1]
         out = pd.DataFrame(index=codes)
         for h, n in HORIZONS.items():
@@ -173,9 +158,6 @@ class CNPrices:
             e = self.at(end)
             out[f"ret_{h}"] = self.level[e, cols] / self.level[t, cols] - 1
             out[f"idx_{h}"] = self.index.asof(pd.Timestamp(str(self.days[e]))) / self.index.asof(pd.Timestamp(str(self.days[t]))) - 1
-            if h == BLOWUP:
-                rows = np.append(np.nonzero(self.eom[t + 1: e])[0] + t + 1, e)
-                out[f"worst_{h}"] = (self.level[rows][:, cols] / self.level[t, cols]).min(axis=0) - 1
         return out
 
 
@@ -216,7 +198,6 @@ def cn_snapshot(day: str, px: CNPrices, res: pd.DataFrame, bal: pd.DataFrame, va
                                        "gross_margin", "rev_yoy", "np_yoy", "eps_deduct_ttm"]))
     b = bal[bal["avail"] < day].sort_values("period").groupby("code")["debt_ratio"].last()
     df["debt_ratio"] = b.reindex(df.index) / 100
-    df["dps_ttm"] = np.nan  # no dividend history here: the yield is missing, not 0 (returns include dividends)
     cons = ["analysts", "eps_e1", "eps_e2", "eps_e3"]
     df = df.join(consensus[cons] if consensus is not None else pd.DataFrame(index=df.index, columns=cons, dtype=float))
     df["analysts"] = df["analysts"].fillna(0)
@@ -256,8 +237,8 @@ class Monthly:
 
     def __init__(self, market: str):
         m = history.read(f"{market}_monthly")
-        if market == "hk" and len(gone := dead.hk_prices_table(m["month"].max())):  # the names that stopped trading (stage 27)
-            # only the names the monthly table lacks: by 2026-12 seven it keeps (00804, 01765 ...) were in both (stage 50)
+        if market == "hk" and len(gone := dead.hk_prices_table(m["month"].max())):  # the names that stopped trading
+            # only the names the monthly table lacks: by 2026-12 seven it keeps (00804, 01765 ...) were in both
             m = pd.concat([m, gone[~gone["code"].isin(m["code"])]], ignore_index=True)
         self.close = m.pivot(index="month", columns="code", values="close")
         self.ret = m.pivot(index="month", columns="code", values="ret")
@@ -278,31 +259,32 @@ class Monthly:
         return pd.DataFrame({"mom_12_1": mom, "vol_1y": r.std().where(r.count() >= 10) * np.sqrt(12)}, index=list(codes))
 
     def forward(self, month: str, codes) -> pd.DataFrame:
-        """Total return over the next 1 / 3 / 6 / 12 months, the index's, and for BLOWUP the worst month-end."""
+        """Total return over the next 1 and 12 months, and the index's."""
         i, n, out = self.ret.index.get_loc(month), len(self.ret.index), pd.DataFrame(index=list(codes))
-        for h, k in (("1m", 1), ("3m", 3), ("6m", 6), ("12m", 12)):
+        for h, k in (("1m", 1), ("12m", 12)):
             if i + k >= n:
                 out[f"ret_{h}"] = np.nan
                 continue
             window = (1 + self.ret.iloc[i + 1: i + k + 1]).reindex(columns=list(codes))
             out[f"ret_{h}"] = window.fillna(1.0).prod().where(window.notna().any()) - 1  # a stock that stopped trading stays flat
             out[f"idx_{h}"] = self.close[self.index_code].iloc[i + k] / self.close[self.index_code].iloc[i] - 1
-            if h == BLOWUP:
-                out[f"worst_{h}"] = (window.cumprod().min() - 1).where(out[f"ret_{h}"].notna())
         return out
+
+
+def closest(s: pd.DataFrame, day: str, want: float) -> float:
+    """Among 1 and the products of the latest splits after `day`, the factor closest to `want` in logs."""
+    later = s.loc[s["date"] > day].sort_values("date", ascending=False)["ratio"].to_numpy()
+    options = np.concatenate([[1.0], np.cumprod(later)])
+    return float(options[np.argmin(np.abs(np.log(options) - np.log(max(want, 1e-9))))])
 
 
 def us_books(today_snap: pd.DataFrame) -> pd.DataFrame:
     """Every annual report of today's candidates (one share class per issuer) with its share count in today's listed
-    units, as history.us_books puts them: each year's count by the later splits that bring it closest to the latest
+    units: each year's count by the later splits that bring it closest to the latest
     count, scaled by the latest count per listed unit (ADRs, share classes). The count is SEC's shares outstanding,
     else the year's diluted weighted count (META, ACN, UPS, CME and AstraZeneca tag only that; V, BRK.B, BP, BIDU and
-    STZ neither, and stay out). Stage 44: history.us_books also
-    leaves out a year with a book at or below 0 and every year before a share or book jump, which keeps a stock's own
-    P/B history comparable; a month end's figures need neither. The live build keeps a negative book (no B/P), and a
-    merger's new shares are a real change in the count. Those rules had dropped MCD, PM, AZO, LOW and SPG, scored others
-    on an older year with its share count, and taken out every year before a later merger: of the 796 live names of
-    2026-10-18, 118 were missing from the history's last snapshot (15 of the 100 largest)."""
+    STZ neither, and stay out). A year with a negative book stays in, as in the live build (no B/P), and so do the years
+    before a merger: its new shares are a real change in the count."""
     a = history.us_annual(date(2026, 10, 18))
     a = a[a["code"].isin(set(today_snap.drop_duplicates("issuer").index))].copy()
     a["count"] = a["shares"].fillna(a["dil_shares"])
@@ -312,19 +294,19 @@ def us_books(today_snap: pd.DataFrame) -> pd.DataFrame:
     for code, s in splits[splits["code"].isin(set(a["code"]))].groupby("code"):
         rows = a.index[a["code"] == code]
         last = rows[-1]
-        ref = a.at[last, "count"] * history.closest(s, a.at[last, "fy_end"], today[code] / a.at[last, "count"])
+        ref = a.at[last, "count"] * closest(s, a.at[last, "fy_end"], today[code] / a.at[last, "count"])
         a.loc[rows, "ref"] = ref
-        a.loc[rows, "f"] = [history.closest(s, a.at[i, "fy_end"], ref / a.at[i, "count"]) for i in rows]
+        a.loc[rows, "f"] = [closest(s, a.at[i, "fy_end"], ref / a.at[i, "count"]) for i in rows]
     a["units"] = a["count"] * a["f"] * a["code"].map(today) / a["ref"]
     return a
 
 
 def us_snapshot(month: str, mon: Monthly, today_snap: pd.DataFrame, books: pd.DataFrame,
                 quarters: pd.DataFrame | None = None, balance: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict]:
-    """The US v1 snapshot at a month end: the last annual report filed by then, in today's listed units; USD at that
+    """The US snapshot at a month end: the last annual report filed by then, in today's listed units; USD at that
     month's FX. With `quarters`, a USD reporter's trailing 12 months, growth and balance sheet come from its latest
     10-Q/10-K filed by then when that is newer than the annual report (shares stay the annual report's). With
-    `balance` (backtest/fetch.py sec-balance; stage 44), EBIT/EV's inputs as the live build's yahoo_balance takes them:
+    `balance` (backtest/fetch.py sec-balance), EBIT/EV's inputs as the live build's yahoo_balance takes them:
     the trailing operating income (ebit) and EV = market value + debt + minorities + preferred stock − cash, from the
     latest 10-Q/10-K filed by then whose period is at most universe.LAG_DAYS before the snapshot's figures; none
     without a cash line."""
@@ -369,7 +351,7 @@ def us_snapshot(month: str, mon: Monthly, today_snap: pd.DataFrame, books: pd.Da
     df = df.join(mon.metrics(month, df.index))
     df = df.sort_values("mcap", ascending=False).head(CONFIG["universe"]["top_n"]).copy()
     df["mcap_rank"] = np.arange(1, len(df) + 1)
-    df["dps_ttm"], df["analysts"] = np.nan, 0.0  # no dividend history: missing
+    df["analysts"] = 0.0  # no dividend history either: the yield is missing, not 0 (returns include dividends)
     df[["eps_e1", "eps_e2", "eps_e3"]] = np.nan
     df = universe.ratios(df)
     df["industry"] = df["industry_raw"]
@@ -404,7 +386,7 @@ def hk_snapshot(month: str, mon: Monthly, today_snap: pd.DataFrame, res: pd.Data
     df["gross_margin"], df["debt_ratio"] = df["gross_margin"] / 100, df["debt_ratio"] / 100
     df["cash_conv"] = (df["ocf"] / df["np"]).where(df["np"] > 0)
     df["rev_growth"], df["np_growth"] = df["rev_yoy"] / 100, df["np_yoy"] / 100
-    df["dps_ttm"], df["analysts"] = np.nan, 0.0  # no dividend history: missing
+    df["analysts"] = 0.0  # no dividend history either: the yield is missing, not 0 (returns include dividends)
     df[["eps_e0", "eps_e1", "eps_e2", "eps_e3"]] = np.nan
     df = universe.ratios(df.assign(notice_date=None))
     df["price_date"] = month

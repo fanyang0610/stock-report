@@ -1,4 +1,4 @@
-"""Cross-checks and drift alarms (Phase 12) on saved samples: real Tencent quotes, Yahoo fundamentals and key
+"""Cross-checks and drift alarms on saved samples: real Tencent quotes, Yahoo fundamentals and key
 statistics (2026-10-19) against the figures the builds had for the same stocks that day."""
 
 import json
@@ -58,8 +58,10 @@ def test_cn_drops_what_neither_tencent_nor_eastmoney_confirms(monkeypatch):
     assert counts(info, "book per share vs Tencent") == "5: 1 / 2 / 2, drops 1"
 
 
-def test_us_compares_sec_with_yahoo_for_the_same_period(monkeypatch):
+def test_us_compares_sec_with_yahoo_for_the_same_period(monkeypatch, tmp_path):
     monkeypatch.setattr(yahoo, "GAPS", SAMPLES / "crosscheck_us_yahoo_sample.csv")
+    pd.DataFrame({"code": ["X"], "rev_e1": 1e9, "rev_currency": "USD"}).to_csv(tmp_path / "none.csv", index=False)  # no forecast
+    monkeypatch.setattr(yahoo, "US_TREND", tmp_path / "none.csv")
     df, info = sample("crosscheck_us_sample.csv"), {}
     drops = crosscheck.checks(df, "us", info)
     # The build's SEC figures before the parse fixes: SoFi's revenue 0.61bn against Yahoo's 4.31bn, Invesco's net
@@ -67,7 +69,6 @@ def test_us_compares_sec_with_yahoo_for_the_same_period(monkeypatch):
     # value doesn't rest on revenue: kept as 低信心. Berkshire's revenue (385bn vs 438bn, 14%) is under the line.
     # Amazon's Yahoo equity (442bn) is its March balance sheet, ours (552bn) June's: not compared.
     assert dropped(drops, "TTM revenue vs Yahoo >20%") == []
-    assert sorted(df.index[df["source_gap"]]) == ["SOFI"]
     assert dropped(drops, "TTM net income vs Yahoo >20%") == ["IVZ"]
     assert dropped(drops, "equity vs Yahoo >20%") == []
     assert counts(info, "TTM revenue vs Yahoo") == "5: 3 / 0 / 2, drops 0, kept as 低信心 1"
@@ -78,6 +79,11 @@ def test_us_compares_sec_with_yahoo_for_the_same_period(monkeypatch):
     # the same revenue gap on a loss-maker, valued on its sales (P/S), drops it
     loss = df.assign(np_ttm=df["np_ttm"].where(df.index != "SOFI", -1e8))
     assert dropped(crosscheck.checks(loss, "us", {}), "TTM revenue vs Yahoo >20%") == ["SOFI"]
+    # unless the analysts' sales forecast for the year stands with ours: Yahoo is the one that is wrong
+    told = df["revenue_ttm"] * 1.04
+    pd.DataFrame({"code": df.index, "rev_e1": told.to_numpy(), "rev_currency": "USD"}).to_csv(tmp_path / "trend.csv", index=False)
+    monkeypatch.setattr(yahoo, "US_TREND", tmp_path / "trend.csv")
+    assert dropped(crosscheck.checks(loss, "us", {}), "TTM revenue vs Yahoo >20%") == []
 
 
 def test_us_share_count_is_the_one_a_filing_confirms(monkeypatch, tmp_path):
@@ -126,6 +132,13 @@ def test_hk_key_statistics_parse_and_book_check(monkeypatch, tmp_path):
     pd.DataFrame([row, {"code": "00700", "bvps_y": 148.0, "eps_ttm_y": 26.0, "shares_y": 9.1e9, "period_y": "2026-06-30"}]
                  ).to_csv(tmp_path / "hk.csv", index=False)
     monkeypatch.setattr(yahoo, "CONSENSUS", tmp_path / "hk.csv")
+    # the third readings, Swire's real ones: its Yahoo equity on all shares agrees with Yahoo's book, not with ours
+    pd.DataFrame({"code": ["00019"], "shares_class": [778988000.0]}).to_csv(tmp_path / "shares.csv", index=False)
+    pd.DataFrame({"code": ["00019"], "balance_period": ["2026-06-30"], "currency": ["HKD"], "equity": [266318e6],
+                  "other_equity": [np.nan]}).to_csv(tmp_path / "gaps.csv", index=False)
+    monkeypatch.setattr(yahoo, "HK_SHARES", tmp_path / "shares.csv")
+    monkeypatch.setattr(yahoo, "gaps_path", lambda market: tmp_path / "gaps.csv")
+    monkeypatch.setattr(yahoo, "load_fx", lambda: pd.Series({"USD": 1.0, "HKD": 7.8}))
     df = pd.DataFrame({"bps": [342.69, 147.9], "eps_ttm": [8.1, 28.4], "shares": [778988000.0, 9.1e9],
                        "period": ["2026-06-30", "2026-06-30"], "np_ttm": [6.3e9, 2.58e11], "revenue_ttm": [9e10, 8e11],
                        "eps_e1": [9.8, 30.0], "eps_e2": [9.8, 32.0], "analysts": [7, 33]}, index=["00019", "00700"])

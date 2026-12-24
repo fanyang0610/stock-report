@@ -5,11 +5,11 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from stockreport.fetch.eastmoney import (consensus_table, deduct_table, forecast_table, is_open, quarter_ends,
+from stockreport.fetch.eastmoney import (consensus_table, deduct_table, is_open, quarter_ends,
                                          results_table)
 from stockreport.fetch.tdx import parse_package
 from stockreport import universe
-from stockreport.universe import finish, ttm
+from stockreport.universe import ttm
 
 SAMPLES = Path(__file__).parent / "data"
 
@@ -98,16 +98,6 @@ def test_ttm_includes_deducted_eps_when_the_table_has_it():
     assert "eps_deduct_ttm" not in ttm(results.drop(columns="eps_deduct"))
 
 
-def test_cash_conversion_is_clipped_and_needs_a_margin():
-    # 兖煤澳大利亚-like: profit down 90%, cash conversion 31.6; a near-zero margin makes the ratio meaningless. The other
-    # figures are kept as reported (no winsorizing: the cards show them).
-    df = pd.DataFrame({"cash_conv": [31.6, -5.0, 0.8, 2.0], "roe": [9.0, 0.1, 0.1, 0.1],
-                       "np_ttm": [10.0, 10.0, 10.0, 1.0], "revenue_ttm": [100.0] * 4}, index=list("ABCD"))
-    out, _ = finish(df, {"stages": {}, "dropped": {}}, {})
-    assert out["cash_conv"].tolist()[:3] == [3.0, -1.0, 0.8] and out.loc["A", "roe"] == 9.0
-    assert pd.isna(out.loc["D", "cash_conv"])  # net margin 1% < 2%
-
-
 def test_deduct_table_keeps_the_first_notice_date():
     rows = json.loads((SAMPLES / "cn_deduct_sample.json").read_text(encoding="utf-8"))  # 主要财务指标, real rows
     df = deduct_table(rows, "2025-09-30").set_index("code")
@@ -122,15 +112,6 @@ def test_results_table_keeps_deducted_eps_and_roe():
     assert df.loc["002466", "eps_deduct"] == pytest.approx(0.22) and df.loc["002466", "notice_date"] == "2026-03-28"
 
 
-def test_forecast_table_one_row_per_indicator():
-    rows = json.loads((SAMPLES / "cn_history_sample.json").read_text(encoding="utf-8"))["forecasts"]
-    df = forecast_table(rows)
-    assert len(df) == 3 and set(df["code"]) == {"300505"} and set(df["period"]) == {"2026-09-30"}
-    profit = df[df["item"] == "归属于上市公司股东的净利润"].iloc[0]
-    assert (profit["type"], profit["amount_low"], profit["amount_high"]) == ("略减", 160000000, 180000000)
-    assert (profit["yoy_low"], profit["yoy_high"], profit["notice_date"]) == (-47.44, -40.87, "2026-10-10")
-
-
 def test_research_report_estimates_get_the_years_they_were_read_in():
     # Real archive page (reportapi report/list, 2026-10-26): predictThisYearEps is the reading year's (2026)
     from stockreport.fetch.eastmoney import report_rows
@@ -141,16 +122,8 @@ def test_research_report_estimates_get_the_years_they_were_read_in():
     assert len(rows) == 3 * 4  # four reports, three estimate years each (the blank last year is skipped)
 
 
-def test_csi300_weights_file():
-    from stockreport.fetch import index
-    df = index.parse_csi((SAMPLES / "csi300_closeweight_sample.xls").read_bytes())  # CSI's real file, 2026-09-30
-    assert len(df) == 300 and df["weight"].sum() == pytest.approx(1, abs=1e-3) and set(df["date"]) == {"2026-09-30"}
-    w = df.set_index("code")["weight"]
-    assert w["000001"] == pytest.approx(0.00453) and w["300308"] == pytest.approx(0.03642)  # 中际旭创, the largest
-
-
 def test_statement_ebit_leaves_investment_income_out_and_keeps_a_recent_report():
-    """CN EBIT from the income lines (eastmoney.CN_EBIT, research/sheet.ebit), the trailing 12 months like revenue. Real
+    """CN EBIT from the income lines (eastmoney.CN_EBIT, research/accounts.ebit), the trailing 12 months like revenue. Real
     rows of 中国中冶 (601618, CNY bn, 2026-11-28): FY2025's 投资收益 of 18.19bn (an asset sale) sat in its operating
     profit; Yahoo's EBIT (pretax + interest) read 6.77bn, the operating profit without it is a loss."""
     rows = pd.DataFrame({"code": "601618", "period": ["2025-09-30", "2025-12-31", "2026-09-30"],
@@ -163,12 +136,12 @@ def test_statement_ebit_leaves_investment_income_out_and_keeps_a_recent_report()
     assert got["601618"] == pytest.approx(want) and want == pytest.approx(-15.62)
     # the card's figures from a report more than a half year newer: the statement's EBIT is too old, Yahoo's fills it
     assert universe.statement_ebit(rows, "cn", pd.Series({"601618": "2027-06-30"})).isna().all()
-    # a line the report doesn't have is none that period (sheet.ebit's sparse lines), not a missing EBIT
+    # a line the report doesn't have is none that period (accounts.ebit's sparse lines), not a missing EBIT
     sparse = rows.assign(fv_change=float("nan"))
     assert universe.statement_ebit(sparse, "cn", pd.Series({"601618": "2026-09-30"}))["601618"] == pytest.approx(want + 0.02)
 
 
 def test_a_research_sheets_line_missing_from_an_old_cache_is_unknown():
-    from stockreport.research import sheet
+    from stockreport.research import accounts
     st = pd.DataFrame({"period": ["2025-12-31"], "months": [12], "revenue": [100.0]})  # cached before the line was read
-    assert sheet.ttm(st, "invest_income", sparse=True) is None and sheet.ttm(st, "revenue") == 100.0
+    assert accounts.ttm(st, "invest_income", sparse=True) is None and accounts.ttm(st, "revenue") == 100.0

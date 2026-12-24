@@ -1,13 +1,15 @@
-"""Which names the score types cyclical on a date (stage 50 (d); docs/PLAN.md, "A cyclical's normal year"): research's
-cyclical test (research/value.kind_of) on the annual history, the same in the daily build and the backtest, so a
-cyclical's value family reads its normal year (signals.normal_year) as the history measured it."""
+"""Which names the score types cyclical on a date, by one test on the annual history in the daily build and the backtest,
+so a cyclical's value family reads its normal year (signals.normal_year) as the history measured it."""
 
 import numpy as np
 import pandas as pd
 
 from stockreport.research import damodaran
 
-CYCLE_YEARS, CYCLE_MIN = 10, 5  # research's test: the last 10 fiscal years' margins, at least 5 (value.kind_of)
+CYCLE_YEARS, CYCLE_MIN = 10, 5  # the last 10 fiscal years' margins, at least 5
+COMMODITY = {"Materials", "Energy"}  # Damodaran's sectors
+ECONOMY = {"Semiconductor", "Semiconductor Equip", "Shipbuilding & Marine", "Transportation", "Oil/Gas Distribution"}
+FULL = 0.25  # growth a year across the cycle that makes an economy-driven cyclical a growth company (Lynch's 20-25%)
 
 
 def industries(market: str, codes: pd.Index, names: pd.Series, snap: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -21,20 +23,16 @@ def industries(market: str, codes: pd.Index, names: pd.Series, snap: pd.DataFram
         snap = pd.read_csv(sorted((DATA / "snapshots").glob(f"*/{market}.csv.gz"))[-1], dtype={"code": str})
     for c in t.index[t["industry"].isna()]:
         hit = damodaran.industry_abroad(names.get(c), None) if market == "us" else \
-            damodaran.industry_like(market, c, snap, None)
+            damodaran.industry_like(market, c, snap)
         t.loc[c] = [hit.get("industry"), hit.get("sector")]
     return t
 
 
 def cyclicals(years: pd.DataFrame, day: str, ind: pd.DataFrame) -> pd.Index:
-    """Research's cyclical test (research/value.kind_of) as it stood on `day`, on the annual history (history.YEARS:
-    profit to shareholders over revenue, the screening's tables having no yearly operating profit in CN and HK): a
-    commodity sector (value.CYCLICAL_SECTORS) or an economy-driven cyclical industry (value.CYCLICAL_INDUSTRIES), whose
-    margin over its last 10 fiscal years public by the day (at least 5) fell below half its median; the industry's,
-    not a commodity's, also growing less than value.FULL a year across the cycle where 10 years are known (cycle_growth).
-    Research's downturn test (the halving in a year of slow revenue), its trough branch and its precedence for the other
-    types are left out here: the type a research report shows can differ."""
-    from stockreport.research import value
+    """The cyclicals as of `day`, on the annual history (history.YEARS: profit to shareholders over revenue): a commodity
+    sector or an economy-driven cyclical industry, whose margin over its last 10 fiscal years public by the day (at least
+    5) fell below half its median; the industry's, not a commodity's, also growing less than FULL a year across the cycle
+    where 10 years are known."""
     y = years[(years["avail"] != "") & (years["avail"] <= day) & (years["rev"] > 0)].sort_values(["code", "year"])
     y = y.groupby("code").tail(CYCLE_YEARS).assign(m=lambda d: d["core"] / d["rev"])
     g = y.groupby("code")
@@ -42,8 +40,8 @@ def cyclicals(years: pd.DataFrame, day: str, ind: pd.DataFrame) -> pd.Index:
     halved = (n >= CYCLE_MIN) & (med > 0) & (low < med / 2)
     rev = y.groupby("code")["rev"].agg(lambda r: (r.iloc[-5:].mean() / r.iloc[:5].mean()) ** 0.2 - 1 if len(r) == 10 else np.nan)
     ind = ind.reindex(halved.index)
-    commodity = ind["sector"].isin(value.CYCLICAL_SECTORS)
-    economy = ind["industry"].isin(value.CYCLICAL_INDUSTRIES) & ~(rev >= value.FULL)
+    commodity = ind["sector"].isin(COMMODITY)
+    economy = ind["industry"].isin(ECONOMY) & ~(rev >= FULL)
     return halved.index[halved & (commodity | economy)]
 
 

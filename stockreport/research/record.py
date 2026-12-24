@@ -1,20 +1,20 @@
-"""Research stage 12, part 3, and stage 46: the research record (PLAN.md "Track record"). Every report's rating, price and
-target go to data/research/log.csv when it is built: one row per listing a day (the day's last build; an A+H report logs
-both lines), with its place in the market's ranking, whether a filing was late, and the consensus year's EPS and revenue.
-`track` settles each row once per horizon, as observed, never recomputed:
+"""The research record (docs/PLAN.md, "The record"). Every report's rating, price and target go to
+data/research/log.csv when it is built: one row per listing a day (the day's last build; an A+H report logs both
+lines), whether a filing was late, and the consensus year's EPS and revenue. `track` settles each row once per
+horizon, as observed, never recomputed:
 - at 3, 6 and 12 months: the return with dividends from the report day's close to the last close on or before the
-  horizon's date, and the index fund's with dividends over the same closes (track.FUND). Each rating's return beside the
-  fund's, and whether the target was closer than an unchanged price: the stock's return against the target's own (the
-  logged expected return, scaled by the months' share of 12) and against 0, the simple benchmark (the shown errors are the
-  returns' own: the fund's return, the same on both sides, doesn't change which is closer);
+  horizon's date, and the index fund's with dividends over the same closes (track.FUND). Each rating's return beside
+  the fund's, and whether the target was closer than an unchanged price: the stock's return against the target's own
+  (the logged expected return, scaled by the months' share of 12) and against 0, the simple benchmark (the shown
+  errors are the returns' own: the fund's return, the same on both sides, doesn't change which is closer);
 - at 12 months, whether the target was reached at that close and at any close before it (the price's move from the
   report day's close against the target's over the logged price, so a split in the year changes nothing);
-- once the consensus year's report is filed (Yahoo's annual statements, a fiscal year named by the year it ends in): the
-  year's consensus revenue and EPS against the reported ones, where they are in one currency. The consensus' EPS is its
-  own basis (often adjusted) and the reported one Yahoo's diluted EPS: a gap is the basis's as well as the forecast's.
-The words can't be backtested (DeepSeek would know what happened next), so this forward record is the research's
-evidence; sell-side targets are met at the 12-month mark about 4 times in 10 (Bradshaw, Brown and Huang 2013). Nothing is
-proven until enough have matured: the back page and `track` say how many have."""
+- once the consensus year's report is filed (Yahoo's annual statements, a fiscal year named by the year it ends in):
+  the year's consensus revenue and EPS against the reported ones, where they are in one currency. The consensus' EPS
+  is its own basis (often adjusted) and the reported one Yahoo's diluted EPS: a gap is the basis's as well as the
+  forecast's. The words can't be backtested (DeepSeek would know what happened next), so this forward record is the
+  research's evidence; sell-side targets are met at the 12-month mark about 4 times in 10. Nothing is proven until
+  enough have matured: the back page and `track` say how many have."""
 
 import calendar
 import logging
@@ -28,7 +28,7 @@ from stockreport.research import ROOT, number, sources
 log = logging.getLogger(__name__)
 LOG = ROOT / "log.csv"
 KEPT = ["date", "market", "code", "name", "rating", "price", "currency", "target", "expected_return", "market_return", "type",
-        "fair_value", "fair_relative"]  # since stage 49: the target is the base case; the intrinsic value and its market's
+        "fair_value", "fair_relative"]  # market_return, type, fair_relative and place: only in the old method's rows
 NOTES = ["place", "late", "provisional", "cons_year", "cons_end", "cons_eps", "cons_eps_cur", "cons_revenue", "cons_revenue_cur"]  # late, provisional: 1 / 0
 HORIZONS = {3: ("end_3", "stock_3", "fund_3"), 6: ("end_6", "stock_6", "fund_6"), 12: ("end", "stock_return", "fund_return")}
 SETTLED = ["end", "stock_return", "fund_return", "hit_end", "hit_any", "end_3", "stock_3", "fund_3", "end_6", "stock_6", "fund_6",

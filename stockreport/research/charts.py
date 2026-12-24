@@ -1,5 +1,5 @@
-"""The research report's charts as inline SVG (no chart library): the price against the index, ten years of revenue
-and margin (or ROE), the valuation's methods against the price and the street (a football field), and the P/E or P/B
+"""The research report's charts as inline SVG (no chart library): the value and its estimates against the price, the
+target and the brokers', the price against the index, ten years of revenue and margin (or ROE), and the P/E or P/B
 against its own history."""
 
 import math
@@ -8,7 +8,7 @@ from html import escape
 import pandas as pd
 
 W, H, PAD = 640, 220, (46, 16, 22, 34)  # width, height, padding left / top / right / bottom
-LABEL = 240  # the football field's label column
+LABEL = 150  # the comparison's label column
 BLUE, GREY, RED, GREEN, INK = "#2f54eb", "#9aa1ab", "#c41d1d", "#389e0d", "#1f2329"
 
 
@@ -54,6 +54,43 @@ def legend(items, y=12) -> str:
     return out
 
 
+def comparison(v: dict, sides: list[tuple[str, dict, list]], year: tuple[float, float] | None) -> str:
+    """One row each, from low to high with a dot: our value (bear to bull), its estimates, the brokers' targets and the
+    year's prices, with today's price and our 12-month target as lines. `sides`: (name, estimate, [bear, bull])."""
+    a, st = v["around"], v.get("street") or {}
+    rows = [("内在价值（看差到看好）", v["fair_value"], a["bear"], a["bull"], "#ffd8bf", "#d4380d")]
+    rows += [(f"{'' if x['value'] == v['price'] else '按'}{name}（占 {x['share']:.0%}）", x["value"], *span, "#c7d2fe", BLUE) for name, x, span in sides]
+    if st.get("target"):
+        rows.append(("券商 12 个月目标价", st["target"], *(st.get("range") or (None, None)), "#b7eb8f", GREEN))
+    if year:
+        rows.append(("过去一年的股价", None, *year, "#e5e7eb", GREY))
+    digits = 2 if v["price"] < 20 else 1 if v["price"] < 100 else 0
+    show = lambda t: f"{t:,.{digits}f}"
+    said = [(show(t) if t is not None else "") + (f"（{show(lo)} — {show(hi)}）" if lo is not None else "") for _, t, lo, hi, *_ in rows]
+    lines = [(t, c, n) for t, c, n in ((v["price"], INK, "现价"), (v.get("target"), "#d4380d", "我们的 12 个月目标价")) if t]
+    ends = [max(x for x in (t, hi) if x is not None) for _, t, _, hi, *_ in rows]
+    top, right = max(ends + [t for t, *_ in lines]) * 1.05, W - PAD[2]
+    for end, s in zip(ends, said):  # each row's figures, written after its furthest point, end inside the frame
+        right = min(right, LABEL + (W - 10 - text_width(s) - LABEL) * top / end)
+    x, step = scale(0, top, LABEL, max(right, LABEL + 120)), 19
+    bottom, body, over = PAD[1] + len(rows) * step, "", ""
+    for i, ((label, t, lo, hi, fill, dot), s, end) in enumerate(zip(rows, said, ends)):
+        y = PAD[1] + i * step
+        body += f'<text x="{LABEL - 8}" y="{y + 12}" text-anchor="end" fill="{INK}"{' font-weight="700"' if not i else ""}>{escape(label)}</text>'
+        if lo is not None:
+            body += f'<rect x="{x(lo):.1f}" y="{y + 1}" width="{max(x(hi) - x(lo), 1):.1f}" height="14" rx="2" fill="{fill}"/>'
+        if t is not None:
+            body += f'<circle cx="{x(t):.1f}" cy="{y + 8}" r="3.5" fill="{dot}"/>'
+        over += f'<text x="{x(end) + 7:.1f}" y="{y + 12}" fill="{INK}" stroke="#fff" stroke-width="4" paint-order="stroke">{s}</text>'
+    for i, (t, color, name) in enumerate(sorted(lines)):  # each label on its own row, ending at its line
+        left = x(t) - LABEL > text_width(name) + 60
+        body += (f'<line x1="{x(t):.1f}" x2="{x(t):.1f}" y1="{PAD[1] - 6}" y2="{bottom + 4 + 14 * i}" stroke="{color}" stroke-width="1.4" '
+                 f'stroke-dasharray="{"" if color == INK else "4 3"}"/>')
+        over += (f'<text x="{x(t) + (-4 if left else 4):.1f}" y="{bottom + 13 + 14 * i}" '
+                 f'fill="{color}" stroke="#fff" stroke-width="4" paint-order="stroke" text-anchor="{"end" if left else "start"}">{name} {show(t)}</text>')
+    return frame(body + over, bottom + 8 + 14 * len(lines))
+
+
 def price(daily: pd.DataFrame, code: str, index_code: str, index_name: str) -> str:
     """The last two years, the stock and the index rebased to 100."""
     d = daily.pivot_table(index="date", columns="code", values="close").sort_index()
@@ -73,7 +110,8 @@ def price(daily: pd.DataFrame, code: str, index_code: str, index_name: str) -> s
 
 
 def history(rows: list[dict], kind: str) -> str:
-    """Revenue bars with the operating margin (financials: ROE) as a line, by fiscal year."""
+    """Revenue bars with the operating margin (financials: ROE) as a line, by fiscal year. A margin beyond 100% either way (a start-up's
+    -40,000%) stands at the edge with its figure, so the other years can be read."""
     rows = [r for r in rows if r.get("revenue")]
     if len(rows) < 3:
         return ""
@@ -81,85 +119,48 @@ def history(rows: list[dict], kind: str) -> str:
     key = "roe" if fin else "ebit_margin" if any(r.get("ebit_margin") is not None for r in rows) else "net_margin"
     rev = [r["revenue"] for r in rows]
     m = [r.get(key) for r in rows]
+    at = [None if v is None else min(max(v, -1.0), 1.0) for v in m]
     unit, div = ("亿", 1e8) if max(rev) < 1e12 else ("万亿", 1e12)
     y = scale(0, max(rev) / div * 1.1, H - PAD[3], PAD[1] + 8)
-    known = [v for v in m if v is not None]
+    known = [v for v in at if v is not None]
     lo, hi = min(known + [0]), max(known + [0.01]) * 1.15
     y2 = scale(lo, hi, H - PAD[3], PAD[1] + 8)
     bw = (W - PAD[0] - PAD[2]) / len(rows)
     body = axis_y(0, max(rev) / div * 1.1, y, lambda t: f"{t:,.0f}" if div == 1e8 else f"{t:.1f}")
-    pts = []
+    pts, over = [], ""
     for i, r in enumerate(rows):
         x0 = PAD[0] + i * bw
         body += (f'<rect x="{x0 + bw * 0.18:.1f}" y="{y(r["revenue"] / div):.1f}" width="{bw * 0.64:.1f}" '
                  f'height="{H - PAD[3] - y(r["revenue"] / div):.1f}" fill="#c7d2fe"/>'
                  f'<text x="{x0 + bw / 2:.1f}" y="{H - 12}" text-anchor="middle" fill="{GREY}">{r["period"][:4]}</text>')
         if m[i] is not None:
-            pts.append((x0 + bw / 2, y2(m[i])))
-            body += f'<text x="{x0 + bw / 2:.1f}" y="{y2(m[i]) - 6:.1f}" text-anchor="middle" fill="{RED}" font-size="10">{m[i]:.0%}</text>'
+            pts.append((x0 + bw / 2, y2(at[i])))
+            over += (f'<text x="{x0 + bw / 2:.1f}" y="{y2(at[i]) - 6:.1f}" text-anchor="middle" fill="{RED}" font-size="10" '
+                     f'stroke="#fff" stroke-width="3" paint-order="stroke">{m[i]:.0%}</text>')
     body += line([p[0] for p in pts], [p[1] for p in pts], RED, 1.6)
     label = {"roe": "ROE", "ebit_margin": "营业利润率", "net_margin": "净利率"}[key]
-    return frame(body + legend([(f"营收（{unit}{rows[-1].get('currency') or ''}）", "#c7d2fe"), (label, RED)]))
+    return frame(body + over + legend([(f"营收（{unit}{rows[-1].get('currency') or ''}）", "#c7d2fe"), (label, RED)]))
 
 
-def football(val: dict, names: dict) -> str:
-    """The intrinsic value as a dot within its range (stage 49), the same against its market, and each multiple beside it
-    (grey: shown, averaged into nothing), with the price, the 12-month target and the street's target as lines."""
-    main, fair = val["main"], val["fair_relative"]
-    rows = [(f"内在价值：{names[main]}", val["fair_value"], val["bear"], val["bull"], True),
-            ("内在价值（对照大盘）" if val.get("held") else "内在价值（对照大盘，评级读它）", fair, val["bear"] * fair / val["fair_value"] if val["fair_value"] else None,
-             val["bull"] * fair / val["fair_value"] if val["fair_value"] else None, True)]
-    rows += [(f"{names.get(x['method'], x['method'])}（只作对照）", x["value"], x.get("low"), x.get("high"), False)
-             for x in val.get("rows") or [] if x["value"] is not None and x["value"] > 0]
-    street = (val.get("street") or {}).get("target")
-    marks = [val["price"]] + ([val["target"]] if val.get("target") is not None else []) + [v for r in rows for v in r[1:4] if v is not None] + ([street] if street else [])
-    hi = max(marks) * 1.08
-    h = PAD[1] + 26 * len(rows) + 36
-    texts = [f"{t:,.0f}" + (f"（{lo:,.0f} — {hi_:,.0f}）" if lo is not None and hi_ is not None else "") for _, t, lo, hi_, _ in rows]
-    right = W - PAD[2]  # the scale's right end: each value's label, written after its row's furthest point, ends in the frame
-    for (_, t, _, hi_, _), s in zip(rows, texts):  # (a fixed 60 cut 贵州茅台's "1,700（1,001 — 2,720）" at the edge)
-        end = max(t, hi_ or t)
-        if end > 0:
-            right = min(right, LABEL + (W - 4 - 6 - text_width(s) - LABEL) * hi / end)
-    x = scale(0, hi, LABEL, max(right, LABEL + 120))
-    body = ""
-    for i, ((label, t, lo, hi_, counts), s) in enumerate(zip(rows, texts)):
-        yy = PAD[1] + 10 + i * 26
-        fill, last = ("#c7d2fe" if counts else "#e5e7eb"), i == 1
-        body += f'<text x="{LABEL - 6}" y="{yy + 13}" text-anchor="end" fill="{INK if counts else GREY}">{escape(label)}</text>'
-        if lo is not None and hi_ is not None:
-            body += f'<rect x="{x(lo):.1f}" y="{yy}" width="{max(x(hi_) - x(lo), 1):.1f}" height="18" fill="{"#ffd8bf" if last else fill}"/>'
-        body += (f'<circle cx="{x(t):.1f}" cy="{yy + 9}" r="3.5" fill="{BLUE if counts else GREY}"/>'
-                 f'<text x="{x(max(t, hi_ or t)) + 6:.1f}" y="{yy + 13}" fill="{INK}">{s}</text>')
-    bottom = PAD[1] + 10 + len(rows) * 26
-    marks = [(v_, c_, l_) for v_, c_, l_ in ((val["price"], INK, "现价"), (val.get("target"), BLUE, "12 个月目标价"),
-                                            (street, GREEN, "市场目标价")) if v_]
-    for i, (value, color, label) in enumerate(sorted(marks)):  # labels on their own rows, left to right, each ending at
-        # its line, so it never crosses a lower mark's line (each ends above the next row)
-        end = x(value) > 120
-        body += (f'<line x1="{x(value):.1f}" x2="{x(value):.1f}" y1="{PAD[1]}" y2="{bottom + 4 + 14 * i}" stroke="{color}" stroke-width="1.5" '
-                 f'stroke-dasharray="{"" if color == INK else "4 3"}"/>'
-                 f'<text x="{x(value) + (-4 if end else 4):.1f}" y="{bottom + 14 + 14 * i}" fill="{color}" '
-                 f'text-anchor="{"end" if end else "start"}">{label} {value:,.0f}</text>')
-    return frame(body, h + 14 * len(marks))
-
-
-def band(series: dict, key: str, now: float | None) -> str:
-    """The P/E (or P/B) by month over its own history, with its median and one standard deviation either side."""
-    s = pd.Series(series.get(key) or [], index=series.get("month") or [], dtype=float).dropna()
-    s = s[s > 0]
-    if len(s) < 24:
+def band(series: dict, key: str) -> str:
+    """The P/E (or P/B) by month over its own history, with its median and the range half of the months lie in. A month without a
+    profit leaves a gap, and one whose profit was next to nothing (Gartner 2018: 3,300 times) runs out of the frame's top."""
+    s = pd.Series(series.get(key) or [], index=series.get("month") or [], dtype=float)
+    s = s.where(s > 0).groupby(level=0).last()
+    if (known := s.dropna()).size < 24:
         return ""
-    med, sd = float(s.median()), float(s.std())
-    lo, hi = max(float(s.min()) * 0.9, 0), float(s.max()) * 1.1
+    s = s.reindex(pd.period_range(known.index[0], known.index[-1], freq="M").astype(str))
+    low, med, high = (float(q) for q in known.quantile([0.25, 0.5, 0.75]))
+    lo, hi = float(known.min()) * 0.9, min(float(known.max()) * 1.1, 3 * high)
     x, y = scale(0, len(s) - 1, PAD[0], W - PAD[2]), scale(lo, hi, H - PAD[3], PAD[1] + 8)
-    xs = [x(i) for i in range(len(s))]
     body = axis_y(lo, hi, y, lambda t: f"{t:.0f}" if hi > 10 else f"{t:.1f}")
-    for v, dash in ((med, "4 3"), (med + sd, "2 3"), (med - sd, "2 3")):
-        if lo < v < hi:
-            body += line([xs[0], xs[-1]], [y(v), y(v)], GREY, 1, dash)
-    body += line(xs, [y(v) for v in s], BLUE, 1.6)
+    for v, dash in ((med, "4 3"), (high, "2 3"), (low, "2 3")):
+        body += line([x(0), x(len(s) - 1)], [y(v), y(v)], GREY, 1, dash)
+    at = pd.Series(range(len(s)), s.index)[s.notna()]
+    for _, run in at.groupby((at.diff() > 1).cumsum()):
+        body += line([x(i) for i in run], [y(min(s.iloc[i], hi)) for i in run], BLUE, 1.6)
     for i in range(0, len(s), max(len(s) // 6, 1)):
-        body += f'<text x="{xs[i]:.1f}" y="{H - 12}" text-anchor="middle" fill="{GREY}">{s.index[i]}</text>'
+        body += f'<text x="{x(i):.1f}" y="{H - 12}" text-anchor="middle" fill="{GREY}">{s.index[i]}</text>'
     name = {"pe": "市盈率", "pb": "市净率"}[key]
-    return frame(body + legend([(f"{name}（中位数 {med:.1f}，虚线为 ±1 个标准差）", BLUE)]))
+    out = "；顶到上沿的月份利润接近零，倍数没有意义" if known.max() > hi else ""
+    return frame(body + legend([(f"{name}（中位数 {med:.1f}，一半的月份在两条虚线之间{out}）", BLUE)]))

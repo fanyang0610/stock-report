@@ -1,4 +1,4 @@
-"""Stage 33 (D2, D7): Tencent's bars as Yahoo's backup, the switch, the spread of the weekly refreshes, the FX backup,
+"""Tencent's bars as Yahoo's backup, the switch, the spread of the weekly refreshes, the FX backup,
 the research inputs Yahoo alone gives, and the month-end snapshots kept."""
 
 import json
@@ -12,7 +12,7 @@ import pytest
 
 from stockreport import cleanup, report, universe
 from stockreport.fetch import Blocked, Http, backed, stale, tencent, yahoo
-from stockreport.research import facts, rating, sources
+from stockreport.research import gather, rating, sources
 
 SAMPLE = json.loads((Path(__file__).parent / "data" / "tencent_bars_sample.json").read_text())
 
@@ -175,17 +175,15 @@ def test_pre_open_quote_dates_nothing():
 
 
 def test_research_without_yahoo_value_inputs(monkeypatch):
-    monkeypatch.setattr(facts, "covered", lambda path, code: code != "NONE")  # the saved Yahoo tables' analysts
+    monkeypatch.setattr(gather, "covered", lambda path, code: code != "NONE")  # the saved Yahoo tables' analysts
     g = {"street_missing": "Yahoo 摘要无法取得"}
-    assert facts.unavailable("us", "ZZZ", g, {}, "ordinary") == ["收入预测（Yahoo 摘要无法取得）"]
-    assert facts.unavailable("us", "ZZZ", g, {}, "bank") == []  # its value uses no revenue forecasts
-    assert facts.unavailable("us", "NONE", g, {}, "ordinary") == []  # Yahoo has no analysts for it anyway
-    assert facts.unavailable("hk", "00388", g, {"source": "Eastmoney 研报一致预期"}, "ordinary") == []  # an A+H line's
-    assert facts.unavailable("hk", "00388", g, {"source": "Yahoo"}, "broker") == ["盈利预测（Yahoo 摘要无法取得）"]
-    assert facts.unavailable("cn", "600900", g, {"revenue": {"2027": 1.0}, "eps": {"2027": 1.0}}, "ordinary") == []
-    assert facts.unavailable("us", "ZZZ", {}, {}, "ordinary") == []
-    status, why, _ = rating.flags({"market": "us", "code": "ZZZ", "unavailable": ["收入预测（Yahoo 摘要无法取得）"]})
-    assert status == "不评级" and "收入预测" in why
+    none, some = {"eps": {}}, {"eps": {"2027": 1.0}}
+    assert gather.unavailable("us", "ZZZ", g, none) == ["盈利预测（Yahoo 摘要无法取得）"]
+    assert gather.unavailable("us", "NONE", g, none) == []  # Yahoo has no analysts for it anyway
+    assert gather.unavailable("us", "ZZZ", g, some) == []  # another source's forecasts
+    assert gather.unavailable("cn", "600900", g, none) == [] and gather.unavailable("us", "ZZZ", {}, none) == []
+    status, why, _ = rating.flags({"market": "us", "code": "ZZZ", "unavailable": ["盈利预测（Yahoo 摘要无法取得）"]})
+    assert status == "不评级" and "盈利预测" in why
 
 
 def test_month_end_snapshots_are_kept(tmp_path, monkeypatch):
@@ -206,16 +204,6 @@ def test_backup_dividends_on_todays_basis():
                        "kind": ["div", "split", "div"], "value": [0.25, 2.0, 0.125]})
     d = tencent.dividends(ev)
     assert list(d["dps"]) == [0.125, 0.125] and list(d["ex_date"]) == ["2026-06-23", "2026-09-22"]
-
-
-def test_release_without_a_notice_date():
-    """HK statements carry no filing date (NaN from the table): the next quarter's end stands in (stage 32's refetch
-    test crashed on it for every HK company)."""
-    from stockreport.research import judge
-    f = {"latest": {"period": "2026-09-30", "notice": float("nan")}, "consensus": {}}
-    filings = [{"date": "2026-11-05", "title": "Third Quarter Results", "kind": "earnings"}]
-    assert judge.release(f, filings, date(2026, 11, 29)) is None  # before 2026-12-30: not a later period
-    assert judge.release(f, filings[:0] + [{"date": "2027-01-05", "title": "Results", "kind": "earnings"}], date(2027, 1, 6))
 
 
 def test_raw_bar_events_and_tencent_throttle(monkeypatch):
@@ -248,10 +236,10 @@ def test_old_yahoo_summary_keeps_only_the_profile(tmp_path, monkeypatch):
     def blocked(*a):
         raise Blocked("Yahoo blocked")
     monkeypatch.setattr(sources, "summary", blocked)
-    street, why = facts.street_of(tmp_path, "us", "ZZZ", date.today(), False)
-    assert street == {k: ("United States" if k == "country" else None) for k in facts.PROFILE} and why == "Yahoo 摘要停在 9 天前"
+    street, why = gather.street_of(tmp_path, "us", "ZZZ", date.today(), False)
+    assert street == {k: ("United States" if k == "country" else None) for k in gather.PROFILE} and why == "Yahoo 摘要停在 9 天前"
     os.utime(path, (time.time() - 2 * 86400,) * 2)  # within `statements` days: used as it is
-    assert facts.street_of(tmp_path, "us", "ZZZ", date.today(), False) == (json.loads(path.read_text()), None)
+    assert gather.street_of(tmp_path, "us", "ZZZ", date.today(), False) == (json.loads(path.read_text()), None)
 
 
 def test_latest_day_from_the_batch_quotes():
@@ -265,22 +253,6 @@ def test_latest_day_from_the_batch_quotes():
     assert list(day["code"]) == ["00700"]  # 00016's previous close moved (an ex-date): its bars instead
     assert day.iloc[0][["close", "prev_close", "amount"]].tolist() == [352.0, 341.0, round(352.0 * 35593034)]
     assert tencent.quoted_day(old.assign(date="2026-11-25"), q, "2026-11-27", "2026-11-26").empty  # a gap: bars
-
-
-def test_equibles_revenue_slot():
-    """The documented response (equibles.com/docs/api/endpoints/analyst-estimates), trimmed: fiscal years' averages."""
-    from stockreport.research import us
-    row = lambda period, stat, value, **kw: {"metric": "Revenue", "period": period, "dimensions": None, "unit": "USD",
-                                             "statistic": stat, "analyst": None, "value": value} | kw
-    payload = {"provider": "Aggregated", "data": [
-        row("Q ending 2026-10-31", "Average", "108976837760"), row("FY ending 2027-01-31", "Average", "330000000000"),
-        row("FY ending 2027-01-31", "Low", "300000000000"), row("FY ending 2028-01-31", "Average", "420000000000"),
-        row("FY ending 2028-01-31", "Average", "9000000000", dimensions="Gaming"), {"metric": "EPS", "period": "FY ending 2027-01-31",
-                                                                                  "statistic": "Average", "value": "4.1"}]}
-    assert us.parse_equibles(payload) == {"revenue": {"2027": 330e9, "2028": 420e9}, "currency": "USD", "provider": "Aggregated"}
-    assert us.parse_equibles({"status": "NothingFound", "data": []}) == {}
-    g = {"street_missing": "Yahoo 摘要无法取得", "revenue_second": {"revenue": {"2027": 330e9}}}
-    assert facts.unavailable("us", "NVDA", g, {}, "ordinary") == []  # the second source covers the value's input
 
 
 def test_a_silent_host_gets_one_short_try_until_it_answers(monkeypatch):

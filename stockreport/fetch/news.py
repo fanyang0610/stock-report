@@ -1,6 +1,6 @@
-"""Free headlines for the results review (PLAN.md, "Results review"), one source per market, verified 2026-10-25:
-CN and HK Eastmoney's per-stock news list (the 资讯 tab of its quote pages; market 1 = Shanghai, 0 = Shenzhen,
-116 = HK), US Yahoo Finance's RSS feed per ticker. Titles only; nothing is stored but the day's review sources."""
+"""Free headlines for the results review (docs/PLAN.md, "Results review"), one source per market: CN and HK
+Eastmoney's per-stock news list (the 资讯 tab of its quote pages; market 1 = Shanghai, 0 = Shenzhen, 116 = HK), US Yahoo
+Finance's RSS feed per ticker. Titles only; nothing is stored but the day's review sources."""
 
 import html
 import re

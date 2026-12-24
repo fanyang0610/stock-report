@@ -1,4 +1,4 @@
-"""Research stage 9: the per-stock parsers on small saved samples (tests/data/research_*, damodaran_*; captured
+"""The per-stock parsers on small saved samples (tests/data/research_*, damodaran_*; captured
 2026-11-08)."""
 
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from stockreport.research import cn, damodaran, hk, listings, sources, us
+from stockreport.research import accounts, cn, damodaran, gather, hk, kinds, listings, sources, us
 
 DATA = Path(__file__).parent / "data"
 CN = json.loads((DATA / "research_cn_sample.json").read_text())
@@ -18,7 +18,7 @@ def test_cn_general_statements():
     s = CN["600519"]
     df = cn.statement_rows(s["income"], s["balance"], s["cash"], s["main"])
     fy = df[df["period"] == "2025-12-31"].iloc[0]
-    assert df.columns.is_unique  # a second `deposits` broke every report on newly fetched statements (stage 53)
+    assert df.columns.is_unique  # a second `deposits` broke every report on newly fetched statements
     taken = [r | {"ACCEPT_DEPOSIT": 5.0} for r in s["balance"]]
     assert (cn.statement_rows(s["income"], taken, s["cash"], s["main"])["deposits"] == 5.0).all()  # its bank's, from the balance sheet
     assert fy["months"] == 12 and fy["currency"] == "CNY" and fy["notice"] == "2026-04-17"
@@ -33,23 +33,22 @@ def test_cn_general_statements():
 
 
 def test_operating_profit_without_the_income_of_non_operating_assets():
-    from stockreport.research import sheet
     # CN (茅台, 2026 Q1-Q3, 亿元): 营业利润 889.80 - 投资收益 0.00 - 公允价值变动 1.21 - interest income 27.15 + interest 0.32
     cn_row = {"op_income": 889.80, "pretax": 890.18, "interest": 0.32, "invest_income": 0.0, "fv_change": 1.21,
               "interest_income": 4.02 + 23.13}
-    assert sheet.ebit("cn", cn_row) == pytest.approx(889.80 - 1.21 - 27.15 + 0.32)
+    assert accounts.ebit("cn", cn_row) == pytest.approx(889.80 - 1.21 - 27.15 + 0.32)
     # HK (Tencent 2025, 亿元): pretax 2772.5 + finance costs 151.3 - interest income 169.1 - associates 237.4
     hk_row = {"op_income": 2415.6, "pretax": 2772.5, "interest": 151.3, "interest_income": 169.1, "invest_income": 237.4}
-    assert sheet.ebit("hk", hk_row) == pytest.approx(2517.3)
-    assert sheet.ebit("us", {"op_income": 104.0, "pretax": 179.0, "interest": 2.0}) == 104.0  # Amazon's gains out
-    assert sheet.ebit("cn", {"op_income": None, "pretax": 10.0, "interest": 1.0}) == 11.0  # without the lines: as before
+    assert accounts.ebit("hk", hk_row) == pytest.approx(2517.3)
+    assert accounts.ebit("us", {"op_income": 104.0, "pretax": 179.0, "interest": 2.0}) == 104.0  # Amazon's gains out
+    assert accounts.ebit("cn", {"op_income": None, "pretax": 10.0, "interest": 1.0}) == 11.0  # without the lines: as before
     years = pd.DataFrame({"op_income": [100.0, None], "pretax": [90.0, 50.0], "interest": [5.0, 2.0],
                           "invest_income": [20.0, None], "fv_change": [None, None], "interest_income": [3.0, None]})
-    assert list(sheet.ebit("cn", years)) == [82.0, 52.0]
+    assert list(accounts.ebit("cn", years)) == [82.0, 52.0]
     # a line empty in the latest report is zero there, not the last period's (五粮液's fair-value line)
     st = pd.DataFrame({"period": ["2024-09-30", "2024-12-31", "2025-09-30"], "months": [9, 12, 9],
                        "fv_change": [-7.0, -8.0, None]})
-    assert sheet.ttm(st, "fv_change", sparse=True) == pytest.approx(-1.0) and sheet.ttm(st, "fv_change") == -8.0
+    assert accounts.ttm(st, "fv_change", sparse=True) == pytest.approx(-1.0) and accounts.ttm(st, "fv_change") == -8.0
 
 
 def test_hk_statements_keep_associates_and_interest_income_apart():
@@ -111,10 +110,8 @@ def test_us_statements_and_ttm():
 
 def test_nasdaq_consensus_and_flows():
     n = json.loads((DATA / "research_nasdaq_sample.json").read_text())
-    c = us.parse_consensus(n["forecast"], n["target"], n["ratings"], n["surprise"])
+    c = us.parse_consensus(n["forecast"], n["target"], n["ratings"])
     assert c["eps"]["2027"] == pytest.approx(9.7) and c["target_mean"] == pytest.approx(340.14) and c["ratings"]["buy"] == 15
-    assert [a["quarter"] for a in c["actuals"]] == ["2026-09", "2026-06", "2026-03", "2025-12"]
-    assert sum(a["eps"] for a in c["actuals"]) == pytest.approx(8.81)
     f = us.parse_flows(n["short"], n["insider"])
     assert f["short"][0]["shares"] == 131591865 and f["insider"]["sells"] == (26, 46)
 
@@ -134,21 +131,16 @@ def test_an_unclassified_listing_takes_its_snapshot_industrys_damodaran_industry
     banks = [f"0{i:04d}" for i in range(1, 9)]
     co = pd.DataFrame({"market": "hk", "code": banks + ["00100", "00101", "00102", "00103"] + [f"1{i:04d}" for i in range(7)],
                        "industry": ["Bank (Money Center)"] * 8 + ["Insurance (Life)"] * 4 + ["Retail (General)"] * 3 +
-                       ["Transportation"] * 2 + ["Financial Svcs. (Non-bank & Insurance)"] * 2, "sector": "x", "region": "China"})
-    rows = lambda ind: pd.DataFrame({"industry": [ind], "firms": [50], "beta": [0.7]})
-    tables = {"companies": co, "industries_Global": pd.concat([rows("Bank (Money Center)"), rows("Retail (General)")]),
-              "industries_China": rows("Bank (Money Center)").assign(firms=5)}
-    monkeypatch.setattr(damodaran, "load", lambda name: tables[name])
+                       ["Transportation"] * 2 + ["Financial Svcs. (Non-bank & Insurance)"] * 2, "sector": "x"})
+    monkeypatch.setattr(damodaran, "load", lambda name: co)
     snap = pd.DataFrame({"code": banks + ["00005", "00100", "00101", "00102", "00103", "00200"] + [f"1{i:04d}" for i in range(7)] + ["09988"],
                          "industry_type": ["综合性银行"] * 9 + ["人寿与健康保险"] * 5 + ["多品类零售"] * 8})
-    hsbc = damodaran.industry_like("hk", "00005", snap, "United Kingdom")
-    assert hsbc["industry"] == "Bank (Money Center)" and hsbc["region"] == "Global" and hsbc["beta"] == 0.7
-    assert hsbc["country"] is None and hsbc["inferred"].startswith("8 of the 8")
-    assert damodaran.industry_like("hk", "00200", snap, "Hong Kong") == {}  # 4 classified: too few
-    assert damodaran.industry_like("hk", "09988", snap, "China") == {}  # 3 of 7: no majority
-    assert damodaran.industry_like("hk", "99999", snap, None) == {}  # not in the snapshot
-    from stockreport.research import facts
-    assert facts.kind_of("hk", hsbc["industry"], hsbc.get("sector"), None) == "bank"
+    hsbc = damodaran.industry_like("hk", "00005", snap)
+    assert hsbc["industry"] == "Bank (Money Center)" and hsbc["inferred"].startswith("8 of the 8")
+    assert damodaran.industry_like("hk", "00200", snap) == {}  # 4 classified: too few
+    assert damodaran.industry_like("hk", "09988", snap) == {}  # 3 of 7: no majority
+    assert damodaran.industry_like("hk", "99999", snap) == {}  # not in the snapshot
+    assert kinds.kind_of("hk", hsbc["industry"], hsbc.get("sector"), None) == "bank"
 
 
 def test_yahoo_figures_in_dollars_under_a_yuan_label():
@@ -161,16 +153,6 @@ def test_yahoo_figures_in_dollars_under_a_yuan_label():
     assert not facts.second_in_usd(a, second.assign(revenue=60e9, ni=4.9e9, equity=150e9, ocf=19e9, assets=360e9), "CNY", fx)  # agree
     assert not facts.second_in_usd(a, second.assign(revenue=60e9), "CNY", fx)  # one figure apart: a definition, not units
     assert not facts.second_in_usd(a, second, "USD", fx)
-
-
-def test_damodaran_tables():
-    r = damodaran.ratings((DATA / "damodaran_ratings_sample.xls").read_bytes())
-    assert set(r["table"]) == {"large", "financial", "smaller", "infrastructure"}
-    large = r[r["table"] == "large"]
-    assert large.iloc[-1]["rating"] == "Aaa/AAA" and large.iloc[-1]["spread"] == pytest.approx(0.004) and len(large) == 15
-    capex = damodaran.industry_sheet((DATA / "damodaran_capex_sample.xls").read_bytes(), damodaran.COLUMNS["capex"])
-    adv = capex[capex["industry"] == "Advertising"].iloc[0]
-    assert adv["sales_to_capital"] == pytest.approx(3.8532841) and len(capex) > 90
 
 
 def test_listings_parsers():
@@ -198,7 +180,6 @@ def test_a_20f_filer_takes_its_last_fiscal_year_as_trailing():
 
 def test_a_20f_filers_trailing_twelve_months_from_yahoos_interim_figures():
     # TSMC (TWD bn): Yahoo's trailing values at 2026-09-30; interest from four quarters, one missing: none
-    from stockreport.research import facts
     y = json.loads((DATA / "research_yahoo_trailing_tsm_sample.json").read_text())
     t = sources.parse_trailing(y)
     assert t["period"] == "2026-09-30" and t["currency"] == "TWD" and t["basis"] == "TTM (Yahoo)"
@@ -207,9 +188,9 @@ def test_a_20f_filers_trailing_twelve_months_from_yahoos_interim_figures():
     assert t["equity"] == pytest.approx(6997.9e9, rel=1e-4) and t["shares"] == pytest.approx(25.93e9, rel=1e-3)
     st = pd.DataFrame({"period": ["2024-12-31", "2025-12-31"], "months": [12, 12], "currency": ["TWD", "TWD"],
                        "revenue": [2894.3e9, 3809.1e9], "ni": [1173.3e9, 1717.9e9]})
-    assert facts.trailing_or_annual(st, t) is t
-    assert facts.trailing_or_annual(st, t | {"currency": "USD"})["basis"] == "FY"  # another currency: the fiscal year
-    assert facts.trailing_or_annual(st, {})["period"] == "2025-12-31"
+    assert gather.trailing_or_annual(st, t) is t
+    assert gather.trailing_or_annual(st, t | {"currency": "USD"})["basis"] == "FY"  # another currency: the fiscal year
+    assert gather.trailing_or_annual(st, {})["period"] == "2025-12-31"
 
 
 def test_an_adr_counts_shares_in_its_own_units():
@@ -219,65 +200,18 @@ def test_an_adr_counts_shares_in_its_own_units():
     assert facts.units(355.63, 14.53e9, {"mcap": 5168e9}, None) == 1.0
     assert facts.units(413.35, 25.93e9, {}, 2141.6e9) == pytest.approx(5.0, rel=0.01)  # Nasdaq's value when Tencent fails
     assert facts.units(413.35, 25.93e9, {}, None) == 1.0
-    # a stock of the screening: its count, checked against SEC's, before Tencent's (Toyota's was 10% off: stage 49d)
+    # a stock of the screening: its count, checked against SEC's, before Tencent's (Toyota's was 10% off)
     assert facts.units(176.0, 13.03e9, {"mcap": 206.5e9}, None, {"mcap": 229.4e9, "price": 176.0}) == pytest.approx(10.0, rel=0.001)
     assert facts.units(413.35, 25.93e9, {"mcap": 2143.8e9}, None, {"mcap": float("nan"), "price": 413.35}) == pytest.approx(5.0, rel=0.01)
 
 
-def xbrl(ni: dict, eps: dict) -> "ET.Element":
-    """A filing's XBRL instance in miniature: net income per period, basic EPS per period and share class."""
-    import xml.etree.ElementTree as ET
-    ctx, facts = [], []
-    for i, ((s, e), v) in enumerate(ni.items()):
-        ctx.append(f'<xbrli:context id="n{i}"><xbrli:period><xbrli:startDate>{s}</xbrli:startDate>'
-                   f'<xbrli:endDate>{e}</xbrli:endDate></xbrli:period></xbrli:context>')
-        facts.append(f'<us-gaap:NetIncomeLoss contextRef="n{i}">{v}</us-gaap:NetIncomeLoss>')
-    for i, ((s, e, m), v) in enumerate(eps.items()):
-        ctx.append(f'<xbrli:context id="e{i}"><xbrli:entity><xbrli:segment><xbrldi:explicitMember dimension='
-                   f'"us-gaap:StatementClassOfStockAxis">{m}</xbrldi:explicitMember></xbrli:segment></xbrli:entity>'
-                   f'<xbrli:period><xbrli:startDate>{s}</xbrli:startDate><xbrli:endDate>{e}</xbrli:endDate>'
-                   f'</xbrli:period></xbrli:context>')
-        facts.append(f'<us-gaap:EarningsPerShareBasic contextRef="e{i}">{v}</us-gaap:EarningsPerShareBasic>')
-    return ET.fromstring('<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:xbrldi="http://xbrl.org/'
-                         '2006/xbrldi" xmlns:us-gaap="http://fasb.org/us-gaap/2025">' + "".join(ctx + facts) + "</xbrli:xbrl>")
-
-
-def test_a_multi_class_filers_count_in_its_listed_lines_units(monkeypatch):
-    # Visa-like: class A listed, class B earns 1.55 times A's EPS (its conversion rate), class C 4 times. The line's
-    # market value over its price is 1.87bn class A shares. Years 2021-2023 come from an older 10-K with renamed members,
-    # where class A counted 2.40bn and B 1.55bn: B is nearer the line, the year shared with the newer 10-K picks A.
-    monkeypatch.setattr(us.sec, "make_http", lambda: None)
-    y = lambda n: (f"{n - 1}-10-01", f"{n}-09-30")
-    q = ("2026-10-01", "2026-12-31")
-    filings = {
-        "Q": xbrl({q: 6.0e9}, {q + ("A",): 3.2, q + ("B",): 4.96, q + ("C",): 12.8}),
-        "K25": xbrl({y(n): v for n, v in ((2025, 20.0e9), (2024, 19.6e9), (2023, 18.0e9))},
-                    {y(n) + (m,): e for n, ea in ((2025, 10.5), (2024, 9.8), (2023, 8.8)) for m, e in (("A", ea), ("B", ea * 1.55), ("C", ea * 4))}),
-        "K23": xbrl({y(n): v for n, v in ((2023, 18.0e9), (2022, 16.0e9), (2021, 14.4e9))},
-                    {y(n) + (m,): e for n, ea in ((2023, 8.8), (2022, 7.2), (2021, 6.0)) for m, e in (("OldA", ea), ("OldB", ea * 1.55))}),
-    }
-    ni = [{"start": s, "end": e, "val": 1, "accn": a, "form": f} for a, f, (s, e) in (
-        ("Q", "10-Q", q), ("K25", "10-K", y(2025)), ("K23", "10-K", y(2023)))]
-    payload = {"cik": 1, "facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": ni}}}}}
-    st = pd.DataFrame({"period": [f"{n}-09-30" for n in range(2020, 2026)], "months": 12, "shares": None})
-    got, last = us.with_classes(st, {"shares": None}, payload, 1.87e9, fetch=lambda http, cik, accn: filings[accn])
-    assert last["shares"] == pytest.approx(6.0e9 / 3.2)  # the latest quarter's, in class A units
-    counts = dict(zip(got["period"].str[:4], got["shares"]))
-    assert counts["2025"] == pytest.approx(20.0e9 / 10.5) and counts["2023"] == pytest.approx(18.0e9 / 8.8)
-    assert counts["2021"] == pytest.approx(2.4e9)  # class A's, not B's 1.55bn nearer the line
-    assert pd.isna(counts["2020"])  # no 10-K reports it
-    full = st.assign(shares=1e9)  # a count in companyfacts: nothing fetched
-    assert us.with_classes(full, {"shares": 1e9}, payload, 1.87e9, fetch=None)[0] is full
-
-
 def test_a_20f_filers_newest_year_from_the_second_source():
     import pandas as pd
-    from stockreport.research import facts
     st = pd.DataFrame({"period": ["2023-12-31", "2024-12-31"], "months": [12, 12], "revenue": [2161.7, 2894.3]})
     second = pd.DataFrame({"period": ["2024-12-31", "2025-12-31"], "revenue": [2894.3, 3809.1], "currency": ["TWD"] * 2})
-    out, years = facts.newer_years(st, second)
+    out, years = gather.newer_years(st, second)
     assert years == ["2025-12-31"] and out["revenue"].tolist() == [2161.7, 2894.3, 3809.1] and out["months"].tolist() == [12] * 3
-    assert facts.newer_years(st, second.iloc[:1])[1] == []
+    assert gather.newer_years(st, second.iloc[:1])[1] == []
 
 
 def test_an_h_line_takes_its_a_lines_consensus():
@@ -396,53 +330,3 @@ def test_hk_segment_note_whose_revenue_row_is_total_revenues():
     assert df.loc["Core local commerce", "revenue"] == pytest.approx(250.247496e9)
     assert df.loc["Core local commerce", "op_margin"] == pytest.approx(52415162 / 250247496)
     assert df.loc["Unallocated items", "op_income"] == pytest.approx(-8.296892e9) and df["op_share"].isna().all()
-
-
-def test_an_insurance_carrier_is_valued_on_book_unless_its_business_is_operating(monkeypatch, tmp_path):
-    # SEC's SIC 63 marks the carriers (Berkshire 6331, UnitedHealth 6324); Apple's 3571 isn't one; HK by its 金融-保险 industry
-    from stockreport.fetch import frames
-    from stockreport.research import facts
-    sic = tmp_path / "us_sic.csv.gz"
-    pd.DataFrame({"code": ["1067983", "731766", "320193"], "sic": [6331, 6324, 3571]}).to_csv(sic, index=False)
-    monkeypatch.setattr(frames, "SIC", sic)
-    us = pd.DataFrame({"code": ["BRK.B", "UNH", "AAPL", "NEW"], "cik": [1067983, 731766, 320193, None]})
-    assert [facts.carrier("us", c, us) for c in ("BRK.B", "UNH", "AAPL", "NEW", "XYZ")] == [True, True, False, False, False]
-    hk = pd.DataFrame({"code": ["01299", "00005"], "industry_type": ["金融-保险-保险-人寿与健康保险", "金融-银行-商业银行-综合性银行"]})
-    assert facts.carrier("hk", "01299", hk) and not facts.carrier("hk", "00005", hk)
-    own = lambda c: facts.official("us", us.set_index("code").loc[c].to_dict())
-    assert [own(c) for c in ("BRK.B", "UNH", "AAPL", "NEW")] == ["insurer", "insurer", "other", None]
-    kind = lambda industry, sector, own, op_income=True: facts.kind_of("us", industry, sector, own, None, op_income)
-    assert kind("Diversified", "Financials", "insurer") == "insurer"  # Berkshire: on book
-    assert kind("Diversified", "Financials", "other") == "general"  # a holding without float: its DCF
-    assert kind("Healthcare Support Services", "Health Care", "insurer") == "general"  # UnitedHealth: float in the business
-    assert kind("Healthcare Support Services", "Health Care", "insurer", op_income=False) == "insurer"  # profit carries gains
-    assert kind("Reinsurance", "Financials", None) == "insurer" and kind("", None, "insurer") == "insurer"
-
-
-def test_one_rule_types_a_financial_for_its_report_and_its_market(monkeypatch, tmp_path):
-    # stage 42b: facts.kind_of types a fact sheet and market.form the members, by one rule. Damodaran's catch-alls
-    # aren't insurers (Coinbase, CME: Financial Svcs. (Non-bank & Insurance)); the market's own class makes a bank of
-    # State Street (SIC 6022, his Investments & Asset Management) and of a foreign bank's ADR he doesn't list (6029)
-    from stockreport.fetch import frames
-    from stockreport.research import facts, market
-    sic = tmp_path / "us_sic.csv.gz"
-    pd.DataFrame({"code": ["1", "2", "3", "4", "5", "6", "7", "8"],
-                  "sic": [6022, 6029, 6199, 6200, 6211, 6211, 6411, 6798]}).to_csv(sic, index=False)
-    monkeypatch.setattr(frames, "SIC", sic)
-    us = lambda cik, industry, sector="Financials": market.form("us", {"industry": industry, "sector": sector}, {"cik": cik, "ebit": 1.0})
-    assert us(1, "Investments & Asset Management") == "bank"  # State Street
-    assert us(2, "") == "bank"  # Itaú's ADR
-    assert us(3, "Financial Svcs. (Non-bank & Insurance)") == "general"  # Coinbase
-    assert us(4, "Financial Svcs. (Non-bank & Insurance)") == "general"  # CME
-    assert us(5, "Brokerage & Investment Banking") == "broker" and us(5, "") == "broker"  # Goldman; Futu, unlisted by him
-    assert us(6, "Investments & Asset Management") == "general"  # BlackRock: SIC 6211, an asset manager to him
-    assert us(7, "Insurance (General)") == "general"  # an insurance broker isn't a carrier
-    assert us(8, "") == "reit" and us(None, "Bank (Money Center)") == "bank"  # no SIC: his industry
-    hk = lambda t, industry="": market.form("hk", {"industry": industry}, {"industry_type": t})
-    assert hk("金融-金融服务-资本市场-投资银行业与经纪业") == "broker"  # 中信证券: not a bank for its 投资银行
-    assert hk("金融-金融服务-消费信贷-消费信贷", "Financial Svcs. (Non-bank & Insurance)") == "general"  # 盛业
-    assert hk("金融-保险-保险-人寿与健康保险") == "insurer" and hk("金融-银行-商业银行-综合性银行") == "bank"
-    cn = lambda industry, his="": market.form("cn", {"industry": his}, {"industry": industry})
-    assert cn("证券Ⅱ", "Financial Svcs. (Non-bank & Insurance)") == "broker"  # 东方财富
-    assert cn("多元金融", "Financial Svcs. (Non-bank & Insurance)") == "general"  # 江苏金租
-    assert facts.kind_of("cn", "", None, facts.official("cn", {"industry": "多元金融"}, "银行")) == "bank"  # the template first

@@ -1,4 +1,4 @@
-"""Periodic-report passages (PLAN.md, "Results review"): code cuts the text around the hard-flag words of saved
+"""Periodic-report passages (docs/PLAN.md, "Results review"): code cuts the text around the hard-flag words of saved
 filings (Kenvue's 10-Q, 贵州茅台's half-year report, a CN contract-win PDF), what a hard flag quoted from a passage must
 say, the daily limit and the per-filing cache; and your verdicts."""
 
