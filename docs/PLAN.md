@@ -12,16 +12,14 @@ Everything written before it (nine archived plans, six reviews, the old method's
 | 2. Keyword reply | **accepted by the user on 2026-12-24** |
 | 3. Company report | **accepted by the user on 2026-12-24** |
 | 4. Slim down without losing a function | **accepted by the user on 2026-12-24**; the commits of all the steps are on branch `claude/busy-wright-1f0181` |
-| 5. Go live | under way since 2026-12-24 |
+| 5. Go live | live on the user's Mac since 2026-12-25; the user's acceptance is open |
 
-Nothing is merged to `main`, pushed or sent before step 5, and then only after the user's yes. The live version still runs the old method from `main`.
+**Step 5, what was done (2026-12-24 and 25):** the listener paused, the steps merged into `main` as one commit, the tables of 103 companies that joined the field carried over, the first full build run on the live machine (87 minutes, Nasdaq down), the results review, and two US company reports (Microsoft and Applied Materials: the SEC's annual reports download there).
 
-**Step 5, go live:** merge, restart the daily build and the listener, one real WeChat reply, each only after the user's own yes.
-
-- **Before the first `run`, carry over the tables of the hundred or so companies that joined the field**, half of them in Hong Kong (`data/research/<market>/<code>/`), and `data/fundamentals/us_abroad.csv.gz` from the test copy (worktree `affectionate-pasteur-e2d790`).
-  The live machine never fetched them. Rehearsed on a copy of its data (2026-12-24): without them 10 of the 90 names came out different (香港交易所 in the 卖出, SK hynix in the 买入); with them China and Hong Kong came out as accepted, and the US differed in 4 names, by a day's newer prices.
-- A first full `run` there (the SEC address in `.env` lets it fetch the six US companies' tables no copy has), its lists compared with the accepted ones before anything is sent.
-- One or two US company reports there, because the SEC refused the neutral client name of the test copies.
+- Ten names in each of the nine lists; 76 of the 90 as accepted. The other 14 moved with a day's newer prices: a rating that crossed its line, a new order, or a company that slipped below the 800 largest. No listed name's value moved over 5% without its price. That night's refresh then fetched the last six US companies' tables: five values moved 6% to 15% (AEG, MSTR, ANT, KOF, FERG), none in a list.
+- One real reply over WeChat: the keyword in 9 seconds, then 微软 in 4 minutes 46 seconds (Nasdaq down).
+- Fixed on the way: a 持有 at 14.7% was printed as +15%, and a test read the machine's own tables.
+- The way back: commit `490ca0b`, and a copy of that evening's data and reports beside the live folder (`stock-report-way-back-2026-12-24`).
 
 Each step runs in its own session; when it is done, its session shows a card for the next one and the user starts it. Models set by the user: steps 1 to 4 Opus 5.6 xhigh, step 5 Opus 5.6 medium.
 
@@ -211,6 +209,8 @@ One table is kept that nothing reads yet: the analysts' forecasts of each week (
 
 ## Open findings
 
+- **A company report takes about 5 minutes when Nasdaq is down**, 1 to 2 when it isn't: two calls wait for their time-outs. The acknowledgement comes at once.
+- **DeepSeek's headings can claim more than their figures**: Applied Materials' "cheaper than its own history" stood beside a P/E of 23.4 and a five-year median of 19.8; true only of the forecast P/E against its half-year average. Microsoft's risk "today's price asks a lot" stood beside a growth of 4.3% needed and 7.1% assumed. The figures are checked, a comparison in words is not.
 - **When Nasdaq is down the US build takes about 50 minutes**: each company's call waits for four time-outs (1,883 calls on 2026-12-23). It finishes on yesterday's listing.
 - **What the accounts can't show.** Moderna rose 177% in a day on a trial result. Companies with losses are 65% of the US Sells that more than doubled, so a rating of a company without profit is weak evidence.
 - **The gap from the brokers** is 7% in the US, 13% in China and 22% in Hong Kong at the median, our target the lower (7%, 12% and 14% among the 30 largest). Every gap over 20% among the 30 largest has one of three causes: today's multiple has fallen well below the half year's, which the brokers still use (TSMC, 宁德时代, 中际旭创, 阿里巴巴,
@@ -222,7 +222,7 @@ One table is kept that nothing reads yet: the analysts' forecasts of each week (
 - **SpaceX's forecasts look like a leap of faith** (sales from 49 to 183 billion dollars in 2027). Today's price counts 62% for it, so the value leans on them little; the report says 置信度低.
 - **The 估值 grade of a company that just merged** (six in the US) sets the new share count against the accounts before the deal, until its first report after it. The US order doesn't read that grade.
 - **A Hong Kong line listed for less than a year** counts only the dividends it has paid itself, not its mainland line's (24 companies, up to 2 points of return). No rating turns on it.
-- **A company that joins the field is valued on its industry's multiples until the background refresh has fetched its own tables**, that night at the latest. In a normal week that is a handful of small companies, and a rating that changes with the tables changes the list. Six US ones wait for the live machine (step 5).
+- **A company that joins the field is valued on its industry's multiples until the background refresh has fetched its own tables**, that night at the latest. In a normal week that is a handful of small companies, and a rating that changes with the tables changes the list.
 - **Corebridge** merges with Equitable on 2027-01-01 and its shares become the new company's; the results review is there to take such a name out.
 - The cash-flow value alone is over three times the price for 44 of 1,981 companies, mostly ones that just fell a lot. At its weight that adds up to a third of the price.
 - Companies whose worth sits in assets that earn nothing yet (EchoStar) are not seen by any of the five estimates.
