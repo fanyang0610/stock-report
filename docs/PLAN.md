@@ -12,7 +12,7 @@ Everything written before it (nine archived plans, six reviews, the old method's
 | 2. Keyword reply | **accepted by the user on 2026-12-24** |
 | 3. Company report | **accepted by the user on 2026-12-24** |
 | 4. Slim down without losing a function | **accepted by the user on 2026-12-24**; the commits of all the steps are on branch `claude/busy-wright-1f0181` |
-| 5. Go live | live on the user's Mac since 2026-12-25; the user's acceptance is open |
+| 5. Go live | **live on the user's Mac and accepted by the user on 2026-12-25** (v9.0.0) |
 
 **Step 5, what was done (2026-12-24 and 25):** the listener paused, the steps merged into `main` as one commit, the tables of 103 companies that joined the field carried over, the first full build run on the live machine (87 minutes, Nasdaq down), the results review, and two US company reports (Microsoft and Applied Materials: the SEC's annual reports download there).
 
