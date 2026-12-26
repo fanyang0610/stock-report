@@ -9,14 +9,16 @@ The version live since 2026-12-25 (v9.0.0) shows upsides of 15% to 58% that the 
 
 | Step | State |
 |---|---|
-| 1. The new valuation and the nine lists | built and run on the data of 2026-12-26, on branch `claude/adoring-wiles-75fabd`; **not accepted on 2026-12-26**: the weak points sounded scary to the user. Checked again the same day ("What to expect"): no fault left to fix there; the user decides whether it is of use to them on that basis |
-| 1b. A backup for Nasdaq, which has given nothing since 2026-12-18 | in a session and on a branch of its own |
+| 1. The new valuation and the nine lists | **accepted by the user on 2026-12-26**, on branch `claude/adoring-wiles-75fabd`, on this basis: ideas and a second opinion on a company, not a way to beat an index fund, which no list of stocks can promise ("What to expect"). They first refused, the same day: the weak points had been listed without what they mean |
+| 1b. A backup for Nasdaq, which has given nothing since 2026-12-18 | **live with the user's yes on 2026-12-26** (v9.1.1); merged into this branch |
 | 2. The company report: its valuation pages rewritten for the new method | open. It runs on the new numbers already |
-| 3. Go live | open. Until then `main` and the user's Mac run v9.0.0 |
+| 3. Go live | open. Until then `main` and the user's Mac run the old valuation (v9.1.1) |
 
 Before it: the plan of 2026-12-23, whose five steps the user accepted between 2026-12-24 and 2026-12-25. Its method and what each step did are in git (commit `ca512cb`, this file). The way back from that go-live: commit `490ca0b`, and a copy of that evening's data and reports beside the live folder (`stock-report-way-back-2026-12-24`).
 
-**For step 3**: the lists were chosen by the old rules this month, so the first report after go-live chooses all nine anew, in the middle of the month. The README's sample pages still show the old report.
+**For step 3**: the lists were chosen by the old rules this month, so the first report after go-live chooses all nine anew, in the middle of the month. The README's sample pages still show the old report. The results review (DeepSeek, about $0.05 a round, with the user's yes) has not run on the new lists: it belongs to the first live build.
+
+**A stand-in for Nasdaq (2026-12-26):** live with the user's yes, apart from the steps ("Checks"). A US build without Nasdaq took 7 minutes instead of an hour, without the SEC's downloads (about 2 more), and changed no US rating or list name. Its first live build is the one of 2026-12-27; it fetches Yahoo's forecast history for all 1,100 companies once, about 10 minutes more. On this branch the lists of 2026-12-26 were rebuilt with it: the same 90 names, a few neighbours in another order, and one US rating of 794 changed (Viatris, on no list, from just under 12.5% to just over).
 
 Each step runs in its own session; when it is done, its session shows a card for the next one and the user starts it. Models: steps 1 and 2 Opus 5.6 xhigh, step 3 Opus 5.6 medium.
 
@@ -28,6 +30,7 @@ Each step runs in its own session; when it is done, its session shows a card for
 - Momentum, good or bad, is captured, but the value does not simply float with today's price: it counts for about a third (the user's yes, 2026-12-24).
 - Cash-flow valuation stays. If it gives silly results, ours is built or fed wrongly.
 - Always ten of each. Each market uses what is proven for it.
+- What the lists are for: ideas, and a second opinion on a company; not a way to beat an index fund (the user's yes, 2026-12-26). Say a weak point together with what it means for them and what is done about it: a bare list of weak points scared them.
 - No gates, caps, exclusions or patches that hide a bad result: fix the cause for all companies.
 - A big gap from the brokers' average is an alarm that triggers a review of our method. It is never a target, range, rule or gate. Flaw found: fix it for everyone. Real driver
   found: keep our value and say why.
@@ -205,6 +208,10 @@ A company not listed, not yet traded or without a full year gets a plain answer 
 ## Checks
 
 - **A second source** for what the valuation rests on (`crosscheck.py`): Tencent in China, Yahoo and the SEC in the US, Yahoo in Hong Kong. Within 1% they agree; over 20% apart and confirmed by no third source, the company is dropped for the day. Alarms for figures that jump from one day to the next.
+- **A stand-in for Nasdaq** (since 2026-12-26; it had not answered since 12-18, and each US build waited 50 minutes for it). It is up, and its pages need no login or key: on 2026-12-26 they opened in a browser on the same Mac while our program got no answer, so it most likely refuses programs. We don't disguise ours as a browser. Its keyed service (Data Link) sells the forecasts, so it is no free replacement. After the first request without an answer the run stops asking; the next run asks again, and Nasdaq's own figures return by themselves. A step in which every company failed counts as failed.
+  - *Forecasts* (`nasdaq.forecasts`): the US values, targets and ratings rest on Yahoo's forecasts of each company, not on these. Nasdaq's feed the score's forward earnings (the value grade), the check that a dividend can last, the growth of a third year Yahoo lacks, and a company report's comparison figures. Nasdaq's last figures, once older than a week, moved by the change in Yahoo's forecast of the same fiscal year since that day. NOT Yahoo's figures as they are: they are over 10% off Nasdaq's for a fifth of the large companies, often because they leave out costs such as pay in shares. A company report reads the same figures (`us.standing`), and shows none where Nasdaq never gave any. Checked on Nasdaq's own weekly tables (about 760 companies): after two months with a results season in them the moved figures are over 10% off for 8%, against 13% left alone and 27% with Yahoo's as they are; within a quiet month moving them neither helps nor harms.
+  - *Company list* (`nasdaq.list_backup`): Yahoo's screener, 2,000 companies in 8 calls, for new listings, new symbols and those gone. Known companies keep Nasdaq's share count and industry at today's price. Eastmoney's US board was the first choice; its host refused us a quarter of an hour after 13 calls.
+  - The lists and a US company report say that Nasdaq didn't answer, what stood in and from which day.
 - `uv run pytest`: the valuation's and the score's math, the parsers on saved samples, the checks on DeepSeek's words, and an end-to-end dry run of both reports.
 - The famous companies and the biggest gaps from the brokers, read as an ordinary investor would; a fresh review by the `stage-reviewer` agent at the end of each step.
 
@@ -216,9 +223,9 @@ One table is kept that nothing reads yet: the analysts' forecasts of each week (
 
 ## Open findings
 
-- **A US company report can take 5 minutes on a bad connection.** Nasdaq, when down, now costs 25 seconds instead of 170. The rest is Yahoo's and the SEC's: on 2026-12-25 both dropped calls, and Apple's data took 5.5 minutes with the shorter wait in. The acknowledgement comes at once.
+- **A US company report can take 5 minutes on a bad connection.** Nasdaq, when down, now costs one try of 10 seconds instead of 170. The rest is Yahoo's and the SEC's: on 2026-12-25 both dropped calls, and Apple's data took 5.5 minutes with the shorter wait in. The acknowledgement comes at once.
 - **DeepSeek's headings can claim more than their figures**: Applied Materials' "cheaper than its own history" stood beside a P/E of 23.4 and a five-year median of 19.8; true only of the forecast P/E against its half-year average. Microsoft's risk "today's price asks a lot" stood beside a growth of 4.3% needed and 7.1% assumed. The figures are checked, a comparison in words is not.
-- **When Nasdaq is down the US build takes about 50 minutes**: each company's call waits for four time-outs (1,883 calls on 2026-12-23). It finishes on yesterday's listing.
+- **Without Nasdaq a few things wait for it** ("Checks", its stand-in): a company that changed both its name and its symbol drops out of the US field, a new one has no industry label, and a company that joins the field has no forecast in the daily table.
 - **What the accounts can't show.** Moderna rose 177% in a day on a trial result. Companies with losses are 65% of the US Sells that more than doubled, so a rating of a company without profit is weak evidence.
 - **The promise is above the past in China and Hong Kong** (14% to 15% shown, about 10% came), and US ratings have foretold nothing, under the old method or this one.
 - **The cash flow alone is still far off** for Tesla (0.07 of the price), 港交所 (0.24), Berkshire (0.35), 友邦保险 (0.41), Nvidia and 长鑫科技 (2.3): too few similar companies, or a price that pays for far more than the forecasts. There today's price carries the value; it counts for over 70% at 9% (US), 12% (China) and 20% (Hong Kong) of companies.

@@ -243,9 +243,11 @@ def test_us_trend_takes_next_years_estimate_now_and_90_days_ago():
     payload = load("us_trend_nvda_sample.json")  # NVIDIA, real reply 2026-10-26
     client = type("C", (), {"crumb": "x", "get": lambda self, url, ok=None, params=None:
                             type("R", (), {"json": lambda r: payload})()})()
-    assert yahoo.us_trend(client, "NVDA") == {"code": "NVDA", "analysts": 52, "e1_year": "2027-01", "eps_e2": 15.9146,
-                                              "eps_e2_90": 12.81483, "currency": "USD",  # FY to January 2028
-                                              "rev_e1": 411653417250, "rev_e2": 692206374410, "rev_year": 2027, "rev_currency": "USD"}
+    row = yahoo.us_trend(client, "NVDA")
+    ago = {k: row.pop(k) for k in list(row) if k.startswith(("eps_e1_", "eps_e2_"))}
+    assert row == {"code": "NVDA", "analysts": 52, "e1_year": "2027-01", "eps_e1": 9.31242, "eps_e2": 15.9146, "currency": "USD",  # FY to January 2028
+                   "rev_e1": 411653417250, "rev_e2": 692206374410, "rev_year": 2027, "rev_currency": "USD"}
+    assert len(ago) == 8 and ago["eps_e2_90"] == 12.81483 and ago["eps_e1_7"] == 9.31242  # each day's forecast of the same year
 
 
 def test_us_ebit_is_the_sec_operating_income_else_yahoos(tmp_path, monkeypatch):

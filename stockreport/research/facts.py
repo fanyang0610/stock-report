@@ -116,9 +116,10 @@ def consensus(market: str, g: dict, last_fy: int) -> dict:
     """EPS by fiscal year from the market's consensus source, Yahoo's beside it, and the street's targets and ratings."""
     street, c = g["street"], g["consensus"] or {}
     yahoo_eps = sources.eps_years(street.get("estimates") or {})
-    eps = {y: v for y, v in (c.get("eps") or yahoo_eps).items() if int(y) > last_fy and v is not None}
+    stood = c.get("stood_in")  # Nasdaq is silent (us.standing): its forecasts or none, never Yahoo's on another basis
+    eps = {y: v for y, v in (c.get("eps") or ({} if stood else yahoo_eps)).items() if int(y) > last_fy and v is not None}
     eastmoney = c.get("source", "").startswith("Eastmoney")  # CN, and an A+H issuer's H line (its A line's)
-    main = c if c and market != "hk" else street  # HK: Yahoo's targets and ratings are its own line's (an A line's
+    main = c if c and market != "hk" and not stood else street  # HK: Yahoo's targets and ratings are its own line's (an A line's
     # target is on the A price); CN and US: Eastmoney's and Nasdaq's, Yahoo beside them
     out = {"source": c.get("source", "Yahoo"), "eps": eps, "currency": "CNY" if eastmoney else
            street.get("est_currency") if market == "hk" else "USD", "analysts": main.get("analysts"),

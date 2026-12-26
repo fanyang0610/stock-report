@@ -39,8 +39,8 @@ A private investor who isn't a professional usually has two questions: *"Which s
 *"What should I think of this one company?"*. Professionals answer them with a screening model and an analyst's
 research note. This project builds both, for three markets, without paid data, and puts the answer on a phone.
 
-**The goal is deliberately moderate:** beat each market's index fund over the year you hold the names, at about the
-market's level of risk. Not a defensive dividend fund, not a concentrated bet on a few hot stocks.
+**What it is for:** ideas, and a second opinion on a company, at about the market's level of risk. It is not a way to
+beat an index fund: no list of stocks can promise that, and in the US history its Buys earned less than the fund.
 
 **Honest expectations.** Published factor portfolios of this kind have beaten their index by a few percent a year on
 average and lost to it in roughly 4 years out of 10, and their edge shrank after publication (McLean and Pontiff,
@@ -208,7 +208,7 @@ small extracted tables are kept.
 | Market | Prices and quotes | Fundamentals and forecasts | Filings and news | Other |
 |---|---|---|---|---|
 | China A-shares | 通达信 TDX daily packages, Tencent quotes (cross-check) | Eastmoney datacenter (statements, valuation, consensus); Sina and THS statements when Eastmoney fails (research) | CNINFO announcements, Eastmoney news | 申万 industries |
-| US | Yahoo chart API, Nasdaq screener | SEC EDGAR companyfacts (XBRL), Nasdaq consensus, Yahoo (cross-check) | SEC filing index, Yahoo news | SEC SIC codes |
+| US | Yahoo chart API, Nasdaq screener (Yahoo's when it doesn't answer) | SEC EDGAR companyfacts (XBRL), Nasdaq consensus (its last figures moved by Yahoo's changes when it doesn't answer), Yahoo (cross-check) | SEC filing index, Yahoo news | SEC SIC codes |
 | Hong Kong | Yahoo chart API, Tencent | Eastmoney HK tables (statements, main indicators), Yahoo consensus | HKEXnews, Eastmoney news | HKEX board lots |
 | Research | | Damodaran's datasets and monthly equity risk premium (country risk premiums, industry margins and debt, ratings table) | | |
 

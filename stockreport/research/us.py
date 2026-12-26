@@ -4,6 +4,7 @@ liabilities, receivables, inventory, PP&E, SG&A, depreciation, interest, debt, r
 pay), the trailing twelve months against a year earlier, and Nasdaq's analyst pages (yearly EPS consensus, the price
 target and rating counts), short interest and insider trades."""
 
+import logging
 import math
 import re
 import xml.etree.ElementTree as ET
@@ -11,9 +12,12 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from stockreport.fetch import SHORT, Http, sec
+from stockreport.config import CONFIG
+from stockreport.fetch import SHORT, Http, sec, yahoo
+from stockreport.fetch import nasdaq as daily
 from stockreport.research import STATEMENT, num
 
+log = logging.getLogger(__name__)
 IMPAIRMENTS = ["AssetImpairmentCharges", "GoodwillAndIntangibleAssetImpairment", "GoodwillImpairmentLoss",
                "ImpairmentOfIntangibleAssetsExcludingGoodwill", "ImpairmentOfLongLivedAssetsHeldForUse",
                "TangibleAssetImpairmentCharges", "OtherAssetImpairmentCharges",
@@ -347,8 +351,8 @@ def companyfacts(code: str) -> dict:
 
 def nasdaq() -> Http:
     """One short try a request: a report can do without Nasdaq's figures or use its saved ones, and each report is a process
-    of its own, which would find out anew, in 2.5 minutes, that Nasdaq doesn't answer."""
-    return Http(min_interval=0.5, timeout=SHORT, tries=1, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+    of its own, which would find out anew, in 2.5 minutes, that Nasdaq doesn't answer (once: nasdaq.check)."""
+    return daily.make_http(timeout=SHORT, tries=1, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
 
 
 def data(http: Http, path: str) -> dict:
@@ -372,6 +376,36 @@ def consensus(code: str) -> dict:
     http, sym = nasdaq(), code.replace(".", "-")
     return parse_consensus(data(http, f"analyst/{sym}/earnings-forecast"), data(http, f"analyst/{sym}/targetprice"),
                            data(http, f"analyst/{sym}/ratings"))
+
+
+def standing(code: str, saved: dict | None, day: date | None, today: date) -> dict | None:
+    """The consensus while Nasdaq doesn't answer (`saved`: this company's last one, of `day`): the daily lists' forecasts
+    (nasdaq.forecasts), so a company reads the same in both; for one the lists don't follow, its own saved ones moved the
+    same way; without any, none: Yahoo's often leave out costs Nasdaq's count (nasdaq.moved). "stood_in": the report's
+    line; the targets and ratings are then Yahoo's (facts.consensus). One of today or, where the lists have it from
+    Nasdaq too, of the last week stands as it is."""
+    if saved and day == today:
+        return saved
+    lists = daily.forecasts(today)
+    r = lists.loc[code] if code in lists.index else None
+    if saved and (today - day).days < CONFIG["fetch"]["fundamentals_refresh_days"] and (r is None or not r["since"]):
+        return saved
+    if r is not None and r["analysts"] > 0:
+        since, first, eps, adjusted = r["fetched"], r["e1_year"], [r[k] for k in daily.EPS], r["adjusted"]
+    else:
+        years = sorted((saved or {}).get("eps") or {})
+        eps = [math.nan if (v := saved["eps"][y]) is None else v for y in years]
+        since, first, adjusted = day.isoformat() if eps else "", f"{years[0]}-12" if eps else "", False
+        if eps:
+            try:
+                row = yahoo.us_trend(yahoo.crumb_http(), code) | {"fetched": today.isoformat()}
+                first = f"{years[0]}-{(row['e1_year'] or first)[5:7]}"  # saved by year alone: the month is Yahoo's
+                eps, first, adjusted = daily.moved(eps, first, day, row)
+            except Exception as e:  # Yahoo is silent too: the saved figures as they are, with their day
+                log.warning("%s: Nasdaq's forecasts of %s not moved: %s", code, since, e)
+    eps = {str(int(first[:4]) + i): float(v) for i, v in enumerate(eps) if pd.notna(v)}
+    what = f"对照用的盈利预测是它 {since} 的数据" + ("，按 Yahoo 此后的变化调整" if adjusted else "") if eps else "对照用的盈利预测未列入"
+    return (saved or {"source": "Nasdaq"}) | {"eps": eps, "stood_in": f"{daily.AHEAD}{what}；估值所用的盈利预测、券商的目标价和评级来自 Yahoo"}
 
 
 def parse_flows(short: dict, insider: dict) -> dict:

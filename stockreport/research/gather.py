@@ -196,6 +196,7 @@ def inputs(market: str, code: str, today: date, statements: int, weekly: int, da
                     market, code), f"{code} Yahoo trailing figures"))
         c = f / "consensus.json"
         g["consensus"] = optional(c, weekly, lambda: us.consensus(code), f"{code} Nasdaq consensus")
+        g["consensus"] = us.standing(code, g["consensus"], date.fromtimestamp(c.stat().st_mtime) if c.exists() else None, today)
         g["filings"] = cached(f / "filings.json", daily, lambda: filings.recent(market, code, today, 365, routine=True) or [])
     else:
         currency = g["street"].get("report_currency") or saved_currency(code) or (None if why else "HKD")
@@ -274,6 +275,8 @@ def covered(path, code: str) -> bool:
 def left_out(g: dict) -> list[str]:
     """What Yahoo's absence leaves out of the report without touching the value, said on page 1."""
     out = [f"{g['street_missing']}：分析师目标价、评级、预测区间和业绩意外未列入"] if g.get("street_missing") else []
+    if (g.get("consensus") or {}).get("stood_in"):
+        out.append(g["consensus"]["stood_in"])
     if g.get("second_missing"):
         out.append("Yahoo 年度数据无法取得：财报未做第二来源核对")
     if (g["prices"].get("daily") is not None and "source" in g["prices"]["daily"]
