@@ -221,7 +221,7 @@ def moved(eps: list[float], first: str, day: date, row: dict) -> tuple[list[floa
     ahead = round((month(row["e1_year"]) - month(first)) / 12)  # how many of Nasdaq's years are over
     if not -1 <= ahead < len(eps):
         return [float("nan")] * len(eps), first, False
-    out, changes = [], [(row[k], then(row, k, day)) for k in EPS[:2]]
+    out, changes = [], [(row.get(k), then(row, k, day)) for k in EPS[:2]]
     for i, value in enumerate(eps):
         now, before = changes[min(max(i - ahead, 0), 1)]
         if pd.isna(before):

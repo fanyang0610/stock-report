@@ -376,6 +376,12 @@ def test_nasdaqs_forecasts_move_with_yahoos_change():
     assert nasdaq.moved([5.0, 6.0, 7.0], "2026-12", date(2026, 12, 26), TREND) == ([5.0, 6.0, 7.0], "2026-12", False)  # as old as Yahoo's: no change
 
 
+def test_a_trend_table_saved_before_this_years_forecast_was_kept():
+    old = {k: v for k, v in TREND.items() if not k.startswith("eps_e1") and k not in ("eps_e2_7", "eps_e2_30", "eps_e2_60")}
+    eps, _, told = nasdaq.moved([5.0, 6.0, 7.0], "2026-12", date(2026, 11, 11), old)  # 45 of 90 days: from 20 to 24
+    assert eps == pytest.approx([5.0, 7.2, 8.4]) and told
+
+
 def test_a_long_silence_is_moved_step_by_step(tmp_path, monkeypatch):
     monkeypatch.setattr(nasdaq, "CONSENSUS", tmp_path / "consensus.csv.gz")
     monkeypatch.setattr(yahoo, "US_TREND", tmp_path / "trend.csv.gz")
