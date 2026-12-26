@@ -221,9 +221,14 @@ def line(r: dict, kind: str) -> tuple[float, str] | None:
     (valuation.averaged), when that is close. A 卖出 also needs a target no higher than the price (valuation.lines)."""
     cut, word = {"buy": ("buy_at", "持有"), "hold": ("sell_at", "卖出"), "sell": ("sell_at", "持有")}[kind]
     at = number(r, cut) if kind == "buy" else min(number(r, cut), number(r, "yield"))
-    need, share = 1 + (at - NORMAL) / CLOSES, number(r, "share_today")
-    x = (number(r, "over") / need) ** (1 / (1 - share)) - 1 if need > 0 and share < 1 else math.nan
+    x = turn(number(r, "over"), at, number(r, "share_today"))
     return (x, word) if abs(x) <= CARDS["near"] else None
+
+
+def turn(over: float, at: float, share: float) -> float:
+    """The price's own move that brings the year's return to `at`, all else equal: the value follows it by today's price's share."""
+    need = 1 + (at - NORMAL) / CLOSES
+    return (over / need) ** (1 / (1 - share)) - 1 if need > 0 and share < 1 else math.nan
 
 
 def above(r: dict) -> float:

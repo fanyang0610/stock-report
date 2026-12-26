@@ -202,6 +202,7 @@
 <h3>催化剂</h3>
 {{ items(w.catalysts) }}
 <h3>评级调整的触发因素</h3>
+{% if r.turns %}<ul><li>{{ r.turns }}</li></ul>{% endif %}
 {{ items(w.change_view) }}
 <h3>管理层与治理</h3>
 {{ items(w.management) }}
@@ -336,7 +337,7 @@
 {% if r.charts.price %}<div class="chart">{{ r.charts.price | safe }}</div>{% endif %}
 {% set px = f.price %}
 <p class="small">{% if r.bars_note %}日线{{ r.bars_note }}：{% endif %}近 1 / 3 / 6 / 12 个月：{{ F.pct(px.ret_1m, True) }} / {{ F.pct(px.ret_3m, True) }} / {{ F.pct(px.ret_6m, True) }} / {{ F.pct(px.ret_12m, True) }}（相对大盘 {{ F.pct(px.rel_12m, True) }}）；年化波动 {{ F.pct(px.vol_1y, False, 0) }}，近一年最大回撤 {{ F.pct(px.drawdown_1y, True) }}。</p>
-{% if px.moves_90d %}<p class="small">近 90 天异动{% if r.bars_note %}（日线{{ r.bars_note }}）{% endif %}：{% for m in px.moves_90d %}{{ m.date }} {{ F.pct(m.move, True) }}（大盘 {{ F.pct(m.index, True) }}）{% if not loop.last %}；{% endif %}{% endfor %}。</p>{{ items(w.moves, "未找到对应的公告或新闻，原因不明。") }}{% endif %}
+{% if px.moves_90d %}<p class="small">近 90 天异动{% if r.bars_note %}（日线{{ r.bars_note }}）{% endif %}：{% for m in px.moves_90d %}{{ m.date }}{% if m.days > 1 %}（前 {{ m.days }} 个交易日累计）{% endif %} {{ F.pct(m.move, True) }}（大盘 {{ F.pct(m.index, True) }}）{% if not loop.last %}；{% endif %}{% endfor %}。</p>{{ items(w.moves, "未找到对应的公告或新闻，原因不明。") }}{% endif %}
 <table class="kv small">
 {% if f.market == 'cn' %}{% set fl = f.flows %}
 {% if fl.margin %}<tr><td>融资余额（对比 60 日前）</td><td class="num">{{ F.money(fl.margin.balance, 'CNY') }}（{{ F.pct(fl.margin.balance / fl.margin.balance_60d - 1 if fl.margin.balance_60d else none, True) }}）</td></tr>{% endif %}

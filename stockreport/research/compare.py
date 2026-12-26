@@ -122,6 +122,21 @@ def scenarios(v: dict) -> str:
             "两者为假设同时成立时的测算，并非预测区间：历史上约三分之一的公司一年后股价落在该范围内")
 
 
+def turns(v: dict) -> str | None:
+    """The prices at which the rating changes, all else equal; beyond WIDE a move never comes alone."""
+    if v.get("target") is None or v.get("held") or v["rating"] not in ("买入", "持有", "卖出"):
+        return None
+    over, share = v["fair_value"] / v["price"], v["estimates"]["today"]["share"]
+    buys = reasons.turn(over, v["buy_at"], share)
+    sells = reasons.turn(over, min(v["sell_at"], (v.get("dividend") or 0) / v["price"]), share)
+    at = lambda x: price(v["price"] * (1 + x), v["currency"])
+    up = f"升至约 {at(sells)}以上，下调至卖出" if sells <= WIDE else None
+    said = {"买入": [f"升至约 {at(buys)}以上，评级下调至持有" if buys <= WIDE else None, up],
+            "持有": [f"跌至约 {at(buys)}以下，评级上调至买入" if buys >= -WIDE else None, up],
+            "卖出": [f"跌至约 {at(sells)}以下，评级上调至持有" if sells >= -WIDE else None]}[v["rating"]]
+    return "其他条件不变时，股价" + ("；".join(x for x in said if x) or f"涨跌 {WIDE:.0%} 以内，评级不变") + "。"
+
+
 def confidence(v: dict) -> str:
     """How sure the value is, by the two signs that foretold the miss in the past (valuation/around.py)."""
     c = v["around"]["confidence"]
@@ -191,6 +206,7 @@ def assumes(v: dict, currency: str) -> dict | None:
 
 APART = 0.20  # how far the brokers' view is from ours, both beside their usual height, before it is a disagreement: about twice the
 # middle company's (8% in the US, 14% in China and Hong Kong on 2026-12-26), one company in four
+WIDE = 0.3  # the largest move of the price alone the report reckons with
 STEPS = {"multiple": "估值倍数", "value": "估值口径", "pace": "回归速度"}
 
 

@@ -48,7 +48,7 @@ def test_check(text, src, why):
 
 
 def test_fill_drops_a_unit_written_after_a_key():
-    assert proofread.fill("增长{rev_cagr_5y}%，市盈率{pe_ttm}倍", K) == "增长+11.9%，市盈率22.1倍"
+    assert proofread.fill("增长{rev_cagr_5y}%，市盈率{pe_ttm}倍", K) == "增长11.9%，市盈率22.1倍"
     assert proofread.fill("共{x}看多", {"x": ("", "42 家中 39 家看多")}) == "共42 家中 39 家看多"
 
 
@@ -131,14 +131,14 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
         prompts.BEAR: {"bear": [item("市盈率{pe_ttm}，高于同行中位数{ind_pe}", [], "估值不低")]},
         prompts.THESIS: {"points": [item("护城河来自品牌", [2], "品牌")], "risks": [item("需求疲软，营收增长放缓到 3%", [1], "需求")],
                        "outlook": [], "catalysts": [], "change_view": [], "moves": [],
-                       "brokers": [item("品牌价值达583.80亿美元，对应估值倍数一步：本报告目标价{gap_multiple}", [2], "支持券商的事实")]}}
+                       "brokers": [item("新闻称该品牌蝉联全球烈酒榜首，对应估值倍数一步", [2], "支持券商的事实")]}}
 
     class Fake:
         def __init__(self, model):
             self.calls = []
 
         def ask(self, system, user):
-            return next(a for task, a in answers.items() if user.startswith(task))
+            return next(a for task, a in answers.items() if task in user)
 
         def cost(self):
             return {"model": "mock", "calls": 4}
@@ -149,10 +149,10 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
     v["street"] |= {"target": 1768.42, "upside": 0.217, "ours_vs_street": -0.22, "few": None, "beyond": 0.25}
     (home / "valuation.json").write_text(json.dumps(v, ensure_ascii=False))
     w = words.write(f, v, lines)
-    assert w["status"] == "done" and w["moat"][0]["text"] == "品牌价值达583.80亿美元"
+    assert w["status"] == "done" and w["moat"][0]["text"] == "品牌价值达 583.80亿美元"
     # the fake answers the repair round as the first, so its rewrite repeats a kept item: dropped too (2026-12-04)
     assert [d["why"] for d in w["dropped"]] == ["no source and no key", "repeats an earlier item", "figure not in a cited source: 3"]
-    assert w["bear"][0]["text"].startswith("市盈率22.1倍")
+    assert w["bear"][0]["text"].startswith("市盈率 22.1倍")
     doc = {"code": "600519", "market": "cn", "name": f["name"], "date": "2026-11-09", "lines": lines, "words": w,
            "sections": {"doc": "贵州茅台2025年年度报告", "date": "2026-04-17", "note": None, "parts": ["business"]},
            "review": {"findings": []}, "timings": {}}
@@ -195,6 +195,49 @@ def test_a_point_that_repeats_an_earlier_one_is_dropped():
                                    item("客户粘性", "大客户长期合作")]}, {}, lines, set(), log)
     assert [x["title"] for x in got["points"]] == ["生态护城河", "客户粘性"] and log[0]["why"] == "repeats an earlier item"
     assert not proofread.alike("数据中心芯片带来定价权", "大客户长期合作，续约率高")
+    copied = proofread.verify({"outlook": [item("", "数据中心芯片和软件生态带来定价权")]}, {}, lines, set(), log, ["软件生态 数据中心芯片和软件生态带来定价权"])
+    assert copied["outlook"] == [] and log[-1]["why"] == "repeats an earlier item"  # NVIDIA, 2026-12-27: its outlook was a bull point again
+
+
+def test_a_low_multiple_is_no_reason_against_the_company():
+    k = {"rating": ("", "持有"), "pe_now": ("预测市盈率", "10.8倍"), "pe_usual": ("预测市盈率，近六个月均值", "12.0倍")}  # 腾讯
+    said = "预测市盈率{pe_now}低于近六个月均值{pe_usual}"
+    assert [bool(proofread.other_side(x, said, k)) for x in ("bull", "bear", "points", "risks", "outlook")] == [False, True, False, True, False]
+    assert proofread.check("近五年平均毛利率{毛利率_5y}", [], k, [], set()) == "unknown key {毛利率_5y"  # 长鑫科技: shown as it stands
+
+
+def test_claims_the_figures_or_sources_dont_bear_out_are_dropped():
+    lines = [{"type": "年报", "date": "2026-03-18", "text": "毛利率由53%升至56%"}, {"type": "年报", "date": "2026-03-18", "text": "广告加载率低于同业"}]
+    k = {"latest_ni_growth": ("年初至今净利润同比", "+6.7%"), "latest_rev_growth": ("年初至今营收同比", "+9.2%"),
+         "profit_growth_2": ("2028 财年利润增长", "9.2%"), "sales_growth_2": ("2028 财年营收增长", "7.8%")}
+    assert proofread.check("毛利率升至56%，利润增速快于营收", [1], k, lines, set())  # 腾讯: its risks said the opposite
+    assert proofread.check("预测营收增长{sales_growth_2}、利润增长{profit_growth_2}，利润增速快于营收", [], k, lines, set()) is None
+    assert proofread.check("广告加载率低于同业", [2], k, lines, set()) is None and proofread.check("资本回报高于同行", [1], k, lines, set())
+    assert proofread.repeats("bear", {"title": "竞争与安全风险", "raw": "甲"}, {"title": "定价受竞争压制", "raw": "乙"})
+
+
+def test_one_day_is_one_event_and_our_working_words_stay_out():
+    lines = [{"type": "公告", "date": "2026-12-20", "text": "下次财报 2027-01-27"}, {"type": "公告", "date": "2026-10-31", "text": "关于召开第三季度业绩说明会的公告"}]
+    k, item = {"next_earnings": ("下次财报日", "2027-01-27"), "net_margin_5y": ("近 5 年平均净利率", "2.8%")}, lambda text, src: {"title": "", "text": text, "src": src}
+    log = []
+    got = proofread.verify({"catalysts": [item("{next_earnings}发布财报", []), item("2027年1月27日披露季度业绩，关注利润率", [1]), item("第三季度业绩说明会即将召开", [2])]},
+                           k, lines, proofread.material_dates(lines, k), log)
+    assert len(got["catalysts"]) == 1 and [x["why"] for x in log] == ["repeats an earlier item", "already happened"]  # Microsoft, 长鑫科技
+    assert proofread.check("来源称续约率维持稳定", [1], k, lines, set()) and proofread.check("毛利率{net_margin_5y}水平下", [], k, lines, set())  # Costco
+    assert proofread.check("净利率仅{net_margin_5y}", [], k, lines, set()) is None
+
+
+def test_the_words_take_the_reports_own_spacing():
+    assert proofread.spaced("近5年ROE为101.5%，现价141.83美元，推出Rubin平台，同比+93.3%（8-K）") == "近 5 年 ROE 为 101.5%，现价 141.83美元，推出 Rubin 平台，同比 +93.3%（8-K）"
+
+
+def test_an_english_sources_dates_and_halves_are_known():
+    # NVIDIA's export limits were dropped from its report (2026-12-27): "April 2025" was not read as 2025年4月
+    lines = [{"type": "年报", "date": "2026-02-25", "text": "In April 2025, the USG required a license. More than half of our engineers work on software."}]
+    years = proofread.material_dates(lines, {})
+    said = lambda text: proofread.check(text, [1], {}, lines, years)
+    assert said("2025年4月起出口须申请许可") is None and said("过半工程师从事软件工作") is None
+    assert said("2025年5月起出口须申请许可") and said("工程师人数翻倍")
 
 
 def test_the_rating_s_reason_is_the_codes():
@@ -207,7 +250,7 @@ def test_a_gap_is_worded_with_its_direction():
 
 
 def test_the_prompts_hold_the_new_rules():
-    assert "只能比较 {price_return} 和 {peer_return}" in prompts.SHARED and "前面不要再加高" in prompts.SHARED
+    assert "只能比较 {pe_now} 和 {pe_usual}" in prompts.SHARED and "前面不要再加高" in prompts.SHARED
     assert "只能照规则 6 判断" in prompts.BEAR and "三项估值的加权平均" in prompts.THESIS and "不用口语" in prompts.SHARED
     assert "为持有时两边都要有，至少一条是股价可能下跌的风险" in prompts.THESIS
 
@@ -293,6 +336,8 @@ def test_a_loss_from_outside_the_business_says_so():
     assert prompts.profit(t, "USD") == "-1,209亿美元（其中营业以外的损失 1,164亿美元）"
     assert prompts.profit({"ni": 10e9, "op_income": 12e9, "pretax": 12.5e9}, "USD") == "100亿美元" and prompts.profit({"ni": None}, "USD") is None
     assert proofread.fill("2026-11-03单日{move1}", {"move1": ("近 90 天的异动", "2026-11-03 单日 -13.2%")}) == "2026-11-03 单日 -13.2%"  # one date
+    assert proofread.fill("2026年11月3日单日下跌{move1}，原因不明", {"move1": ("近 90 天的异动", "2026-11-03 单日 -13.2%")}) == "2026-11-03 单日 -13.2%，原因不明"
+    assert proofread.fill("利润增长{profit_growth_2}", {"profit_growth_2": ("2027 财年利润增长", "-0.2%")}) == "利润下降0.2%"
 
 
 def test_a_filled_key_doesnt_repeat_the_words_before_it():

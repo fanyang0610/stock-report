@@ -81,6 +81,8 @@ def build(market: str, code: str, today: date | None = None, model: str | None =
     lines += [{"type": "定期报告", "doc": x["type"], "date": x["date"], "text": x["quote"]}
               for x in (flags or {}).get("findings") or [] if x["type"] not in ("公告", "新闻")]
     v = rating.build(market, code, today)
+    lines += [{"type": "定期报告", "doc": x["doc"], "date": x["date"], "text": x["quote"]}  # page 1's major risks, from an earlier review
+              for x in v.get("risks") or [] if x["quote"] not in {y["text"] for y in lines}]
     try:  # its Chinese name and what it does, as on the lists
         profiles.update(market, [code], today)
     except Exception as e:
@@ -192,7 +194,7 @@ def context(f: dict, v: dict, doc: dict) -> dict:
         "f": f, "v": v, "w": w, "ok": ok, "doc": doc, "q": q, "rc": rc, "cur": CUR.get(q, q), "rcur": "人民币元" if rc == "CNY" != q else CUR.get(rc, rc),
         "market_name": MARKET_NAME[f["market"]], "market_names": MARKET_NAME, "type_name": "按金融公司分析（以利息和存款为主业）" if f.get("lender") else kind if (kind := TYPES.get(f["kind"])) != names.industry(f["industry"], f.get("sector")) else None,
         "sides": sides, "around": compare.around(v), "scenarios": compare.scenarios(v) if sides else None, "confidence": compare.confidence(v) if sides else None,
-        "forecast": compare.forecast(f, v), "basis": compare.basis(v), "assumes": compare.assumes(v, rc), "gap": compare.street(v), "dividend": compare.dividend(f),
+        "forecast": compare.forecast(f, v), "basis": compare.basis(v), "assumes": compare.assumes(v, rc), "turns": compare.turns(v), "gap": compare.street(v), "dividend": compare.dividend(f),
         "charts": {"comparison": charts.comparison(v, [x[:3] for x in sides], (f["price"].get("low_52w"), f["price"].get("high_52w")) if f["price"].get("low_52w") else None) if sides else "",
                    "price": charts.price(daily, f["code"], index_code, INDEX_NAME[f["market"]]) if daily is not None else "",
                    "history": charts.history(f["history"], f["kind"]),

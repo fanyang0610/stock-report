@@ -245,6 +245,9 @@ def valid(entry: dict | None, role: str, ids: list[str], today: date, name: str)
         and (today - date.fromisoformat(entry["date"])).days <= CFG["keep_days"]
 
 
+REPORT_DAYS = 200  # a periodic report is the latest one for half a year at most
+
+
 def review_one(client: httpx.Client, market: str, row: dict, role: str, lines: list[dict], today: date,
                business: str | None = None) -> dict:
     """One name's review, saved to its cache file (written whole, so a reader never sees half of one); with the
@@ -253,10 +256,12 @@ def review_one(client: httpx.Client, market: str, row: dict, role: str, lines: l
     findings, rejected, altered = verify(answer, lines)
     # a finding an earlier reading made stands while its source does, checked again by today's rules: DeepSeek
     # picks some of a long report's facts each time, and NVIDIA's grand jury subpoena was in one reading and not the next
-    before = [x for x in (cached(market, row["code"]) or {}).get("findings") or []
-              if (x["type"], x["date"]) in {(y.get("doc") or y["type"], y["date"]) for y in lines}]
+    earlier = (cached(market, row["code"]) or {}).get("findings") or []
+    before = [x for x in earlier if (x["type"], x["date"]) in {(y.get("doc") or y["type"], y["date"]) for y in lines}]
     had = {(x["kind"], quotes.norm(x["quote"])) for x in findings}
     findings += [x for x in verify({"findings": before}, lines)[0] if (x["kind"], quotes.norm(x["quote"])) not in had]
+    if not any(x.get("doc") for x in lines):  # no periodic report could be read this time: what the last one said still stands
+        findings += [x for x in earlier if x["type"] not in ("公告", "新闻") and (today - date.fromisoformat(x["date"])).days <= REPORT_DAYS]
     entry = {"date": today.isoformat(), "role": role, "name": row["name"], "sources": ids_of(lines), "findings": findings,
              "rejected": rejected, "note": "" if rejected or altered else notes.words_only(answer.get("note"))}
     if business:
