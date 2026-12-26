@@ -436,7 +436,8 @@ def apply(rows: pd.DataFrame, market: str, states: dict | None, confirmed: dict 
                                 "status": f"由 {replace['code']} {replace['name']} 替换" if replace else "候补已用完"})
             keep += [replace | {"replaces": b["code"]}] if replace else []
         keep = pd.DataFrame(keep).assign(list=kind) if keep else pd.DataFrame(columns=rows.columns)
-        keep = keep.sort_values("rank", kind="stable")  # the lists' own order: a bench name's rank follows the list's
+        by = {"by": "expected", "ascending": False} if "strong" in keep else {"by": "rank"}  # the lists' own order (rank: lists of the old method)
+        keep = keep.sort_values(**by, kind="stable")
         keep["rank"] = range(1, len(keep) + 1)
         out += [keep, pd.DataFrame(removed)]
     rest = rows[~rows["list"].isin(["buy", "next", "hold", "hold_next"])]

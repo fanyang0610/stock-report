@@ -234,13 +234,14 @@ def dividends(df: pd.DataFrame, market: str, today: date) -> pd.DataFrame:
 
 
 def screen(df: pd.DataFrame, prices: pd.DataFrame, today: date, market: str, info: dict) -> pd.DataFrame:
-    """Traded on the last day, 20-day average turnover above the minimum. New listings are in: some are among the
+    """Traded on the last day (by its volume or, as Yahoo gives Tencent a volume of 0 on a half day, a close that moved: track.py's
+    rule too), 20-day average turnover above the minimum. New listings are in: some are among the
     market's largest. What a short history can't give (a year's price trend, eight years' profits) is missing, and
     counts as the middle."""
     cfg = CONFIG["universe"]
     last = str(trading_days(prices)[-1])
     today_px = prices[prices["date"] == last].set_index("code")
-    df = df[df.index.isin(today_px.index[today_px["volume"] > 0])]
+    df = df[df.index.isin(today_px.index[(today_px["volume"] > 0) | (today_px["close"] != today_px["prev_close"])])]
     info["stages"]["traded on last day"] = len(df)
     recent = np.sort(prices["date"].unique())[-20:]
     turnover = prices[prices["date"].isin(recent)].groupby("code")["amount"].sum() / len(recent)

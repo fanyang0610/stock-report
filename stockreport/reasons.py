@@ -1,9 +1,10 @@
 """Why a name is rated as it is and what could go wrong, in plain Chinese (docs/PLAN.md, "The keyword reply"). Code writes
 every word from the figures the valuation and the score read; no AI.
 
-- `gap`: what puts the value above or below the price: an estimate is its usual multiple × today's figure ÷ today's market
-  value, so its distance from the price is the price's move and the figure's move against their own six-month averages.
-- `strong`, `weak`: the best and the worst scores of the families that order the market's lists (valuation.ORDER).
+- `gap`: what puts the value above or below the price, by the valuation's own arithmetic: the usual multiple (the price's
+  move and the figure's against their six-month averages, beside the industry's), the cash flow and the business's
+  strength, the largest part first and what speaks against it after it.
+- `strong`, `weak`: the best and the worst scores of quality and momentum, the two families that move the value.
 - `risks` for a 买入 or 持有, `doubts` (what would prove the call wrong) for a 卖出: the most serious first."""
 
 import math
@@ -13,11 +14,12 @@ import pandas as pd
 
 from stockreport.config import CONFIG
 from stockreport.signals import FAMILIES, NORMAL_FOR
-from stockreport.valuation import MONTHS, ORDER, PAID
+from stockreport.valuation import CLOSES, MONTHS, NORMAL, PAID, SIDES
 
 CARDS = CONFIG["cards"]
 SAME = 0.03  # a move smaller than this is 差不多
 NEAR = "离评级线很近"
+MOVES = ("quality", "momentum")  # the families that move the value (valuation.strength)
 FEW = 0.005  # shares added in a year that change nothing
 MOST = 2.0  # a rise in profit and sales beyond this is no test of anything
 FIGURE = {"profit": ("预计利润", "预期市盈率"), "sales": ("预计销售额", "预期市销率"), "book": ("净资产", "市净率")}
@@ -62,7 +64,7 @@ def moves(r: dict, name: str) -> dict | None:
     """One of the three multiples: the price and the figure today against their averages at the last six month ends, the
     multiple now and the one the value reads, and whether that is the company's own (valuation.usual) or its industry's."""
     cap, unit = ([number(r, f"{k}{i}") for i in range(MONTHS + 1)] for k in ("cap", name))
-    if not number(r, f"share_{name}") > 0 or not unit[0] > 0:
+    if not number(r, "share_multiple") > 0 or not unit[0] > 0:
         return None
     known = [(c, u) for c, u in zip(cap[1:], unit[1:]) if c == c and u == u]
     own = len(known) >= 4 and sum(u for _, u in known) > 0
@@ -73,12 +75,12 @@ def moves(r: dict, name: str) -> dict | None:
 
 
 def driver(r: dict) -> dict | None:
-    """The multiple that explains the gap: profit's, unless it explains less than half of it; then the one that explains
-    most. Book value speaks for financial companies, and where there is neither profit nor sales."""
+    """The multiple that speaks for the three: profit's, unless it explains less than half of their distance from usual; then the
+    one that explains most. Book value speaks for financial companies, and where there is neither profit nor sales."""
     found = [m for k in PAID if (m := moves(r, k))]
     if not found:
         return None
-    aim = math.log(number(r, "over"))
+    aim = math.log(number(r, "multiple")) + number(r, "shared")
     told = lambda m: math.log(m["usual"] / m["now"]) * (1 if aim >= 0 else -1)
     first = next((m for m in found if m["name"] == "profit"), None)
     if first and (abs(aim) < SAME or told(first) >= abs(aim) / 2):
@@ -90,16 +92,14 @@ def apart(what: str, x: float, word: str = "", more: str = "") -> str:
     return f"{what}{word}{'高' if x > 0 else '低'}{more}" + (f"（{abs(x):.0%}）" if more else f" {abs(x):.0%}" if what.endswith("均价") else f"了 {abs(x):.0%}")
 
 
-def gap(r: dict) -> str:
-    """The reason for the rating: "" for a row without the valuation's columns (lists from before step 2)."""
-    m = driver(r) if number(r, "over") > 0 else None
-    if m is None:
-        return ""
-    unit, multiple = FIGURE[m["name"]]
-    lead = "预计还没有利润，按销售额估值：" if m["name"] == "sales" and not number(r, "profit0") > 0 else ""
+def multiple(r: dict) -> str:
+    """The usual multiple in words, with what the industry's did over the same months, which the value leaves out."""
+    m = driver(r)
+    unit, name = FIGURE[m["name"]]
+    loss = m["name"] == "sales" and not number(r, "profit0") > 0
     if not m["own"]:
-        return f"{lead}上市不久，按同行业的倍数估值：{multiple} {times(m['now'])}，同行业一般 {times(m['usual'])}" + cash(r)
-    p, u = m["price"], m["unit"]
+        return f"{'预计还没有利润，' if loss else ''}上市不久，按同行业的倍数估值：{name} {times(m['now'])}，同行业一般 {times(m['usual'])}"
+    lead, p, u = "预计还没有利润，按销售额估值：" if loss else "", m["price"], m["unit"]
     price = "股价和近半年均价差不多" if abs(p) < SAME else apart("股价比近半年均价", p)
     if abs(u) < SAME:
         text = f"{unit}基本没变"
@@ -111,16 +111,43 @@ def gap(r: dict) -> str:
         text = apart(unit, u, more="得更多")
     else:
         text = apart(unit, u, "只" if abs(u) < abs(p) / 2 else "也")
-    return f"{lead}{price}，{text}；{multiple} {times(m['now'])}，近半年平均 {times(m['usual'])}" + cash(r)
+    shared, mine = -number(r, "shared"), math.log(m["now"] / m["usual"])  # the industry's multiples and its own: above 0, up
+    went = "" if not abs(shared) >= SAME else "，同行业同期" + ("却" if shared * mine < 0 else "也" if abs(shared) <= abs(mine) else "") + \
+        ("涨" if shared > 0 else "降") + (f"了 {abs(math.expm1(shared)):.0%}" if shared * mine < 0 or abs(shared) <= abs(mine) else f"得更多（{abs(math.expm1(shared)):.0%}）")
+    return f"{lead}{price}，{text}；{name} {times(m['now'])}，近半年平均 {times(m['usual'])}{went}"
 
 
 def cash(r: dict) -> str:
-    """The cash flow, where it makes a third or more of the gap at its small weight: its side, not its figure, which would stand
-    beside the card's value as a second one."""
-    over, side = number(r, "over") - 1, number(r, "cash")
-    if abs(over) < 2 * SAME or not side > 0 or number(r, "share_cash") * (side - 1) / over < 1 / 3:
+    """The cash flow's part as the price beside similar companies' (cash.comparable): no second value and no second return on the card."""
+    x = 1 / number(r, "cash")
+    return "按今后能分给股东的现金算，股价" + ("和相近的公司差不多" if abs(x - 1) < SAME else f"比相近的公司便宜 {1 - x:.0%}" if x < 1 else
+                                 f"比相近的公司贵 {x - 1:.0%}" if x < 2 else f"是相近公司的 {x:.1f} 倍")
+
+
+def business(r: dict) -> str:
+    place = number(r, "strong")
+    return f"质量和动量合计排全市场{'前' if place >= 0.5 else '后'} {max(math.ceil(min(place, 1 - place) * 100), 1)}%"
+
+
+def gap(r: dict) -> str:
+    """The reason for the rating: what makes a quarter or more of the gap between value and price, the largest first, then the
+    largest part against it where it makes a third of it. Where the two are close: what pulls each way. "" for a row
+    without the valuation's columns (lists from before this method)."""
+    if not number(r, "over") > 0 or number(r, "tilt") != number(r, "tilt"):
         return ""
-    return f"；今后能分给股东的现金折算到今天，也比股价{'高' if side > 1 else '低'}"
+    share = {k: number(r, f"share_{k}") for k in SIDES}
+    share = {k: x if x == x else 0.0 for k, x in share.items()}
+    parts = {multiple: share["multiple"] * math.log(number(r, "multiple")) if share["multiple"] else 0.0,
+             cash: share["cash"] * math.log(number(r, "cash")) if share["cash"] else 0.0,
+             business: (share["multiple"] + share["cash"]) * number(r, "tilt")}
+    aim = sum(parts.values())
+    way = 1 if aim >= 0 else -1
+    least = max(abs(aim), SAME)
+    ranked_ = sorted(parts, key=lambda k: -parts[k] * way)
+    for_ = [k for k in ranked_ if parts[k] * way >= least / 4]
+    against = [k for k in ranked_[::-1] if -parts[k] * way >= least / 3][:1]
+    said = "。".join(k(r) for k in for_) or (multiple(r) if share["multiple"] else cash(r))
+    return ("价值和股价差不多。" if abs(aim) < SAME else "") + said + "".join(f"。但{k(r)}" for k in against)
 
 
 # ---------- the scores in words ----------
@@ -161,8 +188,8 @@ def phrase(r: dict, c: str, market: str) -> str:
 
 
 def ranked(r: dict, market: str, every: bool = False) -> list[str]:
-    """The components of the families that order the market's lists (`every`: of all three), the weakest first."""
-    fams = list(FAMILIES) if every else [f.removeprefix("f_") for f in ORDER[market]]
+    """The components of the families that move the value (`every`: of all three), the weakest first."""
+    fams = list(FAMILIES) if every else MOVES
     used = sorted({c for f in fams for c in FAMILIES[f][market]})
     if bool(r.get("cyclical", False)) and pd.notna(r.get("p_ep8")):  # its trailing profit read as the normal year's
         used = [c for c in used if c not in NORMAL_FOR]
@@ -193,12 +220,12 @@ def revised(r: dict) -> float | None:
 
 
 def line(r: dict, kind: str) -> tuple[float, str] | None:
-    """How far the price is from the day's line to the next rating, the value moving with it by today's price's share
-    (valuation.valued), when that is close."""
-    cut, word = {"buy": ("buy_at", "持有"), "hold": ("sell_below", "卖出"), "sell": ("sell_below", "持有")}[kind]
-    share, over = number(r, "share_today"), number(r, "over")
-    need = (1 + number(r, cut)) / (1 + number(r, "cost"))
-    x = (over - share) / (need - share) - 1 if need > share else math.nan
+    """How far the price is from where the rating changes, the value moving with it by today's price's share
+    (valuation.averaged), when that is close. A 卖出 also needs a target no higher than the price (valuation.lines)."""
+    cut, word = {"buy": ("buy_at", "持有"), "hold": ("sell_at", "卖出"), "sell": ("sell_at", "持有")}[kind]
+    at = number(r, cut) if kind == "buy" else min(number(r, cut), number(r, "yield"))
+    need, share = 1 + (at - NORMAL) / CLOSES, number(r, "share_today")
+    x = (number(r, "over") / need) ** (1 / (1 - share)) - 1 if need > 0 and share < 1 else math.nan
     return (x, word) if abs(x) <= CARDS["near"] else None
 
 
@@ -223,7 +250,7 @@ def risks(r: dict, kind: str, market: str) -> list[tuple[str, str]]:
     if number(r, "np_ttm") <= 0:
         out.append(("亏损", "近 12 个月亏损：没有利润托底，生意不顺时股价跌得快"))
     if fall <= CARDS["big_fall"]:
-        why = "市场可能已经看到预测里还没有的坏消息" + ("；过去跌这么多的公司，我们的估值平均偏高" if market != "us" else "")
+        why = "市场可能已经看到预测里还没有的坏消息" + ("；过去 A 股里跌这么多还评为买入的，之后一年多数继续下跌" if market == "cn" and kind == "buy" else "")
         out.append((f"半年跌 {-fall:.0%}", f"半年跌了 {-fall:.0%}：{why}"))
     if cut is not None and cut <= CARDS["cut"]:
         out.append((f"盈利预测下调 {-cut:.0%}", f"分析师 3 个月把盈利预测下调了 {-cut:.0%}：下调往往不止一次"))
@@ -270,12 +297,15 @@ def bare(words: str) -> str:
 
 
 def needed(r: dict) -> str:
-    """How much more profit and sales than forecast would lift a 卖出 to 持有, by the valuation's own weights: the plainest test
-    of one with no closer doubt. About: the weights and the discount rate would move a little with the forecasts."""
-    need = (1 + number(r, "sell_below")) / (1 + number(r, "cost"))
-    grows = sum(x for x in (number(r, f"share_{k}") * number(r, k) for k in ("profit", "sales", "cash")) if x == x)
-    more = (need - number(r, "over")) / grows if grows > 0 and number(r, "profit0") > 0 else math.nan
-    return f"利润和销售额都比预计高 {math.ceil(more * 100)}% 左右，评级就会升为持有：做得到的话，是我们看错" if 0 < more <= MOST else ""
+    """How much more profit and sales than forecast a 卖出 would need at the least to be a 持有, by the valuation's own arithmetic: the
+    plainest test of one with no closer doubt. The least: a profit above the company's usual level fades in the cash flow, and
+    estimates further apart count for less, so most need more."""
+    need = 1 + (min(number(r, "sell_at"), number(r, "yield")) - NORMAL) / CLOSES
+    have = [k for k in PAID if number(r, f"{k}0") > 0]
+    share = lambda k: number(r, f"share_{k}") if number(r, f"share_{k}") > 0 else 0.0
+    moves_ = share("multiple") * sum(k != "book" for k in have) / max(len(have), 1) + share("cash")
+    more = (need / number(r, "over")) ** (1 / moves_) - 1 if need > 0 and moves_ > 0 and number(r, "profit0") > 0 else math.nan
+    return f"利润和销售额至少要比预计高 {math.floor(more * 100)}%，评级才会升为持有：做得到的话，是我们看错" if 0.01 <= more <= MOST else ""
 
 
 def card(r: dict, kind: str, market: str) -> dict:

@@ -68,6 +68,6 @@ def value(f: dict, today: date) -> dict:
         volatility, beta = risk(monthly(closes.to_frame("x")), whole.reindex(closes.index))
         row |= {"volatility": volatility["x"], "beta": beta["x"]}
     row = pd.DataFrame([row], [code]).reindex(columns=t.columns)
-    t = valued(pd.concat([t.drop(index=code, errors="ignore"), row]), tuple(t[["buy_at", "sell_below"]].iloc[0]))
+    t = valued(pd.concat([t.drop(index=code, errors="ignore"), row]), tuple(t[["buy_at", "sell_at"]].iloc[0]))
     x = t.loc[code].to_dict()
     return x | {"forecast": found, "around": around.build(x, t, found.get("year"), pd.Timestamp(today), f["price"].get("vol_1y"))}

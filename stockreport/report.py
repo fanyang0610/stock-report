@@ -6,7 +6,6 @@ On request (fresh()) the results review runs first and build() applies it (revie
 
 import json
 import logging
-import math
 import re
 import time
 from collections import Counter
@@ -20,11 +19,12 @@ from stockreport.cleanup import size_of
 from stockreport.config import CONFIG, DATA, REPORTS
 from stockreport.fetch import abroad, profiles
 from stockreport.guide import COMMON, GUIDE, METHOD
-from stockreport.lists import BY_SIZE, KINDS
+from stockreport.lists import KINDS
 from stockreport.notes import SHORT, shorten
 from stockreport.render import html_to_pdf, render_html, text_summary
 from stockreport.research import record
 from stockreport.score import NAMES
+from stockreport.valuation import BUY, SELL
 
 log = logging.getLogger(__name__)
 
@@ -97,7 +97,7 @@ def card(r: dict, market: str, table: pd.DataFrame) -> dict:
         "review_shown": "" if dup else review_text.removeprefix("近期事件：")}
 
 
-def whereabouts(p: dict, cards: dict, market: str) -> str:
+def whereabouts(p: dict, cards: dict) -> str:
     """Why one of the market's largest companies is, or isn't, in a list (after the review)."""
     for kind, word in KINDS.items():
         if n := next((x["rank"] for x in cards[kind] if x["ticker"] == p["ticker"]), None):
@@ -108,14 +108,17 @@ def whereabouts(p: dict, cards: dict, market: str) -> str:
         return "审核剔除"
     if not p.get("place"):
         return "没有分析师的利润预测，不进名单"
-    word, names_ = p["rating"], CONFIG["lists"]["names"]
-    if p["place"] <= names_:
-        return "分数已够前 10，本月名单已定，下月重选"
-    if market in BY_SIZE:
-        if p["place"] <= math.ceil(p["of"] * BY_SIZE[market]):
-            return f"质量和动量够格，分数乘市值排第 {p['place']}，取前 10"
-        return "质量和动量不够差，没进最后五分之一" if word == "卖出" else f"质量和动量没进{word}的前五分之一"
-    return f"{word}的 {p['of']} 只里{'从最弱数起' if word == '卖出' else ''}排第 {p['place']}，取前 10"
+    if p["place"] <= CONFIG["lists"]["names"]:
+        return "规模已够前 10，本月名单已定，下月重选"
+    return f"评为{p['rating']}的 {p['of']} 家里规模排第 {p['place']}，名单取前 10"
+
+
+def lines(rows: list[dict]) -> dict[str, str]:
+    """Each list's return in its heading: the day's lines (valuation.lines), and where one was moved to fill a list, that it was."""
+    buy, sell = next(((r["buy_at"], r["sell_at"]) for r in rows if r.get("buy_at") is not None), (BUY, SELL))
+    few = lambda moved: "（够得上的不到十家，取最接近的）" if moved else ""
+    return {"buy": f" {buy:.1%} 以上{few(buy < BUY - 1e-6)}", "hold": f"在 {sell:.1%} 和 {buy:.1%} 之间，或目标价仍高于现价",
+            "sell": f" {sell:.1%} 以下，目标价不高于现价{few(sell > SELL + 1e-6)}"}
 
 
 def alerts(cards: dict) -> list[str]:
@@ -169,7 +172,7 @@ def live_line(market: str, cohorts: pd.DataFrame, t: pd.DataFrame, gone: int, he
     said = lambda base, note: "，".join(p for p in (vs(g, base(g), word[g], *(("跑输", note) if g == "sell" else ()))
                                                     for g in track.RATINGS) if p)
     basket, index = said(track.BASKET.get, "卖出跑输才算判断对"), said(lambda g: "fund", "")
-    text = (f"实盘记录（月末收盘价，含股息，未扣交易成本）：{len(t)} 批名单，已持有 {months} 个月"
+    text = (f"实盘记录（每月的名单，含旧版规则选的；月末收盘价，含股息，未扣交易成本）：{len(t)} 批名单，已持有 {months} 个月"
             + (f"；比对照组合：{basket}" if basket else "") + (f"；比{fund}：{index}" if index else "") + "。")
     shares = "、".join(f"{dict(buy='买入', hold='持有', sell='卖出')[g]} {x:.0%}" for g, x in (held or {}).items())
     kept = f"停牌或退市的 {gone} 只按最后收盘价计" + (f"（占{shares}）" if shares else "") + "。"
@@ -232,10 +235,10 @@ def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list
             if r and r["rating"] in ("买入", "持有", "卖出") and r["rating"] != word:
                 p["research"] = f"个股报告（{r['date'][5:]}）当时评为{r['rating']}，今天按最新的数据评为{word}"
     for p in cards["large"]:
-        p["where"] = whereabouts(p, cards, market)
+        p["where"] = whereabouts(p, cards)
     first = next((c for k in KINDS for c in cards[k]), {})
     return {"code": market.upper(), "name": name, "short": name.split()[0], "currency": currency, "unit": unit, "day": day,
-            "expect": expectations.expect(market, fund), "live": live(market), "field": FIELD[market], "by_size": market in BY_SIZE,
+            "expect": expectations.expect(market, fund), "live": live(market), "field": FIELD[market], "lines": lines([r for k in KINDS for r in cards[k]]),
             "data_date": max((c["price_date"] for c in cards["buy"] if c["price_date"]), default=day), "rated": first.get("rated") or "",
             "stale": stale_line(day, today, failed, backups or []), "cluster": cluster(cards["buy"], market), "alerts": alerts(cards), "watch": watch(cards, market),
             "recheck": cards["buy"][0]["recheck"] if cards["buy"] else "",

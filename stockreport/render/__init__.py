@@ -7,6 +7,8 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from stockreport.valuation import BUY, SELL
+
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 _env = Environment(
@@ -24,11 +26,15 @@ def gap(x: float | None) -> str:
 
 
 def back(x: float | None) -> str:
-    """A potential return: whole percents, a decimal within 1% of the two lines where the rating changes, 0 and 15%, never
-    rounded across one: 14.96% is a 持有 and reads +14.9%."""
-    if x is not None and abs(x) < 0.0005:
-        return "略高于 0" if x >= 0 else "略低于 0"
-    return f"{math.floor(x * 1000 + 1e-9) / 1000:+.1%}" if x is not None and abs(x - 0.15) < 0.01 else gap(x)
+    """A potential return: whole percents, a decimal within 1% of the two lines where the rating changes, 12.5% and 2.5%, never
+    rounded across one: 12.46% is a 持有 and reads +12.4%, 2.51% too and reads +2.6%."""
+    if x is None or abs(x) < 0.0005:
+        return gap(x)
+    for line, way in ((BUY, math.floor), (SELL, math.ceil)):
+        if abs(x - line) < 0.01:
+            shown = round(x, 3)
+            return f"{way(round(x * 1000, 6)) / 1000 if abs(shown - line) < 1e-6 else shown:+.1%}"
+    return gap(x)
 
 
 _env.filters["gap"] = gap
@@ -84,7 +90,7 @@ LEVELS = 7  # 1: the names gone become a count; 2: US Hold and Sell by ticker; 3
 def summary_lines(report: dict, level: int = 0) -> list[str]:
     due = sorted({m["recheck"] for m in report["markets"] if m.get("recheck")})  # one date for all, else each market's own
     lines = [f"{'【测试数据】以下为虚构数据，仅用于测试发送。' if report.get('test') else ''}{report['title']} {report['date']}",
-             "买入：一年的潜在回报（含股息）在 15% 以上；持有：0 到 15%；卖出：低于 0。" + (f"评级到 {due[0]} 复查。" if len(due) == 1 else "")]
+             "买入：一年的潜在回报（含股息）在 12.5% 以上；卖出：2.5% 以下，而且目标价不高于现价；持有：中间。股票正常年份约 7.5%。" + (f"评级到 {due[0]} 复查。" if len(due) == 1 else "")]
     for m in report["markets"]:
         us = m["code"] == "US"
         join = lambda items: "、".join(p["ticker"] if us and level >= 2 else p["short"] for p in items)

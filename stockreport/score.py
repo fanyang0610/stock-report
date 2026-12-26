@@ -1,8 +1,8 @@
 """The score (docs/PLAN.md, "The score"): a family is the percentile rank among the stock's peers (its sector,
 financials apart; signals.peers) of the mean of its components' percentiles, a missing component counted at the middle
 (signals.MIDDLE), so a stock with few components doesn't land in the tails more often than one with all of them. The
-score is the mean of the three. Grades A-E are fifths of each family among the peers. The lists' order
-(valuation.place_in) reads the families; reasons.py puts the components in words."""
+score is the mean of the three. Grades A-E are fifths of each family among the peers. The valuation
+reads quality and momentum as the strength of the business; reasons.py puts the components in words."""
 
 import pandas as pd
 

@@ -17,7 +17,7 @@ You will be told the branch or commit range of the step and where its output is.
 Then answer each question in two to four sentences, with the evidence (file:line, commit, or the number from the
 output). Say "not checked" when you could not check something; never guess.
 
-1. Does the code do what docs/PLAN.md says (the five estimates and their weights, target, rating, the lists' order, the score's
+1. Does the code do what docs/PLAN.md says (the three estimates and their weights, target, rating, which ten a list shows, the score's
    components, point-in-time inputs)? Name any difference.
 2. Was anything tuned to a backtest number, a sub-period or a company, and where a result and its cited source
    disagree, was the gap explained, with the source's setup compared with ours?

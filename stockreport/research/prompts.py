@@ -37,7 +37,7 @@ BEAR = """任务：空头观点。你只代表看空的一方（另一位研究�
 每条：title 短标题（不超过 14 个字），text 1-3 句，最后一句说明这条担忧落空需要看到什么。
 JSON：{"bear":[{"title":"","text":"","src":[]}]}"""
 
-THESIS = """任务：投资要点和观点。程序已给出评级 {rating}（{rating_why}）；内在价值 {fair_value}，比现价 {price} {value_gap}，是按营收、净资产、利润、现金流和今天的股价五个估计的加权平均（今天的股价占 {share_today}，其余的比重看过去谁更准）；看差的情形值 {value_bear}，看好的情形值 {value_bull}，置信度{confidence}；12 个月目标价 {target}，潜在回报 {expected_return}（含股息）。
+THESIS = """任务：投资要点和观点。程序已给出评级 {rating}（{rating_why}）；内在价值 {fair_value}，比现价 {price} {value_gap}，是平时的倍数、现金流和今天的股价三个估计的加权平均（今天的股价占 {share_today}），前两个再按质量和动量调整；看差的情形值 {value_bear}，看好的情形值 {value_bull}，置信度{confidence}；12 个月目标价 {target}，潜在回报 {expected_return}（含股息）。
 下面附有已核对的业务、多头、空头三部分，以及程序算好的「和券商平均目标价的差距」。你的观点要和程序的评级一致，同时公平呈现两方。
 - 评级的原因程序已经写在页首（{rating_why}）：不要重复它，也不要自己另找评级的原因。
 - points（3 条）：投资要点：你综合多空两方之后支持 {rating} 的理由，每条 title + 1-2 句；不要照抄多头或空头的条目。
@@ -48,7 +48,7 @@ THESIS = """任务：投资要点和观点。程序已给出评级 {rating}（{r
 - change_view（2-3 条）：什么会让我们改变看法：可观察、可证伪的信号，每条写出要看的指标的键名（如 {latest_rev_growth}）和方向。
 - brokers：只在下面写着「差距大，要解释」时写 2-3 条，否则空列表。读者已经看到差距是怎么算出来的，你要从来源里找出公司自己的事实，说明谁更可能对：
   至少一条 title 写「支持券商的事实」：来源里什么支持券商的目标价（新业绩、指引、订单、新产品、研报标题里的理由）；至少一条 title 写「支持我们的事实」：来源里什么说明市场为什么没有给到那个价（增长放慢、竞争、监管、成本、下调预测）。
-  每条说清它对应哪一步（倍数、看哪一年、还计入什么），必须引用来源；来源里找不到就写材料不足以判断，不要用常识补。
+  每条说清它对应哪一步（倍数、今天值多少、一年走多远），必须引用来源；来源里找不到就写材料不足以判断，不要用常识补。
 - moves：近 90 天有大涨大跌时 1-2 条，日期和涨幅写键名（news-pulse：价值事件、情绪波动、真因不明或混合），只用来源，找不到原因就写真因不明；没有异动时为空列表。
 JSON：{"points":[{"title":"","text":"","src":[]}],"risks":[{"title":"","text":"","src":[]}],"outlook":[{"text":"","src":[]}],"catalysts":[{"text":"","src":[]}],"change_view":[{"text":"","src":[]}],"brokers":[{"title":"","text":"","src":[]}],"moves":[{"text":"","src":[]}]}"""
 
@@ -59,7 +59,8 @@ def keys(f: dict, v: dict) -> dict[str, tuple[str, str]]:
     val, s, c, ck = f["valuation"], f["summary"], f["consensus"], f["checks"]
     q, r = v["currency"], val["report_currency"]
     st, e, years = v.get("street") or {}, v.get("estimates") or {}, compare.forecast(f, v)["rows"]
-    cash, sales, book, pe = (e.get(x) or {} for x in ("cash", "sales", "book", "profit"))
+    cash, usual = (e.get(x) or {} for x in ("cash", "multiple"))
+    sales, pe = ((v.get("multiples") or {}).get(x) or {} for x in ("sales", "profit"))
     a = v.get("around") or {}
     need, own = a.get("needed") or {}, val.get("own_history") or {}
     b, peers = st.get("bridge") or {}, (f.get("peers") or {}).get("median") or {}
@@ -83,8 +84,8 @@ def keys(f: dict, v: dict) -> dict[str, tuple[str, str]]:
         "rating": ("我们的评级", v["rating"]), "rating_why": ("评级的原因（程序算好，结论照用）", compare.rating_why(v)),
         "fair_value": ("内在价值（今天）", price(v.get("fair_value"), q)),
         "value_gap": ("内在价值比现价（已写明高或低）", gap(ratio(v.get("fair_value"), v["price"]))),
-        "value_cash": ("按现金流算的价值", price(cash.get("value"), q)), "cash_gap": ("按现金流算的价值比现价（已写明高或低）", gap(ratio(cash.get("value"), v["price"]))), "value_sales": ("按营收算的价值", price(sales.get("value"), q)),
-        "value_book": ("按净资产算的价值", price(book.get("value"), q)), "value_profit": ("按利润算的价值", price(pe.get("value"), q)),
+        "value_cash": ("按现金流算的价值", price(cash.get("value"), q)), "cash_gap": ("按现金流算的价值比现价（已写明高或低）", gap(ratio(cash.get("value"), v["price"]))),
+        "value_multiple": ("按平时的倍数算的价值", price(usual.get("value"), q)),
         "share_today": ("今天的股价在内在价值里的比重", pct((v["estimates"].get("today") or {}).get("share"), digits=0) if v.get("estimates") else None),
         "value_bear": ("看差的情形下的价值", price(a.get("bear"), q)), "value_bull": ("看好的情形下的价值", price(a.get("bull"), q)),
         "confidence": ("内在价值的置信度（高、中、低）", (a.get("confidence") or {}).get("level")),
@@ -93,15 +94,15 @@ def keys(f: dict, v: dict) -> dict[str, tuple[str, str]]:
         "target": ("12 个月目标价", price(v.get("target"), q)), "price": (f"现价（{compare.price_date(f)}）", price(v["price"], q)),
         "upside": ("目标价比现价（已写明高或低）", gap(ratio(v.get("target"), v["price"]))),
         "expected_return": ("潜在回报（含股息）", pct(v.get("expected_return"), True)),
-        "cost_equity": ("一年的正常回报（按随大盘波动的程度定）", pct(v.get("cost_equity"))),
+        "normal": ("股票正常年份的回报（含股息）", pct(v.get("normal"))),
         "price_return": ("按分析师预测，现价给买入者的每年回报", pct(cash.get("now"))),
         "peer_return": ("规模、负债、增长和盈利能力相近的公司，现价给出的每年回报", pct(cash.get("usual"))),
         "pe_now": ("市盈率（未来 12 个月预测，今天）", times(pe.get("now"))), "pe_usual": (f"市盈率（未来 12 个月预测，{'过去六个月平均' if pe.get('own') else '同行业一般'}）", times(pe.get("usual"))),
         "ps_now": ("市销率（未来 12 个月预测，今天）", times(sales.get("now"))), "ps_usual": (f"市销率（未来 12 个月预测，{'过去六个月平均' if sales.get('own') else '同行业一般'}）", times(sales.get("usual"))),
-        "street_multiple": (f"市场目标价相当于一年后预测{unit}", times(b.get("theirs"))), "usual_multiple": (f"{'过去半年市场平均付的' if (e.get(b.get('on')) or {}).get('own') else '同行业一般的'}预测{unit}", times(b.get("usual"))),
+        "street_multiple": (f"市场目标价相当于一年后预测{unit}", times(b.get("theirs"))), "usual_multiple": (f"{'过去半年市场平均付的' if ((v.get('multiples') or {}).get(b.get('on')) or {}).get('own') else '同行业一般的'}预测{unit}", times(b.get("usual"))),
         "gap_multiple": ("差距的第一步，倍数：让我们的目标价比市场的（已写明高或低）", amount(step.get("multiple"))),
-        "gap_year": ("差距的第二步，看哪一年：让我们的目标价比市场的（已写明高或低）", amount(step.get("year"))),
-        "gap_rest": ("差距的第三步，还计入什么：让我们的目标价比市场的（已写明高或低）", amount(step.get("rest"))),
+        "gap_value": ("差距的第二步，今天值多少：让我们的目标价比市场的（已写明高或低）", amount(step.get("value"))),
+        "gap_pace": ("差距的第三步，一年走多远：让我们的目标价比市场的（已写明高或低）", amount(step.get("pace"))),
         "street_target": ("市场一致目标价", price(st.get("target"), q)),
         "street_upside": ("市场目标价比现价（已写明高或低）", gap(st.get("upside"))),
         "ours_vs_street": ("我们的 12 个月目标价比市场目标价（已写明高或低）", gap(st.get("ours_vs_street"))),

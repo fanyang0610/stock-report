@@ -8,7 +8,7 @@ reports on any single listed company**, built every day from free data and deliv
 Every number comes from code and public data. An AI model (DeepSeek) is used only to read filings and news and to
 write words, and code checks every quote and figure it writes. The whole thing runs unattended on one Mac.
 
-> **Not investment advice.** This is a personal research project. The lists are the output of a published-factor
+> **Not investment advice.** This is a personal research project. The lists are the output of a rule-based
 > method, not a recommendation to you, and no list is a guarantee.
 
 | Daily screening report (page 1) | A rating card | Single-stock research report (page 1) |
@@ -65,13 +65,13 @@ Within about 30 seconds the bot replies with a short text summary and a PDF. For
 
 | Rating | How many | Meaning |
 |---|---|---|
-| 买入 Buy | 10 | Our 12-month target, with dividends, is 15% or more above the price; the ten that rank best on value, quality and momentum together (US: the largest of the best-ranked fifth, on quality and momentum). |
-| 持有 Hold | 10 | Between the two: the best by the same order. |
-| 卖出 Sell | 10 | The 12-month target, with dividends, is below the price; the ten that rank worst. It says the price is ahead of the value and the trend, not that the shares will fall: in our history the Sells have not lagged in the US and Hong Kong. |
+| 买入 Buy | 10 | The return to our 12-month target, with dividends, is 12.5% or more: 5 points above a normal year's 7.5%. The ten largest companies so rated. |
+| 持有 Hold | 10 | Between the two: the ten largest. |
+| 卖出 Sell | 10 | The return is 2.5% or less and the target is no higher than the price: the ten largest. It says the price is well ahead of our value, not that the shares will fall: in our history they rose too, by less than the average in China and Hong Kong. |
 
 Page 1 has the nine lists, what changed, what to watch and how the same rules did in the past. Each stock then gets a card: price,
 **value, 12-month target, dividend and expected return**, how sure the value is, grades beside its peers (valuation, quality, momentum, A–E), **why it is rated so**
-(how the price and the forecast have moved, and the multiple now and usually), **its main risk** (for a Sell: what would prove the rating wrong), the
+(the price beside its usual multiple, beside similar companies' cash, and how strong the business is), **its main risk** (for a Sell: what would prove the rating wrong), the
 least you can buy, what the AI review found in its recent filings and news with a short note (an event at the company itself, such as a fire or an inquiry,
 stands before the main risk, and a Buy's goes to page 1), and a re-check date. Code writes the reason and
 the risk from the figures the valuation read. After each market's cards a table gives its ten largest companies' value, target and rating, and why each is or isn't on a list.
@@ -90,7 +90,7 @@ about 1–2 minutes later a text summary and a 6 to 8-page sell-side style repor
 - the **gap from the brokers' average target**, split into three amounts that add up, and what at the company speaks for and against theirs;
 - the investment thesis, bull and bear cases, a 3-year forecast and the valuation behind the value;
 - business segments, catalysts, risks and an accounting-quality check (Beneish M-score, accrual and cash-flow signals);
-- how the value arises: five estimates and how much each counts, a chart comparing them with the brokers and the price, the
+- how the value arises: three estimates and how much each counts, a chart comparing them with the brokers and the price, the
   value in a bear and a bull case, a confidence level, a sensitivity grid of the cash-flow value, and what today's price assumes.
 
 A company listed in both Shanghai/Shenzhen and Hong Kong (比亚迪, 中国平安) gets one report with a rating per listing.
@@ -154,26 +154,23 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
   | 质量 Quality | ROE (US: operating profit ÷ assets), cash backing of profit, 8-year ROA, low volatility, net share issuance over the year (less is better) |
   | 动量 Momentum | 12-1-month price return (CN: earnings surprise instead, as A-share research finds price momentum doesn't pay), profit growth, revenue growth, analyst revisions |
 
-- **One valuation decides every rating.** Each company gets five estimates of its value: its sales, its book value and its
-  forecast profit, each at the multiple the market has usually paid for it over the last six months, today's price, and the
-  cash it can pay its holders, discounted at a rate read from other companies. The value is their weighted average, each counting by how
-  close it has come to later prices: today's price about 30%, sales, book value and profit 20% to 23% each, cash flow 6%; the
-  more a company's multiples have moved, the less they count. The 12-month target is that value a year on:
-  grown by a year's normal return, less the dividend. 15% or more of expected return is 买入, below zero 卖出, the rest 持有.
-- **Lists.** The rated companies in the order of value, quality and momentum, a third each (US: quality and momentum, half
-  each, as cheapness beside peers has foretold nothing among large US stocks; a foreign company's scores count by the share of
-  its sales outside its own country): the best ten 买入 and 持有, the worst ten
-  卖出. In the US, where that order has foretold nothing, it only picks the fifth of each rating that qualifies, and the ten largest are taken, as S&P builds its quality index. A listed name keeps its place for the month while its rating stands.
+- **One valuation decides every rating.** Each company gets three estimates of its value: what the market has usually paid for
+  its sales, book value and profit over the last six months, averaged into one and less what its whole industry did; the cash it
+  can pay its holders over ten years and after, discounted at the return similar companies' prices ask today; and today's price. Quality and momentum move
+  the first two by up to 15%. The value is their weighted average, about a third each at the middle company; today's price counts more
+  where the other two disagree. The 12-month target is today's price plus a normal year (7.5% with dividends) plus a third of the
+  gap between value and price, less the dividend: a price takes about three years to meet its value. A return 5 points or more above a normal year's is 买入,
+  5 points or more below it with a target no higher than the price 卖出, the rest 持有.
+- **Lists.** The ten largest companies of each rating, shown by return, one rule for the three markets. Not the ten highest returns,
+  because the highest estimates are most often the biggest errors. A listed name keeps its place for the month while its rating stands.
 - **Results review.** The screening's one AI step. DeepSeek reads each listed name's recent non-routine filings, the
   relevant passages of its latest periodic report and recent headlines, and flags findings that must each quote a
   source. Code checks every quote verbatim. A hard red flag from a filing (fraud, insolvency, an agreed sale of the
   company…) swaps the pick for the next one, an investigation beside sound accounts stays on the card; soft concerns are shown on the card.
 - **What to expect.** The same rules run on every month end from about 2017-2019 to 2025 (with past results for the forecasts,
-  which aren't free), never used to tune the method. A year, the Buys / Holds / Sells / average stock: China +9.6 / +14.4 / +5.3 /
-  +8.9%, US +13.8 / +16.2 / +20.2 / +15.7%, Hong Kong +10.5 / +12.3 / +16.2 / +7.4%. Proven is only, and the wrong way
-  round, the lead of the US and the Hong Kong Sells. A few stocks that doubled lift the Sells: the middle name of the ten made +0.4% in Hong
-  Kong against the Buys' +4.5%. The US history has today's
-  listings only.
+  which aren't free), never used to tune the method. A year, the Buys / Holds / Sells / average stock: China +10.3 / +9.6 / +4.2 /
+  +8.9%, US +10.1 / +23.2 / +13.3 / +15.7%, Hong Kong +9.6 / +7.5 / +3.5 / +7.4%. The Buys were shown at 14% to 15%, so they came in 4 to 5 points lower. No
+  difference is proven, and in the US the order is wrong. The US history has today's listings only.
 
 ### Research reports
 
@@ -311,7 +308,7 @@ stockreport/            the app
   universe.py           which stocks are scored
   signals.py            value, quality and momentum ingredients
   score.py              families, score, grades
-  valuation/            the five estimates, their weighted average, target, rating and order (lists and reports alike)
+  valuation/            the three estimates, their weighted average, target and rating (lists and reports alike)
   lists.py              Buy, Hold, Sell and the ten largest; reasons.py writes each card's reason and risk
   review.py             the results review (with passages.py, events.py, quotes.py, notes.py, verdicts.py)
   report.py, render/    HTML -> PDF and the text summary; guide.py the method's words, expectations.py the "what to expect" words

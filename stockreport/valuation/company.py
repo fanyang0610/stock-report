@@ -193,29 +193,21 @@ def adjusted(market: str, code: str, day: pd.Timestamp, special: float, paid: st
 
 
 def record(a: pd.DataFrame) -> dict:
-    """What the yearly accounts say about size, debt, profitability and how steady they are, and the share of profit kept
-    in the company (dividends and buybacks, less the shares paid to staff, over three years)."""
+    """What the yearly accounts say about size, debt, profitability and how steady they are."""
     get = lambda c: pd.to_numeric(a[c], errors="coerce") if c in a else pd.Series(math.nan, a.index)
     sales, profit, equity, assets = get("revenue"), get("ni"), get("equity"), get("assets")
     grown = np.log(sales.where(sales > 0)).diff()
     margin = (profit / sales.where(sales > 0)).clip(-1, 1)
-    out = {"size": math.log(assets.iloc[-1]) if assets.iloc[-1] > 0 else math.nan, "assets": assets.iloc[-1],
+    return {"size": math.log(assets.iloc[-1]) if assets.iloc[-1] > 0 else math.nan, "assets": assets.iloc[-1],
            "equity_share": (equity / assets).iloc[-1], "roa": (profit / assets).iloc[-1],
            "roe_5y": (profit / equity.where(equity > 0)).clip(-1, 2).tail(5).median() if len(a) > 2 else math.nan,
            "sales_swing": grown.tail(6).std(), "margin_swing": margin.tail(6).std() if len(a) > 2 else math.nan,
-           "profit_years": (profit.tail(6) > 0).mean(), "growth_5y": grown.tail(5).mean() if len(a) > 3 else math.nan,
-           "kept": math.nan}  # China's cash flow statement adds interest to the dividends: `cash_side` reads the yield
-    three = profit.tail(3) > 0
-    earned = profit.tail(3)[three].sum()
-    paid, bought = get("div_paid").abs().tail(3), (get("buyback").abs().fillna(0) - get("sbc").fillna(0)).clip(lower=0).tail(3)
-    if earned > 0 and (paid.notna().any() or bought.sum() > 0):
-        out["kept"] = float(np.clip(1 - (paid.fillna(0) + bought)[three].sum() / earned, 0, 1))
-    return out
+           "profit_years": (profit.tail(6) > 0).mean(), "growth_5y": grown.tail(5).mean() if len(a) > 3 else math.nan}
 
 
 def inputs(r: dict, f: dict, fx: dict, day: pd.Timestamp) -> dict:
     """A company's row: at each of the last month ends (1 to 6, today is 0) its market value, the profit and sales of the
-    twelve months then ahead and of the twelve after, and its book value; its record and its closes. A month's profit
+    twelve months then ahead, and its book value; today's forecast of the twelve months after those; its record and its closes. A month's profit
     ahead is what was forecast then: today's forecast beside an old price made a company whose forecasts had been cut
     look cheap (NIO in December 2026). What was forecast more than REVISED days ago isn't free, so those months take the
     forecast of that day; older sales forecasts aren't free at all, and a past month's are today's. Every year that began before
@@ -226,7 +218,7 @@ def inputs(r: dict, f: dict, fx: dict, day: pd.Timestamp) -> dict:
     s = s[s["period"] < f"{day:%Y-%m-%d}"].sort_values("period") if len(s) else s
     out, a = {"cap0": cap}, annual(market, code)
     rate = fx.get(a["currency"].iloc[-1] if len(a) else None, fx.get(r.get("report_currency"), fx[QUOTE[market]]))
-    money = [c for c in ("revenue", "ni", "equity", "assets", "div_paid", "buyback", "sbc", "amortized", "pref") if c in s]
+    money = [c for c in ("revenue", "ni", "equity", "assets", "sbc", "amortized", "pref") if c in s]
     s = s.assign(**{c: pd.to_numeric(s[c], errors="coerce") / rate for c in money})
     a = s[s["months"] == 12].drop_duplicates("period", keep="last").tail(10) if len(s) else s
     part, paid, _ = one_off(market, code, day)
@@ -269,9 +261,9 @@ def inputs(r: dict, f: dict, fx: dict, day: pd.Timestamp) -> dict:
     at = [day, *(pd.Timestamp(m + "-01") + pd.offsets.MonthEnd(0) for m in closes.index[::-1][:MONTHS])]
     x, old = [e.timestamp() for e in ends], np.clip([(day - d).days / REVISED for d in at], 0, 1)
     for name, line, was in (("profit", filed, then), ("sales", sales, sales)):
-        for k, span in ((name, 1), (f"{name}_next", 2)):
-            now, was_then = (np.interp([(d + span * YEAR).timestamp() for d in at], x, y, left=math.nan) for y in (line, was))
-            out |= {f"{k}{i}": v for i, v in enumerate(now + old * (was_then - now))}
+        now, was_then = (np.interp([(d + YEAR).timestamp() for d in at], x, y, left=math.nan) for y in (line, was))
+        out |= {f"{name}{i}": v for i, v in enumerate(now + old * (was_then - now))}
+        out[f"{name}_next0"] = float(np.interp((day + 2 * YEAR).timestamp(), x, line, left=math.nan))
     out |= {f"cap{i}": cap * c / r["price"] for i, c in enumerate(closes.iloc[::-1][:MONTHS], 1)}
     if len(s) and s["equity"].notna().any():  # between two balance sheets in a straight line, as the profit is: a balance
         b, latest = s[s["equity"].notna()], stored(market, code, "latest.json")  # sheet of a year ago beside a price of

@@ -46,14 +46,14 @@ def test_one_rating_against_its_basket_then_the_fund():
 
 
 def test_words_follow_the_evidence(tmp_path, monkeypatch):
-    side = lambda mean, lo, hi: {"mean": mean, "lo": lo, "hi": hi, "ahead": 0.55, "worst": -0.19, "typical": 0.02}
+    side = lambda mean, lo, hi: {"shown": 0.14, "mean": mean, "lo": lo, "hi": hi, "ahead": 0.55, "worst": -0.19, "typical": 0.02}
     e = {"first": "2018-01", "last": "2025-09", "months": 93, "all": 0.07, "typical": 0.03, "fund": 0.02, "fund_worst": -0.25,
          "buy": side(0.11, 0.01, 0.09), "hold": side(0.04, -0.08, -0.01), "sell": side(0.10, -0.04, 0.12)}
     monkeypatch.setattr(expectations, "PATH", tmp_path / "expect.json")
     (tmp_path / "expect.json").write_text(json.dumps({"us": e, "hk": e | {"buy": side(0.11, -0.01, 0.09), "hold": side(0.04, -0.08, 0.01)}}))
     us = expectations.expect("us", "标普500基金")
     assert us["table"][0][1] == ["历史上高于平均", "历史上低于平均", "还没有证明有差别"] and "买入 +11%、持有 +4%、卖出 +10%" in us["short"]
-    assert us["table"][2] == ("十只里中间的那只（同市场 +3.0%）", ["+2.0%"] * 3) and us["table"][4] == ("　95% 区间", ["+1.0% ~ +9.0%", "-8.0% ~ -1.0%", "-4.0% ~ +12.0%"])
+    assert us["table"][1] == ("当时显示的潜在回报", ["+14.0%"] * 3) and us["table"][3] == ("十只里中间的那只（同市场 +3.0%）", ["+2.0%"] * 3) and us["table"][5] == ("　95% 区间", ["+1.0% ~ +9.0%", "-8.0% ~ -1.0%", "-4.0% ~ +12.0%"])
     assert "卖出的反而比平均涨得多" in us["short"] and "卖出的差别还没有证明" in us["short"] and "都不在里面" in us["note"]  # said, not hidden
     assert "三种的差别都还没有证明" in expectations.expect("hk", "盈富基金")["short"]
 

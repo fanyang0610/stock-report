@@ -29,10 +29,10 @@ def test_report_dry_run(tmp_path, monkeypatch):
     scored = score(df, "cn", df[["deduct_ttm", "sue"]])
     place = scored["score"].rank(pct=True)
     over = 0.6 + 0.8 * place
-    back = (1 + (over - 1) / 2) * 1.09 - 1
-    scored = scored.assign(value=over * scored["price"], target=(1 + back) * scored["price"], expected=back, order=place,
-                           rating=np.select([back >= 0.15, back < 0], ["买入", "卖出"], "持有"))
-    top = scored["order"].idxmax()
+    back = 0.075 + (over - 1) / 3
+    scored = scored.assign(value=over * scored["price"], target=(1 + back) * scored["price"], expected=back, covered=True, strong=place, over=over, moved=0.05,
+                           buy_at=0.125, sell_at=0.025, rating=np.select([back >= 0.125, back <= 0.025], ["买入", "卖出"], "持有"))
+    top = scored.loc[scored["rating"] == "买入", "mcap"].idxmax()
     verdicts.add(top, "veto", "2026-12-31", "测试否决", DAY)
 
     out = lists.build(scored, "cn", DAY)
@@ -61,7 +61,7 @@ def test_report_dry_run(tmp_path, monkeypatch):
     assert "你的否决（至 2026-12-31）：测试否决" in html
     assert html.count('<div class="card">') == 90 and [html.count(f'class="back-pct {k}"') for k in ("buy", "hold", "sell")] == [30] * 3  # CN, US and HK
     assert html.count("12 个月目标价 <b>") == html.count("内在价值 <b>") == html.count(">最少买 ") == html.count(">复查 ") == 90  # on each card
-    assert html.count("最大的十家公司") == 2 and ("名单，第 " in html or "取前 10" in html) and "五个估计的加权平均" in html
+    assert html.count("最大的十家公司") == 2 and ("名单，第 " in html or "取前 10" in html) and "三个估计的加权平均" in html and " 12.5% 以上；A 股市值前 800 只里评为买入的" in html
     was = html.split("<h2>港股")[1].split('class="back"')[0]  # the old file's cards: its words, and a 卖出's risks aren't doubts about it
     assert was.count("值得买的理由") == 31 and was.count("负债率 78%") == 20 and "可能看错" not in was and "None" not in was
     assert "个股报告（10-20）当时评为买入，今天按最新的数据评为" in html
@@ -93,15 +93,15 @@ def test_report_dry_run(tmp_path, monkeypatch):
     assert logged.loc[(logged["market"] == "cn") & (logged["bucket"] == "removed"), "ticker"].tolist() == [first]
     stand_in = logged.loc[(logged["market"] == "cn") & (logged["bucket"] == "replacement"), "ticker"].tolist()
     assert len(stand_in) == 1 and first not in set(logged.loc[(logged["market"] == "cn") & (logged["bucket"] == "buy"), "ticker"])
-    old.drop(columns=["target", "expected", "rating", "order"]).to_csv(tmp_path / "reports" / "2026-10-23" / "hk_lists.csv", index=False)
+    old.drop(columns=["target", "expected", "rating", "strong"]).to_csv(tmp_path / "reports" / "2026-10-23" / "hk_lists.csv", index=False)
     report.build(DAY)  # a market's last lists from before the present valuation have no target: its cards still show
     was = (folder / "report.html").read_text(encoding="utf-8").split("<h2>港股")[1].split('class="back"')[0]
     assert was.count('<div class="card">') == 30 and "内在价值 <b>" not in was and "None" not in was
 
 
 def test_a_return_never_reads_as_the_other_side_of_a_rating_line():
-    assert [back(x) for x in (0.1472, 0.14996, 0.15, 0.1504, 0.17)] == ["+14.7%", "+14.9%", "+15.0%", "+15.0%", "+17%"]
-    assert [back(x) for x in (-0.0002, 0.0003, -0.007, None)] == ["略低于 0", "略高于 0", "-0.7%", "–"]
+    assert [back(x) for x in (0.1272, 0.12496, 0.125, 0.1504)] == ["+12.7%", "+12.4%", "+12.5%", "+15%"]
+    assert [back(x) for x in (0.0251, 0.025, 0.0249, 0.0214, 0.0, -0.007, None)] == ["+2.6%", "+2.5%", "+2.5%", "+2.1%", "持平", "-0.7%", "–"]
     assert [gap(x) for x in (-0.0002, -0.09, 0.149)] == ["持平", "-9%", "+15%"]  # a price beside a price
 
 

@@ -1,33 +1,30 @@
 # The plan
 
-Approved by the user on 2026-12-23. The one document on what the project does, how, and why. The code's comments cite its sections by name.
+Approved by the user on 2026-12-23; its valuation and lists replaced by the plan the user approved on 2026-12-26. The one document on what the project does, how, and why. The code's comments cite its sections by name.
 Everything written before it (nine archived plans, six reviews, the old method's backtest results) is kept by git, last in commit `8a60b7d` under `docs/`.
 
 ## Status
 
+The version live since 2026-12-25 (v9.0.0) shows upsides of 15% to 58% that the user can't believe, and a cash flow that is almost always the outlier. Both complaints were right. The plan of 2026-12-26 replaces the valuation and the lists:
+
 | Step | State |
 |---|---|
-| 1. New valuation in, old one out | built; not accepted by the user (2026-12-24), finished by step 1.5 |
-| 1.5. Make it acceptable | **accepted by the user on 2026-12-24** |
-| 2. Keyword reply | **accepted by the user on 2026-12-24** |
-| 3. Company report | **accepted by the user on 2026-12-24** |
-| 4. Slim down without losing a function | **accepted by the user on 2026-12-24**; the commits of all the steps are on branch `claude/busy-wright-1f0181` |
-| 5. Go live | **live on the user's Mac and accepted by the user on 2026-12-25** (v9.0.0) |
+| 1. The new valuation and the nine lists | built and run on the data of 2026-12-26, on branch `claude/adoring-wiles-75fabd`; **waiting for the user's yes** |
+| 1b. A backup for Nasdaq, which has given nothing since 2026-12-18 | in a session and on a branch of its own |
+| 2. The company report: its valuation pages rewritten for the new method | open. It runs on the new numbers already |
+| 3. Go live | open. Until then `main` and the user's Mac run v9.0.0 |
 
-**Step 5, what was done (2026-12-24 and 25):** the listener paused, the steps merged into `main` as one commit, the tables of 103 companies that joined the field carried over, the first full build run on the live machine (87 minutes, Nasdaq down), the results review, and two US company reports (Microsoft and Applied Materials: the SEC's annual reports download there).
+Before it: the plan of 2026-12-23, whose five steps the user accepted between 2026-12-24 and 2026-12-25. Its method and what each step did are in git (commit `ca512cb`, this file). The way back from that go-live: commit `490ca0b`, and a copy of that evening's data and reports beside the live folder (`stock-report-way-back-2026-12-24`).
 
-- Ten names in each of the nine lists; 76 of the 90 as accepted. The other 14 moved with a day's newer prices: a rating that crossed its line, a new order, or a company that slipped below the 800 largest. No listed name's value moved over 5% without its price. That night's refresh then fetched the last six US companies' tables: five values moved 6% to 15% (AEG, MSTR, ANT, KOF, FERG), none in a list.
-- One real reply over WeChat: the keyword in 9 seconds, then 微软 in 4 minutes 46 seconds (Nasdaq down).
-- Fixed on the way: a 持有 at 14.7% was printed as +15%, and a test read the machine's own tables.
-- The way back: commit `490ca0b`, and a copy of that evening's data and reports beside the live folder (`stock-report-way-back-2026-12-24`).
+**For step 3**: the lists were chosen by the old rules this month, so the first report after go-live chooses all nine anew, in the middle of the month. The README's sample pages still show the old report.
 
-Each step runs in its own session; when it is done, its session shows a card for the next one and the user starts it. Models set by the user: steps 1 to 4 Opus 5.6 xhigh, step 5 Opus 5.6 medium.
+Each step runs in its own session; when it is done, its session shows a card for the next one and the user starts it. Models: steps 1 and 2 Opus 5.6 xhigh, step 3 Opus 5.6 medium.
 
 ## What the user wants
 
 - A WeChat keyword returns, for the US, Hong Kong and mainland China, 10 Buy, 10 Hold and 10 Sell. A company name returns a sell-side style report with one intrinsic value,
   one 12-month target and one rating. Reports are in Chinese; talk to the user in plain English. They are not an investment expert.
-- Common sense first: an ordinary investor must not laugh at the numbers. Value, target and rating must not contradict each other.
+- Common sense first: an ordinary investor must not laugh at the numbers, and must be able to believe the returns. Value, target and rating must not contradict each other.
 - Momentum, good or bad, is captured, but the value does not simply float with today's price: it counts for about a third (the user's yes, 2026-12-24).
 - Cash-flow valuation stays. If it gives silly results, ours is built or fed wrongly.
 - Always ten of each. Each market uses what is proven for it.
@@ -50,56 +47,58 @@ launchd starts `run` at 06:30. Per market: download what changed (`fetch/`), fil
 three are scored, value and rate them (`valuation/`) and choose the lists (`lists.py`, `reasons.py`). Then it gathers what the review will read, writes the report (`report.py`, `render/`), the record and the clean-up,
 and starts the background refresh of the members' own tables (`research/keep.py`). No AI. A failed source keeps its last table; a failed market shows its last lists with their date.
 
-**The companies:** the 800 largest of each market with enough trading (20-day average of 50m CNY, 20m HKD, 10m USD), one line per issuer, no ST names. New listings are in: what a short history can't give counts as the middle.
+**The companies:** the 800 largest of each market with enough trading (20-day average of 50m CNY, 20m HKD, 10m USD) and a trade on the last day (a volume, or a close that moved: Yahoo gave 腾讯 a volume of 0 on the half day of 2026-12-24, and the largest company of the market was missing for two days), one line per issuer, no ST names. New listings are in: what a short history can't give counts as the middle.
 
 ## The method
 
-`stockreport/valuation/` is the whole of it. One function, `valued`, gives every company its value, target, rating and place in the lists' order; a company report calls the same function with the day's
+`stockreport/valuation/` is the whole of it. One function, `valued`, gives every company its value, target and rating; a company report calls the same function with the day's
 cut-offs (`single.py`), so a list and a report can only differ by the date of their price. One rule covers banks, REITs and drug makers alike.
 
 1. **Forecasts** (`company.forecast`): the analysts' average profit and sales for three fiscal years: Yahoo's in the US and Hong Kong, the brokers' reports Eastmoney collects with Yahoo's sales in China. A missing year takes the
    second source's growth, a missing third year 80% of the second's. A company listed twice has one forecast, of the line more analysts follow. A past month's price stands beside the forecast of that time.
    A year that began before a completed merger is put on today's company, so what a company buys isn't growth.
-2. **Five estimates of today's value.** *Sales, book value and profit*, each at the multiple the market has paid for it over the last six month ends, today left out (a listing too young for its own takes its industry's). *Today's price.* *Cash flow* (`cash.py`):
-   the forecast profit that can be paid out, then ten years in which growth's lead over the economy (4.5%) shrinks by 40% a year, no value from growth after that, discounted at the rate the prices of the most similar companies imply; its own price never enters.
-3. **The value is their weighted average, each counting by how accurate it has been**: weight = 1 / miss². The miss, in logs against the price twelve months on, is 0.18 for sales, book value, profit and today's price and 0.39 for cash flow, plus
-   what the company's own multiple moved over the six months. For the middle company: today's price 28% to 31%, sales, book value and profit 20% to 23% each, cash flow 6%. Where the multiples moved a lot, today's price counts more. An estimate without a figure leaves its weight to the others.
-4. **Target**: what the company will be worth in twelve months, V × (1 + Ke) − the year's dividend. Ke, the return a stock of its risk should pay, is 7.5% to 13.5% by beta.
-5. **Rating**: a return to the target, with dividends, of 15% or more is 买入, below zero 卖出, else 持有. Where too few pass to fill a list and its next in line, the highest or the lowest do.
-6. **The three can't contradict each other**, because the target is the value a year on and nothing else.
-7. **One dividend everywhere** (`universe.dividends`, `company.a_year`, `company.lasting`): a year holds each of its payments once; no one-off; no more than the profit ahead, or, outside China, the year before's dividend; and what it yields beyond 9% of the price counts at a third.
+2. **The usual multiple.** Sales, book value and profit, each at the average multiple the market paid for it over the last six month ends (a listing too young for its own takes its industry's), averaged into **one** estimate, less what the multiples of its industry
+   have done since: when a whole industry falls, its companies aren't cheap for it. The industry's middle move counts n/(n+5), the whole market's the rest.
+3. **Cash flow** (`cash.py`): two forecast years, then growth's lead over the economy (4.5%) shrinks by 40% a year to year ten. A company far more, or less, profitable than usual (its own five years and its industry's middle) comes a fifth of the way back each year, and half of that reaches the profit.
+   Each year keeps the profit its growth needs, and what is kept makes the next year larger. Growth after year ten adds nothing. The discount rate is the one today's prices of the most similar companies imply; its own price never enters.
+4. **Today's price** is the third estimate.
+5. **The strength of the business** moves the first two by up to 15% either way: the company's place in its market by quality and momentum together. That is where good or bad momentum enters the value.
+6. **The value is their weighted average.** At the middle company the three count about a third each (the usual multiple 31% to 35%, cash flow 31% to 34%, today's price 32% in the US, 37% in China, 42% in Hong Kong). The first two count less, and today's price more, the further they lie apart and the more the company's multiples
+   have jumped about beside the market's middle one. A company without one of them has the average of the others.
+7. **Target** = today's price + a normal year of 7.5%, dividends in + a third of the gap between value and price − the year's dividend.
+8. **Rating**: the potential return (target and dividend) against a normal year's. 5 points or more above it (12.5%) is 买入; 5 points or more below it (2.5%) **and** a target no higher than the price is 卖出; else 持有.
+9. **What holds for every company**, and a test checks on a whole market: a value below the price comes with a return below a normal year's; no 买入 has a value below the price; no 卖出 has a target above it.
+10. **One dividend everywhere** (`universe.dividends`, `company.a_year`, `company.lasting`): a year holds each of its payments once; no one-off; no more than the profit ahead, or, outside China, the year before's dividend; and what it yields beyond 9% of the price counts at a third.
 
-### Why (measured on our companies, 2018-2026)
+### Why
 
-- **Today's price is an estimate like the others**: it was closer to the price a year later than any other (0.21 against 0.24 for sales and book value, 0.27 for profit). A price that falls 10% takes the value about 3% down.
-- **A multiple that has moved says less.** Where it stood still, sales, book value and profit were as accurate as today's price; where it moved over 50% they missed by 0.83 against 0.33.
-- **The cash rate comes from similar companies' prices**, as a rate from beta alone missed today's price by 45% to 74%, and this one by 26% to 28% without reading it. It also reads size, beta and the number of analysts; without them it valued the largest companies' cash 24% too low.
-- **Average, not the middle of three; weights by accuracy, not half cash flow.** Brokers use one main multiple or explained weights; blends beat either alone. Half cash flow put Costco 30% and Tesla 47% below their prices.
-- **Next year's figures** instead of the coming twelve months', as brokers use, were tried and left out: they valued Nvidia at 2.6 times its price, and more expected growth had brought no more return.
-- **Six months of multiples** miss less than 12, 24, 36 or 60. One set of weights serves every market and industry; separate ones were no more accurate later.
-- **What the value mostly is**: 94% of the weight uses what the market paid over six months or pays today. So it is close to the share's own average price of half a year, adjusted for how the business has changed. The cash flow is shown by itself on page 1 of every company report.
-- **A target isn't a price forecast.** Almost none of the gap closed within a year on average, so the reports call the return to it 潜在回报. The value is accurate and sensible, not a way to beat the market by itself.
-- **The Sell line stays at zero**: no published rule on total return we found is lower.
+**What was wrong until 2026-12-26.** Sales, book value and profit at the company's own multiples were the half year's average price three times over: that average explained 79% (US), 85% (China) and 63% (Hong Kong) of the difference between value and price, so "upside" meant "this share has fallen", and 97% to 99% of the
+companies down over 30% were 买入. The target closed the whole gap in a year, though in our history almost none of it closed. And a normal year was up to 13.5% for shares that swing more, which hadn't earned more. The cash flow threw away the profit kept for growth, carried peak profits forward and read its rate from half-year-old prices.
+
+- **One multiple, less the industry's move**: 8% to 12% of the companies down over 30% in six months are 买入 now.
+- **The cash flow counts for a third** because its faults are mended: its value lies within a quarter of the price for about half the companies (52%, 52% and 45%), without reading that price, and over three times the price for 13 of 2,070.
+- **A third of the gap a year** is Morningstar's assumption that a price meets its value in about three years. In our history a year closed 3% (US), 14% (China) and 13% (Hong Kong) of it, three years 16%, 62% and 39%.
+- **7.5% for a normal year** is J.P. Morgan's forecast of October 2026 for shares over 10 to 15 years; at the analysts' forecasts today's prices pay 7.4% in the US, 8.1% in China and 11.8% in Hong Kong. One rate for all: a higher one for shares that swing more, or by market, foretold nothing dependable and changes no pick.
+- **±5 points** is how Chinese brokers rate around the index, and CFRA's Sell needs a price not expected to gain.
+- **Quality and momentum by 15%**: the two that published research supports in all three markets; a value leaning on them is what momentum, good or bad, may do to it.
+- **Tried and not taken**: fixed discount rates by risk, residual income, an industry multiple at year ten, averages of the 10 to 40 most similar companies, similar companies across markets, three years of multiples instead of six months, closing the whole gap in a year, a normal year by company or by market. None brought the cash flow closer to prices or foretold more.
+- **Our targets are well below the brokers'**: the middle company's is 5% to 6% above its price, theirs 16% (US), 31% (China) and 47% (Hong Kong). Most of it is their level and their slowness after a fall; published studies find such targets about 15 points too high. Kept (the user's question of 2026-12-26).
+- **A value a little below the price beside a target a little above it** (43%, 42% and 33% of companies) is no contradiction: in a normal year a fairly priced share earns 7.5%. In past years shares valued up to 20% below their price rose as often as the others.
 - **Dividends** (12,900 company-years): one above the profit was mostly paid again in the US (102%) and Hong Kong (77%), not in China (33%); of a yield over 12% in Hong Kong, 45% was.
-
-These figures take the later-reported profit as the forecast, since old forecasts aren't free, which flatters sales, profit and cash flow a little.
 
 ## The lists
 
-`lists.py`. In China and Hong Kong the order is a third each of the score's value family, its quality family and momentum (half the price trend, half the profit trend). **In the US it is quality and momentum alone**: there the value family foretold nothing
-(rank link +0.01, against +0.10 in China and +0.05 in Hong Kong), as published for large US stocks, and it favoured small and foreign companies. Leaving it out cost the past Buys 2.3 points a year (16.5% to 14.2%) and took 4.0 off the Sells, neither proven.
+`lists.py`. One rule for the three markets: **the ten largest companies of each rating**, shown by potential return, the 卖出 from the lowest. Too few of a rating for a list: the nearest to its line fill it.
 
-- **China and Hong Kong follow the order**: the ten best 买入 and 持有, the ten worst 卖出. It foretells the next year's return there (rank link +0.10 and +0.08, both proven).
-- **In the US it doesn't** (+0.01), so it only says who qualifies, the best fifth of the 买入 and of the 持有 and the worst fifth of the 卖出, and the ten largest by order × market value are taken, as S&P builds its quality index. It cost the past Buys 0.4 points a year, within luck, and costs spread: most of
-  the ten can be in one sector, which the report says above the list.
-- **Foreign companies in the US order** count by the share of their sales outside their own country (`fetch/abroad.py`): the evidence for quality and momentum is about American companies and says little of a business that lives in one other country. Values, targets and ratings don't change. It moved the past result by −0.1 points, so it rests on the reason, not on a gain; the history uses today's sales by country for every past year, as older ones aren't kept.
+- **The largest, not the ten highest returns**, because the highest estimates are most often the biggest errors: in China and Hong Kong they earned no more in the past (6.4% against 10.3%, 9.6% against 9.6%) and swung more; in the US more (16.1% against 10.1%), not proven. So a smaller company can show a higher return outside the list.
 - No sector limits, cases or exclusions. A company no analyst forecasts is rated in its report, but is in no list.
 - Chosen in the month's first report. A name then stays as long as the day's rating is the same; otherwise the next in line takes its place, as for a name the review removes or the user vetoes.
 - Beside them the market's **ten largest companies** (the user asked twice why Amazon, Apple and Meta were missing): facts, not a list, and not in the record.
+- For a foreign company listed in the US the card says where it is run from and how much it sells elsewhere (`fetch/abroad.py`).
 
 ## The score
 
-It orders the lists and gives the grades on the cards. It never moves a value, target or rating. A **component** is a stock's percentile among its peers on the date; a **family** is the percentile rank of the mean of its components (a missing one counts as the
+It gives the grades on the cards, and its quality and momentum give the strength of the business the value reads. The 估值 grade compares with peers and enters no value. A **component** is a stock's percentile among its peers on the date; a **family** is the percentile rank of the mean of its components (a missing one counts as the
 middle); grades A to E are fifths of each family. Point in time: only what was public that day.
 
 | Family | China | Hong Kong | US |
@@ -116,19 +115,20 @@ middle); grades A to E are fifths of each family. Point in time: only what was p
 
 ## What to expect
 
-`backtest/lists.py` writes `stockreport/expect.json`: the valuation's and the lists' own functions at every past month end, held twelve months. Old forecasts aren't free, so sales and profit are the last twelve months', the cash flow is left out and every company's normal return is 9%; no company in its first year.
-Yearly averages, with the middle name of the ten (and the middle company of the market) in brackets:
+`backtest/lists.py` writes `stockreport/expect.json`: the valuation's and the lists' own functions at every past month end, held twelve months. Old forecasts aren't free, so sales and profit are the last twelve months', and next year's growth a part of the last year's sales growth; no company in its first year.
+Yearly averages of the ten names, what the report showed for them and what came:
 
-| | Buy | Hold | Sell | Average stock | Fund | Months |
+| | Buy: shown → came | Hold | Sell | Average stock | Fund | Months |
 |---|---|---|---|---|---|---|
-| China | 9.6% (3.2) | 14.4% (8.2) | 5.3% (−5.0) | 8.9% (−1.4) | 4.3% | 75 |
-| US | 13.8% (12.1) | 16.2% (13.4) | 20.2% (13.7) | 15.7% (11.3) | 14.1% | 94 |
-| Hong Kong | 10.5% (4.5) | 12.3% (7.2) | 16.2% (0.4) | 7.4% (−0.7) | 0.3% | 103 |
+| China | 14.4% → 10.3% | 7.9% → 9.6% | −0.1% → 4.2% | 8.9% | 4.3% | 75 |
+| US | 14.5% → 10.1% | 6.4% → 23.2% | 0.6% → 13.3% | 15.7% | 14.1% | 94 |
+| Hong Kong | 14.6% → 9.6% | 7.0% → 7.5% | 0.5% → 3.5% | 7.4% | 0.3% | 103 |
 
-- **No Buy list has beaten its market by a margin luck doesn't explain.** Proven is only the lead of the US Sells (+1.8 to +7.0 points a year) and the Hong Kong Sells (+1.4 to +19.0), the wrong way round. A 卖出 says the price is above our value, not that it will fall.
-- **A few Sells that doubled carry their average**: 10% of the Hong Kong ones did. The middle Sell did worse than the middle Buy in China and Hong Kong, not in the US, whose history also lacks the companies that went bankrupt.
-- **The gap between value and price foretells nothing by itself** (rank link −0.01 to −0.03). The rating says what the company is worth beside its price; the order picks the ten names.
-- The report shows both numbers and says so.
+- **Nothing here is proven**: every interval holds zero. In China and Hong Kong the order is right (Buy, Hold, Sell); in the US it isn't, and the ten largest Buys trailed the average stock and the index fund (12 points a year behind the average stock in 2018 to 2021, 0.8 ahead since).
+- **The Buys came in 4 to 5 points below what was shown.** All companies rated 买入, not just the ten largest: 14.4% → 9.7%, 14.4% → 14.5%, 14.5% → 8.3%. The report shows both numbers.
+- **Shares that had fallen over 30% and were still 买入** went on falling in China (14.7% shown, −4.1% came), and a card there says so; in Hong Kong they made 6.1%, in the US 39%.
+- The US history lacks the companies that went bankrupt.
+- The report shows all of it and says so.
 
 **Rerun `backtest.qvm`, then `backtest.lists`, after any change to the score; `backtest.lists` after a change to the valuation or the lists.**
 
@@ -139,9 +139,9 @@ Method and terms stand at the back. Two messages: a text of at most 4,000 bytes,
 
 **What WeChat allows** (seen in use): the bot can only answer for a while after your last message (sends failed 9 to 12 hours later), and a burst of more than 3 or 4 messages fails. So never more than 3 messages a request: 2 for the keyword, 3 for a company.
 
-- **The reasons are the valuation's own drivers** (`reasons.py`), never a sentence written beside them: the price and the forecast, each against its six-month average. Then the two strongest scores (买入, 持有) or the two weakest (卖出) of the families that order that market's list.
+- **The reasons are the valuation's own drivers** (`reasons.py`), never a sentence written beside them: the one of the three that moves the value most first (the multiple against its half year and its industry, the price beside similar companies' cash, the strength of the business), and what speaks against. Then the two strongest scores (买入, 持有) or the two weakest (卖出) in quality and momentum.
 - **The risks come from figures too**, the most serious first, two at most: a loss, a fall of 30% in six months, forecasts cut by 10%, a peak profit, heavy debt, more shares, a multiple above 40, a forecast that needs 30% growth, a price that swings, a rating close to its line. A hard finding of the review and an event at the
-  company go before all of them. What a card warns of is never its strength too. A 卖出 has 可能看错: what would prove the call wrong.
+  company go before all of them. What a card warns of is never its strength too. A 卖出 has 可能看错: what would prove the call wrong, or by how much profit and sales must at least beat the forecasts to make it a 持有.
 - Target plus dividend is the potential return, on every card.
 - The grades are marked 同行比: they compare a company with its peers, the value with its own usual price.
 
@@ -161,10 +161,10 @@ around the words of the hard flags (`passages.py`). One call a name, temperature
 
 The reader asked about one company: the answer first, then why, then what could make it wrong. 6 to 8 pages (`research/report.py`).
 
-- **Page 1**: rating, price, value, target, potential return; an investigation or late results in red; the steps from the five estimates to the rating; the chart; three points and three risks.
-- **The brokers' gap** (`compare.py`): a bridge from their average target to ours in three steps that close exactly: the multiple, which year's profit, what else we count. Sales instead of profit where the profit counts for little. Under 5% it says only that they agree.
-- **Around the value** (`around.py`), computed by the valuation's own functions and never fed back: the bear and bull value (about a third of prices a year later fell inside); the confidence, from a calm price, a steady multiple and a value within 10% of the price (past miss about 16% at 高, 21% to 26% at 中,
-  29% to 34% at 低); the sensitivity grid of the cash-flow value; what today's price assumes.
+- **Page 1**: rating, price, value, target, potential return; an investigation or late results in red; the steps from the three estimates to the rating; the chart; three points and three risks.
+- **The brokers' gap** (`compare.py`): a bridge from their average target to ours in three steps that close exactly: the multiple, what we count as today's value, how far a year goes. Sales instead of profit where the profit counts for little. Under 5% it says only that they agree.
+- **Around the value** (`around.py`), computed by the valuation's own functions and never fed back: the bear and bull value (about a third of prices a year later fell inside); the confidence, from a calm price and steady multiples (both 高, one 中, none 低; the past miss from the target 15% to 18%, 19% to 22%
+  and 29% to 32%); the sensitivity grid of the cash-flow value; what today's price assumes.
 - **A company is a lender by its own accounts** (`kinds.py`): interest above revenue, deposits above equity and debt, or interest a quarter of sales on equity under a tenth of assets.
 - **不评级** only for the hard flags above, prices that disagree or are too old, or a company without a full year. Results released since the last build make the rating 暂定.
 - One issuer with two listings gets one report, with a value, target and rating for each and the A/H premium.
@@ -213,55 +213,30 @@ One table is kept that nothing reads yet: the analysts' forecasts of each week (
 - **DeepSeek's headings can claim more than their figures**: Applied Materials' "cheaper than its own history" stood beside a P/E of 23.4 and a five-year median of 19.8; true only of the forecast P/E against its half-year average. Microsoft's risk "today's price asks a lot" stood beside a growth of 4.3% needed and 7.1% assumed. The figures are checked, a comparison in words is not.
 - **When Nasdaq is down the US build takes about 50 minutes**: each company's call waits for four time-outs (1,883 calls on 2026-12-23). It finishes on yesterday's listing.
 - **What the accounts can't show.** Moderna rose 177% in a day on a trial result. Companies with losses are 65% of the US Sells that more than doubled, so a rating of a company without profit is weak evidence.
-- **The gap from the brokers** is 7% in the US, 13% in China and 22% in Hong Kong at the median, our target the lower (7%, 12% and 14% among the 30 largest). Every gap over 20% among the 30 largest has one of three causes: today's multiple has fallen well below the half year's, which the brokers still use (TSMC, 宁德时代, 中际旭创, 阿里巴巴,
-  比亚迪); they use a higher one than the market has paid in half a year (腾讯, the insurers, 招商银行); or profit is about to jump and they put the usual multiple on the later year (百济神州, 美团). Insurers are the one lasting case: brokers value the policies already sold, which our free data lacks.
-- **After a crash the value is too high in China and Hong Kong.** Where the price fell by over a third in six months, the value stood 18% above it and today's price was the better guide (a miss of 0.30 against 0.44, 0.31 against 0.40). Sales, book value and profit are then wrong together, and the weights count that one error three
-  times. Counting it once helps a little, mostly by leaning more on today's price (34% to 41%), beyond the third the user agreed to. Not done; to be put to the user only if such names trouble them.
-- **New listings are rated on little.** 49 of the 61 in Hong Kong and 16 of the 26 in China are 买入, mostly because they fell since their first months. Their company reports say 置信度低.
+- **The promise is above the past in China and Hong Kong** (14% to 15% shown, about 10% came), and US ratings have foretold nothing, under the old method or this one.
+- **The cash flow alone is still far off** for Tesla (0.07 of the price), 港交所 (0.24), Berkshire (0.35), 友邦保险 (0.41), Nvidia and 长鑫科技 (2.3): too few similar companies, or a price that pays for far more than the forecasts. There today's price carries the value; it counts for over 70% at 9% (US), 12% (China) and 20% (Hong Kong) of companies.
+- **Half of the ten US 卖出 are pipeline and energy companies.** A 卖出 needs a target no higher than the price, which high dividend payers reach first.
+- **Ratings near the line move easily**: 2 to 4 of the ten 买入 and 4 to 6 of the ten 卖出 of each market are within 3% of theirs, and their cards say so.
+- **Two Hong Kong companies are 买入 with a target below the price** (华晨中国, 滔搏): their dividend, 17% and 19%, is the whole return. Neither is in a list.
+- **New listings are rated on little**: their industry's multiples and a short record. Their company reports say 置信度低.
 - **Large companies still missing**, each for a figure two sources really disagree on or no free source has: Brookfield Asset Management, Ferrovial, Skydance, On, JBS and Brookfield Renewable in the US; 中金公司 and 猎奇智能 in China; 太古股份 A, 自由黄金 and 深演智能 in Hong Kong.
-- **SpaceX's forecasts look like a leap of faith** (sales from 49 to 183 billion dollars in 2027). Today's price counts 62% for it, so the value leans on them little; the report says 置信度低.
-- **The 估值 grade of a company that just merged** (six in the US) sets the new share count against the accounts before the deal, until its first report after it. The US order doesn't read that grade.
+- **SpaceX's forecasts look like a leap of faith** (sales from 49 to 183 billion dollars in 2027). Today's price counts most for it, so the value leans on them little; the report says 置信度低.
+- **The 估值 grade of a company that just merged** (six in the US) sets the new share count against the accounts before the deal, until its first report after it. No value reads that grade.
 - **A Hong Kong line listed for less than a year** counts only the dividends it has paid itself, not its mainland line's (24 companies, up to 2 points of return). No rating turns on it.
 - **A company that joins the field is valued on its industry's multiples until the background refresh has fetched its own tables**, that night at the latest. In a normal week that is a handful of small companies, and a rating that changes with the tables changes the list.
 - **Corebridge** merges with Equitable on 2027-01-01 and its shares become the new company's; the results review is there to take such a name out.
-- The cash-flow value alone is over three times the price for 44 of 1,981 companies, mostly ones that just fell a lot. At its weight that adds up to a third of the price.
-- Companies whose worth sits in assets that earn nothing yet (EchoStar) are not seen by any of the five estimates.
+- Companies whose worth sits in assets that earn nothing yet (EchoStar) are seen by today's price only.
 - The value assumes the market keeps pricing a company about as it has for six months, so it can't spot a bubble.
 - Five US companies' market values in the history are in the wrong unit for some months (BTI, BNTX, SUZ, CCL, PKG). `backtest/lists.py` leaves those months out.
 - Gone since step 1, for the user to know: the P/B–ROE line of comparable companies, the chance at which a US delisting or a VIE failure would lower the rating, a drug maker's caveat, the reason for a company's type, and operating profit, free cash flow and return on equity in the *forecast* table (the history table has them).
-
-## Slimming down (step 4)
-
-What weighed was not the program but what lay around it. The program had little unread code, because steps 1 to 3 each removed what they replaced, so it got a little smaller and no code was squeezed to make it look otherwise.
-
-**How "nothing changed" was shown.** Every function's output was saved from the accepted code (`8a60b7d` with the first fix below) in a copy of the project, produced again by the slimmed code and compared file by file. In both the clock stood still (2026-12-24, 21:00), every web answer was the recorded one, and WeChat and DeepSeek were stand-ins with saved answers.
-Compared: the whole build; the keyword reply with the review's findings, a veto, a confirmation, a failed send and DeepSeek down; a market without data; 33 messages to the router; 22 company reports, four with every table downloaded anew; the downloads of three markets; the background refresh; the 90 listed names, card against report at the same price; the history and `expect.json`.
-
-| What went | |
-|---|---|
-| Nine experiments in `backtest/` and what only they read | made for the old method |
-| The old valuation's own-history figures in `history.py`, and the daily download of profit warnings only they read | nothing read them |
-| About a hundred figures of the fact sheet, and the downloads behind them (industry averages, a broker's quarter table) | worked out and never shown or used |
-| Old stages, dates and papers in comments | the rule and its reason stay |
-| Tests named after old stages | sorted by what they test |
-| `docs/archive/`, `docs/reviews/`, `docs/BACKTEST.md` | what was still true is in this file |
-
-`facts.py`, `sheet.py` and `words.py`, the three largest files, became eight by subject. Old worktrees and branches were checked for unsaved work and none was removed: two worktrees hold files never committed and seven branches hold commits found nowhere else, all from the abandoned rebuilds (the hand-over note names them). Removing one needs the user's yes.
-
-**Fixed on the way, for every company, each in its own commit:** a market whose last lists were written before the present valuation stopped the whole report (`5055b76`); a company report the older version had built the same day ended in an apology when asked for again (`2f82c47`); five sentences in the reports still named papers (`da98d58`).
-
-| Lines | Before step 1 | Before step 4 | After step 4 |
-|---|---|---|---|
-| The app (`stockreport/`) | 19,286 | 14,823 | 14,446 |
-| Tests | 8,610 | 4,999 | 4,963 |
-| `backtest/` | 8,672 | 3,345 | 1,456 |
-| Documents in `docs/` | | 20,863 | 275 |
 
 ## Sources of the method
 
 [Li, Ng and Swaminathan 2013](https://doi.org/10.1016/j.jfineco.2013.06.006) (the cash flow) ·
 [Hommel, Landier and Thesmar](https://www.nber.org/papers/w30898) (the rate from similar companies) ·
 [Gebhardt, Lee and Swaminathan 2001](https://ideas.repec.org/a/bla/joares/v39y2001i1p135-176.html) (what moves that rate) ·
+[J.P. Morgan's long-term forecasts](https://am.jpmorgan.com/us/en/asset-management/adv/about-us/media/press-releases/jp-morgan-releases-2027-long-term-capital-market-assumptions/) (a normal year) · Morningstar's equity research method (stages of cash, a price that meets its value in about three years) ·
+[Smith and Winkler 2006](https://ideas.repec.org/a/inm/ormnsc/v52y2006i3p311-322.html) (the highest estimates are the biggest errors) · [Bradshaw, Brown and Huang 2013](https://ideas.repec.org/a/spr/reaccs/v18y2013i4d10.1007_s11142-012-9216-5.html) (brokers' targets) ·
 [Ben-David and Chinco](https://www.nber.org/papers/w32942), [OTP Bank](https://www.otpbank.hu/static/elemzesikozpont/other/elemzesek/12826_equityvaluationmethodology.pdf),
 [CFRA](https://www.juliusbaer.com/fileadmin/legal/cfra-equity-research-methodology.pdf) and [Olbert 2025](https://emerald.com/insight/content/doi/10.1108/JAL-04-2023-0065/full/html) (how brokers value) ·
 [Courteau and others 2006](https://ideas.repec.org/a/bla/acctfi/v46y2006i4p553-575.html) and [Imam, Chan and Shah 2013](https://ideas.repec.org/a/eee/finana/v28y2013icp9-19.html) (blends beat one method) ·
@@ -270,6 +245,5 @@ Compared: the whole build; the keyword reply with the review's findings, a veto,
 [Israel and Moskowitz 2013](https://ideas.repec.org/a/eee/jfinec/v108y2013i2p275-301.html), [Fama and French 2012](https://econpapers.repec.org/RePEc:eee:jfinec:v:105:y:2012:i:3:p:457-472) and, against us,
 [Asness, Moskowitz and Pedersen 2013](https://www.aqr.com/Insights/Research/Journal-Article/Value-and-Momentum-Everywhere) (value among large US stocks) ·
 [Ball, Gerakos, Linnainmaa and Nikolaev 2015](https://econpapers.repec.org/RePEc:eee:jfinec:v:117:y:2015:i:2:p:225-248) (operating profit) ·
-[S&P's quality index](https://spglobal.com/spdji/zh/documents/methodologies/methodology-sp-quality-indices.pdf) (the best fifth, then size) ·
 [Ritter 2011](https://leeds-faculty.colorado.edu/Bhagat/IPO-Ritter-May2011.pdf) (new listings) ·
 the score's components: Asness, Frazzini and Pedersen (quality), Chan, Jegadeesh and Lakonishok 1996 (profit surprises), Liu, Stambaugh and Yuan 2019 (China), Greenblatt and Gray and Carlisle (operating profit ÷ enterprise value), Damodaran (normal years, lenders).

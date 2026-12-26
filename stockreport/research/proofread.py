@@ -22,9 +22,9 @@ AMOUNTS = {"target": "目标|我们", "street_target": "目标|市场|一致", "
            "latest_rev_growth": "营收|收入|销售", "latest_ni_growth": "利润|净利|盈利", "growth_needed": "撑|需|要|够", "growth_used": "估值|我们|假设|用",
            **{f"{x}_growth_{i}": said for x, said in (("sales", "营收|收入|销售"), ("profit", "利润|净利|盈利")) for i in (2, 3)},
            **dict.fromkeys(("pe_usual", "ps_usual", "usual_multiple"), "半年|六个月|6 ?个月|同行业|一般|平时|平均"), "pe_own": "年",
-           **dict.fromkeys(("fair_value", "value_bear", "value_bull", "value_cash", "value_sales", "value_book", "value_profit"), "价值|估值|价格")}  # words that say which
+           **dict.fromkeys(("fair_value", "value_bear", "value_bull", "value_cash", "value_multiple"), "价值|估值|价格")}  # words that say which
 GAPS = {"value_gap": "fair_value", "cash_gap": "value_cash", "upside": "target", "street_upside": "street_target"}  # each gap's own amount
-VALUES = {"fair_value", "value_bear", "value_bull", "value_cash", "value_sales", "value_book", "value_profit", "target", "street_target"}
+VALUES = {"fair_value", "value_bear", "value_bull", "value_cash", "value_multiple", "target", "street_target"}
 PAST, AHEAD = {"ind_pe", "pe_own"}, {"pe_now", "pe_usual", "ps_now", "ps_usual", "street_multiple", "usual_multiple"}  # multiples of the past year's figures, of forecasts
 OURS = {"fair_value", "value_gap", "value_bear", "value_bull", "confidence", "target", "upside", "expected_return", "ours_vs_street"}  # page 1 says them
 NAMED = re.compile(r"(?:若|如果|且|或|一旦|除非)\s*$")  # a figure right after it takes its name (fill)

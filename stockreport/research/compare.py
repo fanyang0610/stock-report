@@ -2,11 +2,13 @@
 how the value and the target arise, how it could be higher or lower and how sure it is, what today's price assumes, and why our target
 differs from the brokers' average."""
 
+import math
 from datetime import date, timedelta
 
 from stockreport.research import money, names, pct, price, times
+from stockreport.valuation import BUY, SELL
 
-SIDE = {"sales": "营收", "book": "净资产", "profit": "利润", "cash": "现金流", "today": "今天的股价"}
+SIDE = {"multiple": "平时的倍数", "cash": "现金流", "today": "今天的股价"}
 MARKET = {"cn": "A 股", "hk": "港股", "us": "美股"}
 HELD = ("内在价值照常按公司披露的账目和分析师预测算出，不含这件事的结果：罚款、经营限制或账目更正都可能让它变低；"
         "结果出来之前不给评级和 12 个月目标价")
@@ -23,11 +25,19 @@ def rating_why(v: dict) -> str | None:
         return f"{v['reason'].split(': ')[0]}。{HELD}"
     if v.get("target") is None:
         return v.get("reason")
-    buy, sell = v["buy_at"], v["sell_below"]
-    moved = [x for x in ("今天这个市场达到 15% 的公司太少，买入线按名单需要的家数放低" if buy < 0.15 else None,
-                         "今天这个市场潜在回报为负的公司太少，卖出线按名单需要的家数提高" if sell > 0 else None) if x]
-    return (f"12 个月目标价加上股息，潜在回报 {pct(v['expected_return'], True)}；{pct(buy, digits=0 if buy == 0.15 else 1)} 及以上是买入，低于 {pct(sell, digits=0 if sell == 0 else 1)} 是卖出，"
-            f"中间是持有" + (f"（{'；'.join(moved)}）" if moved else ""))
+    buy, sell = v["buy_at"], v["sell_at"]
+    line = lambda x: pct(x, digits=1)
+    moved = [x for x in (f"今天这个市场达到 {line(BUY)} 的公司太少，买入线按名单需要的家数放低" if buy < BUY else None,
+                         f"今天这个市场低于 {line(SELL)} 的公司太少，卖出线按名单需要的家数提高" if sell > SELL else None) if x]
+    return (f"12 个月目标价加上股息，潜在回报 {pct(v['expected_return'], True)}；正常年份约 {line(v['normal'])}，{line(buy)} 及以上是买入，{line(sell)} 及以下而且目标价不高于现价是卖出，"
+            f"其余是持有" + (f"（{'；'.join(moved)}）" if moved else ""))
+
+
+def business(v: dict) -> str:
+    """How the strength of the business moves the first two estimates (valuation.strength)."""
+    place = v["strong"]
+    return (f"它的质量和动量合计排全市场{'前' if place >= 0.5 else '后'} {max(math.ceil(min(place, 1 - place) * 100), 1)}%，所以前面的估计（股价除外）"
+            + (f"调{'高' if v['tilt'] > 0 else '低'}了 {pct(abs(v['tilt']), digits=0)}" if abs(v["tilt"]) >= 0.005 else "不作调整"))
 
 
 def basis(v: dict) -> list[tuple[str, str]]:
@@ -36,15 +46,15 @@ def basis(v: dict) -> list[tuple[str, str]]:
         return []
     e, q, over = v["estimates"], v["currency"], v["fair_value"] / v["price"] - 1
     got = [f"{'' if k == 'today' else '按'}{SIDE[k]} {price(e[k]['value'], q)}（占 {pct(e[k]['share'], digits=0)}）" for k in SIDE if e[k]["value"] is not None]
-    out = [("今天值多少", f"{price(v['fair_value'], q)}，{gap(over)}。它是 {len(got)} 种估计的加权平均，过去越准的占得越多：{'，'.join(got)}")]
+    out = [("今天值多少", f"{price(v['fair_value'], q)}，{gap(over)}。它是 {len(got)} 种估计的加权平均：{'，'.join(got)}；{business(v)}")]
     if v.get("target") is not None:
-        out.append(("一年后值多少", f"{price(v['target'], q)}，这就是 12 个月目标价：今天的价值按一年的正常回报 {pct(v['cost_equity'])}"
-                    f"（股价随大盘波动越大，要求越高）增长" + (f"，再减去预计派出的股息 {price(v['dividend'], q)}" if v["dividend"] else "")))
+        out.append(("目标价", f"{price(v['target'], q)}，是 12 个月后股价该到的地方：现价 {price(v['price'], q)}，加上正常年份的回报 {pct(v['normal'], digits=1)}，"
+                    f"再加上价值和现价差距的三分之一（{pct(over / 3, True)}，差距通常要约三年才走完）" + (f"，减去预计派出的股息 {price(v['dividend'], q)}" if v["dividend"] else "")))
         out.append((f"所以是{v['rating']}", rating_why(v)))
     out.append(("和现金流对照", cash_check(v)))
     n = v.get("analysts")
     if not v["forecast"]:
-        out.append(("把握较小", "没有分析师预测它的盈利：价值只按营收和净资产算，也不进每日名单"))
+        out.append(("把握较小", "没有分析师预测它的盈利：价值按过去的业绩算，也不进每日名单"))
     elif n is not None and n < 3:
         out.append(("把握较小", f"只有 {n:.0f} 位分析师的预测"))
     return out + ([("暂定", provisional(v["provisional"], bool(v.get("released"))))] if v.get("provisional") else [])
@@ -62,10 +72,11 @@ def around(v: dict) -> str | None:
 def scenarios(v: dict) -> str:
     """The bull and the bear value, and what each stands on."""
     a, q, used = v["around"], v["currency"], {k for k, e in v["estimates"].items() if e["value"] is not None and (e["share"] or 0) > 0}
+    profits = "cash" in used or v["multiples"]["profit"]["now"] is not None
     def case(side: str, who: str, way: str, move: float) -> str:  # only what the company's own estimates rest on
         told = a["spread"][side] - 1
-        return "，".join([f"利润按{who}的分析师预测（{pct(told, True, 0)}）"] * (abs(told) >= 0.005 and bool(used & {"profit", "cash"}))
-                        + [f"市场按过去半年里（含今天）{who}的倍数出价"] * bool(used & {"sales", "book", "profit"})
+        return "，".join([f"利润按{who}的分析师预测（{pct(told, True, 0)}）"] * (abs(told) >= 0.005 and profits)
+                        + [f"市场按过去半年里（含今天）{who}的倍数出价"] * ("multiple" in used)
                         + [f"股价比今天{way} {pct(move, digits=0)}"] + [f"现金流的折现率{'高' if side == 'bear' else '低'} 1 个百分点"] * ("cash" in used))
     low, high = (a["ranges"]["today"][i] / v["price"] - 1 for i in (0, 1))
     return (f"看差的情形值 {price(a['bear'], q)}：{case('bear', '最低', '低', -low)}；看好的情形值 {price(a['bull'], q)}：{case('bull', '最高', '高', high)}。"
@@ -73,12 +84,12 @@ def scenarios(v: dict) -> str:
 
 
 def confidence(v: dict) -> str:
-    """How sure the value is, by the three signs that foretold the miss in the past (valuation/around.py)."""
+    """How sure the value is, by the two signs that foretold the miss in the past (valuation/around.py)."""
     c = v["around"]["confidence"]
     met = lambda k: "达标" if c["signs"][k] else "未达标"
     vol = "没有数据" if c["volatility"] is None else pct(c["volatility"], digits=0)
-    out = (f"置信度{c['level']}：股价一年的波动 {vol}（35% 以内，{met('calm')}），市场给它的倍数半年里变动 {pct(c['moved'], digits=0)}（市销率、市净率、市盈率里最稳的一个，10% 以内，{met('steady')}），"
-           f"价值{gap(v['fair_value'] / v['price'] - 1)}（10% 以内，{met('near')}）；三项都达标为高，两项为中。历史上（{MARKET[v['market']]}，{c['from']}-{c['to']} 年）"
+    out = (f"置信度{c['level']}：股价一年的波动 {vol}（35% 以内，{met('calm')}），市场给它的倍数半年里变动 {pct(c['moved'], digits=0)}（市销率、市净率、市盈率的平均，10% 以内，{met('steady')}）；"
+           f"两项都达标为高，一项为中。历史上（{MARKET[v['market']]}，{c['from']}-{c['to']} 年）"
            f"置信度{c['level']}的公司，一年后的股价离按这个方法估的目标价通常差 {pct(c['miss'], digits=0)}")
     if lag := v["around"].get("lag"):
         out += (f"。近三个月股价 {pct(lag['price'], True, 0)}，分析师对 {lag['year']} 年利润的预测同期 {pct(lag['forecast'], True, 0)}："
@@ -104,13 +115,13 @@ def assumes(v: dict, currency: str) -> dict | None:
     `currency`: the accounts'."""
     if v.get("fair_value") is None:
         return None
-    e, a, rows, out = v["estimates"], v["around"], [], []
-    c, need = e["cash"], a["needed"]
+    m, a, rows, out = v["multiples"], v["around"], [], []
+    c, need = v["estimates"]["cash"], a["needed"]
     if c["now"] is not None and c["usual"] is not None:
         rows.append(("买入的人每年能赚多少（按预测利润和之后放慢的增长）", pct(c["now"]), f"相近的公司 {pct(c['usual'])}"))
     for k, what in (("profit", "市盈率（未来 12 个月预测利润）"), ("sales", "市销率（未来 12 个月预测营收）"), ("book", "市净率")):
-        if e[k]["now"] is not None and e[k]["usual"] is not None:
-            rows.append((what, times(e[k]["now"]), f"{'过去半年平均' if e[k]['own'] else '同行业一般'} {times(e[k]['usual'])}"))
+        if m[k]["now"] is not None and m[k]["usual"] is not None:
+            rows.append((what, times(m[k]["now"]), f"{'过去半年平均' if m[k]['own'] else '同行业一般'} {times(m[k]['usual'])}"))
     if a.get("profit_needed"):
         ratio = a["profit_needed"] / a["profit_ahead"]
         rows.append(("按平时的市盈率，撑住现价要多少利润（未来 12 个月）", money(a["profit_needed"], currency), f"分析师预测 {money(a['profit_ahead'], currency)}"))
@@ -126,7 +137,7 @@ def assumes(v: dict, currency: str) -> dict | None:
 
 
 CLOSE = 0.05  # a gap from the brokers' average this small needs no explanation
-STEPS = {"multiple": "倍数", "year": "看哪一年", "rest": "还计入什么"}
+STEPS = {"multiple": "倍数", "value": "今天值多少", "pace": "一年走多远"}
 
 
 def street(v: dict) -> dict | None:
@@ -146,20 +157,16 @@ def street(v: dict) -> dict | None:
     unit, what = ("市盈率", "利润") if profit else ("市销率", "营收")
     theirs, usual, grown = times(b["theirs"]), times(b["usual"]), b["ahead"] / b["coming"] - 1
     much = f"比未来 12 个月{'高' if grown > 0 else '低'} {pct(abs(grown), digits=0)}" if abs(grown) >= 0.005 else "和未来 12 个月差不多"
-    other = max(b["others"], key=lambda k: b["others"][k] * (1 if steps["rest"] > 0 else -1), default=None)
-    own = e[b["on"]]["own"]
-    often, paid = ("过去半年平均", f"市场过去半年平均付 {usual}") if own else ("同行业一般", f"它上市不久，按同行业一般的 {usual}")
-    now = f"今天市场只付 {times(b['now'])}，低于{often}的 {usual}" if b["now"] < b["usual"] * 0.98 else \
-        f"今天市场付到 {times(b['now'])}，高于{often}的 {usual}" if b["now"] > b["usual"] * 1.02 else "它和按平时倍数算的结果差不多"
-    rest = f"今天的股价（占 {pct(e['today']['share'], digits=0)}）：{now}" if other == "today" else \
-        f"按{SIDE[other]}算的价值（占 {pct(e[other]['share'], digits=0)}），每股 {price(e[other]['value'], q)}" if other else ""
+    paid = f"市场过去半年平均付 {usual}" if v["multiples"][b["on"]]["own"] else f"它上市不久，按同行业一般的 {usual}"
+    others = "、".join(f"{SIDE[k]}（占 {pct(e[k]['share'], digits=0)}）" for k in ("cash", "today") if e[k]["value"] is not None)
+    over = v["fair_value"] / v["price"] - 1
     rows = [("multiple", f"券商的目标价相当于一年后预测{unit} {theirs}；{paid}"),
-            ("year", f"到目标价的那一天，市场看的是再往后 12 个月的{what}，预测{much}；我们用未来 12 个月的{what}，再按一年的正常回报 {pct(v['cost_equity'])} 增长、减去股息"),
-            ("rest", f"除了{what}，我们还计入{'、'.join(SIDE[k] for k in SIDE if k in b['others'])}。影响最大的是{rest}")]
+            ("value", f"券商看的是一年以后的 12 个月，那时的预测{what}{much}；我们估的是今天值多少，除了平时的倍数，还计入{others}"),
+            ("pace", f"我们的目标价从现价出发：加上正常年份的回报 {pct(v['normal'], digits=1)} 和价值与现价差距（{pct(over, True, 0)}）的三分之一，减去股息")]
     main = max(steps, key=lambda k: steps[k] * (1 if far > 0 else -1))
-    short = {"multiple": f"券商的目标价相当于一年后预测利润的 {theirs}，{paid}" if profit else f"券商的目标价相当于一年后预测营收的 {theirs}，{paid}",
-             "year": f"他们看的是再往后一年的{what}（{much}），我们只按一年的正常回报增长",
-             "rest": f"我们还计入{rest}"}[main]
+    short = {"multiple": f"券商的目标价相当于一年后预测{what}的 {theirs}，{paid}",
+             "value": f"他们看的是再往后一年的{what}（{much}），我们估的是今天值多少，还计入{others}",
+             "pace": "我们只算一年里大约能走完的三分之一差距，没有假设股价一年就到价值"}[main]
     return {"line": f"{line}，主要因为{short}", "rows": [(STEPS[k], said, steps[k]) for k, said in rows], "main": STEPS[main]}
 
 

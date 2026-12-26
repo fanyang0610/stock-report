@@ -145,7 +145,7 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
 
     monkeypatch.setattr(words, "Client", Fake)
     v["street"] |= {"bridge": {"on": "profit", "theirs": 25.0, "usual": 19.0, "now": 20.0, "ahead": 70.0, "coming": 66.0,
-                               "steps": {"multiple": -420.0, "year": 10.0, "rest": 20.0}, "others": {"sales": 5.0, "today": 15.0}}}
+                               "steps": {"multiple": -420.0, "value": 10.0, "pace": 20.0}}}
     v["street"] |= {"target": 1768.42, "upside": 0.217, "ours_vs_street": -0.22, "few": None}
     (home / "valuation.json").write_text(json.dumps(v, ensure_ascii=False))
     w = words.write(f, v, lines)
@@ -161,10 +161,10 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "html_to_pdf", lambda page, out: pages.append(page.read_text()) or html_to_pdf(page, out))
     pdf = report.render("cn", "600519")
     assert pdf.exists() and pdf.stat().st_size > 20_000
-    for part in ("今天值多少", "一年后值多少", "和券商平均目标价的差距从哪来", "支持券商的事实", "和同行比", "置信度", "敏感性：现金流的价值随假设怎么变", "现价假设了什么", "看差、看好和置信度", "内在价值（看差到看好）"):
+    for part in ("今天值多少", "12 个月后股价该到的地方", "和券商平均目标价的差距从哪来", "支持券商的事实", "和同行比", "置信度", "敏感性：现金流的价值随假设怎么变", "现价假设了什么", "看差、看好和置信度", "内在价值（看差到看好）"):
         assert part in pages[0], part  # how the one value arises and what stands around it
     assert "[2]" not in pages[0] and "文字依据" in pages[0]  # one line on what the words rest on, no list of references
-    assert "<b>内在价值</b>" in pages[0] and "5 种估计的加权平均" in pages[0] and "<h2>估值和目标价怎么来的</h2>" in pages[0]  # the tags are tags, not text
+    assert "<b>内在价值</b>" in pages[0] and "3 种估计的加权平均" in pages[0] and "<h2>估值和目标价怎么来的</h2>" in pages[0]  # the tags are tags, not text
     (home / "valuation.json").write_text(json.dumps(v | {"target": None}, ensure_ascii=False))
     report.render("cn", "600519")  # no 12-month target (an asset holder's case): the value is still shown
     assert "<h2>估值和目标价怎么来的</h2>" in pages[1]
@@ -208,7 +208,7 @@ def test_a_gap_is_worded_with_its_direction():
 
 def test_the_prompts_hold_the_new_rules():
     assert "只能比较 {price_return} 和 {peer_return}" in prompts.SHARED and "前面不要再加高" in prompts.SHARED
-    assert "只能照规则 6 判断" in prompts.BEAR and "五个估计的加权平均" in prompts.THESIS
+    assert "只能照规则 6 判断" in prompts.BEAR and "三个估计的加权平均" in prompts.THESIS
     assert "为持有时两边都要有，至少一条是股价可能下跌的风险" in prompts.THESIS
 
 

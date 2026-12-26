@@ -17,13 +17,11 @@ def card(row: dict, market: str, role: str) -> str:
     """The card's own lines for one name, as DeepSeek reads them."""
     rank = int(row["rank"]) if pd.notna(row.get("rank")) else None
     said = f"；内在价值 {row['value']:,.2f}，目标价 {row['target']:,.2f}，潜在回报 {row['expected']:+.0%}" if pd.notna(row.get("expected")) else ""
-    by = "质量、动量" if market == "us" else "估值、质量、动量"  # valuation.ORDER
-    end = "的五分之一里规模最大的 10 只之一" if market == "us" else "的 10 只之一"  # lists.BY_SIZE
-    where = {"buy": f"评级买入，第 {rank} 名（{by}合计最靠前{end}{said}）",
+    where = {"buy": f"评级买入，第 {rank} 名（这个评级里规模最大的 10 只之一，按潜在回报排{said}）",
              "next": "买入候补（有买入被剔除时替补）",
-             "hold": f"评级持有，第 {rank} 名（{by}合计最靠前{end}{said}）",
+             "hold": f"评级持有，第 {rank} 名（这个评级里规模最大的 10 只之一，按潜在回报排{said}）",
              "hold_next": "持有候补（有持有被剔除时替补）",
-             "sell": f"评级卖出，第 {rank} 名（{by}合计最靠后{end}{said}）",
+             "sell": f"评级卖出，第 {rank} 名（这个评级里规模最大的 10 只之一，按潜在回报排{said}）",
              "research": "个股研究（你单独查询的股票，不一定在今日名单上）"}[role]
     graded = pd.notna(row.get("g_value"))
     text = lambda k: row[k] if isinstance(row.get(k), str) and row[k] else "无"

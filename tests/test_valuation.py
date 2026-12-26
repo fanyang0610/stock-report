@@ -1,5 +1,5 @@
 """The value, the 12-month target and the rating (docs/PLAN.md, "The method"; stockreport/valuation): the cash-flow side,
-the usual multiples, the weights, the rules that keep the three from contradicting each other, and what the company report
+the usual multiple, the weights, the conditions that keep the three from contradicting each other, and what the company report
 shows around the value (around.py)."""
 
 import json
@@ -16,29 +16,37 @@ FX = {"USD": 1.0, "CNY": 7.0, "HKD": 7.8}
 
 
 def market(n: int = 40) -> pd.DataFrame:
-    """n companies alike but for a small spread, each priced today as it was over the last six month ends."""
+    """n companies alike but for a small spread, each priced today at its average of the last six month ends."""
     i = np.arange(n)
     profit = 5 + i / 20
     t = pd.DataFrame({"code": [f"C{k}" for k in i], "market": "cn", "name": [f"N{k}" for k in i], "price": 10.0, "mcap": 100.0, "dividend": 0.2, "beta": 1.0,
                       "sector": np.where(i % 2, "a", "b"), "industry": np.where(i % 2, "x", "y"), "analysts": 10.0,
-                      "forecast_end": "2026-12-31", "told_sales": True, "kept": 0.6, "assets": 200.0, "size": 5.0 + i / 50,
+                      "forecast_end": "2026-12-31", "told_sales": True, "assets": 200.0, "size": 5.0 + i / 50,
                       "equity_share": 0.4, "roa": 0.03, "volatility": 0.08, "roe_5y": 0.15, "sales_swing": 0.05,
-                      "margin_swing": 0.02, "profit_years": 1.0, "growth_5y": 0.05, "f_value": 0.5, "f_quality": 0.5,
+                      "margin_swing": 0.02, "profit_years": 1.0, "growth_5y": 0.05, "f_quality": 0.5,
                       "mom_12_1": 0.1, "ret_6m": 0.05, "p_sue": 0.5, "p_pg": 0.5, "p_rg": 0.5, "p_rev": 0.5}, [f"C{k}" for k in i])
     for m in range(7):
-        t[f"cap{m}"], t[f"book{m}"] = 100.0, 40.0
-        t[f"profit{m}"], t[f"profit_next{m}"] = profit, profit * 1.05
-        t[f"sales{m}"], t[f"sales_next{m}"] = 60.0, 63.0
-    return t
+        t[f"cap{m}"], t[f"book{m}"] = 100.0 + (m > 0) * 3 * (-1) ** m, 40.0
+        t[f"profit{m}"], t[f"sales{m}"] = profit, 60.0
+    return t.assign(profit_next0=profit * 1.05, sales_next0=63.0)
 
 
 def test_the_cash_flow_rate_gives_the_price_back_and_a_lead_fades():
     path = cash.profits(np.array([5.0]), np.array([5.5]), cash.leads(np.array([0.245])))
     assert path.shape == (10, 1) and path[2, 0] == pytest.approx(5.5 * (1 + 0.045 + 0.2 * 0.6))  # 40% of the lead is gone
     assert path[9, 0] / path[8, 0] - 1 == pytest.approx(0.045 + 0.2 * 0.6 ** 8)
+    peak = cash.profits(np.array([5.0]), np.array([5.5]), cash.leads(np.array([0.245])), np.array([np.log(2)]))
+    assert peak[2, 0] == pytest.approx(path[2, 0] * np.exp(-0.5 * 0.2 * np.log(2)))  # a fifth of twice the usual profitability comes off, half of it in the profit
     rate = cash.implied(np.array([100.0]), path, np.array([0.5]))
     assert cash.worth(path, np.array([0.5]), rate)[0] == pytest.approx(100.0, rel=1e-4)
     assert cash.worth(path, np.array([0.5]), np.array([0.12]))[0] < cash.worth(path, np.array([0.5]), np.array([0.08]))[0]
+
+
+def test_growth_is_paid_for_by_what_the_company_earns_on_it():
+    path = cash.profits(np.array([5.0]), np.array([5.5]), cash.leads(np.array([0.245])))
+    keeps = lambda back: cash.kept(path, np.array([back]), np.array([0.09]))
+    assert keeps(0.5)[0][0] == pytest.approx(0.1 / 0.5) and keeps(0.2)[0][0] == pytest.approx(0.1 / 0.2)  # 10% of growth, at 50% or 20% a year
+    assert keeps(0.05)[0][0] == 1.0 and keeps(0.5)[9][0] == pytest.approx(0.045 / (0.5 + (0.09 - 0.5) * 0.9))  # never more than it earns; on its way to the rate
 
 
 def test_a_companys_own_price_never_enters_its_cash_flow_rate():
@@ -50,74 +58,77 @@ def test_a_companys_own_price_never_enters_its_cash_flow_rate():
     assert after[7] == pytest.approx(before[7]) and abs(after[9] / before[9] - 1) > 1e-6  # the others do read it
 
 
-def test_the_value_is_the_average_weighted_by_accuracy():
+def test_the_value_is_the_average_of_three_estimates_moved_by_the_business():
     t = valued(market())
     x = t.loc["C20"]
-    assert [round(x[f"share_{k}"], 2) for k in SIDES] == [0.24, 0.24, 0.24, 0.05, 0.24]  # nothing has moved: four alike
-    assert x["over"] == pytest.approx(sum(x[k] * x[f"share_{k}"] for k in SIDES)) and x["value"] == pytest.approx(x["over"] * 10)
-    assert x["sales"] == pytest.approx(1.0) and x["book"] == pytest.approx(1.0)  # priced as it has been
+    assert [round(x[f"share_{k}"], 2) for k in SIDES] == [0.38, 0.38, 0.25] and x["multiple"] == pytest.approx(1.0)  # priced as it has been, and nothing jumps
+    logs = np.log(x[SIDES].astype(float)).to_numpy() + [x["tilt"], x["tilt"], 0]
+    assert np.log(x["over"]) == pytest.approx(sum(logs * x[[f"share_{k}" for k in SIDES]].to_numpy(float))) and x["value"] == pytest.approx(x["over"] * 10)
+    best = valued(market().assign(f_quality=np.linspace(0, 1, 40)))
+    assert best["tilt"].idxmax() == "C39" and best["tilt"].abs().max() <= valuation.TILT and best.loc["C39", "over"] > 1 > best.loc["C0", "over"]
 
 
-def test_the_value_follows_todays_price_by_the_prices_share():
+def test_a_fall_of_the_whole_industry_makes_no_company_cheap():
     t = market()
-    dear = t.assign(price=t["price"].where(t.index != "C5", 20.0), mcap=t["mcap"].where(t.index != "C5", 200.0),
-                    cap0=t["cap0"].where(t.index != "C5", 200.0))
+    fell = t["industry"] == "x"
+    t.loc[fell, "cap0"] *= 0.7
+    whole = valued(t)
+    alone = valued(market().assign(cap0=lambda d: d["cap0"].where(d.index != "C5", 70.0)))
+    assert alone.loc["C5", "multiple"] == pytest.approx(1 / 0.7, rel=0.01) and whole.loc["C5", "multiple"] < 1.1  # 20 companies: most of the fall is theirs
+
+
+def test_a_price_that_ran_away_counts_for_more_and_still_leaves_a_lower_value():
+    t = market()
+    dear = t.assign(price=t["price"].where(t.index != "C5", 20.0), cap0=t["cap0"].where(t.index != "C5", 200.0))
     before, after = valued(t).loc["C5"], valued(dear).loc["C5"]
-    # a price that doubled says the market changed its mind: the old multiples count for less, and still pull the value back
     assert after["share_today"] > before["share_today"] + 0.05 and after["moved"] > 0.15
-    others = sum(after[k] * after[f"share_{k}"] for k in SIDES if k != "today") * 20
-    assert after["value"] == pytest.approx(others + 20 * after["share_today"]) and before["value"] < after["value"] < 16
-    assert after["rating"] == "卖出" and after["target"] < 20.0
+    assert before["value"] < after["value"] < 20 and after["expected"] < valuation.NORMAL < before["expected"] + 0.01
 
 
-def test_an_estimate_from_an_unsteady_figure_counts_for_less():
+def test_estimates_from_an_unsteady_figure_count_for_less():
     """大全能源 (2026-12-23): six months of forecasts near zero, so its "usual" P/E was 18,555 and its profit side 377 times
     the price."""
     t = market()
     for m in range(1, 7):
         t.loc["C3", f"profit{m}"] = 0.0003
     x = valued(t).loc["C3"]
-    assert x["profit"] > 1000 and x["share_profit"] < 1e-6 and 0.9 < x["over"] < 1.1
+    assert x["multiple"] > 10 and x["share_multiple"] < 0.02 and x["share_today"] > 0.9 and 0.9 < x["over"] < 1.1
 
 
 def test_a_missing_estimate_leaves_its_weight_to_the_others():
     t = market()
     t.loc["C1", [f"book{m}" for m in range(7)]] = -5.0  # buybacks past its book value
-    t.loc["C2", [f"{k}{m}" for k in ("profit", "profit_next") for m in range(7)]] = -1.0  # a loss ahead
+    t.loc["C2", [f"profit{m}" for m in range(7)] + ["profit_next0"]] = -1.0  # a loss ahead
     t.loc["C4", "forecast_end"] = None
+    t.loc["C6", [f"{k}{m}" for k in ("sales", "book", "profit") for m in range(7)] + ["profit_next0", "sales_next0"]] = np.nan
     out = valued(t)
-    assert np.isnan(out.loc["C1", "share_book"]) and out.loc["C1", ["share_sales", "share_profit", "share_cash", "share_today"]].sum() == pytest.approx(1)
-    assert out.loc["C2", ["share_sales", "share_book", "share_today"]].sum() == pytest.approx(1) and np.isnan(out.loc["C2", "cash"])
-    assert out.loc["C4", "rating"] != "不评级" and np.isnan(out.loc["C4", "order"])  # rated, but not for the lists
+    assert out.loc["C1", "multiple"] == pytest.approx(1.0) and out.loc["C1", [f"share_{k}" for k in SIDES]].sum() == pytest.approx(1)
+    assert out.loc["C2", ["share_multiple", "share_today"]].sum() == pytest.approx(1) and np.isnan(out.loc["C2", "cash"]) and out.loc["C2", "multiple"] == pytest.approx(1.0)
+    assert out.loc["C4", "rating"] != "不评级" and not out.loc["C4", "covered"]  # rated, but not for the lists
+    assert out.loc["C6", "rating"] == "不评级" and np.isnan(out.loc["C6", "value"]) and not out.loc["C6", "covered"]
 
 
 def test_value_target_and_rating_never_contradict():
-    t = market(60)
-    t["cap0"] *= np.linspace(0.5, 1.6, 60)
-    t["price"], t["mcap"] = t["cap0"] / 10, t["cap0"]
+    """For every company: a value below the price comes with a return below a normal year's, no 买入 has a value below the
+    price, no 卖出 a target above it (AGENTS.md, rule 14). With prices from half to twice the usual and dividends from none to 9%."""
+    t, rng = market(300), np.random.default_rng(3)
+    t["cap0"] *= np.exp(rng.uniform(-0.7, 0.7, 300))
+    t["price"], t["dividend"], t["f_quality"] = t["cap0"] / 10, t["cap0"] / 10 * rng.uniform(0, 0.09, 300), rng.uniform(0, 1, 300)
     out = valued(t)
-    grown = out["target"] + out["dividend"]
-    assert (out.loc[out["rating"] == "买入", "target"] > out.loc[out["rating"] == "买入", "price"]).all()
-    assert (out.loc[out["rating"] == "买入", "value"] > out.loc[out["rating"] == "买入", "price"]).all()
-    assert (grown[out["rating"] == "卖出"] < out.loc[out["rating"] == "卖出", "price"]).all()
-    assert ((grown / out["value"] - 1) - out["cost"]).abs().max() < 1e-9  # the target is the value a year on, nothing else
-    split = (out["value"] < out["price"]) & (out["target"] > out["price"])  # only a year's growth apart, so always 持有
-    assert (out.loc[split, "value"] * (1 + out.loc[split, "cost"]) > out.loc[split, "price"]).all() and set(out.loc[split, "rating"]) <= {"持有"}
-    assert ((grown / out["price"] - 1) - out["expected"]).abs().max() < 1e-9
-    assert (out["rating"] == "买入").sum() >= valuation.LEAST["buy"] and (out["rating"] == "卖出").sum() >= valuation.LEAST["sell"]
-    one = valued(t, tuple(out[["buy_at", "sell_below"]].iloc[0]))  # a company's report reads the day's lines
+    low, up = out["value"] < out["price"], out["target"] / out["price"] - 1
+    assert (out.loc[low, "expected"] < valuation.NORMAL).all() and (out.loc[~low, "expected"] >= valuation.NORMAL).all()
+    assert not (low & (out["rating"] == "买入")).any() and not ((up > 0) & (out["rating"] == "卖出")).any()
+    assert {"买入", "持有", "卖出"} == set(out["rating"]) and ((out["target"] + out["dividend"]) / out["price"] - 1 - out["expected"]).abs().max() < 1e-9
+    assert (out["expected"] - valuation.NORMAL - (out["value"] / out["price"] - 1) / 3).abs().max() < 1e-9  # one rule, for every company
+    one = valued(t, tuple(out[["buy_at", "sell_at"]].iloc[0]))  # a company's report reads the day's lines
     assert one["rating"].equals(out["rating"])
 
 
-def test_the_lists_order_reads_the_value_grade_only_where_it_foretold():
-    t = market().assign(f_value=np.linspace(0, 1, 40))
-    cn, us = valued(t)["order"], valued(t.assign(market="us"))["order"]
-    assert cn["C39"] > cn["C0"] and us["C39"] == pytest.approx(us["C0"])
-
-
-def test_a_market_with_too_few_buys_fills_the_list_with_the_best():
-    out = valued(market())  # everything fairly priced: nothing reaches 15%
+def test_a_market_with_too_few_buys_or_sells_takes_the_next_nearest():
+    out = valued(market().assign(f_quality=np.linspace(0, 1, 40), dividend=np.linspace(0.8, 0, 40)))  # fairly priced: nothing reaches a line
     assert out["buy_at"].iloc[0] < valuation.BUY and (out["rating"] == "买入").sum() >= valuation.LEAST["buy"]
+    sells = out[out["rating"] == "卖出"]
+    assert out["sell_at"].iloc[0] > valuation.SELL and len(sells) and (sells["target"] <= sells["price"]).all()
 
 
 def test_forecasts_extend_a_missing_third_year_and_the_one_off_dividend(tmp_path, monkeypatch):
@@ -185,17 +196,15 @@ def test_a_past_month_takes_the_forecast_of_its_day(tmp_path, monkeypatch):
 def test_the_bear_and_the_bull_stand_on_the_lowest_and_highest_seen():
     t = market()
     t.loc["C5", "cap3"], t.loc["C5", "cap4"] = 80.0, 130.0
-    out = valued(t)
-    x, spread = out.loc["C5"].to_dict(), {"bear": (0.9, 0.8), "bull": (1.1, 1.2)}
+    x, spread = valued(t).loc["C5"].to_dict(), {"bear": (0.9, 0.8), "bull": (1.1, 1.2)}
     s = around.scenarios(x, spread)
     assert s["bear"] < x["over"] < s["bull"] and all(lo <= x[k] <= hi for k, (lo, hi) in s["sides"].items())
-    assert s["sides"]["today"] == pytest.approx((0.835, 1.197), abs=1e-3) and s["sides"]["sales"] == pytest.approx((0.8, 1.3))
-    assert s["sides"]["profit"] == pytest.approx((0.8 * 0.9, 1.3 * 1.1))  # the forecast's edge too
-    assert s["bear"] == pytest.approx(sum(x[f"share_{k}"] * lo for k, (lo, _) in s["sides"].items()))
+    assert s["sides"]["today"] == pytest.approx((0.819, 1.221), abs=1e-3)
+    assert s["sides"]["multiple"] == pytest.approx((0.8 * 0.9 ** (1 / 3), 1.3 * 1.1 ** (1 / 3)), rel=1e-3)  # the forecast's edge moves the profit's third
     # a quarter of the first fiscal year is left of the twelve months ahead; an average near zero can't blow the edge up
     street = {"estimates": {"0y": {"eps": 10, "eps_low": 9, "eps_high": 12}, "+1y": {"eps": 0.01, "eps_low": -1, "eps_high": 5}}}
     told = around.told(street, pd.Timestamp("2027-03-31"), pd.Timestamp("2026-12-30"))
-    assert told["bear"][0] == pytest.approx(0.9 * 91 / 365, rel=0.01) and told["bull"] == pytest.approx((1.2 * 91 / 365 + 3 * 274 / 365, 3.0), rel=0.01)
+    assert told["bear"][0] == pytest.approx((0.9 * 91 + 274 / 3) / 365, rel=0.01) and told["bull"] == pytest.approx((1.2 * 91 / 365 + 3 * 274 / 365, 3.0), rel=0.01)
 
 
 def test_the_grid_and_the_growth_the_price_needs_agree_with_the_cash_flow():
@@ -212,47 +221,47 @@ def test_the_grid_and_the_growth_the_price_needs_agree_with_the_cash_flow():
     assert len(around.closest(x, out)) == 10
 
 
-def test_confidence_counts_the_three_signs():
-    assert around.sure(0.2, 0.05, 1.05)["level"] == "高" and around.sure(0.2, 0.05, 1.3)["level"] == "中"
-    assert around.sure(0.5, 0.05, 1.3)["level"] == "低" and around.sure(None, 0.05, 1.0)["level"] == "中"
+def test_confidence_counts_the_two_signs():
+    assert [around.sure(*x)["level"] for x in ((0.2, 0.05), (0.2, 0.3), (0.5, 0.05), (None, 0.05), (0.5, 0.3))] == ["高", "中", "中", "中", "低"]
 
 
 def report_value() -> dict:
-    side = lambda value, share, now=12.0, usual=11.0: {"value": value, "share": share, "now": now, "usual": usual, "own": True}
-    return {"fair_value": 367.18, "price": 393.33, "currency": "USD", "market": "us", "target": 407.9, "cost_equity": 0.111, "dividend": 0.0, "analysts": 40.0,
-            "expected_return": 0.037, "buy_at": 0.15, "sell_below": 0.0, "rating": "持有",
+    side = lambda value, share, **more: {"value": value, "share": share, **more}
+    paid = lambda now, usual: {"now": now, "usual": usual, "own": True}
+    return {"fair_value": 367.18, "price": 393.33, "currency": "USD", "market": "us", "target": 414.1, "normal": 0.075, "tilt": 0.05, "strong": 0.67, "dividend": 0.0, "analysts": 40.0,
+            "expected_return": 0.053, "buy_at": 0.125, "sell_at": 0.025, "rating": "持有",
             "forecast": [{"year": 2026}], "street": {"target": 407.0, "range": [120.0, 600.0]},
-            "estimates": {"sales": side(391.39, 0.22), "book": side(381.43, 0.22), "profit": side(383, 0.2),
-                          "cash": side(28.5, 0.06, 0.011, 0.086), "today": side(393.33, 0.3, None, None)},
+            "estimates": {"multiple": side(385.0, 0.3), "cash": side(28.5, 0.1, now=0.011, usual=0.086), "today": side(393.33, 0.6)},
+            "multiples": {"sales": paid(12.0, 11.0), "book": paid(12.0, 11.0), "profit": paid(12.0, 11.0)},
             "around": {"bear": 265.2, "bull": 500.2, "ranges": {k: [100.0, 450.0] for k in SIDES}, "spread": {"bear": 0.48, "bull": 1.9},
                        "profit_ahead": 7e9, "profit_needed": 7.7e9, "needed": {"ours": 0.058, "growth": 0.37, "edge": "most", "reached": 0.027, "of": 148},
-                       "confidence": {"level": "低", "signs": {"calm": False, "steady": False, "near": True}, "volatility": 0.48, "moved": 0.103,
+                       "confidence": {"level": "低", "signs": {"calm": False, "steady": False}, "volatility": 0.48, "moved": 0.103,
                                       "miss": 0.28, "from": "2018", "to": "2026"}}}
 
 
 def test_the_report_words_the_weights_and_the_cash_flow_check():
     v = report_value()
     said = dict(compare.basis(v))
-    assert "5 种估计的加权平均" in said["今天值多少"] and "按现金流 28.50美元（占 6%）" in said["今天值多少"] and "，今天的股价 393.33美元（占 30%）" in said["今天值多少"]
-    assert "正常回报 11.1%" in said["一年后值多少"] and "潜在回报 +3.7%；15% 及以上是买入" in said["所以是持有"]
+    assert "3 种估计的加权平均" in said["今天值多少"] and "按现金流 28.50美元（占 10%）" in said["今天值多少"] and "，今天的股价 393.33美元（占 60%）" in said["今天值多少"]
+    assert "排全市场前 33%，所以前面的估计（股价除外）调高了 5%" in said["今天值多少"]
+    assert "加上正常年份的回报 7.5%，再加上价值和现价差距的三分之一（-2.2%" in said["目标价"]
+    assert "潜在回报 +5.3%；正常年份约 7.5%，12.5% 及以上是买入，2.5% 及以下而且目标价不高于现价是卖出" in said["所以是持有"]
     assert "比现价低 93%。注意：现价要站得住" in said["和现金流对照"]
     v["estimates"]["cash"] = v["estimates"]["cash"] | {"value": None, "share": None}
     said = dict(compare.basis(v))
-    assert "4 种估计" in said["今天值多少"] and "算不出现金流的价值" in said["和现金流对照"]
+    assert "2 种估计" in said["今天值多少"] and "算不出现金流的价值" in said["和现金流对照"]
     row = valued(market()).loc["C20"].to_dict()
-    e = rating.estimates(row)
-    assert sum(e[k]["share"] for k in SIDES) == pytest.approx(1) and e["profit"]["now"] == pytest.approx(100 / 6)
-    assert e["cash"]["now"] == row["rate_now"] and e["profit"]["own"]
+    e, m = rating.estimates(row), rating.multiples(row)
+    assert sum(e[k]["share"] for k in SIDES) == pytest.approx(1) and e["cash"]["now"] == row["rate_now"]
+    assert m["profit"]["now"] == pytest.approx(100 / 6) and m["profit"]["own"]
 
 
 def test_the_steps_from_the_brokers_target_to_ours_add_up():
     row = valued(market()).loc["C20"].to_dict()
-    for x, on in ((row, "profit"), ({**row, "share_profit": 0.01}, "sales")):  # sales where the profit counts for little
-        b = rating.bridge(x, 14.0)
-        assert b["on"] == on and 14.0 + sum(b["steps"].values()) == pytest.approx(x["target"]) and sum(b["others"].values()) == pytest.approx(b["steps"]["rest"])
+    b = rating.bridge(row, 14.0)
+    assert b["on"] == "profit" and 14.0 + sum(b["steps"].values()) == pytest.approx(row["target"])
     v = report_value() | {"target": 300.0, "street": {"target": 407.0, "upside": 0.035, "ours_vs_street": 300 / 407 - 1, "bridge": {
-        "on": "profit", "theirs": 15.0, "usual": 11.0, "now": 12.0, "ahead": 27.0, "coming": 25.0, "steps": {"multiple": -110.0, "year": 5.0, "rest": -2.0},
-        "others": {"sales": 1.0, "book": 1.0, "cash": -5.0, "today": 1.0}}}}
+        "on": "profit", "theirs": 15.0, "usual": 11.0, "now": 12.0, "ahead": 27.0, "coming": 25.0, "steps": {"multiple": -110.0, "value": 5.0, "pace": -2.0}}}}
     told = compare.street(v)
     assert told["main"] == "倍数" and "比它低 26%，主要因为券商的目标价相当于一年后预测利润的 15.0倍，市场过去半年平均付 11.0倍" in told["line"] and len(told["rows"]) == 3
     assert "相差不到 5%" in compare.street(v | {"target": 400.0, "street": v["street"] | {"ours_vs_street": 400 / 407 - 1}})["line"]
@@ -261,21 +270,14 @@ def test_the_steps_from_the_brokers_target_to_ours_add_up():
 def test_the_report_says_how_far_the_value_could_be_off_and_what_the_price_assumes():
     v = report_value()
     assert compare.around(v) == "看差的情形值 265.20美元，看好的情形值 500.20美元；置信度低（历史上这样的公司，一年后的股价离我们估的目标价通常差 28%）"
-    loss = v | {"estimates": {k: e | ({} if k in ("sales", "today") else {"value": None, "share": 0.0}) for k, e in v["estimates"].items()}}
+    loss = v | {"estimates": v["estimates"] | {"cash": {"value": None, "share": None}}, "multiples": v["multiples"] | {"profit": {"now": None, "usual": None}}}
     assert "折现率" in compare.scenarios(v) and not any(x in compare.scenarios(loss) for x in ("折现率", "利润按"))  # only what its value rests on
     assert "利润按最低的分析师预测（-52%）" in compare.scenarios(v) and "置信度低：股价一年的波动 48%（35% 以内，未达标）" in compare.confidence(v)
     a = compare.assumes(v, "USD")
     assert "利润要比预测高 10% 才撑得住现价" in a["said"] and "148 家公司，过去五年营收增长达到这个速度的占 3%" in a["said"]
     assert [now for _, now, _ in a["rows"]][-1] == "超过 +37.0%"
     svg = charts.comparison(v, [(compare.SIDE[k], v["estimates"][k], v["around"]["ranges"][k]) for k in SIDES], (214.0, 498.0))
-    assert svg.count("<circle") == 7 and "我们的 12 个月目标价 408" in svg and "现价 393" in svg
-
-
-def test_a_foreign_companys_place_counts_by_its_sales_outside_its_own_country():
-    t = pd.DataFrame({"f_quality": [0.9, 0.9, 0.9, 0.1], "momentum": [0.8, 0.8, 0.8, 0.2], "f_value": 0.0, "abroad": [1.0, 0.2, 0.0, 0.0]},
-                     ["American", "ImperialOil", "OneCountry", "WorstOneCountry"])
-    assert valuation.place_in(t, "us").round(3).tolist() == [0.85, 0.57, 0.5, 0.5]
-    assert valuation.place_in(t, "hk").round(3).tolist() == [0.567, 0.567, 0.567, 0.1]  # the other markets: ORDER alone
+    assert svg.count("<circle") == 5 and "我们的 12 个月目标价 414" in svg and "现价 393" in svg
 
 
 def test_a_company_listed_twice_has_one_forecast_whatever_the_rows_order(monkeypatch):

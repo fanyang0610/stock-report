@@ -108,8 +108,8 @@
   <div class="muted small head">数据日期 {{ m.data_date }} · 价格单位：{{ m.unit }}{% if m.rated %} · 名单 {{ m.rated }} 选出，下月第一份报告重选{% endif %}</div>
   {% if m.stale %}<p class="warn">{{ m.stale }}</p>{% endif %}
   {% if m.review %}<p class="warn small">{{ m.review }}</p>{% endif %}
-  {% for kind, word, items, points, risk, line in [("buy", "买入", m.buys, "强项", "主要风险", " 15% 以上"), ("hold", "持有", m.holds, "强项", "主要风险", " 0 到 15%"), ("sell", "卖出", m.sells, "弱项", "可能看错", "低于 0")] %}
-  <h3><span class="{{ kind }}">{{ word }}</span><span class="count">{{ items | length }} 只，潜在回报{{ line }}{% if items and items[0].of %}；从{{ " " if m.field[0].isascii() }}{{ m.field }}里评为{{ word }}的 {{ items[0].of }} 只中选出{% endif %}</span></h3>
+  {% for kind, word, items, points, risk, line in [("buy", "买入", m.buys, "强项", "主要风险", m.lines.buy), ("hold", "持有", m.holds, "强项", "主要风险", m.lines.hold), ("sell", "卖出", m.sells, "弱项", "可能看错", m.lines.sell)] %}
+  <h3><span class="{{ kind }}">{{ word }}</span><span class="count">{{ items | length }} 只，潜在回报{{ line }}{% if items and items[0].of %}；{{ m.field }}里评为{{ word }}的 {{ items[0].of }} 只中规模最大的，按潜在回报排{% endif %}</span></h3>
   {% if kind == "buy" and m.cluster %}<p class="small head">{{ m.cluster }}。</p>{% endif %}
   {% for p in items %}{{ card(p, m, kind, points, risk) }}{% else %}<p class="muted">今天没有。</p>{% endfor %}
   {% endfor %}
