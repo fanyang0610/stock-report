@@ -26,8 +26,8 @@ def card(row: dict, market: str, role: str) -> str:
     graded = pd.notna(row.get("g_value"))
     text = lambda k: row[k] if isinstance(row.get(k), str) and row[k] else "无"
     lines = [f"股票：{row['code']} {row['name']}（{MARKET_NAMES[market]}，行业：{row.get('sector') or '未知'}）", f"名单：{where}",
-             f"和同行比：估值{row['g_value']} 质量{row['g_quality']} 动量{row['g_momentum']}（A 最好，E 最差）；理由：{text('why')}；"
-             f"{'弱项' if role == 'sell' else '强项'}：{text('points')}；{'可能看错的地方' if role == 'sell' else '风险'}：{text('risk')}" if graded else "今日未评分"]
+             f"相对同行：估值{row['g_value']} 质量{row['g_quality']} 动量{row['g_momentum']}（A 为最佳，E 为最差）；理由：{text('why')}；"
+             f"{'相对短板' if role == 'sell' else '相对优势'}：{text('points')}；{'上行风险' if role == 'sell' else '风险'}：{text('risk')}" if graded else "今日未评分"]
     return "\n".join(lines)
 
 

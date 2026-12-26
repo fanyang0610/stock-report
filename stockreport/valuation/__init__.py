@@ -15,6 +15,7 @@ the daily lists and the company report. docs/PLAN.md, "The method", has the sour
 - A company no analyst forecasts is rated, but isn't `covered`: it has no place in the lists."""
 
 import logging
+import math
 from concurrent.futures import ProcessPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -238,6 +239,13 @@ def averaged(t: pd.DataFrame) -> pd.Series:
     x = np.log(t[SIDES].astype(float))
     x[["multiple", "cash"]] = x[["multiple", "cash"]].add(t["tilt"], axis=0)
     return np.exp((x * t[[f"share_{k}" for k in SIDES]].to_numpy()).sum(axis=1, min_count=1))
+
+
+def pulls(x: dict) -> dict[str, float]:
+    """What takes one company's value away from today's price, in logs, adding up to the whole gap: each of the first two
+    estimates by its share, and the business's strength by theirs together (averaged, part by part)."""
+    share = {k: x[f"share_{k}"] if x[f"share_{k}"] > 0 else 0.0 for k in ("multiple", "cash")}
+    return {k: s * math.log(x[k]) if s else 0.0 for k, s in share.items()} | {"strong": sum(share.values()) * x["tilt"]}
 
 
 def returned(over: pd.Series | float) -> pd.Series | float:

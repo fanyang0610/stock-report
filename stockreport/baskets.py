@@ -8,7 +8,7 @@ benchmarks.
 A figure is a monthly series of 12-month results: its mean, the share of periods above zero, and a 95% interval from a
 circular block bootstrap in blocks of BLOCK months. Neighbouring 12-month windows share up to 11 months, so blocks of
 12 would give about two thirds of such a series' variance and blocks of 24 about five sixths: the interval is still on
-the narrow side. One that includes zero is 还没有证明."""
+the narrow side. One that includes zero is 未得到验证."""
 
 import math
 

@@ -130,8 +130,10 @@ def street_of(f, market: str, code: str, today: date, age_: int) -> tuple[dict, 
     (Yahoo blocked), only its company profile stays (a stale target, rating or forecast never goes out) and the second
     value says why."""
     path, limit = f / "street.json", days("statements")
+    was = load(path) if path.exists() else {}
+    past = next((d for d in [*(was.get("next_earnings") or []), was.get("last_earnings")] if d and d <= today.isoformat()), None)
     try:  # a failed refresh returns the cache there is, whatever its age (cached): its age is judged here
-        street = cached(path, age_, lambda: sources.summary(market, code, today))
+        street = cached(path, age_, lambda: sources.summary(market, code, today) | {"last_earnings": past})  # (keep.told)
     except Exception as e:
         log.warning("%s Yahoo summary unavailable: %s", code, e)
         return {}, "Yahoo 摘要无法取得"
@@ -278,10 +280,10 @@ def left_out(g: dict) -> list[str]:
     if (g.get("consensus") or {}).get("stood_in"):
         out.append(g["consensus"]["stood_in"])
     if g.get("second_missing"):
-        out.append("Yahoo 年度数据无法取得：财报未做第二来源核对")
+        out.append("Yahoo 年度数据无法取得，财务报表未经第二来源核对")
     if (g["prices"].get("daily") is not None and "source" in g["prices"]["daily"]
             and (g["prices"]["daily"]["source"] == "Tencent").any()):
-        out.append("日线来自腾讯（Yahoo 无法取得）：股息记录只含近两年")
+        out.append("日线行情来自腾讯（Yahoo 无法取得），股息记录仅含近两年")
     st = g.get("statements")
     if st is not None and "source" in st and (st["source"] == "Sina").any():
         da = "折旧摊销取自同花顺" if "da" in st and st.loc[st["months"] == 12, "da"].tail(1).notna().all() \

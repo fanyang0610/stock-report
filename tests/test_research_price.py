@@ -115,4 +115,4 @@ def test_an_open_investigation_is_said_first_and_leaves_the_rating(monkeypatch, 
     got = rating.flags({"market": "us", "code": "X"})
     assert (got[0], got[2]) == (status, held) and bool(rating.risks("us", "X")) == risk
     said = compare.risk_line({"risks": rating.risks("us", "X"), "fair_value": 10.0})
-    assert said is None if not risk else "2026-12-09" in said and quote not in said and "没有算进它的结果" in said  # the quote: the risk page
+    assert said is None if not risk else "2026-12-09" in said and quote not in said and "未计入其结果" in said  # the quote: the risk page

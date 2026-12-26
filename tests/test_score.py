@@ -36,8 +36,8 @@ def test_percentiles_rank_within_the_market_and_less_issuance_is_better():
     s = score(universe(), "hk")
     assert s["p_ep"].tolist() == pytest.approx(np.arange(1, 11) / 10)
     assert s["p_iss"].tolist() == pytest.approx(np.arange(1, 11) / 10)  # fewer new shares, higher percentile
-    assert phrase(s.loc["C9"], "iss", "hk") == "股本一年减少（-3.9%）" and phrase(s.loc["C0"], "iss", "hk") == "股本一年增加（+5.1%）"
-    assert phrase(s.assign(c_iss=0.0002).loc["C9"], "iss", "hk") == "股本一年没有增加"
+    assert phrase(s.loc["C9"], "iss", "hk") == "近一年股本减少（-3.9%）" and phrase(s.loc["C0"], "iss", "hk") == "近一年股本增加（+5.1%）"
+    assert phrase(s.assign(c_iss=0.0002).loc["C9"], "iss", "hk") == "近一年股本未增加"
     assert s.loc["C9", "score"] == pytest.approx(1.0) and s.loc["C9", "score_rank"] == 1
     assert s.loc["C0", "g_value"] == "E" and s.loc["C9", "g_quality"] == "A"
 
@@ -140,7 +140,7 @@ def test_forward_ep_and_revisions_need_three_estimates():
                        rev_year=2028), "hk")
     assert np.isnan(s.loc["C0", "c_fep"]) and s.loc["C1", "c_fep"] == pytest.approx(0.2)  # 2.0 ÷ the price 10
     assert np.isnan(s.loc["C1", "c_rev"]) and s.loc["C0", "c_rev"] == pytest.approx(0.02)  # (1.2 − 1.0) ÷ 10
-    assert phrase(s.loc["C0"], "rev", "hk") == "分析师 3 个月上调 2028 财年盈利预测（+20%）"  # the year revised
+    assert phrase(s.loc["C0"], "rev", "hk") == "分析师三个月内上调 2028 财年盈利预测（+20%）"  # the year revised
     assert phrase(s.loc["C1"], "fep", "hk") == "预期市盈率低（5.0 倍）"  # 5 a sector: against the market
 
 
@@ -215,7 +215,7 @@ def test_long_run_average_profit_is_in_the_quote_currency_and_a_stale_history_ha
     assert lr.loc["J"].isna().all()  # latest fiscal year 2020: the history isn't today's company
     s = score(universe(norm8=[0.0] * 9 + [5.0]), "us")
     assert s.loc["C9", "c_ep8"] == pytest.approx(5.0 / 100)  # over today's market value
-    assert phrase(s.loc["C9"], "ep8", "cn") == "按多年平均利润算的市盈率低（20.0 倍）"
+    assert phrase(s.loc["C9"], "ep8", "cn") == "多年平均利润口径的市盈率低（20.0 倍）"
 
 
 def test_long_run_normal_profit_is_scaled_to_todays_assets():

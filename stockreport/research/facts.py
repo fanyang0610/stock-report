@@ -144,27 +144,31 @@ def bonus_since(rows: list[dict], i: int) -> float:
     return math.prod(1 + (x["bonus"] or 0) for x in rows[i:])
 
 
-def dividends(market: str, g: dict, last_fy: str, today: date, quote: str, report: str) -> dict[str, float]:
-    """Dividends per share by year in the reporting currency, complete years only: CN (and an A+H issuer's H line, from
+def dividends(market: str, g: dict, last_fy: str, today: date, quote: str, report: str) -> tuple[dict[str, float], dict[str, float]]:
+    """Regular dividends per share by year in the reporting currency, complete years only, and the one-off ones: CN (and an A+H issuer's H line, from
     its A line) by the fiscal year they are paid for (分红's report period, up to the last reported year), on today's
     share basis; else Yahoo's by the calendar year they went ex (before this year), each at its ex-date's rate."""
     if market == "cn" or g.get("a_dividends"):  # undone for the bonus shares (送转) issued after each
         source = g["flows"].get("dividends") if market == "cn" else g["a_dividends"]
-        out, rows = {}, sorted((d for d in source or [] if d.get("progress") == "实施分配" and d["ex_date"]),
+        out, rows = [], sorted((d for d in source or [] if d.get("progress") == "实施分配" and d["ex_date"]),
                                key=lambda d: d["ex_date"])
         for i, d in enumerate(rows):
             if d["period"] and d["dps"] and d["period"][:4] <= last_fy:
-                out[d["period"][:4]] = out.get(d["period"][:4], 0) + d["dps"] / bonus_since(rows, i)
-        return out
+                out.append((d["period"][:4], d["dps"] / bonus_since(rows, i)))
+        paid = pd.DataFrame(out, columns=["year", "dps"])
+        special = sources.once(paid["year"], paid["dps"])
+        return tuple(paid[x].groupby("year")["dps"].sum().to_dict() for x in (~special, special))
     divs = g["prices"]["dividends"]
     if not len(divs):
-        return {}
+        return {}, {}
     if quote != report:
         rate = yahoo.cny_per(pd.Series(quote, index=divs.index), divs["ex_date"]) / \
             yahoo.cny_per(pd.Series(report, index=divs.index), divs["ex_date"])
         fx = yahoo.load_fx()
         divs = divs.assign(dps=divs["dps"] * rate.fillna(fx.get(report, math.nan) / fx.get(quote, math.nan)))
-    return {y: v for y, v in sources.dividend_years(divs).items() if y < str(today.year)}
+    special = divs[sources.once(divs["ex_date"].str[:4], divs["dps"])]
+    return {y: v for y, v in sources.dividend_years(divs).items() if y < str(today.year)}, \
+        special.groupby(special["ex_date"].str[:4])["dps"].sum().to_dict()
 
 
 def price_of(market: str, code: str, g: dict) -> tuple[dict, dict, str | None]:
@@ -241,7 +245,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     quote_cur = street.get("currency") or QUOTE[market]
     fx = yahoo.load_fx()
     rate = float(fx.get(report_cur, math.nan) / fx.get(quote_cur, math.nan)) if report_cur != quote_cur else 1.0
-    dps = dividends(market, g, a.iloc[-1]["period"][:4], today, quote_cur, report_cur)
+    dps, special = dividends(market, g, a.iloc[-1]["period"][:4], today, quote_cur, report_cur)
     if st["shares"].isna().all():  # rule 5: no count, no per-share figure
         raise RuntimeError(f"{code}: no share count in its statements")
     shares = st.dropna(subset=["shares"])["shares"].iloc[-1]
@@ -260,7 +264,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     if market == "cn":
         bonuses = [(d["ex_date"], d["bonus"]) for d in g["flows"].get("dividends") or [] if d["bonus"] and d["ex_date"]]
         a["shares"] = sheet.cn_shares(a, st.dropna(subset=["share_capital"]).iloc[-1], shares, bonuses).values
-        a["div_paid"] = a["period"].str[:4].map(dps) * a["shares"]  # the cash flow lumps interest paid in
+        a["div_paid"] = a["period"].str[:4].map(lambda y: dps[y] + special.get(y, 0.0) if y in dps else math.nan) * a["shares"]  # the cash flow lumps interest paid in
     else:
         a["shares"] = sheet.split_basis(a, g["prices"]["splits"]).values
     then = None
@@ -352,7 +356,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     acct = {"beneish": None if fin else checks.beneish(a), "piotroski": None if fin else checks.piotroski(a),
             "altman": None if fin else checks.altman(a), "accruals": checks.accruals(a),
             "quality_screen": checks.quality_screen(a, kind, listed_years), "checklist": checks.checklist(a, kind),
-            "income": checks.income(a, dps, yields),
+            "income": checks.income(a, dps, yields) | {"special": special},
             "earnings_signals": checks.earnings_signals(a)}
     if kind == "reit":  # its profit carries property revaluations: no payout on it (FFO isn't free)
         acct["income"]["payout"] = None

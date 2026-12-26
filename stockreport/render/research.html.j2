@@ -10,7 +10,7 @@
 {%- macro p(x) -%}{{ F.pct(x) }}{%- endmacro -%}
 <head>
 <meta charset="utf-8">
-<title>{{ f.name }} {{ f.code }} 个股研究 {{ r.doc.date }}</title>
+<title>{{ r.name }} {{ f.code }} 个股研究 {{ r.doc.date }}</title>
 <style>
   @page { size: A4; margin: 12mm 12mm 13mm; }
   * { box-sizing: border-box; }
@@ -43,6 +43,7 @@
   td { padding: 0.8mm 1.4mm; border-bottom: 1px solid #eef0f3; vertical-align: top; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   table.kv td:first-child { color: #646a73; width: 62%; } table.kv .num { white-space: normal; } table.data td:first-child { width: auto; white-space: nowrap; } table.data td.num { white-space: normal; }
+  .ten { font-size: 7.4pt; } .ten th { font-size: 7.4pt; } .ten th, .ten td { padding-left: 0.6mm; padding-right: 0.6mm; white-space: nowrap; }
   .grid td.over { background: #f0f9eb; }
   .chart { margin: 1mm 0 2mm; break-inside: avoid; }
   .bullbear { display: flex; gap: 4mm; } .bullbear > div { flex: 1; border-top: 3px solid; padding-top: 1mm; }
@@ -54,8 +55,9 @@
 <body>
 {# ---------- 1. the decision ---------- #}
 <div class="head">
-  <div><h1>{{ f.name }} <span class="sub" style="font-size:12pt; white-space:nowrap">{{ f.code }} · {{ r.market_name }}</span></h1>
-    <div class="sub">{{ F.industry(f.industry, f.sector) or '' }}{% if r.type_name %} · {{ r.type_name }}{% endif %}</div></div>
+  <div><h1>{{ r.name }} <span class="sub" style="font-size:12pt; white-space:nowrap">{{ f.code }} · {{ r.market_name }}</span></h1>
+    <div class="sub">{{ [r.name_en, F.industry(f.industry, f.sector), r.type_name] | select | join(' · ') }}</div>
+    {% if r.business %}<div class="sub small">{{ r.business }}</div>{% endif %}</div>
   <div class="sub" style="text-align:right; white-space:nowrap; margin-left:6mm">个股研究报告<br>{{ r.doc.date }}</div>
 </div>
 {% if r.lead %}<div class="box small warn" style="margin-bottom:3mm">{% for x in r.lead %}<p style="margin:0">{{ x }}</p>{% endfor %}</div>{% endif %}
@@ -64,22 +66,22 @@
   {% if v.fair_value is number %}
   <div class="nums">
     <div><b>{{ F.price(v.price, r.q) }}</b><span>现价（{{ r.price_date }}）</span></div>
-    <div><b>{{ F.price(v.fair_value, r.q) }}</b><span>内在价值（今天值多少）</span></div>
-    <div><b>{% if v.target is number %}{{ F.price(v.target, r.q) }}{% else %}不给{% endif %}</b><span>12 个月目标价</span></div>
+    <div><b>{{ F.price(v.fair_value, r.q) }}</b><span>内在价值</span></div>
+    <div><b>{% if v.target is number %}{{ F.price(v.target, r.q) }}{% else %}不给出{% endif %}</b><span>12 个月目标价</span></div>
     <div><b>{{ F.pct(v.expected_return, True) if v.expected_return is number else '-' }}</b><span>潜在回报（含股息）</span></div>
   </div>
-  {% else %}<div class="nums"><div><b>{{ F.price(v.price, r.q) }}</b><span>现价（{{ r.price_date }}）</span></div><div style="grid-column: span 3"><b>没有内在价值</b><span>{{ v.reason }}</span></div></div>{% endif %}
+  {% else %}<div class="nums"><div><b>{{ F.price(v.price, r.q) }}</b><span>现价（{{ r.price_date }}）</span></div><div style="grid-column: span 3"><b>暂无内在价值</b><span>{{ v.reason }}</span></div></div>{% endif %}
 </div>
-{% if r.basis %}<table class="steps small">{% for name, said in r.basis %}<tr><td>{{ name }}</td><td>{{ said }}。</td></tr>{% endfor %}</table>{% endif %}
-{% if r.charts.comparison %}<div class="chart">{{ r.charts.comparison | safe }}</div>{% endif %}
 <table class="steps small">
-{% if r.around %}<tr><td>高低和把握</td><td>{{ r.around }}。</td></tr>{% endif %}
-{% if r.gap %}<tr><td>和券商比</td><td>{{ r.gap.line }}。</td></tr>{% endif %}
+{% for name, said in r.basis %}<tr><td>{{ name }}</td><td>{{ said }}。</td></tr>{% endfor %}
+{% if r.around %}<tr><td>情景区间</td><td>{{ r.around }}。</td></tr>{% endif %}
+{% if r.gap %}<tr><td>与券商比较</td><td>{{ r.gap.line }}。</td></tr>{% endif %}
 </table>
-{% if not r.ok %}<div class="conclusion warn">文字分析暂不可用（DeepSeek 未响应）：以下数字和评级照常由程序算出。</div>{% endif %}
+{% if r.charts.comparison %}<div class="chart">{{ r.charts.comparison | safe }}</div>{% endif %}
+{% if not r.ok %}<div class="conclusion warn">文字分析暂不可用（DeepSeek 未响应）。评级、估值及下列数据均由程序计算，不受影响。</div>{% endif %}
 <div class="cols points">
-  <div><h3>投资要点</h3>{{ items(w.points) }}</div>
-  <div><h3>主要风险</h3>{{ items(w.risks) }}</div>
+  <div><h3>投资要点</h3>{% if r.points %}<ul>{% for title, text in r.points %}<li><b>{{ title }}</b>：{{ text }}。</li>{% endfor %}</ul>{% endif %}{% if r.ok or not r.points %}{{ items(w.points) }}{% endif %}</div>
+  <div><h3>主要风险</h3>{% if r.risks %}<ul>{% for title, text in r.risks %}<li>{% if title %}<b>{{ title }}</b>：{% endif %}{{ text }}。</li>{% endfor %}</ul>{% endif %}{% if r.ok or not r.risks %}{{ items(w.risks) }}{% endif %}</div>
 </div>
 <div class="box keep"><h3 style="margin-top:0">关键数据</h3>
 <div class="cols">
@@ -87,98 +89,110 @@
     <tr><td>市值</td><td class="num">{{ F.money(val.market_cap, r.q) }}</td></tr>
     <tr><td>52 周区间{% if r.bars_note %}（{{ r.bars_note }}）{% endif %}</td><td class="num">{{ F.price(f.price.low_52w) }} — {{ F.price(f.price.high_52w, r.q) }}</td></tr>
     <tr><td>市盈率（过去 / 未来 12 个月）</td><td class="num">{{ F.times(val.pe_ttm) }} / {{ F.times(v.multiples.profit.now if v.multiples else val.pe_fwd) }}</td></tr>
-    <tr><td>市净率</td><td class="num">{{ '净资产为负' if val.pb is number and val.pb < 0 else F.times(val.pb) }}</td></tr>
+    <tr><td>市净率</td><td class="num">{{ '净资产为负' if val.pb is number and val.pb < 0 else F.times(v.multiples.book.now if v.multiples and v.multiples.book.now else val.pb) }}</td></tr>
     <tr><td>股息率</td><td class="num">{{ F.pct(val.div_yield) }}</td></tr>
   </table></div>
   <div><table class="kv data small">
-    {% if r.street.few %}<tr><td>{{ r.few_name }}的目标价{% if r.street.few.date %}（{{ r.street.few.date }}）{% endif %}</td><td class="num">{{ F.price(r.street.few.target, r.q) }}（不是一致预期）</td></tr>
+    {% if r.street.few %}<tr><td>{{ r.few_name }}的目标价{% if r.street.few.date %}（{{ r.street.few.date }}）{% endif %}</td><td class="num">{{ F.price(r.street.few.target, r.q) }}（非一致预期）</td></tr>
     {% else %}<tr><td>券商平均目标价</td><td class="num">{% if r.street.target %}{{ F.price(r.street.target, r.q) }}（{{ F.pct(r.street.upside, True, 0) }}）{% else %}无{% endif %}</td></tr>{% endif %}
     <tr><td>券商评级</td><td class="num">{% if (r.street.ratings or {}).values() | select | list %}{% for k, n in r.street.ratings.items() if n %}{{ {'buy':'买入','add':'增持','neutral':'中性','reduce':'减持','sell':'卖出','strongBuy':'强烈买入','hold':'持有','strongSell':'强烈卖出'}.get(k, k) }} {{ n | int }}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}无{% endif %}</td></tr>
     {% for o in r.doc.others or [] %}<tr><td>{{ r.market_names[o.market] }} {{ o.code }} 评级 · 目标价</td><td class="num">{{ o.rating }}{% if o.target is number %} · {{ F.price(o.target, o.currency) }}（{{ F.pct(o.target / o.price - 1, True, 0) }}）{% endif %}</td></tr>
     {% if o.premium is number %}<tr><td>{{ r.market_name }}较{{ r.market_names[o.market] }}溢价（按汇率折算）</td><td class="num">{{ F.pct(o.premium, True) }}</td></tr>{% endif %}{% endfor %}
-    {% if f.screening.in_universe %}<tr><td>和同行比（A 最好）</td><td class="num">估值 {{ f.screening.g_value }} · 质量 {{ f.screening.g_quality }} · 动量 {{ f.screening.g_momentum }}</td></tr>{% endif %}
-    <tr><td>每日名单</td><td class="num">{% if f.screening.rating %}在{{ f.screening.rating }}名单上{% else %}不在名单上{% endif %}</td></tr>
+    {% if f.screening.in_universe %}<tr><td>同行评分（A 最佳；动量含业绩）</td><td class="num" style="white-space:nowrap">估值 {{ f.screening.g_value }} · 质量 {{ f.screening.g_quality }} · 动量 {{ f.screening.g_momentum }}</td></tr>{% endif %}
+    <tr><td>每日名单</td><td class="num">{% if f.screening.rating %}{{ f.screening.rating }}名单{% else %}未入选{% endif %}</td></tr>
   </table></div>
 </div>
 {% if r.dividend %}<p class="small muted" style="margin:0">股息：{{ r.dividend }}。</p>{% endif %}
 </div>
+{% if f.data_notes %}<p class="small muted" style="margin-top:2.5mm">数据说明：{{ f.data_notes | join('；') }}。</p>{% endif %}
 
 {# ---------- 6-7. forecast and valuation ---------- #}
 {# without a value there is no forecast and no valuation to show: no empty page #}
 {% if v.fair_value is number %}
 <section>
-<h2>估值和目标价怎么来的</h2>
+<h2>估值与目标价</h2>
+<div class="keep"><h3>第一步：由现价推导内在价值（{{ r.cur }} / 股）</h3>
+<table class="small"><tr><th>构成</th><th class="num">估值</th><th class="num">权重</th><th class="num">对内在价值的贡献</th><th class="num">悲观情景</th><th class="num">乐观情景</th></tr>
+{% for x in r.value_rows %}<tr><td>{{ x.name }}<br><span class="muted">{{ x.said }}</span></td><td class="num">{{ F.price(x.value) if x.value is number else '' }}</td><td class="num">{{ F.pct(x.share) if x.share is number else '' }}</td>
+<td class="num">{% if loop.first %}{{ F.price(x.amount) }}{% else %}{{ '{:+,.2f}'.format(x.amount) }}{% endif %}</td><td class="num">{{ F.price(x.low) if x.low is number else '' }}</td><td class="num">{{ F.price(x.high) if x.high is number else '' }}</td></tr>{% endfor %}
+<tr><td><b>内在价值</b></td><td></td><td></td><td class="num"><b>{{ F.price(v.fair_value) }}</b></td><td class="num">{{ F.price(v.around.bear) }}</td><td class="num">{{ F.price(v.around.bull) }}</td></tr></table>
+<p class="small muted">加权采用几何平均（按涨跌比例而非金额平均），各项贡献合计等于内在价值。估值方法之间分歧越大、历史倍数波动越大，当前股价的权重越高。</p></div>
+{% if v.target is number %}<div class="keep"><h3>第二步：由内在价值推导 12 个月目标价（{{ r.cur }} / 股）</h3>
+<table class="small">
+<tr><td>现价</td><td class="num">{{ F.price(v.price) }}</td></tr>
+<tr><td>市场常态年回报：现价 × {{ F.pct(v.normal) }}（含股息）</td><td class="num">{{ '{:+,.2f}'.format(r.steps.target.normal) }}</td></tr>
+<tr><td>价值回归：内在价值与现价差距（{{ '{:+,.2f}'.format(v.fair_value - v.price) }}）的三分之一</td><td class="num">{{ '{:+,.2f}'.format(r.steps.target.gap) }}</td></tr>
+<tr><td>扣除：预计未来 12 个月股息（由股东另行收取）</td><td class="num">{{ '{:+,.2f}'.format(r.steps.target.dividend) if v.dividend else '0.00' }}</td></tr>
+<tr><td><b>12 个月目标价</b>（潜在回报 = 目标价涨幅 {{ F.pct(v.target / v.price - 1, True) }} + 股息 {{ F.pct(v.dividend / v.price) }} = {{ F.pct(v.expected_return, True) }}）</td><td class="num"><b>{{ F.price(v.target) }}</b></td></tr></table></div>{% endif %}
 {% set fc = r.forecast %}
 {% if fc.rows %}
-<h3>三年预测（{{ r.rcur }}）</h3>
+<div class="keep"><h3>盈利预测（{{ r.rcur }}）</h3>
 <table class="small"><tr><th>财年截至</th>{% for y in fc.rows %}<th class="num">{{ y.end[:7] }}{% if y.own %}（推算）{% endif %}</th>{% endfor %}</tr>
 <tr><td>营业收入（增长）</td>{% for y in fc.rows %}<td class="num">{{ F.money(y.sales) }}{% if y.sales_growth is number %}（{{ F.pct(y.sales_growth, True) }}）{% endif %}</td>{% endfor %}</tr>
 <tr><td>净利润（增长）</td>{% for y in fc.rows %}<td class="num">{{ F.money(y.profit) }}{% if y.profit_growth is number %}（{{ F.pct(y.profit_growth, True) }}）{% endif %}</td>{% endfor %}</tr>
 <tr><td>净利率</td>{% for y in fc.rows %}<td class="num">{{ F.pct(y.profit / y.sales) if y.sales else '-' }}</td>{% endfor %}</tr>
-{% if fc.rows[0].cash is number %}<tr><td>其中能分给股东的现金（估值用）</td>{% for y in fc.rows %}<td class="num">{{ F.money(y.cash) }}</td>{% endfor %}</tr>{% endif %}
 <tr><td>每股收益</td>{% for y in fc.rows %}<td class="num">{{ '%.2f' | format(y.eps) if y.eps is number else '-' }}</td>{% endfor %}</tr>
 </table>
-<p class="small">{% if fc.analysts is number %}{{ fc.analysts | int }} 位分析师的预测平均。{% endif %}{{ fc.notes | join('') }}</p>
+<p class="small muted">{% if fc.analysts is number %}取 {{ fc.analysts | int }} 位分析师的预测均值。{% endif %}{{ fc.notes | join('') }}</p></div>
 {% endif %}
-<h3>内在价值：几种估计的加权平均</h3>
-<table class="small"><tr><th>估计</th><th class="num">比重</th><th class="num">看差</th><th class="num">今天值多少</th><th class="num">看好</th></tr>
-{% for name, x, span, key in r.sides %}<tr><td>{{ '' if key == 'today' else '按' }}{{ name }}<br><span class="muted">{{ {'today': '市场此刻的出价，看差和看好是它平时离一年后股价的误差', 'cash': '预测利润里能分给股东的现金，增长每年放慢，按相近公司现价给出的年回报折现', 'multiple': '营收、净资产和利润各乘市场平时付的倍数（见下表），取平均，再去掉整个行业同期的涨跌'}[key] }}</span></td>
-<td class="num">{{ F.pct(x.share, False, 0) }}</td><td class="num">{{ F.price(span[0]) }}</td><td class="num">{{ F.price(x.value) }}</td><td class="num">{{ F.price(span[1]) }}</td></tr>{% endfor %}
-{% if (v.tilt | abs) >= 0.005 %}<tr><td colspan="5" class="muted">加权之前，前面的估计（股价除外）按质量和动量调{{ '高' if v.tilt > 0 else '低' }}了 {{ F.pct(v.tilt | abs, False, 0) }}</td></tr>{% endif %}
-<tr><td><b>内在价值（{{ r.cur }}）</b></td><td></td><td class="num">{{ F.price(v.around.bear) }}</td><td class="num"><b>{{ F.price(v.fair_value) }}</b></td><td class="num">{{ F.price(v.around.bull) }}</td></tr>
-{% if v.target is number %}<tr><td><b>12 个月目标价</b><br><span class="muted">现价加上正常年份的回报 {{ F.pct(v.normal) }}，再加价值和现价差距的三分之一，减去股息</span></td><td></td><td></td><td class="num"><b>{{ F.price(v.target) }}</b></td><td></td></tr>{% endif %}
-</table>
-<table class="small"><tr><th>市场付的倍数</th><th class="num">现在</th><th class="num">平时（过去六个月末的平均）</th></tr>
-{% for key, name in [('sales', '市销率（未来 12 个月预测营收）'), ('book', '市净率'), ('profit', '市盈率（未来 12 个月预测利润）')] %}{% set m = v.multiples[key] %}{% if m.now is number %}<tr><td>{{ name }}</td><td class="num">{{ F.times(m.now) }}</td><td class="num">{{ F.times(m.usual) }}{% if not m.own %}（同行业一般：它上市不久，或刚扭亏）{% endif %}</td></tr>{% endif %}{% endfor %}</table>
-{% if r.gap and r.gap.rows %}<div class="keep"><h3>和券商平均目标价的差距从哪来</h3>
-<table class="small"><tr><th></th><th></th><th class="num">每股（{{ r.cur }}）</th></tr>
-<tr><td style="white-space:nowrap">券商平均目标价</td><td></td><td class="num">{{ F.price(v.street.target) }}</td></tr>
-{% for name, said, amount in r.gap.rows %}<tr><td style="white-space:nowrap">{% if name == r.gap.main %}<b>{{ name }}</b>{% else %}{{ name }}{% endif %}</td><td>{{ said }}</td><td class="num">{% if name == r.gap.main %}<b>{{ '%+.2f' | format(amount) }}</b>{% else %}{{ '%+.2f' | format(amount) }}{% endif %}</td></tr>{% endfor %}
-<tr><td>我们的目标价</td><td></td><td class="num">{{ F.price(v.target) }}</td></tr></table></div>
-{% if r.ok and w.brokers %}<ul>{% for x in w.brokers %}<li><b>{{ x.title }}</b>：{{ x.text }}</li>{% endfor %}</ul>{% endif %}
-{% elif r.gap %}<h3>和券商比</h3><p>{{ r.gap.line }}。</p>
-{% elif r.street.few %}<h3>和券商比</h3><p class="muted">没有一致目标价：只有{{ r.few_name }}的目标价 {{ F.price(r.street.few.target, r.q) }}，不足 3 位，不作比较。</p>
-{% elif not r.street.target %}<h3>和券商比</h3><p class="muted">没有券商目标价。</p>{% endif %}
-<h3>看差、看好和置信度</h3>
-<ul class="small"><li>{{ r.scenarios }}。</li><li>{{ r.confidence }}。</li></ul>
+{% if v.estimates.multiple.value is number %}<div class="keep"><h3>历史倍数法：每股 {{ F.price(v.estimates.multiple.value, r.q) }}</h3>
+<table class="small"><tr><th>估值倍数</th><th class="num">当前</th><th class="num">近六个月均值</th><th class="num">按均值计算的每股价值</th></tr>
+{% for key, name in [('sales', '市销率（未来 12 个月预测营收）'), ('book', '市净率（最新净资产）'), ('profit', '市盈率（未来 12 个月预测利润）')] %}{% set m = v.multiples[key] %}{% if m.now is number %}<tr><td>{{ name }}</td><td class="num">{{ F.times(m.now) }}</td><td class="num">{{ F.times(m.usual) }}{% if not m.own %}（行业水平）{% endif %}</td><td class="num">{{ F.price(m.value) }}</td></tr>{% endif %}{% endfor %}
+<tr><td>几何平均</td><td></td><td></td><td class="num">{{ F.price(v.multiples.average) }}</td></tr>
+<tr><td>剔除行业估值的同期变动（{{ F.pct(v.multiples.industry, True) }}）</td><td></td><td></td><td class="num"><b>{{ F.price(v.estimates.multiple.value) }}</b></td></tr></table>
+<p class="small muted">衡量公司相对自身近期估值的高低。行业整体的估值涨跌不代表公司被低估或高估，因此予以剔除。{% if v.multiples.values() | selectattr('now', 'number') | rejectattr('own') | list %}公司上市时间较短或刚扭亏，缺少自身历史均值的倍数采用行业水平。{% endif %}</p></div>{% endif %}
+{% if v.around.years %}{% set ten = v.around.years %}
+<div class="keep"><h3>现金流折现法：每股 {{ F.price(v.estimates.cash.value, r.q) }}</h3>
+<table class="small ten"><tr><th>{{ r.cur }} / 股</th>{% for y in ten.rows %}<th class="num">第 {{ loop.index }} 年</th>{% endfor %}</tr>
+<tr><td>利润</td>{% for y in ten.rows %}<td class="num">{{ F.price(y.profit) }}</td>{% endfor %}</tr>
+<tr><td>增速</td>{% for y in ten.rows %}<td class="num">{{ F.pct(y.growth, True) if y.growth is number else '-' }}</td>{% endfor %}</tr>
+<tr><td>留存再投资比例</td>{% for y in ten.rows %}<td class="num">{{ F.pct(y.kept, False, 0) }}</td>{% endfor %}</tr>
+<tr><td>可分配现金</td>{% for y in ten.rows %}<td class="num">{{ F.price(y.paid) }}</td>{% endfor %}</tr>
+<tr><td>折现值</td>{% for y in ten.rows %}<td class="num">{{ F.price(y.today) }}</td>{% endfor %}</tr></table>
+<p class="small">十年折现值合计 {{ F.price(r.cash.ten) }}，第十年以后的价值 {{ F.price(r.cash.after) }}，两者相加为每股 <b>{{ F.price(v.estimates.cash.value, r.q) }}</b>，其中第十年以后占 {{ F.pct(r.cash.after / v.estimates.cash.value, False, 0) }}。{{ r.rates }}。</p>
+<p class="small muted">第 1 年为报告日起的 12 个月。{% if r.rcur == '人民币元' %}利润由人民币按当日汇率折算为{{ r.cur }}。{% endif %}前两年取分析师预测，此后增速高出长期经济增速（4.5%）的部分每年收窄四成；利润率高于常态的公司，利润逐年向常态回归。增长需要留存利润支持：留存比例为次年增速除以资本回报率，后者逐年回落至折现率水平，因此后期留存比例回升{% if ten.rows | selectattr('kept', 'lt', 0) | list %}；负值表示利润下降释放的资本{% endif %}。</p></div>
 {% if v.around.grid %}{% set g = v.around.grid %}
-<div class="keep"><h3>敏感性：现金流的价值随假设怎么变（{{ r.cur }}）</h3>
-<div class="cols">
-<div><table class="small grid"><tr><th>折现率 \ 第 3 年增长</th>{% for x in g.growths %}<th class="num">{{ F.pct(x, True) }}</th>{% endfor %}</tr>
-{% for row in g['values'] %}{% set i = loop.index0 %}<tr><td>{{ F.pct(g.rates[i]) }}</td>{% for x in row %}<td class="num{% if x >= v.price %} over{% endif %}">{% if i == 2 and loop.index0 == 2 %}<b>{{ F.price(x) }}</b>{% else %}{{ F.price(x) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</table>
-<p class="small muted">粗体是估值用的假设；有底色的格子高于现价 {{ F.price(v.price, r.q) }}。第 3 年从今天算起，接在分析师的预测之后；以后增长每年向经济增速靠拢四成。</p></div>
-<div><table class="kv small">
-<tr><td>折现率（相近公司的现价给出的年回报）</td><td class="num">{{ F.pct(v.estimates.cash.usual) }}</td></tr>
-<tr><td>利润里留在公司的部分（现在，十年里走向长期增长所需）</td><td class="num">{{ F.pct(v.around.kept, False, 0) }}</td></tr>
-<tr><td>经济的长期增速</td><td class="num">4.5%</td></tr>
-</table>
-{% if v.around.closest %}<p class="small muted">最相近的公司和现价给出的年回报：{% for x in v.around.closest %}{{ x.name }} {{ F.pct(x.rate_now) }}{% if not loop.last %}，{% endif %}{% endfor %}。</p>{% endif %}</div>
-</div></div>{% endif %}
-{% if r.assumes and r.assumes.rows %}<div class="keep"><h3>现价假设了什么</h3>
-<table class="small"><tr><th></th><th class="num">现价对应的</th><th class="num">拿来对照的</th></tr>
+<div class="keep"><h3>敏感性分析：现金流折现值（{{ r.cur }} / 股）</h3>
+<table class="small grid"><tr><th>折现率 \ 第 3 年利润增速</th>{% for x in g.growths %}<th class="num">{{ F.pct(x, True) }}</th>{% endfor %}</tr>
+{% for row in g['values'] %}{% set i = loop.index0 %}<tr><td>{{ F.pct(g.rates[i]) }}</td>{% for x in row %}<td class="num{% if x >= v.price and g['values'] | map('min') | min < v.price %} over{% endif %}">{% if i == 2 and loop.index0 == 2 %}<b>{{ F.price(x) }}</b>{% else %}{{ F.price(x) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</table>
+<p class="small muted">粗体为估值采用的假设。{% set top = g['values'] | map('max') | max %}{% set low = g['values'] | map('min') | min %}{% if low >= v.price %}表中各值均高于现价 {{ F.price(v.price, r.q) }}{% elif top < v.price %}表中各值均低于现价 {{ F.price(v.price, r.q) }}{% else %}底色表示高于现价 {{ F.price(v.price, r.q) }}{% endif %}。</p></div>{% endif %}
+{% else %}<h3>现金流折现法</h3><p class="small muted">缺少盈利预测或预计亏损，该方法不适用，其权重由其他方法分担。</p>{% endif %}
+<h3>情景分析与置信度</h3>
+<ul class="small"><li>{{ r.scenarios }}。</li><li>{{ r.confidence }}。</li></ul>
+{% if r.assumes and r.assumes.rows %}<div class="keep"><h3>现价隐含的预期</h3>
+<table class="small"><tr><th>指标</th><th class="num">现价对应水平</th><th class="num">参照</th></tr>
 {% for what, now, beside in r.assumes.rows %}<tr><td>{{ what }}</td><td class="num">{{ now }}</td><td class="num">{{ beside }}</td></tr>{% endfor %}</table>
 {% if r.assumes.said %}<p class="small">{{ r.assumes.said }}。</p>{% endif %}</div>{% endif %}
-{% if r.charts.band %}<div class="keep"><h3>{{ '市净率' if f.kind in ('bank', 'insurer', 'broker') else '市盈率' }}和自身历史</h3><div class="chart">{{ r.charts.band | safe }}</div>
-<p class="small muted">每个月末的股价 ÷ 当时已公布的{{ '净资产' if f.kind in ('bank', 'insurer', 'broker') else '最近 12 个月利润' }}，最后一点是今天。{% if val.own_series.yearly %}它每年只向美国证监会交一次年报，之前各点按当时最近一份年报的数字算。{% endif %}</p></div>{% endif %}
+{% if r.gap and r.gap.rows %}<div class="keep"><h3>与券商平均目标价的差异（{{ r.cur }} / 股）</h3>
+<table class="small">
+<tr><td style="white-space:nowrap">券商平均目标价</td><td></td><td class="num">{{ F.price(v.street.target) }}</td></tr>
+{% for name, said, amount in r.gap.rows %}<tr><td style="white-space:nowrap">{% if name == r.gap.main %}<b>{{ name }}</b>{% else %}{{ name }}{% endif %}</td><td>{{ said }}</td><td class="num">{% if name == r.gap.main %}<b>{{ '{:+,.2f}'.format(amount) }}</b>{% else %}{{ '{:+,.2f}'.format(amount) }}{% endif %}</td></tr>{% endfor %}
+<tr><td>本报告目标价</td><td></td><td class="num">{{ F.price(v.target) }}</td></tr></table></div>
+{% if r.ok and w.brokers %}<ul>{% for x in w.brokers %}<li><b>{{ x.title }}</b>：{{ x.text }}</li>{% endfor %}</ul>{% endif %}
+{% elif r.gap %}<h3>与券商平均目标价的差异</h3><p>{{ r.gap.line }}。</p>
+{% elif r.street.few %}<h3>与券商平均目标价的差异</h3><p class="muted">暂无一致目标价：仅有{{ r.few_name }}的目标价 {{ F.price(r.street.few.target, r.q) }}，不足 3 位，不作比较。</p>
+{% elif not r.street.target %}<h3>与券商平均目标价的差异</h3><p class="muted">暂无券商目标价。</p>{% endif %}
+{% if r.charts.band %}<div class="keep"><h3>历史{{ '市净率' if f.kind in ('bank', 'insurer', 'broker') else '市盈率' }}</h3><div class="chart">{{ r.charts.band | safe }}</div>
+<p class="small muted">每月末股价 ÷ 当时已公布的{{ '净资产' if f.kind in ('bank', 'insurer', 'broker') else '最近 12 个月利润' }}，末点为当前值。{% if val.own_series.yearly %}公司每年仅向美国证监会提交一次年报，此前各点按当时最近一份年报计算。{% endif %}</p></div>{% endif %}
 </section>
 {% endif %}
 
 {# ---------- 4. the thesis ---------- #}
 <section>
-<h2>多空观点</h2>
+<h2>投资观点</h2>
 <div class="bullbear">
-  <div class="bull"><h3 style="margin-top:0">多头：为什么可能更好</h3>{{ items(w.bull) }}</div>
-  <div class="bear"><h3 style="margin-top:0">空头：为什么可能更差</h3>{{ items(w.bear) }}</div>
+  <div class="bull"><h3 style="margin-top:0">看多理由</h3>{{ items(w.bull) }}</div>
+  <div class="bear"><h3 style="margin-top:0">看空理由</h3>{{ items(w.bear) }}</div>
 </div>
-<p class="small muted">多头和空头是分开写的：两边看同样的材料，互相看不到对方，避免一边倒。</p>
-<h3>展望</h3>
+<p class="small muted">看多与看空理由基于相同材料分别独立撰写，以保持观点平衡。</p>
+<h3>前景展望</h3>
 {{ items(w.outlook) }}
 </section>
 
 {# ---------- 8-9. catalysts, risks ---------- #}
 <section>
-<h2>催化剂、风险和改变看法的信号</h2>
-<h3>日程</h3>
+<h2>催化剂与风险</h2>
+<h3>重要日期</h3>
 <ul class="small">
 {% if f.consensus.next_earnings %}<li>下次财报：{{ f.consensus.next_earnings | join('、') }}</li>{% endif %}
 {% if f.street.ex_dividend and val.dps_12m %}<li>{{ '下次' if f.street.ex_dividend > r.doc.date else '最近' }}除息日：{{ f.street.ex_dividend }}</li>{% endif %}
@@ -187,7 +201,7 @@
 </ul>
 <h3>催化剂</h3>
 {{ items(w.catalysts) }}
-<h3>什么会让我们改变看法</h3>
+<h3>评级调整的触发因素</h3>
 {{ items(w.change_view) }}
 <h3>管理层与治理</h3>
 {{ items(w.management) }}
@@ -196,18 +210,19 @@
 {% if f.market == 'cn' %}{% for t in (f.flows.holder_trades or [])[:5] %}<tr><td>{{ t.holder }} {{ t.direction }} {{ '%.2f' | format(t.shares) }} 万股（{{ t.channel }}）</td><td>{{ t.date }}</td></tr>{% endfor %}
 {% for b in (f.flows.buybacks or [])[:2] %}<tr><td>回购：已用 {{ F.money(b.amount_done, 'CNY') }}，上限 {{ F.money(b.amount_cap, 'CNY') }}</td><td>{{ b.notice }}</td></tr>{% endfor %}{% endif %}
 </table>
-{% if f.checks.income and not f.checks.income.dps %}<p class="small">股息：近年没有派过。</p>
-{% elif f.checks.income %}<p class="small">股息：近 {{ f.checks.income.dps | length }} 年提高 {{ f.checks.income.raises }} 次、持平 {{ f.checks.income.holds }} 次、削减 {{ f.checks.income.cuts }} 次；近 5 年每股股息年均增长 {{ F.pct(f.checks.income.dps_cagr_5y, True) }}，派息率 {{ F.pct(f.checks.income.payout, False, 0) }}；现在的股息率 {{ F.pct(val.div_yield) }}，近 5 年平均 {{ F.pct(f.checks.income.yield_avg_5y) }}。</p>{% endif %}
-{% if r.sections.vie %}<p class="small">结构风险：年报说明公司通过协议控制（VIE）经营部分业务，股东持有的是合同权利而不是这些业务的股权。协议一旦失效，股东可能失去这部分价值；内在价值没有扣除这一项。</p>{% endif %}
-<h3>风险</h3>
-{% if r.ok and w.risks %}<p class="small">{{ w.risks | length }} 条主要风险在第 1 页。{% if r.findings %}下面是公告和新闻里查到的原文：{% endif %}</p>
+{% if f.checks.income and not f.checks.income.dps %}<p class="small">股息：近年未派发。</p>
+{% elif f.checks.income %}<p class="small">股息：近 {{ f.checks.income.dps | length }} 年提高 {{ f.checks.income.raises }} 次、持平 {{ f.checks.income.holds }} 次、削减 {{ f.checks.income.cuts }} 次；近 5 年每股股息年均增长 {{ F.pct(f.checks.income.dps_cagr_5y, True) }}，派息率 {{ F.pct(f.checks.income.payout, False, 0) }}；现在的股息率 {{ F.pct(val.div_yield) }}，近 5 年平均 {{ F.pct(f.checks.income.yield_avg_5y) }}。{% if f.checks.income.special %}以上均不含一次性派息（{% for y, d in f.checks.income.special.items() %}{{ y }} 年每股 {{ '%.2f' | format(d) }}{{ '、' if not loop.last }}{% endfor %}）。{% endif %}</p>{% endif %}
+{% if r.sections.vie %}<p class="small">结构风险：年报说明公司通过协议控制（VIE）经营部分业务，股东持有的是合同权利而非相关业务的股权。协议若失效，股东可能丧失该部分价值；内在价值未就此作出扣减。</p>{% endif %}
+<h3>风险因素</h3>
+{% if r.ok and w.risks %}<p class="small">主要风险见第 1 页。{% if r.findings %}公告和新闻中的相关原文如下：{% endif %}</p>
 {% endif %}{% if r.findings %}<ul class="small">{% for (hard, words), found in r.findings %}<li>{% if hard %}<b class="warn">重大</b>{% else %}关注{% endif %}：{{ words }}{% for x in found %}<br><span class="muted">{{ x.date }} {{ x.type.replace(' ' ~ x.date, '') }}：「{{ x.quote[:240] }}{% if x.quote | length > 240 %}…{% endif %}」</span>{% endfor %}</li>{% endfor %}</ul>
-{% elif r.doc.review %}<p class="small">近 90 天公告、30 天新闻和最新定期报告未见重大风险。</p>{% else %}<p class="small muted">审核暂不可用。</p>{% endif %}
+{% elif v.risks %}<ul class="small">{% for x in v.risks %}<li><b class="warn">重大</b>：{{ x.words }}<br><span class="muted">{{ x.date }} {{ x.doc.replace(' ' ~ x.date, '') }}：「{{ x.quote[:240] }}{% if x.quote | length > 240 %}…{% endif %}」</span></li>{% endfor %}</ul><p class="small muted">近期公告与新闻的审核暂不可用。</p>
+{% elif r.doc.review %}<p class="small">近 90 天公告、近 30 天新闻和最新定期报告中未发现重大风险。</p>{% else %}<p class="small muted">公告与新闻审核暂不可用。</p>{% endif %}
 </section>
 
 {# ---------- 2-3. the company, its industry ---------- #}
 <section>
-<h2>公司做什么</h2>
+<h2>公司概况</h2>
 {{ items(w.business) }}
 {% if f.segments %}
 {%- set measured = (f.segments | selectattr('gross_margin', 'number') | list) + (f.segments | selectattr('op_income', 'number') | list) -%}
@@ -234,15 +249,15 @@
 {%- set tn.trend = tn.trend + [s.item ~ ' ' ~ F.pct(x.op_margin) ~ ' → ' ~ F.pct(s.op_margin)] -%}{%- endfor -%}{%- endfor %}
 <p class="small muted">各分部营业利润率（{{ first[:4] }} → {{ last[:4] }}）：{{ tn.trend | join('；') }}。</p>{% endif %}
 {%- if ns.table | selectattr('item', 'equalto', '未分配（总部及调节项）') | list %}
-<p class="small muted">各分部的营业利润未扣“未分配”一行的总部、研发等费用，所以分部利润率高于公司整体的营业利润率。</p>{% endif %}
+<p class="small muted">各分部营业利润未扣除“未分配”项下的总部、研发等费用，因此分部利润率高于公司整体水平。</p>{% endif %}
 <p class="small muted">来源：{{ rows[0].source or '东方财富 主营构成' }}{% if f.market == 'us' %}（各部分之和与报表收入核对一致）{% elif f.market == 'hk' and not (rows[0].source or '').startswith('A 股') %}（年报分部附注，合计与报表收入核对一致）{% endif %}。</p>
-{% elif f.market != 'cn' %}<p class="small muted">年报中没有读到可核对的分部表（只有一个分部，或附注格式读不出），各项业务见上文。</p>{% endif %}
+{% elif f.market != 'cn' %}<p class="small muted">{% if r.sections.doc %}年报中未取得可核对的分部数据（公司仅有一个分部，或附注格式无法识别）{% else %}年报本次未取得，暂无分部数据{% endif %}。</p>{% endif %}
 <h3>行业与竞争</h3>
 {{ items(w.industry) }}
 {% if f.peers and f.peers.peers %}
 <table class="small"><tr><th>同行（{{ F.industry(f.peers.group) }}，{{ f.peers.count }} 家）</th><th class="num">市值</th><th class="num">市盈率</th><th class="num">市净率</th><th class="num">ROE</th><th class="num">营收增长</th><th class="num">股息率</th></tr>
-<tr><td><b>{{ f.name }}</b></td><td class="num">{{ F.money(val.market_cap, r.q) }}</td><td class="num">{{ F.times(val.pe_ttm) }}</td><td class="num">{{ F.times(val.pb) }}</td><td class="num">{{ F.pct(f.peers.own.roe if f.peers.own else f.summary.roe_latest) }}</td><td class="num">{{ F.pct(f.peers.own.rev_growth if f.peers.own else none) }}</td><td class="num">{{ F.pct(val.div_yield) }}</td></tr>
-{% for x in f.peers.peers[:7] %}<tr><td>{{ x.name }}</td><td class="num">{{ F.money(x.mcap, r.q) }}</td><td class="num">{{ F.times(x.pe) }}</td><td class="num">{{ F.times(x.pb) }}</td><td class="num">{{ F.pct(x.roe) }}</td><td class="num">{{ F.pct(x.rev_growth) }}</td><td class="num">{{ F.pct(x.div_yield) }}</td></tr>{% endfor %}
+<tr><td><b>{{ r.name }}</b></td><td class="num">{{ F.money(val.market_cap, r.q) }}</td><td class="num">{{ F.times(val.pe_ttm) }}</td><td class="num">{{ F.times(val.pb) }}</td><td class="num">{{ F.pct(f.peers.own.roe if f.peers.own else f.summary.roe_latest) }}</td><td class="num">{{ F.pct(f.peers.own.rev_growth if f.peers.own else none) }}</td><td class="num">{{ F.pct(val.div_yield) }}</td></tr>
+{% for x in f.peers.peers[:7] %}<tr><td>{{ r.peer_names.get(x.code, x.name) }}</td><td class="num">{{ F.money(x.mcap, r.q) }}</td><td class="num">{{ F.times(x.pe) }}</td><td class="num">{{ F.times(x.pb) }}</td><td class="num">{{ F.pct(x.roe) }}</td><td class="num">{{ F.pct(x.rev_growth) }}</td><td class="num">{{ F.pct(x.div_yield) }}</td></tr>{% endfor %}
 <tr><td class="muted">同行中位数</td><td></td><td class="num">{{ F.times(f.peers.median.pe) }}</td><td class="num">{{ F.times(f.peers.median.pb) }}</td><td class="num">{{ F.pct(f.peers.median.roe) }}</td><td class="num">{{ F.pct(f.peers.median.rev_growth) }}</td><td class="num">{{ F.pct(f.peers.median.div_yield) }}</td></tr>
 </table>{% endif %}
 {% if f.industry_history %}<p class="small muted">行业估值的历史（{{ F.industry(f.industry) }}，半年度中位数）：{% for x in f.industry_history[-6:] %}{{ x.period[:7] }} 市盈率 {{ F.times(x.pe_median) }}{% if not loop.last %}；{% endif %}{% endfor %}。</p>{% endif %}
@@ -271,26 +286,26 @@
 <tr><td>不良率</td>{% for h in years %}<td class="num">{{ F.pct(h.npl / 100, False, 2) if h.npl is number else '-' }}</td>{% endfor %}</tr>
 <tr><td>拨备覆盖率</td>{% for h in years %}<td class="num">{{ F.pct(h.provision_cover / 100, False, 0) if h.provision_cover is number else '-' }}</td>{% endfor %}</tr>
 <tr><td>资本充足率</td>{% for h in years %}<td class="num">{{ F.pct(h.car / 100) if h.car is number else '-' }}</td>{% endfor %}</tr>{% endif %}
-{% if years | map(attribute='dps') | select('number') | list %}<tr><td>每股股息</td>{% for h in years %}<td class="num">{{ '%.2f' | format(h.dps) if h.dps else '-' }}</td>{% endfor %}</tr>{% endif %}
+{% if years | map(attribute='dps') | select('number') | list %}<tr><td>每股股息{{ '（不含一次性派息）' if f.checks.income.special }}</td>{% for h in years %}<td class="num">{{ '%.2f' | format(h.dps) if h.dps else '-' }}</td>{% endfor %}</tr>{% endif %}
 </table>
 {% if not fin and f.market == 'us' %}<p class="small muted">营业利润率和投入资本回报率未扣资产减值和收购来的无形资产的摊销，重组费用按 10 年平均摊到每年。</p>{% endif %}
 {% set ck = f.checks %}
 <div class="cols">
-<div><h3>会计质量</h3>
+<div><h3>会计质量（最近财年）</h3>
 <table class="kv small">
-{% if ck.beneish %}<tr><td>利润有没有被做高的迹象（Beneish M 值，高于 -1.78 要警惕）</td><td class="num">{{ '%.2f' | format(ck.beneish.m_score) if ck.beneish.m_score is number else '-' }}{% if ck.beneish.flag %} <span class="warn">需警惕</span>{% endif %}</td></tr>{% endif %}
-{% if ck.piotroski %}<tr><td>财务状况是否在变好（Piotroski F 值，8-9 强，0-2 弱）</td><td class="num">{{ ck.piotroski.f_score }}/{{ ck.piotroski.signals_known }}</td></tr>{% endif %}
-{% if ck.altman and ck.altman.z2 is number %}<tr><td>离破产有多远（Altman Z'' 值，低于 1.1 危险）</td><td class="num">{{ '%.1f' | format(ck.altman.z2) }}</td></tr>{% endif %}
-{% if ck.accruals.accruals is number %}<tr><td>还没收到现金的利润，占总资产</td><td class="num">{{ F.pct(ck.accruals.accruals) }}</td></tr>{% endif %}
+{% if ck.beneish %}<tr><td>盈利操纵风险（Beneish M 值，高于 -1.78 需警惕）</td><td class="num">{{ '%.2f' | format(ck.beneish.m_score) if ck.beneish.m_score is number else '-' }}{% if ck.beneish.flag %} <span class="warn">需警惕</span>{% endif %}</td></tr>{% endif %}
+{% if ck.piotroski %}<tr><td>财务趋势（Piotroski F 值，8-9 为强，0-2 为弱）</td><td class="num">{{ ck.piotroski.f_score }}/{{ ck.piotroski.signals_known }}</td></tr>{% endif %}
+{% if ck.altman and ck.altman.z2 is number %}<tr><td>破产风险（Altman Z'' 值，低于 1.1 为高风险）</td><td class="num">{{ '%.1f' | format(ck.altman.z2) }}</td></tr>{% endif %}
+{% if ck.accruals.accruals is number %}<tr><td>应计利润占总资产（尚未转化为现金的利润）</td><td class="num">{{ F.pct(ck.accruals.accruals) }}</td></tr>{% endif %}
 {% set exempt = ck.quality_screen.result == 'exclude' and r.ok and w.model in ('会员费', '平台佣金', '高周转薄利') and (f.summary.roe_avg_5y or 0) > 0.2 and (f.summary.ocf_to_profit_5y or 0) > 1 %}
-<tr><td>基本质量 7 项（长期 ROE、现金流、利息、利润率、增发）</td><td class="num">{% set tests = {'roe_10y': '10 年平均 ROE', 'fcf_5y': '5 年自由现金流', 'interest_cover': '利息保障', 'gross_margin_avg': '毛利率', 'ocf_to_profit_5y': '利润的现金支撑', 'net_margin_avg': '净利率', 'share_growth_5y': '5 年股本增幅'} %}{{ '通过' if ck.quality_screen.result == 'pass' else '未通过' }}{% if ck.quality_screen.failed %}（{% for k in ck.quality_screen.failed %}{{ tests[k] }}{% if not loop.last %}、{% endif %}{% endfor %}）{% endif %}{% if exempt %}；但它是{{ w.model }}的生意，ROE 高于 20%、经营现金流多于利润，不算问题{% endif %}</td></tr>
-<tr><td>好生意 5 项（ROE、毛利率、现金流、投资少、负债低）</td><td class="num">{% if ck.checklist.stars is not none %}{{ ck.checklist.stars }} 星{% else %}不适用{% endif %}{% if ck.checklist.fcf_negative_3y %} · <span class="warn">自由现金流连续 3 年为负</span>{% endif %}</td></tr>
+<tr><td>质量筛查 7 项（长期 ROE、现金流、利息保障、利润率、股本增幅）</td><td class="num">{% set tests = {'roe_10y': '10 年平均 ROE', 'fcf_5y': '5 年自由现金流', 'interest_cover': '利息保障', 'gross_margin_avg': '毛利率', 'ocf_to_profit_5y': '利润的现金支撑', 'net_margin_avg': '净利率', 'share_growth_5y': '5 年股本增幅'} %}{{ '通过' if ck.quality_screen.result == 'pass' else '未通过' }}{% if ck.quality_screen.failed %}（{% for k in ck.quality_screen.failed %}{{ tests[k] }}{% if not loop.last %}、{% endif %}{% endfor %}）{% endif %}{% if exempt %}；公司属{{ w.model }}模式，ROE 高于 20% 且经营现金流高于利润，未通过项不构成风险{% endif %}</td></tr>
+<tr><td>商业模式 5 项（ROE、毛利率、现金流、低资本开支、低负债）</td><td class="num">{% if ck.checklist.stars is not none %}{{ ck.checklist.stars }} 星{% else %}不适用{% endif %}{% if ck.checklist.fcf_negative_3y %} · <span class="warn">自由现金流连续 3 年为负</span>{% endif %}</td></tr>
 {% set es = ck.earnings_signals %}
 {% if es %}<tr><td>应收 / 存货增速快于营收</td><td class="num">{{ '是' if es.receivables_faster else '否' if es.receivables_faster is number else '-' }} / {{ '是' if es.inventory_faster else '否' if es.inventory_faster is number else '-' }}</td></tr>
 <tr><td>现金流低于利润且差距扩大</td><td class="num">{{ '是' if es.cash_below_profit_widening else '否' }}</td></tr>{% endif %}
 {% if f.audit_opinion %}<tr><td>审计意见</td><td class="num">{{ f.audit_opinion }}</td></tr>{% endif %}
 </table></div>
-<div><h3>市场特有的信号</h3>
+<div><h3>市场专项指标</h3>
 <table class="kv small">
 {% if f.market == 'cn' and ck.cn_flags %}{% set c = ck.cn_flags %}
 <tr><td>存贷双高</td><td class="num">{{ '是' if c.cash_and_debt_high else '否' }}（现金占资产 {{ F.pct(c.cash_to_assets, False, 0) }}，有息负债占资产 {{ F.pct(c.debt_to_assets, False, 0) }}）</td></tr>
@@ -301,7 +316,7 @@
 {% endif %}
 {% if f.market == 'us' %}
 <tr><td>股权激励 / 营收</td><td class="num">{{ F.pct(f.summary.sbc_to_revenue) }}</td></tr>
-<tr><td>两个来源的盈利预测相差（Nasdaq 和 Yahoo）</td><td class="num">{{ F.pct(f.consensus.basis_gap_yahoo, False, 0) }}</td></tr>
+<tr><td>盈利预测的来源差异（Nasdaq 与 Yahoo）</td><td class="num">{{ F.pct(f.consensus.basis_gap_yahoo, False, 0) }}</td></tr>
 <tr><td>内部人近 6 个月 买 / 卖</td><td class="num">{{ f.street.insider_buys_6m or 0 }} / {{ f.street.insider_sells_6m or 0 }} 笔</td></tr>
 <tr><td>做空占流通股</td><td class="num">{{ F.pct(f.street.short_float) }}</td></tr>
 {% endif %}
@@ -317,38 +332,39 @@
 
 {# ---------- 11-12. flows, screening ---------- #}
 <section>
-<h2>股价、资金和同行比较</h2>
+<h2>股价表现与资金动向</h2>
 {% if r.charts.price %}<div class="chart">{{ r.charts.price | safe }}</div>{% endif %}
 {% set px = f.price %}
-<p class="small">{% if r.bars_note %}日线{{ r.bars_note }}：{% endif %}近 1 / 3 / 6 / 12 个月：{{ F.pct(px.ret_1m, True) }} / {{ F.pct(px.ret_3m, True) }} / {{ F.pct(px.ret_6m, True) }} / {{ F.pct(px.ret_12m, True) }}（相对大盘 {{ F.pct(px.rel_12m, True) }}）；年化波动 {{ F.pct(px.vol_1y, False, 0) }}，距一年高点 {{ F.pct(px.drawdown_1y, True) }}。</p>
-{% if px.moves_90d %}<p class="small">近 90 天异动{% if r.bars_note %}（日线{{ r.bars_note }}）{% endif %}：{% for m in px.moves_90d %}{{ m.date }} {{ F.pct(m.move, True) }}（大盘 {{ F.pct(m.index, True) }}）{% if not loop.last %}；{% endif %}{% endfor %}。</p>{{ items(w.moves, "未找到对应的公告或新闻，真因不明。") }}{% endif %}
+<p class="small">{% if r.bars_note %}日线{{ r.bars_note }}：{% endif %}近 1 / 3 / 6 / 12 个月：{{ F.pct(px.ret_1m, True) }} / {{ F.pct(px.ret_3m, True) }} / {{ F.pct(px.ret_6m, True) }} / {{ F.pct(px.ret_12m, True) }}（相对大盘 {{ F.pct(px.rel_12m, True) }}）；年化波动 {{ F.pct(px.vol_1y, False, 0) }}，近一年最大回撤 {{ F.pct(px.drawdown_1y, True) }}。</p>
+{% if px.moves_90d %}<p class="small">近 90 天异动{% if r.bars_note %}（日线{{ r.bars_note }}）{% endif %}：{% for m in px.moves_90d %}{{ m.date }} {{ F.pct(m.move, True) }}（大盘 {{ F.pct(m.index, True) }}）{% if not loop.last %}；{% endif %}{% endfor %}。</p>{{ items(w.moves, "未找到对应的公告或新闻，原因不明。") }}{% endif %}
 <table class="kv small">
 {% if f.market == 'cn' %}{% set fl = f.flows %}
 {% if fl.margin %}<tr><td>融资余额（对比 60 日前）</td><td class="num">{{ F.money(fl.margin.balance, 'CNY') }}（{{ F.pct(fl.margin.balance / fl.margin.balance_60d - 1 if fl.margin.balance_60d else none, True) }}）</td></tr>{% endif %}
 {% if fl.holders %}<tr><td>股东户数（{{ fl.holders[0].date }}，较上期）</td><td class="num">{{ '{:,.0f}'.format(fl.holders[0].count) }}{% if fl.holders[0].change is number %}（{{ '%+.1f' | format(fl.holders[0].change) }}%）{% endif %}</td></tr>{% endif %}
 <tr><td>近一年龙虎榜</td><td class="num">{{ fl.dragon_tiger_1y.days }} 天</td></tr>
-<tr><td>近 6 个月机构调研</td><td class="num">{{ fl.surveys_6m.events }} 次，{{ fl.surveys_6m.institutions }} 家机构</td></tr>{% endif %}
+<tr><td>近 6 个月机构调研</td><td class="num">{{ fl.surveys_6m.events }} 次，{{ fl.surveys_6m.institutions | int }} 家机构</td></tr>{% endif %}
 {% if f.market == 'us' and f.flows.short and f.flows.short.shares %}<tr><td>做空股数（{{ f.flows.short.date }}）· 回补天数</td><td class="num">{{ '{:,.0f}'.format(f.flows.short.shares) if f.flows.short.shares else '-' }} · {{ f.flows.short.days_to_cover or '-' }}</td></tr>{% endif %}
 <tr><td>近 6 个月分析师上调 / 下调评级</td><td class="num">{{ f.consensus.upgrades_6m if f.consensus.upgrades_6m is number else '-' }} / {{ f.consensus.downgrades_6m if f.consensus.downgrades_6m is number else '-' }}</td></tr>
 </table>
-<h3>和同行比</h3>
+<h3>同行评分与每日名单</h3>
 {% set sc = f.screening %}
-{% if sc.in_universe %}<p>三项评级把它和同行比（A 最好，E 最差）：估值 {{ sc.g_value }}、质量 {{ sc.g_quality }}、动量 {{ sc.g_momentum }}；综合排第 {{ sc.score_rank }} 名（共 {{ sc.universe }} 只）。{% if sc.why %}强项：{{ sc.why }}。{% endif %}{% if sc.weak %}弱项：{{ sc.weak }}。{% endif %}</p>
-<p>每日名单：{% if sc.rating %}今天在<b>{{ sc.rating }}</b>名单上。{% else %}今天不在名单上。评级和名单用的是同一套算法，名单只列每个评级里规模最大的十家。{% endif %}</p>
-{% else %}<p>它不在每日名单的范围内：名单只看每个市场规模最大、成交活跃的普通股。</p>{% endif %}
+{% if sc.in_universe %}<p>相对同行的评分（A 为最佳，E 为最差）：估值 {{ sc.g_value }}、质量 {{ sc.g_quality }}、动量 {{ sc.g_momentum }}（利润和营收增速、盈利预测调整{{ "、最新季度业绩" if f.market == "cn" else "、股价走势" }}四项平均）；综合得分居全市场第 {{ sc.score_rank }} 位（共 {{ sc.universe }} 只）。{% if sc.why %}优势：{{ sc.why }}。{% endif %}{% if sc.weak %}短板：{{ sc.weak }}。{% endif %}</p>
+<p>每日名单：{% if sc.rating %}已列入<b>{{ sc.rating }}</b>名单。{% else %}未入选。名单与本报告采用同一套估值方法，仅列示各评级中市值最大的十家公司。{% endif %}</p>
+{% else %}<p>公司不在每日名单的覆盖范围内：名单仅覆盖各市场市值较大、成交活跃的普通股。</p>{% endif %}
 </section>
 
 {# ---------- 13. back pages ---------- #}
 <section class="back">
-<h2>方法、来源和局限</h2>
-<p><b>内在价值</b>：三个估计的加权平均。一、平时的倍数：营收、净资产和利润各乘以过去六个月末市场对这家公司付的平均倍数，三个结果取平均，再去掉整个行业同期的涨跌（全行业一起跌，不算它便宜）。二、现金流：分析师预测的利润里能分给股东的部分，之后十年增长每年向经济增速靠拢四成，按规模、负债、增长、盈利能力和受关注程度相近的公司现价给出的年回报折现；预测利润高出它平时的赚钱能力时，高出的部分每年收回两成。三、今天的股价。前两个再按公司的质量和动量调高或调低，最多 15%。中间水平的公司，三个各占约三分之一；前两个分歧越大，或倍数平时跳动越大，今天的股价占得越多。缺一种时由其余的分。</p>
-<p><b>12 个月目标价和评级</b>：目标价 = 现价 + 正常年份的回报 7.5%（含股息）+ 价值和现价差距的三分之一 − 股息。差距通常要约三年才走完，所以一年只算三分之一。潜在回报（含股息）比正常年份高 5 个百分点以上评买入，低 5 个百分点以上而且目标价不高于现价评卖出，中间评持有。</p>
-<p><b>看差、看好和置信度</b>：同样的三个估计、同样的比重，换成分析师最低或最高的利润预测、过去半年最低或最高的倍数、今天的股价上下各差它平时的误差、高或低 1 个百分点的折现率。置信度看两件事：股价平稳、倍数稳定；达标越多，历史上一年后的股价离目标价越近。</p>
+<h2>方法说明与声明</h2>
+<p><b>内在价值</b>为三项估值的加权平均。（1）历史倍数法：预测营收、净资产和预测利润分别乘以市场近六个月付给公司的平均倍数，取三者平均，并剔除同期行业整体的估值变动。（2）现金流折现法：以分析师预测利润中可分配给股东的部分为基础，测算十年及以后的现金流，按市场对同类公司要求的年回报率折现。（3）当前股价：反映财务数据尚未体现的市场信息。前两项按公司的质量与动量得分调整，最强的上调约 16%，最弱的下调约 14%。对典型公司，三项各占约三分之一；某一方法不适用时，权重由其余各项分担。</p>
+<p><b>12 个月目标价与评级</b>：目标价 = 现价 + 市场常态年回报 7.5%（含股息）+ 内在价值与现价差距的三分之一 − 股息。潜在回报（含股息）高出市场常态 5 个百分点及以上评为买入；低 5 个百分点及以上且目标价不高于现价评为卖出；其余评为持有。</p>
+<p><b>情景与置信度</b>：悲观与乐观情景沿用相同的方法和权重，分别采用分析师最低和最高的利润预测、近六个月最低和最高的倍数、当前股价的常见误差以及上下浮动 1 个百分点的折现率。置信度取决于股价波动和估值倍数的稳定性，历史上两项均达标的公司，股价与目标价的偏差较小。</p>
 <p>{{ r.record }}</p>
-<p><b>局限</b>：价值是相对的：它假设市场对这家公司的定价方式和过去六个月一样，看不出整个行业或市场是不是有泡沫。预测依赖卖方一致预期，没有更好的免费预测。在我们的历史数据上，价值和现价的差距不能可靠地预测一年的回报，美股尤其如此。券商目标价也不是准绳：研究发现，12 个月到期时能达到的约四成。免费数据估不了保险的内含价值、集团的分部价值、药物管线和物业净资产，报告直接说明而不硬算。</p>
-{% if r.rests %}<p><b>文字依据</b>：{{ r.rests }}。引文和数字都由程序逐条核对过。</p>{% endif %}
-<p><b>数据日期</b>：{% for d, names in r.as_of %}{{ names | join('、') }} {{ d }}{% if not loop.last %}；{% endif %}{% endfor %}。年报：{{ r.sections.doc or '无' }}{% if r.sections.date %}（{{ r.sections.date }}）{% endif %}{% if r.sections.note %}，{{ r.sections.note }}{% endif %}。</p>
-<p style="margin-top:3mm"><b>声明</b>：本报告由程序根据公开免费数据自动生成，仅供你个人参考，不构成投资建议；数据和文字可能有误，请以公司公告为准。</p>
+<p><b>局限</b>：估值以近六个月的市场定价为参照，无法识别行业或市场整体的高估；盈利预测依赖卖方一致预期。在我们的历史回溯中，内在价值与现价的差距不能可靠预测一年期回报，美股尤其明显。券商目标价同样并非准绳：研究显示约四成在 12 个月到期时达到。受免费数据所限，保险公司的内含价值、多元化集团的分部价值、药物管线和物业重估净值均未纳入估值。</p>
+{% if r.rests %}<p><b>文字依据</b>：{{ r.rests }}。引文和数字均经程序逐条核对。</p>{% endif %}
+
+<p><b>数据日期</b>：{% for d, names in r.as_of %}{{ names | join('、') }} {{ d }}{% if not loop.last %}；{% endif %}{% endfor %}。年报：{% if r.sections.doc %}{{ r.sections.doc }}{% if r.sections.date %}（{{ r.sections.date }}）{% endif %}{% if r.sections.note %}，{{ r.sections.note }}{% endif %}{% else %}{{ (r.sections.note or '无') | replace('年报', '') }}{% endif %}。</p>
+<p style="margin-top:3mm"><b>声明</b>：本报告由程序根据公开免费数据自动生成，仅供个人参考，不构成投资建议。数据和文字可能存在错误，请以公司公告为准。</p>
 </section>
 </body>
 </html>

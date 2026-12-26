@@ -10,11 +10,12 @@ import os
 import time
 from datetime import date
 
-from stockreport import expectations, reasons, research, review
+from stockreport import expectations, lists, reasons, research, review
 from stockreport.research import facts as fact_sheet
-from stockreport.research import folder, load, save, stamp, timing
+from stockreport.research import folder, load, save, sheet, stamp, timing
 from stockreport.signals import MIN_ANALYSTS
-from stockreport.valuation import NORMAL, PAID, SIDES, company, single
+from stockreport.valuation import CLOSES, NORMAL, PAID, SIDES, company, pulls, single
+from stockreport.valuation import around as beside
 
 SHEET_MINUTES = 10
 LAG = 0.20
@@ -106,17 +107,39 @@ def forecast_years(f: dict, x: dict) -> list[dict]:
 
 def estimates(x: dict) -> dict:
     """The estimates per share (value: none where there is none) and each one's share in the value; for the cash flow the
-    yearly return today's price gives (`now`) beside the comparable companies' own (`usual`)."""
+    yearly return today's price gives (`now`) beside the one it is discounted at (`usual`)."""
     out = {k: {"value": x[k] * x["price"], "share": x[f"share_{k}"]} for k in SIDES}
     return out | {"cash": out["cash"] | {"now": x["rate_now"], "usual": x["rate"]}}
 
 
 def multiples(x: dict) -> dict:
     """What the usual multiple is read from: of sales, book and profit, today's and the one the market usually pays (`own`: the
-    company's own of the last six month ends, else its industry's)."""
+    company's own of the last six month ends, else its industry's), and the share at that multiple (`value`). Their average, less
+    what the industry's multiples have done since (`industry`), is the first estimate."""
     known = lambda k: x[f"{k}0"] > 0
-    return {k: {"now": x["cap0"] / x[f"{k}0"] if known(k) else None, "usual": x[f"usual_{k}"] if known(k) else None,
-                "own": bool((reasons.moves(x, k) or {}).get("own"))} for k in PAID}
+    out = {k: {"now": x["cap0"] / x[f"{k}0"] if known(k) else None, "usual": x[f"usual_{k}"] if known(k) else None,
+               "value": x[f"usual_{k}"] * x[f"{k}0"] / x["cap0"] * x["price"] if known(k) else None,
+               "own": bool((reasons.moves(x, k) or {}).get("own"))} for k in PAID}
+    return out | {"industry": math.expm1(-x["shared"]), "average": x["multiple"] * math.exp(x["shared"]) * x["price"]}
+
+
+def walk(x: dict) -> dict:
+    """From today's price to the value, and on to the target, per share, each step adding up: what the two estimates and the
+    business's strength put on the price (valuation.pulls, in money); then a normal year, a part of the gap, less the dividend."""
+    p, v = x["price"], x["value"]
+    unit = (v - p) / math.log(v / p) if abs(v / p - 1) > 1e-9 else p  # the average is in logs: money for one unit of them
+    return {"value": {k: a * unit for k, a in pulls(x).items()}, "target": {"normal": NORMAL * p, "gap": CLOSES * (v - p), "dividend": -x["dividend"]}}
+
+
+def card(x: dict, f: dict, today: date) -> dict:
+    """The words of its card (reasons.card): the lists' own, whether or not it is on one. A company outside the members has no
+    scores, only what its fact sheet knows."""
+    snap = sheet.snapshot(f["market"], today)
+    r = snap[snap["code"] == f["code"]] if len(snap) else snap
+    known = r.iloc[0].to_dict() if len(r) else {}
+    own = {} if len(r) else {k: f["price"].get(k) for k in ("ret_6m", "vol_1y")}
+    kind = {word: k for k, word in lists.KINDS.items()}[x["rating"]]
+    return {"kind": kind} | {k: v for k, v in reasons.card(known | {k: v for k, v in x.items() if k not in ("forecast", "around")} | own, kind, f["market"]).items() if k != "flags"}
 
 
 def bridge(x: dict, street: float) -> dict | None:
@@ -143,8 +166,8 @@ def around(x: dict, f: dict) -> dict:
     fx, street = company.currencies()[f["valuation"]["report_currency"]], company.stored(f["market"], f["code"], "street.json")
     out = {"bear": a["bear"] * p, "bull": a["bull"] * p, "ranges": {k: [lo * p, hi * p] for k, (lo, hi) in a["sides"].items()},
            "spread": a["spread"], "confidence": a["sure"] | expectations.miss(f["market"], a["sure"]["level"]),
-           "grid": grid and grid | {"values": [[v * p for v in row] for row in grid["values"]]}, "needed": needed, "closest": a["closest"],
-           "kept": 1 - a["paid"][0] if grid else None,
+           "grid": grid and grid | {"values": [[v * p for v in row] for row in grid["values"]]}, "needed": needed, "rates": a["rates"],
+           "years": a["years"] and {"rows": [y | {k: y[k] * p for k in ("profit", "paid", "today")} for y in a["years"]["rows"]], "after": a["years"]["after"] * p},
            "profit_ahead": x["profit0"] * fx, "profit_needed": x["cap0"] / pe * fx if x["profit0"] > 0 and pe > 0 else None}
     years = [y for y in (street.get("estimates") or {}).values() if (y.get("eps") or 0) > 0 and (y.get("eps_90d") or 0) > 0]
     moved, priced = years[-1]["eps"] / years[-1]["eps_90d"] - 1 if years else None, f["price"].get("ret_3m")
@@ -164,7 +187,7 @@ def build(market: str, code: str, today: date | None = None) -> dict:
         status, reason, held = "不评级", reason or "没有盈利预测，也没有收入或净资产可以对照，算不出价值", False
     years = forecast_years(f, x)
     target, few = street_target(f)
-    out = {"code": f["code"], "market": market, "name": f["name"], "built": stamp(), "price": v["price"], "currency": v["quote_currency"],
+    out = {"code": f["code"], "market": market, "name": x.get("name") or f["name"], "built": stamp(), "price": v["price"], "currency": v["quote_currency"],
            "kind": f["kind"], "rating": status or x["rating"], "reason": reason, "held": held,
            "risks": risks(market, f["code"]), "released": v.get("released"),
            "provisional": timing.release(f, timing.own(filings, market, any(x["market"] == "cn" for x in f["listings"])), today), "late": timing.late(f, filings, today), "forecast": years,
@@ -172,18 +195,18 @@ def build(market: str, code: str, today: date | None = None) -> dict:
            "street": {"target": target, "upside": target / v["price"] - 1 if target else None, "few": few, "range": street_range(f) if target else None, "analysts": f["consensus"].get("analysts"),
                       "ratings": f["consensus"].get("ratings") or f["consensus"].get("ratings_yahoo")}}
     if not status or held:
-        out |= {"fair_value": x["value"], "estimates": estimates(x), "multiples": multiples(x), "strong": x["strong"], "tilt": math.expm1(x["tilt"]), "normal": NORMAL,
+        out |= {"fair_value": x["value"], "estimates": estimates(x), "multiples": multiples(x), "walk": walk(x), "card": card(x, f, today), "strong": x["strong"], "tilt": math.expm1(x["tilt"]), "normal": NORMAL,
                 "dividend": x["dividend"], "analysts": x["analysts"], "buy_at": x["buy_at"], "sell_at": x["sell_at"], "around": around(x, f)}
         g = x["forecast"]
         if g.get("deal") is not None and g["sales"] and abs(told := g["sales"][1] / g["sales"][0] - 1 - g["growth"]) > 0.02:  # the analysts' sales beside the company's own growth
             out["deal"] = {"date": f"{g['deal']:%Y-%m-%d}", "told": told + g["growth"], "own": g["growth"], "first": years[0]["sales"]}
             years[0]["sales"] = years[1]["sales"] / (1 + g["growth"])  # the same company in every year, as the value reads it
-        for y, share in zip(years, x["around"]["paid"] or []):
-            y["cash"] = y["profit"] * share if y["profit"] > 0 else None
     if not status:
         out |= {"target": x["target"], "expected_return": x["expected"]}
         if target:
-            out["street"] |= {"ours_vs_street": x["target"] / target - 1, "bridge": bridge(x, target)}
+            usual = x["around"]["brokers"]
+            out["street"] |= {"ours_vs_street": x["target"] / target - 1, "bridge": bridge(x, target), "usual": usual,
+                              "beyond": beside.beyond(target / x["price"] - 1, x["target"] / x["price"] - 1, usual) if usual else None}
     out = research.clean(out)
     save(folder(market, f["code"]) / "valuation.json", out)
     return out

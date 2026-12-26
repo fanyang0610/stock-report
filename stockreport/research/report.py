@@ -15,7 +15,9 @@ import httpx
 from dotenv import dotenv_values
 
 from stockreport import passages, review
+from stockreport import report as lists_report
 from stockreport.config import CONFIG, REPORTS, ROOT
+from stockreport.fetch import profiles
 from stockreport.render import _env, fit_bytes, html_to_pdf
 from stockreport.research import (CUR, charts, compare, folder, load, money, names, number, pct, price, prompts, rating,
                                   record, save, sources, stamp, texts, times, words)
@@ -79,11 +81,15 @@ def build(market: str, code: str, today: date | None = None, model: str | None =
     lines += [{"type": "定期报告", "doc": x["type"], "date": x["date"], "text": x["quote"]}
               for x in (flags or {}).get("findings") or [] if x["type"] not in ("公告", "新闻")]
     v = rating.build(market, code, today)
+    try:  # its Chinese name and what it does, as on the lists
+        profiles.update(market, [code], today)
+    except Exception as e:
+        log.warning("%s profile: %s", code, e)
     others = other_lines(f, today)
     t["valuation"] = time.monotonic() - started - sum(t.values())
-    w = words.write(f, v, lines, model)
+    w = words.write(f | {"name": called(f, v)[0]}, v, lines, model)
     t["words"] = time.monotonic() - started - sum(t.values())
-    doc = {"code": code, "market": market, "name": f["name"], "date": today.isoformat(), "built": stamp(), "lines": lines,
+    doc = {"code": code, "market": market, "name": called(f, v)[0], "date": today.isoformat(), "built": stamp(), "lines": lines,
            "sections": {k: sec.get(k) for k in ("doc", "date", "url", "market", "note", "vie")} | {"parts": list((sec.get("parts") or {}))},
            "words": w, "review": flags, "others": others, "timings": t}
     save(folder(market, code) / "report.json", doc)
@@ -96,6 +102,20 @@ def build(market: str, code: str, today: date | None = None, model: str | None =
         record.add(x, today)
     log.info("%s research report %s in %.0fs (%s); DeepSeek %s", code, pdf, t["total"], doc["timings"], w.get("usage"))
     return doc | {"pdf": str(pdf), "summary": summary(f, v, doc)}
+
+
+def called(f: dict, v: dict) -> tuple[str, str, str]:
+    """(its name, its English one under a US Chinese one, what it does), as the lists show them; a line in English is left out."""
+    table = profiles.load(f["market"])
+    name, english, _ = lists_report.names(f["market"], f["code"], v.get("name") or f["name"], table)
+    line = lists_report.business(f["market"], f["code"], table)
+    return name, english, line if lists_report.CJK.search(line) else ""
+
+
+def called_all(f: dict) -> dict:
+    """{code: name} of its peers, as the lists show them."""
+    table = profiles.load(f["market"])
+    return {x["code"]: lists_report.names(f["market"], x["code"], x["name"], table)[0] for x in (f.get("peers") or {}).get("peers") or []}
 
 
 def built_today(market: str, code: str, today: date) -> dict | None:
@@ -146,6 +166,7 @@ def render(market: str, code: str) -> "Path":
 def context(f: dict, v: dict, doc: dict) -> dict:
     """Everything the template shows, formatted by code."""
     q, val, w = v["currency"], f["valuation"], doc["words"]
+    name, name_en, business = called(f, v)
     rc = val["report_currency"]
     daily = load(folder(f["market"], f["code"]) / "daily.csv.gz") if (folder(f["market"], f["code"]) / "daily.csv.gz").exists() else None
     index_code = sources.INDEX[f["market"]][1]
@@ -154,7 +175,7 @@ def context(f: dict, v: dict, doc: dict) -> dict:
     sec = doc["sections"]
     used = {i for x in _items(w) for i in x.get("src") or []}
     count = Counter(doc["lines"][i - 1]["type"] for i in used)
-    rests = [f"{f['name']}的{'和'.join(x for x in ('年报', '定期报告') if x in count)}"] if count["年报"] + count["定期报告"] else []
+    rests = [f"{name}的{'和'.join(x for x in ('年报', '定期报告') if x in count)}"] if count["年报"] + count["定期报告"] else []
     rests += [f"{n} 条{prompts.SOURCE_NAMES[kind]}" for kind, n in count.items() if kind not in ("年报", "定期报告")]
     raw, finds, filings = (doc.get("review") or {}).get("findings") or [], {}, {}
     for x in sorted(raw, key=lambda x: not x["hard"]):  # one line a kind, the hard ones first; a quote inside a longer one of its kind says nothing more
@@ -163,19 +184,22 @@ def context(f: dict, v: dict, doc: dict) -> dict:
     for x in f["filings_12m"].get("management", []) + f["filings_12m"].get("auditor", []):
         filings.setdefault(names.filing(x["title"]), []).append(x["date"])
     sides = [(compare.SIDE[k], x, v["around"]["ranges"][k], k) for k in compare.SIDE if (x := (v.get("estimates") or {}).get(k) or {}).get("value") is not None] if v.get("fair_value") else []
+    years = v["around"]["years"] if sides else None
     return {
-        "f": f, "v": v, "w": w, "ok": ok, "doc": doc, "q": q, "rc": rc, "cur": CUR.get(q, q), "rcur": CUR.get(rc, rc),
-        "market_name": MARKET_NAME[f["market"]], "market_names": MARKET_NAME, "type_name": "按金融公司读：利息和存款是它的主业" if f.get("lender") else kind if (kind := TYPES.get(f["kind"])) != names.industry(f["industry"], f.get("sector")) else None,
+        "name": name, "name_en": name_en, "peer_names": called_all(f), "business": business, "points": compare.points(v), "risks": compare.risks(v),
+        "steps": compare.steps(v) if sides else None, "value_rows": compare.value_rows(v) if sides else [], "rates": compare.rates(v) if sides else None,
+        "cash": compare.cents(v["estimates"]["cash"]["value"], {"ten": sum(y["today"] for y in years["rows"]), "after": years["after"]}) if years else None,
+        "f": f, "v": v, "w": w, "ok": ok, "doc": doc, "q": q, "rc": rc, "cur": CUR.get(q, q), "rcur": "人民币元" if rc == "CNY" != q else CUR.get(rc, rc),
+        "market_name": MARKET_NAME[f["market"]], "market_names": MARKET_NAME, "type_name": "按金融公司分析（以利息和存款为主业）" if f.get("lender") else kind if (kind := TYPES.get(f["kind"])) != names.industry(f["industry"], f.get("sector")) else None,
         "sides": sides, "around": compare.around(v), "scenarios": compare.scenarios(v) if sides else None, "confidence": compare.confidence(v) if sides else None,
         "forecast": compare.forecast(f, v), "basis": compare.basis(v), "assumes": compare.assumes(v, rc), "gap": compare.street(v), "dividend": compare.dividend(f),
         "charts": {"comparison": charts.comparison(v, [x[:3] for x in sides], (f["price"].get("low_52w"), f["price"].get("high_52w")) if f["price"].get("low_52w") else None) if sides else "",
                    "price": charts.price(daily, f["code"], index_code, INDEX_NAME[f["market"]]) if daily is not None else "",
                    "history": charts.history(f["history"], f["kind"]),
                    "band": charts.band(val.get("own_series") or {}, "pb" if f["kind"] in ("bank", "insurer", "broker") else "pe")},
-        "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v) + f.get("data_notes", []), "price_date": compare.price_date(f),
+        "street": st, "few_name": few_name(st.get("few")), "lead": compare.lead(v), "price_date": compare.price_date(f),
         "bars_note": compare.bars_note(f), "as_of": names.as_of(f["as_of"]), "rests": "、".join(rests), "filings": list(filings.items()), "findings": list(finds.items()), "sections": sec,
         "fmt": {"pct": pct, "money": money, "price": price, "times": times, "industry": names.industry, "filing": names.filing},
-        "review_status": "已读" if doc.get("review") else "暂不可用",
         "record": record.back_page(date.fromisoformat(doc["date"])),
     }
 
@@ -200,8 +224,8 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
     """The WeChat message: the decision first, then the points, the risks, the brokers and a pointer to the PDF."""
     q, w, st = v["currency"], doc["words"], v.get("street") or {}
     ok = w.get("status") == "done"
-    lines = [f"【个股研究】{f['name']} {f['code']}（{MARKET_NAME[f['market']]}）{doc['date']}"]
-    lines += ["注意：" + x for x in compare.lead(v) + f.get("data_notes", [])]
+    lines = [f"【个股研究】{called(f, v)[0]} {f['code']}（{MARKET_NAME[f['market']]}）{doc['date']}"]
+    lines += [x if x.startswith("重大风险") else "提示：" + x for x in compare.lead(v)] + ["数据说明：" + x for x in f.get("data_notes", [])]
     day = compare.price_date(f)
     if v.get("fair_value") is None:
         lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}（{v.get('reason') or '无法估值'}），现价 {price(v['price'], q)}（{day}）")
@@ -209,10 +233,11 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
         t = v.get("target")
         lines.append(f"评级：{v['rating']}{'（暂定）' if v.get('provisional') else ''}　现价 {price(v['price'], q)}（{day}）；内在价值 {price(v['fair_value'], q)}"
                      f"（{compare.gap(v['fair_value'] / v['price'] - 1)}）" + (f"；12 个月目标价 {price(t, q)}（{pct(t / v['price'] - 1, True, 0)}）" if t is not None else ""))
-        lines.append(f"评级原因：{compare.rating_why(v)}")
-        lines.append(compare.around(v))
+        lines.append(f"评级依据：{compare.rating_why(v)}")
+        lines.append(f"估值依据：{v['card']['why']}")
+        lines.append(f"情景区间：{compare.around(v)}")
         if gap := compare.street(v):
-            lines.append(gap["line"])
+            lines.append(f"与券商比较：{gap['line']}")
     for o in doc.get("others") or []:  # the issuer's other line (A+H)
         x = (f"{MARKET_NAME[o['market']]} {o['code']}：{o['rating']}" + (
             f"，目标价 {price(o['target'], o['currency'])}（现价 {price(o['price'], o['currency'])}，"
@@ -220,17 +245,17 @@ def summary(f: dict, v: dict, doc: dict, limit: int = 4000) -> str:
         if number(o.get("premium")):
             x += f"；{MARKET_NAME[f['market']]}股价比{MARKET_NAME[o['market']]}{'高' if o['premium'] >= 0 else '低'} {abs(o['premium']):.0%}（按汇率折算）"
         lines.append(x)
-    for title, field in (("要点", "points"), ("风险", "risks")):
-        items = w.get(field) or []
-        if ok and items:
+    for title, field, own in (("投资要点", "points", compare.points(v)), ("主要风险", "risks", compare.risks(v))):
+        items = own + [(x.get("title"), x["text"]) for x in (w.get(field) or [] if ok else [])]
+        if items:
             lines.append(f"{title}：")
-            lines += [f"{i}. {x['title']}：{x['text']}" if x.get("title") else f"{i}. {x['text']}" for i, x in enumerate(items, 1)]
+            lines += [f"{i}. {head}：{text}" if head else f"{i}. {text}" for i, (head, text) in enumerate(items, 1)]
     if not ok:
-        lines.append("文字分析暂不可用（DeepSeek 未响应），数字部分见 PDF。")
+        lines.append("文字分析暂不可用（DeepSeek 未响应），估值和财务数据见 PDF。")
     if st.get("few"):
-        lines.append(f"{few_name(st['few'])}的目标价 {price(st['few']['target'], q)}，不足 3 位，不是一致预期")
+        lines.append(f"{few_name(st['few'])}的目标价 {price(st['few']['target'], q)}，不足 3 位，非一致预期")
     lines += [f"{x['title']}：{x['text']}" for x in (w.get("brokers") or [])[:2]]
     if st.get("target") and v.get("target") is None:
         lines.append(f"券商平均目标价 {price(st['target'], q)}（{pct(st['upside'], True, 0)}）")
-    tail = "\n\n完整报告见 PDF：估值怎么来的、和券商的差距、看差和看好的情形、敏感性、现价的假设、三年预测、财务质量、催化剂和风险。程序生成，仅供参考，不构成投资建议。"
+    tail = "\n\n完整报告见 PDF：估值推导、盈利预测、现金流测算与敏感性、现价隐含的预期、与券商的差异、财务分析、催化剂与风险。程序生成，仅供参考，不构成投资建议。"
     return fit_bytes(lines, limit - len(tail.encode("utf-8"))) + tail  # the disclaimer is never the line cut

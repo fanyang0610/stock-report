@@ -1,8 +1,8 @@
 """What the valuation of a market's members reads, kept in their research folders: the same tables a research report's
 valuation reads, downloaded by the same function (gather.inputs), so the lists and a report agree. The daily build
 starts the refresh once its report is written (start, work): members never kept first, then those whose snapshot shows
-a newer period than was asked for, then the oldest once a week; statements and their second source monthly unless a
-report was filed. A refused source stops the day's refresh: the kept tables stand whatever their age."""
+a newer period than was asked for or whose results day has passed (told), then the oldest once a week; statements and
+their second source monthly unless a report was filed. A refused source stops the day's refresh: the kept tables stand whatever their age."""
 
 import fcntl
 import logging
@@ -22,6 +22,7 @@ from stockreport.research import gather, load, sheet
 
 log = logging.getLogger(__name__)
 WEEK, MONTH = 6, 30  # days a kept table is fresh: the consensus, summary and dividends; the statements
+AGAIN = 4  # days after a results day when the forecasts are asked for once more: the analysts have answered by then
 REFUSED = 5  # companies in a row that fail: the source is refusing us, not the company
 LOCK = DATA / "research" / "keep.lock"
 COLUMNS = ["code", "day", "asked", "period"]  # when refreshed, the snapshot's period then, the accounts' latest (empty:
@@ -60,21 +61,35 @@ def wanted(market: str, today: date) -> dict[str, str]:
     return out
 
 
-def due(market: str, today: date) -> list[tuple[str, str, int]]:
-    """(code, its snapshot's period, the age in days its statements may have), in the order to refresh. A company that
-    failed last time comes last, so a few that always fail can't stop the others (REFUSED)."""
+def told(market: str, code: str, refreshed: date, today: date) -> bool:
+    """Its results day (Yahoo's summary tells it) has passed since: its forecasts are asked for the next day and again on the
+    fourth, for in its weekly turn alone Lennar's stayed those from before its results for five days."""
+    p = DATA / "research" / market / code / "street.json"
+    s = load(p) if p.exists() else {}
+    past = [d for d in [*(s.get("next_earnings") or []), s.get("last_earnings")] if d and d < today.isoformat()]
+    if not past:
+        return False
+    day = date.fromisoformat(max(past))
+    return (refreshed - day).days < (AGAIN if (today - day).days >= AGAIN else 1)
+
+
+def due(market: str, today: date) -> list[tuple[str, str, int, int]]:
+    """(code, its snapshot's period, the age in days its statements may have, and its forecasts), in the order to refresh. A
+    company that failed last time comes last, so a few that always fail can't stop the others (REFUSED)."""
     done, rows = table(market), []
     for code, period in wanted(market, today).items():
         r = done.loc[code] if code in done.index else None
         if r is not None and not r["period"]:
-            rows.append((3, r["day"], code, period, -1))
+            rows.append((3, r["day"], code, period, -1, -1))
         elif r is None or not share(market, [code]):
-            rows.append((0, "", code, period, MONTH))
+            rows.append((0, "", code, period, MONTH, WEEK))
         elif period > str(r["asked"]):  # a report filed since
-            rows.append((1, r["day"], code, period, -1))
+            rows.append((1, r["day"], code, period, -1, -1))
+        elif told(market, code, date.fromisoformat(r["day"]), today):
+            rows.append((1, r["day"], code, period, MONTH, -1))
         elif (today - date.fromisoformat(r["day"])).days > WEEK:  # asked already and the source lacks it: weekly
-            rows.append((2, r["day"], code, period, WEEK if period > str(r["period"]) else MONTH))
-    return [(c, p, age) for _, _, c, p, age in sorted(rows)]
+            rows.append((2, r["day"], code, period, WEEK if period > str(r["period"]) else MONTH, WEEK))
+    return [tuple(x[2:]) for x in sorted(rows)]
 
 
 @lru_cache(1)
@@ -82,7 +97,7 @@ def members(today: date) -> pd.DataFrame:
     return valuation.snapshots(today)
 
 
-def one(market: str, code: str, today: date, accounts: int) -> str:
+def one(market: str, code: str, today: date, accounts: int, forecasts: int) -> str:
     """Refresh one company's kept tables; its accounts' latest period."""
     from stockreport.research import facts, folder, save, sources
     f, r = folder(market, code), members(today)
@@ -92,7 +107,7 @@ def one(market: str, code: str, today: date, accounts: int) -> str:
             save(f / f"{n}.csv.gz", t)
     quote = {"price": float(row["price"]), "mcap": None if pd.isna(row["mcap"]) else float(row["mcap"]), "date": row["snapshot"]} \
         if row is not None and row["price"] > 0 else None  # a line's share class is told by it (us.with_classes)
-    g = gather.inputs(market, code, today, accounts, WEEK, WEEK, quote)
+    g = gather.inputs(market, code, today, accounts, forecasts, forecasts, quote)
     if market == "us" and (new := gather.results(market, g, today)):  # a quarter released before SEC's data has it
         gather.latest_results(market, code, g, new, today)
     return str((g["latest"] if market == "us" else load(f / "statements.csv.gz").sort_values("period").iloc[-1])["period"])
@@ -104,7 +119,7 @@ def refresh(market: str, today: date, until: datetime | None = None) -> int:
 
     def record(*rows) -> None:
         pd.DataFrame(rows, columns=COLUMNS).to_csv(path(market), mode="a", header=not path(market).exists(), index=False)
-    for code, period, accounts in jobs:
+    for code, period, *ages in jobs:
         if until and datetime.now() >= until:
             log.warning("%s: the day is over: %d of %d companies refreshed, the rest tomorrow", market, done, len(jobs))
             break
@@ -112,7 +127,7 @@ def refresh(market: str, today: date, until: datetime | None = None) -> int:
             log.warning("%s: Yahoo is blocked: %d of %d companies refreshed, the kept tables stand", market, done, len(jobs))
             break
         try:
-            latest = one(market, code, today, accounts)
+            latest = one(market, code, today, *ages)
         except Exception as e:
             if yahoo.blocked():
                 continue  # the loop's test says so and stops

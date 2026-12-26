@@ -175,8 +175,8 @@ def back_page(today: date) -> str:
     enough have."""
     df = load()
     m = matured(df)
-    return (f"研究记录：已记录 {len(df)} 份报告，其中满 3 个月 {m[3]} 份、满 6 个月 {m[6]} 份、满 12 个月 {m[12]} 份有了结果；"
-            "积累足够多之前，这些评级和目标价能不能预测回报，还没有证明。")
+    return (f"研究记录：已记录 {len(df)} 份报告，其中满 3 个月 {m[3]} 份、满 6 个月 {m[6]} 份、满 12 个月 {m[12]} 份已有结果；"
+            "样本尚不充分，评级和目标价的预测能力有待验证。")
 
 
 def show(today: date) -> str:

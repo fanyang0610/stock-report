@@ -47,7 +47,7 @@ def cluster(buys: list[dict], market: str) -> str:
     group = "、".join(b["short"] for b in buys if b.get("industry") == industry)
     parts = [f"{k} 只是{SECTOR_ZH.get(sector, sector)}"] * (k >= 4) + \
         [f"{n} 只在同一细分行业（{'' if market == 'us' else industry + '：'}{group}）"] * (n >= 3)
-    return f"买入里 {'，'.join(parts)}，常一起涨跌" if parts else ""
+    return f"买入里 {'，'.join(parts)}，股价走势关联度较高" if parts else ""
 
 
 def business(market: str, code: str, table: pd.DataFrame) -> str:
@@ -57,11 +57,11 @@ def business(market: str, code: str, table: pd.DataFrame) -> str:
         return ""
     line, text = table.at[code, "line"], profiles.first(table.at[code, "source"])
     if isinstance(line, str) and line != "-":
-        return line
+        return line.rstrip("；;。") + "。"
     if market == "us":
         return text if len(text) <= 150 else text[:text.rfind(", ", 0, 150) if ", " in text[:150] else 150] + "…"
     cut = shorten(text.replace(",", "，"), SHORT)
-    return cut if cut == text.replace(",", "，") else cut.rstrip("。") + "…"
+    return cut.rstrip("；;。") + ("。" if cut == text.replace(",", "，") else "…") if cut else ""
 
 
 def names(market: str, code: str, name, table: pd.DataFrame) -> tuple[str, str, str]:
@@ -70,11 +70,12 @@ def names(market: str, code: str, name, table: pd.DataFrame) -> tuple[str, str, 
     name, zh = name if isinstance(name, str) and name else code, table["name_cn"].get(code)
     if market != "us":
         return name, "", name
+    name = SUFFIX.sub("", name)
     if isinstance(zh, str) and CJK.search(zh):
         zh = re.sub(r"\(.*?\)|（.*?）|-[A-Z]$", "", zh).strip()
         zh = zh.removeprefix(code) or zh  # IBM国际商业机器
-        return zh, SUFFIX.sub("", name), f"{code} {zh}"
-    return name, "", f"{code} {SUFFIX.sub('', name)}"
+        return zh, name, f"{code} {zh}"
+    return name, "", f"{code} {name}"
 
 
 def card(r: dict, market: str, table: pd.DataFrame) -> dict:
@@ -103,20 +104,20 @@ def whereabouts(p: dict, cards: dict) -> str:
         if n := next((x["rank"] for x in cards[kind] if x["ticker"] == p["ticker"]), None):
             return f"在{word}名单，第 {n}"
     if any(x["ticker"] == p["ticker"] for x in cards["veto"]):
-        return "你否决了，不进名单"
+        return "已被你否决，未入选"
     if any(x["ticker"] == p["ticker"] for x in cards["removed"]):
         return "审核剔除"
     if not p.get("place"):
-        return "没有分析师的利润预测，不进名单"
+        return "暂无分析师利润预测，未入选"
     if p["place"] <= CONFIG["lists"]["names"]:
-        return "规模已够前 10，本月名单已定，下月重选"
-    return f"评为{p['rating']}的 {p['of']} 家里规模排第 {p['place']}，名单取前 10"
+        return "市值已达前 10，本月名单已确定，下月重选"
+    return f"在评为{p['rating']}的 {p['of']} 家公司中市值排第 {p['place']}，名单取前 10"
 
 
 def lines(rows: list[dict]) -> dict[str, str]:
     """Each list's return in its heading: the day's lines (valuation.lines), and where one was moved to fill a list, that it was."""
     buy, sell = next(((r["buy_at"], r["sell_at"]) for r in rows if r.get("buy_at") is not None), (BUY, SELL))
-    few = lambda moved: "（够得上的不到十家，取最接近的）" if moved else ""
+    few = lambda moved: "（达标不足十家，取最接近标准的）" if moved else ""
     return {"buy": f" {buy:.1%} 以上{few(buy < BUY - 1e-6)}", "hold": f"在 {sell:.1%} 和 {buy:.1%} 之间，或目标价仍高于现价",
             "sell": f" {sell:.1%} 以下，目标价不高于现价{few(sell > SELL + 1e-6)}"}
 
@@ -165,7 +166,7 @@ def live_line(market: str, cohorts: pd.DataFrame, t: pd.DataFrame, gone: int, he
             return ""
         count = f"{len(d)} 批中 {int((d < 0 if word == '跑输' else d > 0).sum())} 批{word}" if len(d) > 1 else ""
         why = "；".join(x for x in (count, note) if x)
-        return f"{name}{'多' if d.mean() >= 0 else '少'}赚 {abs(d.mean()):.1%}" + (f"（{why}）" if why else "")
+        return f"{name}{'领先' if d.mean() >= 0 else '落后'} {abs(d.mean()):.1%}" + (f"（{why}）" if why else "")
 
     months = f"{t['months'].min():.1f}" + (f"-{t['months'].max():.1f}" if len(t) > 1 else "")
     word = dict(buy="买入", hold="持有", sell="卖出")
@@ -235,7 +236,7 @@ def section(market: str, rows: pd.DataFrame, day: str, today: date, failed: list
         for p in cards[kind]:
             r = recent.get(p["ticker"])
             if r and r["rating"] in ("买入", "持有", "卖出") and r["rating"] != word:
-                p["research"] = f"个股报告（{r['date'][5:]}）当时评为{r['rating']}，今天按最新的数据评为{word}"
+                p["research"] = f"个股报告（{r['date'][5:]}）当时评为{r['rating']}，按最新数据评为{word}"
     for p in cards["large"]:
         p["where"] = whereabouts(p, cards)
     first = next((c for k in KINDS for c in cards[k]), {})

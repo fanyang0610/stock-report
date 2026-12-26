@@ -88,6 +88,17 @@ def test_dividend_years_annualized():
     assert out["2023"] == pytest.approx(3.0) and out["2024"] == pytest.approx(3.0) and out["2025"] == pytest.approx(3.12)
 
 
+def test_a_one_off_dividend_is_no_raise_and_its_end_no_cut():
+    """Costco: 10 dollars once in 2020 beside its quarterly dividend, which rose every year. And a dividend resumed is regular."""
+    from stockreport.research import sources
+    paid = [(f"{y}-{m:02d}-01", q) for y, q in ((2019, 0.65), (2020, 0.7), (2021, 0.79), (2022, 0.9)) for m in (2, 5, 8, 11)]
+    divs = pd.DataFrame(sorted(paid + [("2020-12-01", 10.0)]), columns=["ex_date", "dps"])
+    assert sources.dividend_years(divs) == pytest.approx({"2019": 2.6, "2020": 2.8, "2021": 3.16, "2022": 3.6})
+    assert divs[sources.once(divs["ex_date"].str[:4], divs["dps"])].values.tolist() == [["2020-12-01", 10.0]]
+    back = pd.DataFrame([("2020-05-01", 0.1), ("2021-08-01", 0.1), ("2021-12-01", 0.5), ("2022-08-01", 0.2), ("2022-12-01", 0.5)], columns=["ex_date", "dps"])
+    assert not sources.once(back["ex_date"].str[:4], back["dps"]).any()
+
+
 def test_split_basis_restores_unadjusted_years():
     """Apple: the FY2020 10-K restated FY2019 for the 4:1 split, not FY2018 and before."""
     a = pd.DataFrame({"shares": [5.13e9, 4.75e9, 17.77e9, 16.98e9]})

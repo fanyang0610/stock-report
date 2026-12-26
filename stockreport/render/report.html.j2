@@ -67,7 +67,7 @@
     <div class="top"><span class="rank">{{ p.rank }}</span>
       <span class="who"><b>{{ p.name }}</b>{% if m.changes and cls == "buy" and p in m.changes.new %}<span class="new">新</span>{% endif %}
         <span class="muted small">{{ [p.ticker, p.name_en, p.sector] | select | join(" · ") }}</span></span>
-      <span class="small"><span class="muted">同行比</span> {% for k, g in p.grades.items() %}<span class="grade g{{ g }}">{{ k }} {{ g or "–" }}</span>{% endfor %}</span>
+      <span class="small"><span class="muted">同行评分</span> {% for k, g in p.grades.items() %}<span class="grade g{{ g }}">{{ k }} {{ g or "–" }}</span>{% endfor %}</span>
       {% if p.expected is number %}<span class="back-pct {{ cls }}"><span class="small">潜在回报</span> <b>{{ p.expected | back }}</b></span>{% endif %}</div>
     {% if p.business or p.foreign %}<div class="small muted">{{ p.business }}{% if p.foreign %} {{ p.foreign }}。{% endif %}</div>{% endif %}
     <div class="strip"><span>现价 <b>{{ p.price | num }}</b></span>{% if p.value is number and p.up is number %}<span>内在价值 <b>{{ p.value | num }}</b> {{ p.above | gap }}</span><span>12 个月目标价 <b>{{ p.target | num }}</b> {{ p.up | gap }}</span>{% if p.dividend and p.dividend >= 0.001 %}<span>股息 {{ "%.1f%%" | format(p.dividend * 100) }}</span>{% endif %}{% endif %}<span>最少买 {{ p.lot_text }}</span>{% if p.sure %}<span>置信度 <b>{{ p.sure }}</b></span>{% endif %}{% if p.recheck %}<span>复查 {{ p.recheck }}</span>{% endif %}</div>
@@ -94,9 +94,9 @@
     {% call row("持有", "hold") %}{{ names(m.holds) }}{% endcall %}
     {% call row("卖出", "sell") %}{{ names(m.sells) }}{% endcall %}
     {% if m.removed %}{% call row("剔除") %}{% for p in m.removed %}{{ p.short }}（{{ p.reason.split("（")[0].split("：")[0] }}）{% if p.replaced_by %}，由 {{ p.replaced_by }} 补上{% endif %}{% if not loop.last %}；{% endif %}{% endfor %}{% endcall %}{% endif %}
-    {% if m.changes %}{% call row("变化") %}和 {{ m.changes.since }} 发给你的买入名单比，{% if m.changes.new or m.changes.gone %}新进 {{ m.changes.new | length }} 只，移出 {{ m.changes.gone | length }} 只{% if m.changes.gone and m.changes.gone | length <= 8 %}（{{ m.changes.gone | join("、") }}）{% endif %}{% else %}没有变化{% endif %}{% endcall %}{% endif %}
+    {% if m.changes %}{% call row("变化") %}与 {{ m.changes.since }} 发送的买入名单相比，{% if m.changes.new or m.changes.gone %}新进 {{ m.changes.new | length }} 只，移出 {{ m.changes.gone | length }} 只{% if m.changes.gone and m.changes.gone | length <= 8 %}（{{ m.changes.gone | join("、") }}）{% endif %}{% else %}没有变化{% endif %}{% endcall %}{% endif %}
     {% if m.alerts or m.watch %}{% call row("留意") %}{% if m.alerts %}<span class="warn">{{ m.alerts | join("；") }}</span>{% if m.watch %}；{% endif %}{% endif %}{{ m.watch | join("；") }}{% endcall %}{% endif %}
-    {% call row("过去") %}{{ m.expect.short }}{% endcall %}
+    {% call row("历史") %}{{ m.expect.short }}{% endcall %}
   </div>
   {% endfor %}
   <div class="guide">{% for g in r.guide %}<p>{{ g | safe }}</p>{% endfor %}</div>
@@ -108,10 +108,10 @@
   <div class="muted small head">数据日期 {{ m.data_date }} · 价格单位：{{ m.unit }}{% if m.rated %} · 名单 {{ m.rated }} 选出，下月第一份报告重选{% endif %}</div>
   {% if m.stale %}<p class="warn">{{ m.stale }}</p>{% endif %}
   {% if m.review %}<p class="warn small">{{ m.review }}</p>{% endif %}
-  {% for kind, word, items, points, risk, line in [("buy", "买入", m.buys, "强项", "主要风险", m.lines.buy), ("hold", "持有", m.holds, "强项", "主要风险", m.lines.hold), ("sell", "卖出", m.sells, "弱项", "可能看错", m.lines.sell)] %}
-  <h3><span class="{{ kind }}">{{ word }}</span><span class="count">{{ items | length }} 只，潜在回报{{ line }}{% if items and items[0].of %}；{{ m.field }}里评为{{ word }}的 {{ items[0].of }} 只中规模最大的，按潜在回报排{% endif %}</span></h3>
+  {% for kind, word, items, points, risk, line in [("buy", "买入", m.buys, "相对优势", "主要风险", m.lines.buy), ("hold", "持有", m.holds, "相对优势", "主要风险", m.lines.hold), ("sell", "卖出", m.sells, "相对短板", "上行风险", m.lines.sell)] %}
+  <h3><span class="{{ kind }}">{{ word }}</span><span class="count">{{ items | length }} 只，潜在回报{{ line }}{% if items and items[0].of %}；{{ m.field }}中评为{{ word }}的 {{ items[0].of }} 只里市值最大的，按潜在回报排列{% endif %}</span></h3>
   {% if kind == "buy" and m.cluster %}<p class="small head">{{ m.cluster }}。</p>{% endif %}
-  {% for p in items %}{{ card(p, m, kind, points, risk) }}{% else %}<p class="muted">今天没有。</p>{% endfor %}
+  {% for p in items %}{{ card(p, m, kind, points, risk) }}{% else %}<p class="muted">今日无。</p>{% endfor %}
   {% endfor %}
   {% if m.removed %}
   <h3>审核剔除<span class="count">{{ m.removed | length }} 只，由同一评级的下一名补上</span></h3>
@@ -120,8 +120,8 @@
   {% endif %}
   {% if m.vetoes %}<p class="small muted">不列入（你的否决）：{% for v in m.vetoes %}{{ v.ticker }} {{ v.name }} {{ v.reason }}{% if not loop.last %}；{% endif %}{% endfor %}</p>{% endif %}
   {% if m.large %}<div class="whole">
-  <h3>最大的十家公司<span class="count">按市值；它们的估值、评级，以及在不在名单里、为什么</span></h3>
-  <table class="small"><thead><tr><th>公司</th><th class="num">现价</th><th class="num">内在价值</th><th class="num">目标价</th><th class="num">潜在回报</th><th class="word">评级</th><th>在不在名单里</th></tr></thead>
+  <h3>最大的十家公司<span class="count">按市值；估值、评级及是否入选名单</span></h3>
+  <table class="small"><thead><tr><th>公司</th><th class="num">现价</th><th class="num">内在价值</th><th class="num">目标价</th><th class="num">潜在回报</th><th class="word">评级</th><th>入选情况</th></tr></thead>
     <tbody>{% for p in m.large %}<tr><td><b>{{ p.short.removeprefix(p.ticker) }}</b> <span class="muted">{{ p.ticker }}</span></td><td class="num">{{ p.price | num }}</td><td class="num">{{ p.value | num }}</td><td class="num">{{ p.target | num }}</td>
       <td class="num">{{ p.expected | back }}</td><td class="word {{ {"买入": "buy", "持有": "hold", "卖出": "sell"}[p.rating] }}">{{ p.rating or "–" }}</td><td>{{ p.where }}</td></tr>{% endfor %}</tbody></table></div>
   {% endif %}
@@ -129,8 +129,8 @@
 {% endfor %}
 
 <section class="back">
-  <h2>附：过去的效果、方法和名词</h2>
-  {% for m in r.markets %}<h4>{{ m.short }}：同样的规则过去的效果</h4>
+  <h2>附录：历史表现、方法与术语</h2>
+  {% for m in r.markets %}<h4>{{ m.short }}：同一规则的历史表现</h4>
   <table class="past"><thead><tr><th></th><th class="num">买入 10</th><th class="num">持有 10</th><th class="num">卖出 10</th></tr></thead>
     <tbody>{% for label, cells in m.expect.table %}<tr><td>{{ label }}</td>{% for c in cells %}<td class="num">{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
   <p>{{ m.expect.note }}{% if m.live %}{{ m.live }}{% endif %}</p>{% endfor %}

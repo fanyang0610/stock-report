@@ -275,14 +275,30 @@ def price_facts(daily: pd.DataFrame, code: str, index_code: str) -> dict:
     return out | {"moves_90d": moves}
 
 
+def once(year: pd.Series, dps: pd.Series) -> pd.Series:
+    """Which payments were one-offs, by the valuation's own test (company.one_off) year by year: over three times the rest of
+    its year and over three times the whole year before; and more than the whole year after, so a dividend resumed isn't one.
+    Costco's of 2020 and 2023 read as three cuts in ten years, and it has raised its dividend every year. The first year has
+    none before it to compare with."""
+    out, total, before = pd.Series(False, index=dps.index), dps.groupby(year).sum(), None
+    for y in sorted(total.index):
+        most = dps[year == y].idxmax()
+        rest, after = total[y] - dps[most], total.get(str(int(y) + 1), 0.0)
+        out[most] = before is not None and rest > 0 and dps[most] > 3 * max(rest, before) and dps[most] > after
+        before = rest if out[most] else total[y]
+    return out
+
+
 def dividend_years(divs: pd.DataFrame) -> dict[str, float]:
-    """Dividends per share a year (Yahoo's split-adjusted amounts, by the calendar year they went ex), annualized as the
-    year's average payment x the usual number of payments: a monthly payer's ex-dates around New Year put 11 or 13 in a
-    calendar year (Realty Income 2024 and 2025), and the window's first year is partial."""
+    """Regular dividends per share a year (Yahoo's split-adjusted amounts, by the calendar year they went ex, less the
+    one-offs), annualized as the year's average payment x the usual number of payments: a monthly payer's ex-dates around
+    New Year put 11 or 13 in a calendar year (Realty Income 2024 and 2025), and the window's first year is partial.
+    Five a year: four and an extra one every year (CME, Paccar)."""
     if divs is None or divs.empty:
         return {}
+    divs = divs[~once(divs["ex_date"].str[:4], divs["dps"])]
     g = divs.groupby(divs["ex_date"].str[:4])["dps"]
-    usual = min((1, 2, 3, 4, 12), key=lambda n: abs(n - g.size().median()))  # the payment schedule: yearly ... monthly
+    usual = min((1, 2, 3, 4, 5, 12), key=lambda n: abs(n - g.size().median()))  # the payment schedule: yearly ... monthly
     return {str(k): float(v) for k, v in (g.mean() * usual).items()}
 
 

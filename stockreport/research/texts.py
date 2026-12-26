@@ -239,7 +239,7 @@ def bundle(facts: dict, today: date) -> tuple[list[dict], dict]:
         s = sections(market, code, today)
     except Exception as e:
         log.warning("%s sections: %s", code, e)
-        s = {"parts": {}, "release": None, "note": "年报这次没有取到", "market": market}
+        s = {"parts": {}, "release": None, "note": "年报本次未取得", "market": market}
     out = [{"type": "年报", "part": PARTS[t], "date": s["date"], "doc": s["doc"], "text": c}
            for t, text in s["parts"].items() for c in chunks(text, LINE[s["market"]])]
     if s.get("release"):

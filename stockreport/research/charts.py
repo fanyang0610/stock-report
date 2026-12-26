@@ -7,6 +7,8 @@ from html import escape
 
 import pandas as pd
 
+from stockreport.research import CUR
+
 W, H, PAD = 640, 220, (46, 16, 22, 34)  # width, height, padding left / top / right / bottom
 LABEL = 150  # the comparison's label column
 BLUE, GREY, RED, GREEN, INK = "#2f54eb", "#9aa1ab", "#c41d1d", "#389e0d", "#1f2329"
@@ -46,7 +48,7 @@ def line(xs, ys, color, width=1.6, dash="") -> str:
     return f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="{width}" stroke-dasharray="{dash}"/>'
 
 
-def legend(items, y=12) -> str:
+def legend(items, y=16) -> str:
     out, x = "", PAD[0]
     for label, color in items:
         out += f'<rect x="{x}" y="{y - 8}" width="10" height="3" fill="{color}"/><text x="{x + 14}" y="{y - 4}" fill="{INK}">{escape(label)}</text>'
@@ -58,16 +60,16 @@ def comparison(v: dict, sides: list[tuple[str, dict, list]], year: tuple[float, 
     """One row each, from low to high with a dot: our value (bear to bull), its estimates, the brokers' targets and the
     year's prices, with today's price and our 12-month target as lines. `sides`: (name, estimate, [bear, bull])."""
     a, st = v["around"], v.get("street") or {}
-    rows = [("内在价值（看差到看好）", v["fair_value"], a["bear"], a["bull"], "#ffd8bf", "#d4380d")]
-    rows += [(f"{'' if x['value'] == v['price'] else '按'}{name}（占 {x['share']:.0%}）", x["value"], *span, "#c7d2fe", BLUE) for name, x, span in sides]
+    rows = [("内在价值（悲观至乐观）", v["fair_value"], a["bear"], a["bull"], "#ffd8bf", "#d4380d")]
+    rows += [(f"{name}（权重 {x['share']:.0%}）", x["value"], *span, "#c7d2fe", BLUE) for name, x, span in sides]
     if st.get("target"):
-        rows.append(("券商 12 个月目标价", st["target"], *(st.get("range") or (None, None)), "#b7eb8f", GREEN))
+        rows.append(("券商目标价", st["target"], *(st.get("range") or (None, None)), "#b7eb8f", GREEN))
     if year:
-        rows.append(("过去一年的股价", None, *year, "#e5e7eb", GREY))
+        rows.append(("近一年股价区间", None, *year, "#e5e7eb", GREY))
     digits = 2 if v["price"] < 20 else 1 if v["price"] < 100 else 0
     show = lambda t: f"{t:,.{digits}f}"
     said = [(show(t) if t is not None else "") + (f"（{show(lo)} — {show(hi)}）" if lo is not None else "") for _, t, lo, hi, *_ in rows]
-    lines = [(t, c, n) for t, c, n in ((v["price"], INK, "现价"), (v.get("target"), "#d4380d", "我们的 12 个月目标价")) if t]
+    lines = [(t, c, n) for t, c, n in ((v["price"], INK, "现价"), (v.get("target"), "#d4380d", "12 个月目标价")) if t]
     ends = [max(x for x in (t, hi) if x is not None) for _, t, _, hi, *_ in rows]
     top, right = max(ends + [t for t, *_ in lines]) * 1.05, W - PAD[2]
     for end, s in zip(ends, said):  # each row's figures, written after its furthest point, end inside the frame
@@ -139,7 +141,7 @@ def history(rows: list[dict], kind: str) -> str:
                      f'stroke="#fff" stroke-width="3" paint-order="stroke">{m[i]:.0%}</text>')
     body += line([p[0] for p in pts], [p[1] for p in pts], RED, 1.6)
     label = {"roe": "ROE", "ebit_margin": "营业利润率", "net_margin": "净利率"}[key]
-    return frame(body + over + legend([(f"营收（{unit}{rows[-1].get('currency') or ''}）", "#c7d2fe"), (label, RED)]))
+    return frame(body + over + legend([(f"营收（{unit}{CUR.get(rows[-1].get('currency'), '')}）", "#c7d2fe"), (label, RED)]))
 
 
 def band(series: dict, key: str) -> str:
@@ -162,5 +164,5 @@ def band(series: dict, key: str) -> str:
     for i in range(0, len(s), max(len(s) // 6, 1)):
         body += f'<text x="{x(i):.1f}" y="{H - 12}" text-anchor="middle" fill="{GREY}">{s.index[i]}</text>'
     name = {"pe": "市盈率", "pb": "市净率"}[key]
-    out = "；顶到上沿的月份利润接近零，倍数没有意义" if known.max() > hi else ""
-    return frame(body + legend([(f"{name}（中位数 {med:.1f}，一半的月份在两条虚线之间{out}）", BLUE)]))
+    out = "；触及上沿的月份利润接近零，倍数不具参考意义" if known.max() > hi else ""
+    return frame(body + legend([(f"{name}（中位数 {med:.1f} 倍，两条虚线之间为中间 50% 的月份{out}）", BLUE)]))

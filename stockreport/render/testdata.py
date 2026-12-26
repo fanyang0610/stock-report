@@ -41,7 +41,7 @@ def test_report(today: date | None = None) -> dict:
             "recheck": "2099-01-01", "alerts": [f"{buys[3]['short']}：测试数据，虚构的事件"],
             "watch": ["买入里 6 只是测试行业，常一起涨跌", *(f"{b['short']}半年跌 32%" for b in buys[:3])],
             "expect": {"note": "测试数据。", "table": [("结论（和同市场平均比）", ["虚构"] * 3)],
-                       "short": "测试数据：同样的规则在 2099-2099 年平均每年：买入 +9%、持有 +9%、卖出 +9%；同市场平均 +9%，指数基金 +9%。三种的差别都还没有证明。"},
+                       "short": "测试数据：同一规则 2099-2099 年的年均回报：买入 +9%、持有 +9%、卖出 +9%；同市场平均 +9%，指数基金 +9%。三种的差别都还没有证明。"},
             "buys": buys, "holds": holds, "sells": sells, "vetoes": [], "removed": [removed],
             "large": [b | {"rating": "买入", "where": f"在买入名单，第 {b['rank']}"} for b in buys],
             "changes": {"since": data_date, "new": buys[:3], "gone": [h["short"] for h in holds[:3]]}})

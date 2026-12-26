@@ -17,11 +17,11 @@ UNIT_AFTER = re.compile(r"(\{[a-z0-9_]+\})\s*(?:万亿|亿|万)?(?:元|美元|�
 DATE = re.compile(r"(?:19|20)\d\d-\d\d-\d\d|(?:(?:19|20)\d\d年)?\d{1,2}月\d{1,2}日|(?:19|20)\d\d年\d{1,2}月")
 RATING_WORDS = re.compile(r"买入|卖出|增持|减持|强烈推荐|建议(买|卖|持有)")
 MODELS = ("会员费", "平台佣金", "高周转薄利", "其他")  # quality-screen's exemption C: the business models it names
-AMOUNTS = {"target": "目标|我们", "street_target": "目标|市场|一致", "price": "现价|股价|价格|收盘|当前", "market_cap": "市值",  # the keys that are an
+AMOUNTS = {"target": "目标|我们|本报告", "street_target": "目标|市场|一致|券商", "price": "现价|股价|价格|收盘|当前", "market_cap": "市值",  # the keys that are an
            "high_52w": "52|最高|高点", "low_52w": "52|最低|低点", "revenue_ttm": "营收|收入|销售", "ni_ttm": "利润|净利|盈利|赚",  # amount of
-           "latest_rev_growth": "营收|收入|销售", "latest_ni_growth": "利润|净利|盈利", "growth_needed": "撑|需|要|够", "growth_used": "估值|我们|假设|用",
+           "latest_rev_growth": "营收|收入|销售", "latest_ni_growth": "利润|净利|盈利", "growth_needed": "撑|需|要|够|隐含", "growth_used": "估值|我们|假设|用|本报告",
            **{f"{x}_growth_{i}": said for x, said in (("sales", "营收|收入|销售"), ("profit", "利润|净利|盈利")) for i in (2, 3)},
-           **dict.fromkeys(("pe_usual", "ps_usual", "usual_multiple"), "半年|六个月|6 ?个月|同行业|一般|平时|平均"), "pe_own": "年",
+           **dict.fromkeys(("pe_usual", "ps_usual", "usual_multiple"), "半年|六个月|6 ?个月|行业|一般|平时|平均|均值|历史"), "pe_own": "年",
            **dict.fromkeys(("fair_value", "value_bear", "value_bull", "value_cash", "value_multiple"), "价值|估值|价格")}  # words that say which
 GAPS = {"value_gap": "fair_value", "cash_gap": "value_cash", "upside": "target", "street_upside": "street_target"}  # each gap's own amount
 VALUES = {"fair_value", "value_bear", "value_bull", "value_cash", "value_multiple", "target", "street_target"}

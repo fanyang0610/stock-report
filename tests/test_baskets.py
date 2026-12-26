@@ -52,10 +52,10 @@ def test_words_follow_the_evidence(tmp_path, monkeypatch):
     monkeypatch.setattr(expectations, "PATH", tmp_path / "expect.json")
     (tmp_path / "expect.json").write_text(json.dumps({"us": e, "hk": e | {"buy": side(0.11, -0.01, 0.09), "hold": side(0.04, -0.08, 0.01)}}))
     us = expectations.expect("us", "标普500基金")
-    assert us["table"][0][1] == ["历史上高于平均", "历史上低于平均", "还没有证明有差别"] and "买入 +11%、持有 +4%、卖出 +10%" in us["short"]
-    assert us["table"][1] == ("当时显示的潜在回报", ["+14.0%"] * 3) and us["table"][3] == ("十只里中间的那只（同市场 +3.0%）", ["+2.0%"] * 3) and us["table"][5] == ("　95% 区间", ["+1.0% ~ +9.0%", "-8.0% ~ -1.0%", "-4.0% ~ +12.0%"])
-    assert "卖出的反而比平均涨得多" in us["short"] and "卖出的差别还没有证明" in us["short"] and "都不在里面" in us["note"]  # said, not hidden
-    assert "三种的差别都还没有证明" in expectations.expect("hk", "盈富基金")["short"]
+    assert us["table"][0][1] == ["历史上高于平均", "历史上低于平均", "与平均的差异未得到验证"] and "买入 +11%、持有 +4%、卖出 +10%" in us["short"]
+    assert us["table"][1] == ("当时显示的潜在回报", ["+14.0%"] * 3) and us["table"][3] == ("十只的中位数（同市场 +3.0%）", ["+2.0%"] * 3) and us["table"][5] == ("　95% 区间", ["+1.0% ~ +9.0%", "-8.0% ~ -1.0%", "-4.0% ~ +12.0%"])
+    assert "卖出名单的回报高于市场平均" in us["short"] and "卖出名单与市场平均的差异未得到验证" in us["short"] and "不含此后破产" in us["note"]  # said, not hidden
+    assert "三类名单与市场平均的差异均未得到验证" in expectations.expect("hk", "盈富基金")["short"]
 
 
 def test_a_cohort_recorded_before_stage_45_gets_its_baskets(tmp_path, monkeypatch):

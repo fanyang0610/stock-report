@@ -58,7 +58,7 @@ def test_the_forecast_table_shows_the_years_the_value_read():
     f = {"consensus": {"source": "Yahoo", "currency": "USD", "freshness": {"status": "few", "since": "2026-10-29", "fresh": 2, "brokers": 9}}}
     got = compare.forecast(f, {"forecast": years, "analysts": 11})
     assert [y["sales_growth"] for y in got["rows"]] == [None, pytest.approx(0.2), pytest.approx(0.16)] and got["analysts"] == 11
-    assert "有 2 家（有日期的共 9 家）" in got["notes"][0] and "前一年增速的八成" in got["notes"][1]
+    assert "2 家券商更新了预测（可查日期的共 9 家）" in got["notes"][0] and "前一年增速的八成" in got["notes"][1]
 
 
 def test_yahoos_quarters_are_kept_for_the_windows():

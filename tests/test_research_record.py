@@ -37,4 +37,4 @@ def test_the_record_scores_each_horizon_and_the_forecast_year(monkeypatch, tmp_p
     text = record.show(date(2026, 12, 4))
     assert "matured: 3 months 1, 6 months 1, 12 months 1" in text and "Nothing is proven until enough have matured" in text
     assert "target's path closer than an unchanged price in" in text and "consensus EPS against the filed year: 1 scored" in text
-    assert "满 3 个月 1 份" in record.back_page(date(2026, 12, 4)) and "还没有证明" in record.back_page(date(2026, 12, 4))
+    assert "满 3 个月 1 份" in record.back_page(date(2026, 12, 4)) and "有待验证" in record.back_page(date(2026, 12, 4))

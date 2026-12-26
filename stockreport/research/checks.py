@@ -171,7 +171,7 @@ def checklist(a: pd.DataFrame, kind: str) -> dict:
 
 
 def income(a: pd.DataFrame, dps: dict[str, float], yields: dict[str, float]) -> dict:
-    """income-investment: dividends per share by year, raises / holds / cuts (a move within 1% is the rate it was
+    """income-investment: regular dividends per share by year, raises / holds / cuts (a move within 1% is the rate it was
     translated at: 招金矿业's 0.04 a share read as five cuts), the 5-year dividend growth, the payout of the profit and the
     5-year average yield."""
     years = sorted(dps)[-11:]

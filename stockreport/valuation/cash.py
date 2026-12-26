@@ -45,10 +45,15 @@ def kept(profit: np.ndarray, back, rate) -> list:
     return out
 
 
+def paid(profit: np.ndarray, back, rate) -> tuple[list, np.ndarray]:
+    """The value today of what is paid out each year, in its middle, and of the profit after year ten."""
+    return [p * (1 - k) / (1 + rate) ** (y + 0.5) for y, (p, k) in enumerate(zip(profit, kept(profit, back, rate)))], \
+        profit[-1] * (1 + ECONOMY) / (rate * (1 + rate) ** YEARS)
+
+
 def worth(profit: np.ndarray, back, rate) -> np.ndarray:
-    """The value today of what is paid out, each year's in its middle, and of the profit after year ten."""
-    paid = sum(p * (1 - k) / (1 + rate) ** (y + 0.5) for y, (p, k) in enumerate(zip(profit, kept(profit, back, rate))))
-    return paid + profit[-1] * (1 + ECONOMY) / (rate * (1 + rate) ** YEARS)
+    years, after = paid(profit, back, rate)
+    return sum(years) + after
 
 
 def implied(cap, profit: np.ndarray, back) -> np.ndarray:

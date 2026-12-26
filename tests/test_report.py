@@ -54,17 +54,17 @@ def test_report_dry_run(tmp_path, monkeypatch):
     assert lines[0] == "股票报告 2026-10-24" and len(summary.encode("utf-8")) <= 4000 and "已截断" not in summary
     cn = summary.split("【A股】")[1].split("【美股】")[0]
     assert "注意：今日部分数据获取失败（prices）" in cn and "\n持有：" + "、".join(hold["name"]) in cn
-    assert "\n卖出：" + "、".join(sell["name"]) in cn and f"\n买入：{buys['name'].iloc[0]} +" in cn and "过去：同样的规则" in cn
+    assert "\n卖出：" + "、".join(sell["name"]) in cn and f"\n买入：{buys['name'].iloc[0]} +" in cn and "历史：同一规则" in cn
     hk = summary.split("【港股】")[1]
     assert "注意：今日未能更新，沿用 2026-10-23 的名单" in hk and "\n卖出：" in hk
     html = (folder / "report.html").read_text(encoding="utf-8")
     assert "你的否决（至 2026-12-31）：测试否决" in html
     assert html.count('<div class="card">') == 90 and [html.count(f'class="back-pct {k}"') for k in ("buy", "hold", "sell")] == [30] * 3  # CN, US and HK
     assert html.count("12 个月目标价 <b>") == html.count("内在价值 <b>") == html.count(">最少买 ") == html.count(">复查 ") == 90  # on each card
-    assert html.count("最大的十家公司") == 2 and ("名单，第 " in html or "取前 10" in html) and "三个估计的加权平均" in html and " 12.5% 以上；A 股市值前 800 只里评为买入的" in html
+    assert html.count("<h3>最大的十家公司") == 2 and ("名单，第 " in html or "取前 10" in html) and "三项估值的加权平均" in html and " 12.5% 以上；A 股市值前 800 只中评为买入的" in html
     was = html.split("<h2>港股")[1].split('class="back"')[0]  # the old file's cards: its words, and a 卖出's risks aren't doubts about it
-    assert was.count("值得买的理由") == 31 and was.count("负债率 78%") == 20 and "可能看错" not in was and "None" not in was
-    assert "个股报告（10-20）当时评为买入，今天按最新的数据评为" in html
+    assert was.count("值得买的理由") == 31 and was.count("负债率 78%") == 20 and "上行风险" not in was and "None" not in was
+    assert "个股报告（10-20）当时评为买入，按最新数据评为" in html
     assert not any(w in html + summary for w in ("建议配置", "只买 20 只", "持仓检查", "继续持有", "三种办法"))  # no portfolio, no advice on money
     assert pdf.stat().st_size > 10_000 and report.newest() == ("2026-10-24", pdf, summary)
     assert sent["ticker"].tolist() == buys["code"].tolist() * 3  # what this text names, in its order
@@ -120,8 +120,8 @@ def test_summary_fits():
             part = summary.split(market)[1].split("\n\n")[0]
             assert part.splitlines()[1].startswith("买入：") and part.splitlines()[1].count("、") == 9 and "审核剔除：" in part and "留意：" in part
             if report_ is usual:
-                assert all(part.split(f"\n{word}：")[1].splitlines()[0].count("、") == 9 for word in ("持有", "卖出")) and "过去：" in part
-        assert summary.splitlines()[-1].startswith("每只股票的理由")
+                assert all(part.split(f"\n{word}：")[1].splitlines()[0].count("、") == 9 for word in ("持有", "卖出")) and "历史：" in part
+        assert summary.splitlines()[-1].startswith("每只股票的评级理由")
 
 
 def test_live_line_leaves_out_missing_figures():
@@ -130,8 +130,8 @@ def test_live_line_leaves_out_missing_figures():
     t = pd.DataFrame({"cohort": ["2026-11-07"], "start": ["2026-11-09"], "mark": ["2026-12-31"], "months": [1.7],
                       "buy": [0.03], "hold": [float("nan")], "sell": [-0.03], "basket": [0.01], "fund": [0.005]})
     line = report.live_line("hk", cohorts, t, 1, {"sell": 0.1})
-    assert "持有多赚" not in line and "、。" not in line  # a rating without its figure is left out
-    assert "比对照组合：买入多赚 2.0%；比盈富基金：买入多赚 2.5%" in line and "未扣交易成本" in line  # the basket first, then the fund
+    assert "持有领先" not in line and "、。" not in line  # a rating without its figure is left out
+    assert "比对照组合：买入领先 2.0%；比盈富基金：买入领先 2.5%" in line and "未扣交易成本" in line  # the basket first, then the fund
     assert "停牌或退市的 1 只按最后收盘价计（占卖出 10%）。" in line
     assert report.live_line("hk", cohorts, t.assign(buy=float("nan"), sell=float("nan")), 0) == ""
     assert "第一个月末之后" in report.live_line("hk", cohorts, pd.DataFrame(), 0)
@@ -142,5 +142,5 @@ def test_the_buys_shared_bets_are_one_computed_sentence():
     buys = [{"sector": "Information Technology", "industry": "Semiconductors", "short": f"T{k}"} for k in range(3)]
     buys += [{"sector": "Information Technology", "industry": "Software", "short": "G"}]
     buys += [{"sector": "Financials", "industry": "Banks", "short": f"F{k}"} for k in range(2)]
-    assert report.cluster(buys, "us") == "买入里 4 只是信息技术，3 只在同一细分行业（T0、T1、T2），常一起涨跌"
+    assert report.cluster(buys, "us") == "买入里 4 只是信息技术，3 只在同一细分行业（T0、T1、T2），股价走势关联度较高"
     assert report.cluster(buys[3:] + [{"sector": "Energy", "short": "E"}], "cn") == ""  # nothing shared worth a line

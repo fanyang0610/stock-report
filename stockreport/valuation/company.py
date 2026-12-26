@@ -13,6 +13,7 @@ import pandas as pd
 
 from stockreport.config import DATA
 from stockreport.fetch import yahoo
+from stockreport.signals import MIN_ANALYSTS
 
 QUOTE = {"us": "USD", "cn": "CNY", "hk": "HKD"}
 MONTHS = 6  # month ends the usual pricing is read from
@@ -49,6 +50,14 @@ def currencies() -> dict:
 def annual(market: str, code: str) -> pd.DataFrame:
     s = table(market, code, "statements")
     return s if s.empty else s[s["months"] == 12].drop_duplicates("period", keep="last").sort_values("period")
+
+
+def told_target(market: str, code: str, price: float) -> float:
+    """The brokers' average target over today's price, less 1, where enough of them give one. No part of the value: it tells how
+    high the brokers' targets usually are (around.brokers)."""
+    street = stored(market, code, "street.json")
+    known = (street.get("analysts") or 0) >= MIN_ANALYSTS and street.get("currency") == QUOTE[market]
+    return number(street.get("target_mean")) / price - 1 if known else math.nan
 
 
 def ahead(first: float, second: float, third: float, like: float) -> float:
@@ -279,9 +288,9 @@ def inputs(r: dict, f: dict, fx: dict, day: pd.Timestamp) -> dict:
             book = [x if t >= closed.timestamp() else since[0] for t, x in zip(when, book)]
         elif closed is not None and number(latest.get("shares")) > 0:  # none since: each share's part of the last one, on the shares there are now
             now = r["mcap"] / r["price"] / latest["shares"] / math.prod(issued(n) for d, n in splits(market, code) if d > str(latest.get("notice")))
-            book = [x * now for x in book]
+            book = [x * now / (1000 if 200 < now < 5000 else 1) for x in book]  # a count a thousand times too small was given in thousands (Tempus)
         out |= {f"book{i}": v for i, v in enumerate(np.interp([d.timestamp() for d in at], when, book))}
     lasts = number(r.get("dps_next"))  # none for a company outside the members, or on an older snapshot
     eps = number(r.get("eps_e1")) if number(r.get("eps_e1")) == number(r.get("eps_e1")) else number(r.get("eps_ttm"))
-    return out | {"dividend": lasts if lasts == lasts else lasting(market, code, day, dividend, eps, r["price"]), "told_sales": told_sales, "closes": closes,
+    return out | {"dividend": lasts if lasts == lasts else lasting(market, code, day, dividend, eps, r["price"]), "told_sales": told_sales, "closes": closes, "told_target": told_target(market, code, r["price"]),
                   "forecast_end": f["year"].date().isoformat() if f else None, "analysts": f.get("analysts", math.nan)}

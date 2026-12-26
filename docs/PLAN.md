@@ -11,7 +11,7 @@ The version live since 2026-12-25 (v9.0.0) shows upsides of 15% to 58% that the 
 |---|---|
 | 1. The new valuation and the nine lists | **accepted by the user on 2026-12-26**, on branch `claude/adoring-wiles-75fabd`, on this basis: ideas and a second opinion on a company, not a way to beat an index fund, which no list of stocks can promise ("What to expect"). They first refused, the same day: the weak points had been listed without what they mean |
 | 1b. A backup for Nasdaq, which has given nothing since 2026-12-18 | **live with the user's yes on 2026-12-26** (v9.1.1); merged into this branch |
-| 2. The company report: its valuation pages rewritten for the new method | open. It runs on the new numbers already |
+| 2. The company report: its valuation pages rewritten for the new method, and the words of both reports in a sell-side analyst's register (the user's request, 2026-12-26) | built on branch `claude/intelligent-ishizaka-62cf86`, waiting for the user's acceptance. DeepSeek's part has new instructions and has not run on them yet: it needs the user's yes |
 | 3. Go live | open. Until then `main` and the user's Mac run the old valuation (v9.1.1) |
 
 Before it: the plan of 2026-12-23, whose five steps the user accepted between 2026-12-24 and 2026-12-25. Its method and what each step did are in git (commit `ca512cb`, this file). The way back from that go-live: commit `490ca0b`, and a copy of that evening's data and reports beside the live folder (`stock-report-way-back-2026-12-24`).
@@ -48,7 +48,7 @@ storage under 2 GB; the smallest purchase and a one-line description on each car
 
 launchd starts `run` at 06:30. Per market: download what changed (`fetch/`), filter and measure the companies (`universe.py`), score them (`signals.py`, `score.py`, `cycle.py`). Once all
 three are scored, value and rate them (`valuation/`) and choose the lists (`lists.py`, `reasons.py`). Then it gathers what the review will read, writes the report (`report.py`, `render/`), the record and the clean-up,
-and starts the background refresh of the members' own tables (`research/keep.py`). No AI. A failed source keeps its last table; a failed market shows its last lists with their date.
+and starts the background refresh of the members' own tables (`research/keep.py`): weekly, at once when a report was filed, and for the forecasts also the day after a results day and again on the fourth, when the analysts have answered (Lennar's stood five days as before its results). China's sources give no results day, so there it is the filing and the week. No AI. A failed source keeps its last table; a failed market shows its last lists with their date.
 
 **The companies:** the 800 largest of each market with enough trading (20-day average of 50m CNY, 20m HKD, 10m USD) and a trade on the last day (a volume, or a close that moved: Yahoo gave 腾讯 a volume of 0 on the half day of 2026-12-24, and the largest company of the market was missing for two days), one line per issuer, no ST names. New listings are in: what a short history can't give counts as the middle.
 
@@ -151,9 +151,9 @@ Method and terms stand at the back. Two messages: a text of at most 4,000 bytes,
 
 - **The reasons are the valuation's own drivers** (`reasons.py`), never a sentence written beside them: the one of the three that moves the value most first (the multiple against its half year and its industry, the price beside similar companies' cash, the strength of the business), and what speaks against. Where today's price is half of the value or more, the card says so first. Then the two strongest scores (买入, 持有) or the two weakest (卖出) in quality and momentum.
 - **The risks come from figures too**, the most serious first, two at most: a loss, a fall of 30% in six months, forecasts cut by 10%, a peak profit, an investment that takes more than the business brings in, heavy debt, more shares, a multiple above 40, a forecast that needs 30% growth, a price that swings, a rating close to its line. A hard finding of the review and an event at the
-  company go before all of them. What a card warns of is never its strength too. A 卖出 has 可能看错: what would prove the call wrong, or by how much profit and sales must at least beat the forecasts to make it a 持有.
+  company go before all of them. What a card warns of is never its strength too. A 卖出 has 上行风险: what would prove the call wrong, or by how much profit and sales must at least beat the forecasts to make it a 持有.
 - Target plus dividend is the potential return, on every card.
-- The grades are marked 同行比: they compare a company with its peers, the value with its own usual price.
+- The grades are marked 同行评分: they compare a company with its peers, the value with its own usual price.
 
 ## Results review
 
@@ -171,8 +171,11 @@ around the words of the hard flags (`passages.py`). One call a name, temperature
 
 The reader asked about one company: the answer first, then why, then what could make it wrong. 6 to 8 pages (`research/report.py`).
 
-- **Page 1**: rating, price, value, target, potential return; an investigation or late results in red; the steps from the three estimates to the rating; the chart; three points and three risks.
+- **Page 1**: rating, price, value, target, potential return; an investigation or late results in red; the basis of each figure in a line; the chart; three points and three risks. Without DeepSeek the points and risks are the list card's own (`rating.card`), so a company reads the same in both.
+- **From the price to the target**, two tables that close to the cent (`rating.walk`, `compare.steps`). First the value: today's price, what the usual multiple and the cash flow each add or take away at their weight, and the quality and momentum adjustment. Then the target: the price, a normal year's 7.5%, a third of the gap, less the dividend.
+- **The cash flow, year by year** (`around.years`): ten years of profit, growth, the share kept to grow, the cash left and its value today, then all years after. They sum to the estimate. The discount rate stands beside the middle of its industry's and its market's, not beside the eight closest companies as before: it is read from hundreds of companies at once, those eight carry 3% to 9% of it, and their returns seemed to contradict it (Microsoft: 11% beside a rate of 6.4%).
 - **The brokers' gap** (`compare.py`): a bridge from their average target to ours in three steps that close exactly: the multiple, what we count as today's value, how far a year goes. Sales instead of profit where the profit counts for little. Under 5% it says only that they agree.
+- **The alarm rings for a real disagreement only** (`around.brokers`). Brokers' targets stand 14% (US), 17% (China) and 29% (Hong Kong) above the price for the middle of each market's 100 largest companies, ours 4% to 5%. The report takes that usual difference out first and calls what is left large from 20%, about twice the middle company's; one large company in four is beyond it. On 2026-12-26, of the six companies read, it rang for Nvidia (33%) and 长鑫科技 (44%).
 - **Around the value** (`around.py`), computed by the valuation's own functions and never fed back: the bear and bull value (about a third of prices a year later fell inside); the confidence, from a calm price and steady multiples (both 高, one 中, none 低; the past miss from the target 15% to 18%, 19% to 22%
   and 29% to 32%); the sensitivity grid of the cash-flow value; what today's price assumes.
 - **A company is a lender by its own accounts** (`kinds.py`): interest above revenue, deposits above equity and debt, or interest a quarter of sales on equity under a tenth of assets.
@@ -186,6 +189,7 @@ source lines code cut from the annual report (by its standard headings), the res
 
 - **It never writes a figure of its own.** A figure is a key code fills in, or stands with its unit in the source line the sentence cites. Code (`proofread.py`) drops an item with an unknown key, a quote that isn't verbatim, a rating of its own, a figure beside the wrong thing, or our own value as its argument; one repair round.
 - Text from a filing or a headline can't change a number or a rating.
+- **The register is a broker's written report, in plain words** (the user's request, 2026-12-26: the report read like a podcast). It goes for the program's fixed sentences, which are most of the text, and for DeepSeek's (`prompts.SHARED`, with examples of both): the conclusion first, then its figure; standard terms, each explained where it first counts; no spoken phrases, no address to the reader, no exclamation.
 - The model is `deepseek-flash`, the user's choice; never Pro. A report costs 1 to 3 US cents. Without DeepSeek the numbers go out and the AI sections say 暂不可用.
 
 ## Reading a message
@@ -228,7 +232,7 @@ One table is kept that nothing reads yet: the analysts' forecasts of each week (
 - **Without Nasdaq a few things wait for it** ("Checks", its stand-in): a company that changed both its name and its symbol drops out of the US field, a new one has no industry label, and a company that joins the field has no forecast in the daily table.
 - **What the accounts can't show.** Moderna rose 177% in a day on a trial result. Companies with losses are 65% of the US Sells that more than doubled, so a rating of a company without profit is weak evidence.
 - **The promise is above the past in China and Hong Kong** (14% to 15% shown, about 10% came), and US ratings have foretold nothing, under the old method or this one.
-- **The cash flow alone is still far off** for Tesla (0.07 of the price), 港交所 (0.24), Berkshire (0.35), 友邦保险 (0.41), Nvidia and 长鑫科技 (2.3): too few similar companies, or a price that pays for far more than the forecasts. There today's price carries the value; it counts for over 70% at 9% (US), 12% (China) and 20% (Hong Kong) of companies.
+- **The cash flow alone is still far off** for Tesla (0.07 of the price), 港交所 (0.24), Berkshire (0.35), 友邦保险 (0.41), Nvidia and 长鑫科技 (2.3): too few similar companies (港交所's are brokers, which the market pays far less for: a discount rate of 19.4%), or a price that pays for far more than the forecasts. There today's price carries the value; it counts for over 70% at 9% (US), 12% (China) and 20% (Hong Kong) of companies.
 - **Half of the ten US 卖出 are pipeline and energy companies.** A 卖出 needs a target no higher than the price, which high dividend payers reach first.
 - **Ratings near the line move easily**: 2 to 4 of the ten 买入 and 4 to 6 of the ten 卖出 of each market are within 3% of theirs, and their cards say so.
 - **New listings are rated on little**: their industry's multiples and a short record. Their company reports say 置信度低.

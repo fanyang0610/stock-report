@@ -131,7 +131,7 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
         prompts.BEAR: {"bear": [item("市盈率{pe_ttm}，高于同行中位数{ind_pe}", [], "估值不低")]},
         prompts.THESIS: {"points": [item("护城河来自品牌", [2], "品牌")], "risks": [item("需求疲软，营收增长放缓到 3%", [1], "需求")],
                        "outlook": [], "catalysts": [], "change_view": [], "moves": [],
-                       "brokers": [item("品牌价值达583.80亿美元，说的是倍数这一步：我们{gap_multiple}", [2], "支持券商的事实")]}}
+                       "brokers": [item("品牌价值达583.80亿美元，对应估值倍数一步：本报告目标价{gap_multiple}", [2], "支持券商的事实")]}}
 
     class Fake:
         def __init__(self, model):
@@ -146,7 +146,7 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
     monkeypatch.setattr(words, "Client", Fake)
     v["street"] |= {"bridge": {"on": "profit", "theirs": 25.0, "usual": 19.0, "now": 20.0, "ahead": 70.0, "coming": 66.0,
                                "steps": {"multiple": -420.0, "value": 10.0, "pace": 20.0}}}
-    v["street"] |= {"target": 1768.42, "upside": 0.217, "ours_vs_street": -0.22, "few": None}
+    v["street"] |= {"target": 1768.42, "upside": 0.217, "ours_vs_street": -0.22, "few": None, "beyond": 0.25}
     (home / "valuation.json").write_text(json.dumps(v, ensure_ascii=False))
     w = words.write(f, v, lines)
     assert w["status"] == "done" and w["moat"][0]["text"] == "品牌价值达583.80亿美元"
@@ -161,16 +161,16 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "html_to_pdf", lambda page, out: pages.append(page.read_text()) or html_to_pdf(page, out))
     pdf = report.render("cn", "600519")
     assert pdf.exists() and pdf.stat().st_size > 20_000
-    for part in ("今天值多少", "12 个月后股价该到的地方", "和券商平均目标价的差距从哪来", "支持券商的事实", "和同行比", "置信度", "敏感性：现金流的价值随假设怎么变", "现价假设了什么", "看差、看好和置信度", "内在价值（看差到看好）"):
+    for part in ("第一步：由现价推导内在价值", "第二步：由内在价值推导 12 个月目标价", "与券商平均目标价的差异", "支持券商的事实", "同行评分", "第 10 年", "敏感性分析：现金流折现值", "现价隐含的预期", "情景分析与置信度", "内在价值（悲观至乐观）"):
         assert part in pages[0], part  # how the one value arises and what stands around it
     assert "[2]" not in pages[0] and "文字依据" in pages[0]  # one line on what the words rest on, no list of references
-    assert "<b>内在价值</b>" in pages[0] and "3 种估计的加权平均" in pages[0] and "<h2>估值和目标价怎么来的</h2>" in pages[0]  # the tags are tags, not text
+    assert "<b>内在价值</b>" in pages[0] and "三项估值的加权平均" in pages[0] and "<h2>估值与目标价</h2>" in pages[0]  # the tags are tags, not text
     (home / "valuation.json").write_text(json.dumps(v | {"target": None}, ensure_ascii=False))
     report.render("cn", "600519")  # no 12-month target (an asset holder's case): the value is still shown
-    assert "<h2>估值和目标价怎么来的</h2>" in pages[1]
+    assert "<h2>估值与目标价</h2>" in pages[1]
     (home / "valuation.json").write_text(json.dumps(v | {"fair_value": None, "target": None}, ensure_ascii=False))
     report.render("cn", "600519")  # without an intrinsic value nothing is forecast or valued: no empty page
-    assert "<h2>估值和目标价怎么来的</h2>" not in pages[2]
+    assert "<h2>估值与目标价</h2>" not in pages[2]
     (home / "valuation.json").write_text(json.dumps(v, ensure_ascii=False))
     text = report.summary(f, v, doc)
     assert len(text.encode("utf-8")) <= 4000 and f"评级：{v['rating']}" in text and "护城河来自品牌" in text
@@ -198,7 +198,7 @@ def test_a_point_that_repeats_an_earlier_one_is_dropped():
 
 
 def test_the_rating_s_reason_is_the_codes():
-    assert "{rating_why}" in prompts.THESIS and "不要自己另找评级的原因" in prompts.THESIS
+    assert "{rating_why}" in prompts.THESIS and "不要另找评级的依据" in prompts.THESIS
 
 
 def test_a_gap_is_worded_with_its_direction():
@@ -208,7 +208,7 @@ def test_a_gap_is_worded_with_its_direction():
 
 def test_the_prompts_hold_the_new_rules():
     assert "只能比较 {price_return} 和 {peer_return}" in prompts.SHARED and "前面不要再加高" in prompts.SHARED
-    assert "只能照规则 6 判断" in prompts.BEAR and "三个估计的加权平均" in prompts.THESIS
+    assert "只能照规则 6 判断" in prompts.BEAR and "三项估值的加权平均" in prompts.THESIS and "不用口语" in prompts.SHARED
     assert "为持有时两边都要有，至少一条是股价可能下跌的风险" in prompts.THESIS
 
 

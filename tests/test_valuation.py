@@ -219,7 +219,9 @@ def test_the_grid_and_the_growth_the_price_needs_agree_with_the_cash_flow():
     dear = {**x, "cap0": x["cap0"] * 100, "cash": x["cash"] / 100}
     assert around.needed(dear, out)["edge"] == "most"
     assert around.build({**x, "over": np.nan}, out, None, pd.Timestamp("2026-12-24"), 0.2) == {}
-    assert len(around.closest(x, out)) == 10
+    years = around.years(x)  # the ten years and what comes after them are the estimate
+    assert sum(y["today"] for y in years["rows"]) + years["after"] == pytest.approx(x["cash"]) and len(years["rows"]) == 10
+    assert years["rows"][0]["paid"] == pytest.approx(years["rows"][0]["profit"] * (1 - years["rows"][0]["kept"]))
 
 
 def test_confidence_counts_the_two_signs():
@@ -230,11 +232,13 @@ def report_value() -> dict:
     side = lambda value, share, **more: {"value": value, "share": share, **more}
     paid = lambda now, usual: {"now": now, "usual": usual, "own": True}
     return {"fair_value": 367.18, "price": 393.33, "currency": "USD", "market": "us", "target": 414.1, "normal": 0.075, "tilt": 0.05, "strong": 0.67, "dividend": 0.0, "analysts": 40.0,
+            "walk": {"value": {"multiple": -2.44, "cash": -99.8, "strong": 76.09}, "target": {"normal": 29.5, "gap": -8.717, "dividend": 0.0}},
+            "card": {"kind": "hold", "why": "估值以当前股价为主（权重 60%）", "points": "ROE 高（33%）", "risk": "接近评级分界：股价再上涨约 1%，评级将下调至持有。年化波动率 48%：短期价格波动较大"},
             "expected_return": 0.053, "buy_at": 0.125, "sell_at": 0.025, "rating": "持有",
             "forecast": [{"year": 2026}], "street": {"target": 407.0, "range": [120.0, 600.0]},
             "estimates": {"multiple": side(385.0, 0.3), "cash": side(28.5, 0.1, now=0.011, usual=0.086), "today": side(393.33, 0.6)},
             "multiples": {"sales": paid(12.0, 11.0), "book": paid(12.0, 11.0), "profit": paid(12.0, 11.0)},
-            "around": {"bear": 265.2, "bull": 500.2, "ranges": {k: [100.0, 450.0] for k in SIDES}, "spread": {"bear": 0.48, "bull": 1.9},
+            "around": {"rates": {"used": 0.086, "own": 0.011, "market": 0.075, "industry": None, "of": 2}, "bear": 265.2, "bull": 500.2, "ranges": {k: [100.0, 450.0] for k in SIDES}, "spread": {"bear": 0.48, "bull": 1.9},
                        "profit_ahead": 7e9, "profit_needed": 7.7e9, "needed": {"ours": 0.058, "growth": 0.37, "edge": "most", "reached": 0.027, "of": 148},
                        "confidence": {"level": "低", "signs": {"calm": False, "steady": False}, "volatility": 0.48, "moved": 0.103,
                                       "miss": 0.28, "from": "2018", "to": "2026"}}}
@@ -243,42 +247,59 @@ def report_value() -> dict:
 def test_the_report_words_the_weights_and_the_cash_flow_check():
     v = report_value()
     said = dict(compare.basis(v))
-    assert "3 种估计的加权平均" in said["今天值多少"] and "按现金流 28.50美元（占 10%）" in said["今天值多少"] and "，今天的股价 393.33美元（占 60%）" in said["今天值多少"]
-    assert "排全市场前 33%，所以前面的估计（股价除外）调高了 5%" in said["今天值多少"]
-    assert "加上正常年份的回报 7.5%，再加上价值和现价差距的三分之一（-2.2%" in said["目标价"]
-    assert "潜在回报 +5.3%；正常年份约 7.5%，12.5% 及以上是买入，2.5% 及以下而且目标价不高于现价是卖出" in said["所以是持有"]
-    assert "比现价低 93%。注意：现价要站得住" in said["和现金流对照"]
+    assert said["内在价值"] == "367.18美元，较现价低 7%。估值以当前股价为主（权重 60%）"  # the reason is the card's own
+    assert said["目标价"].startswith("414.10美元 = 现价 393.33 + 7.5% 的市场常态年回报 29.49 − 内在价值与现价差距的三分之一 8.72。")  # to the cent
+    assert "潜在回报为 +5.3%，介于卖出线 2.5% 与买入线 12.5% 之间" in said["评级依据"]
+    assert "长期年化回报约 1.1%，低于按相近公司推算的折现率 8.6%（美股中位数 7.5%）" in said["现金流折现"] and "权重为 10%" in said["现金流折现"]
+    rows = compare.value_rows(v)
+    assert sum(round(x["amount"], 2) for x in rows) == pytest.approx(367.18) and "居全市场前 33%，前述估值上调 5%" in rows[-1]["said"]
+    assert compare.risks(v) == [("接近评级分界", "股价再上涨约 1%，评级将下调至持有"), ("年化波动率 48%", "短期价格波动较大")]
     v["estimates"]["cash"] = v["estimates"]["cash"] | {"value": None, "share": None}
     said = dict(compare.basis(v))
-    assert "2 种估计" in said["今天值多少"] and "算不出现金流的价值" in said["和现金流对照"]
+    assert "现金流折现法不适用" in said["现金流折现"] and len(compare.value_rows(v)) == 3
     row = valued(market()).loc["C20"].to_dict()
     e, m = rating.estimates(row), rating.multiples(row)
     assert sum(e[k]["share"] for k in SIDES) == pytest.approx(1) and e["cash"]["now"] == row["rate_now"]
     assert m["profit"]["now"] == pytest.approx(100 / 6) and m["profit"]["own"]
+    assert m["average"] * (1 + m["industry"]) == pytest.approx(e["multiple"]["value"])  # the table ends at the estimate
+    walk = rating.walk(row)
+    assert row["price"] + sum(walk["value"].values()) == pytest.approx(row["value"]) and row["price"] + sum(walk["target"].values()) == pytest.approx(row["target"])
+    assert sum(rating.walk(row | {"value": row["price"], "over": 1.0})["value"].values()) == pytest.approx(sum(valuation.pulls(row).values()) * row["price"])
 
 
 def test_the_steps_from_the_brokers_target_to_ours_add_up():
     row = valued(market()).loc["C20"].to_dict()
     b = rating.bridge(row, 14.0)
     assert b["on"] == "profit" and 14.0 + sum(b["steps"].values()) == pytest.approx(row["target"])
-    v = report_value() | {"target": 300.0, "street": {"target": 407.0, "upside": 0.035, "ours_vs_street": 300 / 407 - 1, "bridge": {
+    v = report_value() | {"target": 300.0, "street": {"target": 407.0, "upside": 0.035, "ours_vs_street": 300 / 407 - 1, "usual": {"theirs": 0.14, "ours": 0.05, "apart": 0.08, "of": 100}, "beyond": 0.21, "bridge": {
         "on": "profit", "theirs": 15.0, "usual": 11.0, "now": 12.0, "ahead": 27.0, "coming": 25.0, "steps": {"multiple": -110.0, "value": 5.0, "pace": -2.0}}}}
     told = compare.street(v)
-    assert told["main"] == "倍数" and "比它低 26%，主要因为券商的目标价相当于一年后预测利润的 15.0倍，市场过去半年平均付 11.0倍" in told["line"] and len(told["rows"]) == 3
-    assert "相差不到 5%" in compare.street(v | {"target": 400.0, "street": v["street"] | {"ours_vs_street": 400 / 407 - 1}})["line"]
+    assert told["main"] == "估值倍数" and "乐观 21%，分歧显著（中位数为 8%），主要源于估值倍数：券商目标价隐含一年后预测市盈率 15.0倍，近六个月市场均值为 11.0倍" in told["line"] and len(told["rows"]) == 3
+    usual = compare.street(v | {"street": v["street"] | {"beyond": 0.11}})  # brokers' usual height is no disagreement
+    assert usual["main"] is None and "属正常分歧" in usual["line"] and len(usual["rows"]) == 3
+    assert compare.street(v | {"street": v["street"] | {"beyond": -0.3}})["main"] == "估值口径"  # brokers lower: the step the other way
+
+
+def test_the_brokers_usual_height_is_the_middle_of_the_largest_companies():
+    t = valued(market())
+    t["told_target"] = np.where(t["cap0"].rank(ascending=False) <= 100, 0.3, 9.0)
+    usual = around.brokers(t)
+    assert usual["theirs"] == pytest.approx(0.3) and usual["of"] <= 100
+    ours = t["target"] / t["price"] - 1
+    assert around.beyond(0.3, usual["ours"], usual) == pytest.approx(0) and around.beyond(0.6, float(ours.median()), usual) > 0.1
 
 
 def test_the_report_says_how_far_the_value_could_be_off_and_what_the_price_assumes():
     v = report_value()
-    assert compare.around(v) == "看差的情形值 265.20美元，看好的情形值 500.20美元；置信度低（历史上这样的公司，一年后的股价离我们估的目标价通常差 28%）"
+    assert compare.around(v) == "悲观情景 265.20美元，乐观情景 500.20美元；目标价置信度低（历史上同一置信度的公司，一年后股价与目标价的偏差中位数为 28%）"
     loss = v | {"estimates": v["estimates"] | {"cash": {"value": None, "share": None}}, "multiples": v["multiples"] | {"profit": {"now": None, "usual": None}}}
-    assert "折现率" in compare.scenarios(v) and not any(x in compare.scenarios(loss) for x in ("折现率", "利润按"))  # only what its value rests on
-    assert "利润按最低的分析师预测（-52%）" in compare.scenarios(v) and "置信度低：股价一年的波动 48%（35% 以内，未达标）" in compare.confidence(v)
+    assert "折现率" in compare.scenarios(v) and not any(x in compare.scenarios(loss) for x in ("折现率", "利润取"))  # only what its value rests on
+    assert "利润取分析师最低预测（较均值 -52%）" in compare.scenarios(v) and "置信度低：年化波动率 48%（标准为 35% 以内，未达标）" in compare.confidence(v)
     a = compare.assumes(v, "USD")
-    assert "利润要比预测高 10% 才撑得住现价" in a["said"] and "148 家公司，过去五年营收增长达到这个速度的占 3%" in a["said"]
-    assert [now for _, now, _ in a["rows"]][-1] == "超过 +37.0%"
+    assert "利润须较预测高 10% 才能支撑现价" in a["said"] and "148 家公司中，过去五年营收增速达到该水平的占 3%" in a["said"]
+    assert [now for _, now, _ in a["rows"]][-1] == "高于 +37.0%"
     svg = charts.comparison(v, [(compare.SIDE[k], v["estimates"][k], v["around"]["ranges"][k]) for k in SIDES], (214.0, 498.0))
-    assert svg.count("<circle") == 5 and "我们的 12 个月目标价 414" in svg and "现价 393" in svg
+    assert svg.count("<circle") == 5 and "12 个月目标价 414" in svg and "现价 393" in svg
 
 
 def test_a_company_listed_twice_has_one_forecast_whatever_the_rows_order(monkeypatch):

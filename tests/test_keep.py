@@ -1,12 +1,13 @@
 """The members' inputs kept by the daily build (research/keep.py), read without a request, and
 a stock's place among its market's members."""
 
+import json
 from datetime import date, datetime, timedelta
 
 import pandas as pd
 import pytest
 
-from stockreport.research import keep, listings
+from stockreport.research import gather, keep, listings
 
 DAY = date(2026, 12, 12)
 
@@ -37,16 +38,34 @@ def test_what_is_refreshed_and_in_which_order(world):
     world("B", 2, "2026-06-30", "2026-06-30")  # a report filed since it was asked
     world("C", 9, "2026-09-30", "2026-06-30")  # asked for the new period already, the source lacked it: weekly
     world("D", 3, "2026-09-30", "2026-09-30")  # this week's
-    assert keep.due("cn", DAY) == [("A", "2026-09-30", keep.MONTH), ("B", "2026-09-30", -1), ("C", "2026-09-30", keep.WEEK)]
+    assert keep.due("cn", DAY) == [("A", "2026-09-30", keep.MONTH, keep.WEEK), ("B", "2026-09-30", -1, -1), ("C", "2026-09-30", keep.WEEK, keep.WEEK)]
     assert keep.share("cn", "ABCD") == 0.75
     world("A", 1, "2026-09-30", "")  # it failed yesterday: last, so those that always fail never stop the others
     assert [c for c, *_ in keep.due("cn", DAY)] == ["B", "C", "A"]
 
 
+@pytest.mark.parametrize("results, age, asked", [(1, 2, True), (0, 2, False), (2, 1, False), (4, 3, True), (5, 1, False), (5, 4, True), (30, 3, False)])
+def test_the_forecasts_are_asked_for_after_the_results_and_again_on_the_fourth_day(world, monkeypatch, tmp_path, results, age, asked):
+    """`results` days ago it reported, `age` days ago it was refreshed (Lennar, 2026-12: five days with the old forecasts)."""
+    monkeypatch.setattr(keep, "wanted", lambda m, today: {"A": "2026-09-30"})
+    world("A", age, "2026-09-30", "2026-09-30")
+    (tmp_path / "research" / "cn" / "A" / "street.json").write_text(json.dumps(
+        {"next_earnings": ["2027-03-11"], "last_earnings": (DAY - timedelta(days=results)).isoformat()}))
+    assert keep.due("cn", DAY) == ([("A", "2026-09-30", keep.MONTH, -1)] if asked else [])
+
+
+def test_the_past_results_day_outlives_the_refresh(monkeypatch, tmp_path):
+    p = tmp_path / "street.json"
+    p.write_text(json.dumps({"next_earnings": ["2026-12-10"]}))
+    monkeypatch.setattr(gather.sources, "summary", lambda *a: {"next_earnings": ["2027-03-11"]})
+    assert gather.street_of(tmp_path, "us", "LEN", DAY, -1)[0] == {"next_earnings": ["2027-03-11"], "last_earnings": "2026-12-10"}
+    assert gather.street_of(tmp_path, "us", "LEN", DAY, -1)[0]["last_earnings"] == "2026-12-10"  # and the next one
+
+
 def test_a_refresh_records_each_company_and_stops_at_a_refusal(world, monkeypatch):
     asked, state = [], {"blocked": None}
 
-    def one(m, code, today, accounts):
+    def one(m, code, today, *ages):
         asked.append(code)
         if code == "B":
             state["blocked"] = "2026-12-12T07:00"

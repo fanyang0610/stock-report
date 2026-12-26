@@ -98,7 +98,7 @@ def write(f: dict, v: dict, lines: list[dict], model: str | None = None) -> dict
     material = f"事实表：\n{prompts.fact_block(k)}\n\n来源：\n{prompts.numbered(lines) or '（无）'}"
     street = compare.street(v) or {}
     steps = "；".join(f"{name}（{said}）：{{gap_{key}}}" for key, (name, said, _) in zip(compare.STEPS, street.get("rows") or []))
-    apart = f"差距大，要解释。我们的目标价比市场的{{ours_vs_street}}，分三步：{steps}。最大的一步是{street['main']}" if street.get("main") else "没有要解释的差距"
+    apart = f"分歧显著，需要解释。本报告目标价比券商的{{ours_vs_street}}，而该市场的券商目标价普遍比现价高{{street_usual}}。差异分三步：{steps}。主要的一步是{street['main']}" if street.get("main") else "没有需要解释的分歧"
     dropped, out = [], {"status": "done"}
     try:
         client = Client(model or CFG["model"])

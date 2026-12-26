@@ -90,7 +90,7 @@ LEVELS = 7  # 1: the names gone become a count; 2: US Hold and Sell by ticker; 3
 def summary_lines(report: dict, level: int = 0) -> list[str]:
     due = sorted({m["recheck"] for m in report["markets"] if m.get("recheck")})  # one date for all, else each market's own
     lines = [f"{'【测试数据】以下为虚构数据，仅用于测试发送。' if report.get('test') else ''}{report['title']} {report['date']}",
-             "买入：一年的潜在回报（含股息）在 12.5% 以上；卖出：2.5% 以下，而且目标价不高于现价；持有：中间。股票正常年份约 7.5%。" + (f"评级到 {due[0]} 复查。" if len(due) == 1 else "")]
+             "评级标准：12 个月潜在回报（含股息）达到 12.5% 为买入；不高于 2.5% 且目标价不高于现价为卖出；其余为持有。市场常态年回报约 7.5%。" + (f"评级到 {due[0]} 复查。" if len(due) == 1 else "")]
     for m in report["markets"]:
         us = m["code"] == "US"
         join = lambda items: "、".join(p["ticker"] if us and level >= 2 else p["short"] for p in items)
@@ -105,11 +105,11 @@ def summary_lines(report: dict, level: int = 0) -> list[str]:
         if ch := m.get("changes"):
             new = "、".join(p["short"] for p in ch["new"]) if level < 1 and len(ch["new"]) <= 5 else ""
             gone = "、".join(ch["gone"]) if level < 1 and len(ch["gone"]) <= 5 else ""
-            lines.append(f"变化：和 {ch['since'][5:]} 的买入名单比，" + (f"新进 {len(ch['new'])} 只" + (f"（{new}）" if new else "") + f"，移出 {len(ch['gone'])} 只"
-                                                              + (f"（{gone}）" if gone else "") if ch["new"] or ch["gone"] else "没有变化"))
+            lines.append(f"变化：与 {ch['since'][5:]} 的买入名单相比，" + (f"新进 {len(ch['new'])} 只" + (f"（{new}）" if new else "") + f"，移出 {len(ch['gone'])} 只"
+                                                              + (f"（{gone}）" if gone else "") if ch["new"] or ch["gone"] else "无变化"))
         found, seen = m.get("alerts") or [], m.get("watch") or []
         if watch := found + (seen[:max(0, 3 - len(found))] if level >= 3 else seen):  # what the review found is never cut
             lines.append("留意：" + "；".join(watch))
         lines += [m["review"]] if m.get("review") else []
-        lines += [f"过去：{m['expect']['short']}"] if level < 6 else []
-    return lines + ["", "每只股票的理由、主要风险、内在价值、目标价和最少要花多少钱，以及每个市场最大十家公司的评级，见 PDF。单只股票看错很常见；过去的数字里没有后来退市的美股和较早退市的港股，比实际好看。不构成投资建议。"]
+        lines += [f"历史：{m['expect']['short']}"] if level < 6 else []
+    return lines + ["", "每只股票的评级理由、主要风险、内在价值、目标价和最低买入金额，以及各市场市值最大十家公司的评级，见 PDF。单只股票的评级失误并不罕见；历史回报未包含已退市的美股和较早退市的港股，因此偏高。不构成投资建议。"]
