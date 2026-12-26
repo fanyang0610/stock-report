@@ -21,7 +21,7 @@ YEAR = pd.DateOffset(years=1)
 LATE = 30  # days a year's payment may come later than the one before (a_year)
 REVISED = 90  # days back Yahoo shows each year's forecast as it stood then
 DEAL = "ompleted acquisition or disposition of assets"  # item 2.01 of an 8-K: a deal closed (sec.ITEMS), required above a tenth of the assets
-HIGH = 0.09  # a dividend's yield beyond which it was paid again at about a third (docs/PLAN.md, "The company report")
+HIGH = 0.09  # the highest dividend counted, of the price: those of 9% to 20% were followed by 6% to 8% (docs/PLAN.md, "The method")
 
 
 def folder(market: str, code: str):
@@ -159,12 +159,13 @@ def one_off(market: str, code: str, day: pd.Timestamp) -> tuple[float, str, floa
 def lasting(market: str, code: str, day: pd.Timestamp, paid: float, eps: float, price: float) -> float:
     """What of a year's dividends (`paid`, per share) can be counted on (docs/PLAN.md, "The company report"): no one-off payment; no more
     than the profit ahead (`eps`), or, outside China, the year before's dividends, which a company that pays out more than it earns
-    has mostly paid again (US 102%, Hong Kong 77%, China 33%); and of what lies beyond a yield of HIGH, a third."""
+    has mostly paid again (US 102%, Hong Kong 77%, China 33%); and no more than HIGH of the price. So a 买入, 12.5% or more, always has a target above
+    the price."""
     part, _, before = one_off(market, code, day)
     out = paid * (1 - part)
     if eps == eps:
         out = min(out, max(eps, 0.0 if market == "cn" else before * paid))
-    return min(out, HIGH * price + max(out - HIGH * price, 0.0) / 3)
+    return min(out, HIGH * price)
 
 
 def splits(market: str, code: str) -> list[tuple[str, float]]:
@@ -226,7 +227,7 @@ def inputs(r: dict, f: dict, fx: dict, day: pd.Timestamp) -> dict:
     dividend = dividend if dividend == dividend else 0.0
     closes, closed = adjusted(market, code, day, part * dividend, paid), f.get("deal")
     if len(a):
-        out |= record(a)
+        out |= record(a) | {f"{c}_year": number(a[c].iloc[-1]) if c in a else math.nan for c in ("ocf", "capex")}
         ends, filed, sales = list(pd.to_datetime(a["period"]).tail(2)), a["ni"].tail(2).tolist(), a["revenue"].tail(2).tolist()
         # Many analysts leave out pay in shares and the write-down of bought intangibles, others count the filed profit: the
         # last year is put on the basis nearer to the last four quarters as the forecasters report them (tax at 15%).

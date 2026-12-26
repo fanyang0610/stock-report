@@ -109,15 +109,16 @@ def test_a_missing_estimate_leaves_its_weight_to_the_others():
 
 
 def test_value_target_and_rating_never_contradict():
-    """For every company: a value below the price comes with a return below a normal year's, no 买入 has a value below the
-    price, no 卖出 a target above it (AGENTS.md, rule 14). With prices from half to twice the usual and dividends from none to 9%."""
+    """For every company: a value below the price comes with a return below a normal year's, no 买入 has a value or a target
+    below the price, no 卖出 a target above it (AGENTS.md, rule 14). With prices from half to twice the usual and dividends from none to
+    the 9% that counts at most."""
     t, rng = market(300), np.random.default_rng(3)
     t["cap0"] *= np.exp(rng.uniform(-0.7, 0.7, 300))
-    t["price"], t["dividend"], t["f_quality"] = t["cap0"] / 10, t["cap0"] / 10 * rng.uniform(0, 0.09, 300), rng.uniform(0, 1, 300)
+    t["price"], t["dividend"], t["f_quality"] = t["cap0"] / 10, t["cap0"] / 10 * rng.uniform(0, company.HIGH, 300), rng.uniform(0, 1, 300)
     out = valued(t)
     low, up = out["value"] < out["price"], out["target"] / out["price"] - 1
     assert (out.loc[low, "expected"] < valuation.NORMAL).all() and (out.loc[~low, "expected"] >= valuation.NORMAL).all()
-    assert not (low & (out["rating"] == "买入")).any() and not ((up > 0) & (out["rating"] == "卖出")).any()
+    assert not ((low | (up < 0)) & (out["rating"] == "买入")).any() and not ((up > 0) & (out["rating"] == "卖出")).any()
     assert {"买入", "持有", "卖出"} == set(out["rating"]) and ((out["target"] + out["dividend"]) / out["price"] - 1 - out["expected"]).abs().max() < 1e-9
     assert (out["expected"] - valuation.NORMAL - (out["value"] / out["price"] - 1) / 3).abs().max() < 1e-9  # one rule, for every company
     one = valued(t, tuple(out[["buy_at", "sell_at"]].iloc[0]))  # a company's report reads the day's lines
@@ -327,5 +328,5 @@ def test_a_years_only_payment_is_its_dividend_and_every_reader_gets_one_figure(t
     got = universe.dividends(df, "hk", day.date())
     assert got["dps_ttm"].tolist() == pytest.approx([1.23, 0.3, 3.39])
     assert got["dps_next"].tolist() == pytest.approx([1.23, 0.2, 0.68])  # no more than the profit ahead; without the one-off
-    assert company.lasting("hk", "00966", day, 1.23, 4.0, 5.0) == pytest.approx(0.45 + (1.23 - 0.45) / 3)  # a yield beyond 9% counts a third
+    assert company.lasting("hk", "00966", day, 1.23, 4.0, 5.0) == pytest.approx(0.45)  # no more than 9% of the price
     assert (got["div_yield"] * got["price"]).tolist() == pytest.approx(got["dps_next"].tolist())

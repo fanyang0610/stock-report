@@ -43,6 +43,17 @@ def test_the_largest_part_comes_first_and_what_speaks_against_it_last():
         "按今后能分给股东的现金算，股价比相近的公司便宜 17%。质量和动量合计排全市场前 7%"
 
 
+def test_a_value_that_is_mostly_todays_price_says_so_first():
+    assert reasons.gap(row(share_multiple=0.2, share_today=0.8)).startswith("价值主要看今天的股价（占 80%）。") and "主要看" not in reasons.gap(row())
+
+
+def test_an_investment_beyond_the_cash_flow_is_a_risk_and_the_cash_flow_no_strength():
+    oracle = row(ocf_year=32.0, capex_year=55.7, p_cash=0.9, c_cash=0.1, p_pg=0.8, c_pg=0.3)
+    assert "上一财年投资花的钱是经营现金流的 1.7 倍" in reasons.card(oracle, "buy", "us")["risk"] and "现金流" not in reasons.strong(oracle, "us")
+    assert "经营没有收进现金" in reasons.spent(row(ocf_year=-1.0, capex_year=2.0))
+    assert not any(reasons.spent(row(**k)) for k in ({}, {"ocf_year": 32.0, "capex_year": 30.0}, {"ocf_year": 1.0, "capex_year": 3.0, "fin_sector": True}))
+
+
 def test_risks_come_in_order_and_a_quiet_company_says_so():
     names = lambda **k: [x for _, x in reasons.risks(row(**k), "buy", "hk")]
     bad = names(np_ttm=-1.0, ret_6m=-0.4, est_now=0.8, est_90=1.0, vol_1y=0.6)

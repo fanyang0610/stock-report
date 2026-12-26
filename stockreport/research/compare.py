@@ -236,7 +236,7 @@ def dividend(f: dict) -> str | None:
     if not paid or counted is None or counted > 0.98 * paid:
         return None
     return (f"过去 12 个月派息 {price(paid, q)}（股息率 {pct(paid / p)}），能指望再派的只算 {price(counted, q)}（{pct(counted / p)}）：一次性派息不算；"
-            f"高于未来利润{'' if f['market'] == 'cn' else '和前一年股息'}的部分不算；股息率超过 9% 的部分只算三分之一，过去这么高的股息大多没有再派满")
+            f"高于未来利润{'' if f['market'] == 'cn' else '和前一年股息'}的部分不算；最多算现价的 9%，过去股息率更高的公司，下一年大多没有再派这么多")
 
 
 def price_date(f: dict) -> str:

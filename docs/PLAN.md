@@ -55,7 +55,7 @@ and starts the background refresh of the members' own tables (`research/keep.py`
 cut-offs (`single.py`), so a list and a report can only differ by the date of their price. One rule covers banks, REITs and drug makers alike.
 
 1. **Forecasts** (`company.forecast`): the analysts' average profit and sales for three fiscal years: Yahoo's in the US and Hong Kong, the brokers' reports Eastmoney collects with Yahoo's sales in China. A missing year takes the
-   second source's growth, a missing third year 80% of the second's. A company listed twice has one forecast, of the line more analysts follow. A past month's price stands beside the forecast of that time.
+   second source's growth, a missing third year 80% of the second's. A company listed twice has one forecast, of the line more analysts follow. A past month's price stands beside the profit forecast of that time; older sales forecasts aren't free, so its sales forecast is today's.
    A year that began before a completed merger is put on today's company, so what a company buys isn't growth.
 2. **The usual multiple.** Sales, book value and profit, each at the average multiple the market paid for it over the last six month ends (a listing too young for its own takes its industry's), averaged into **one** estimate, less what the multiples of its industry
    have done since: when a whole industry falls, its companies aren't cheap for it. The industry's middle move counts n/(n+5), the whole market's the rest.
@@ -67,8 +67,8 @@ cut-offs (`single.py`), so a list and a report can only differ by the date of th
    have jumped about beside the market's middle one. A company without one of them has the average of the others.
 7. **Target** = today's price + a normal year of 7.5%, dividends in + a third of the gap between value and price − the year's dividend.
 8. **Rating**: the potential return (target and dividend) against a normal year's. 5 points or more above it (12.5%) is 买入; 5 points or more below it (2.5%) **and** a target no higher than the price is 卖出; else 持有.
-9. **What holds for every company**, and a test checks on a whole market: a value below the price comes with a return below a normal year's; no 买入 has a value below the price; no 卖出 has a target above it.
-10. **One dividend everywhere** (`universe.dividends`, `company.a_year`, `company.lasting`): a year holds each of its payments once; no one-off; no more than the profit ahead, or, outside China, the year before's dividend; and what it yields beyond 9% of the price counts at a third.
+9. **What holds for every company**, and a test checks on a whole market: a value below the price comes with a return below a normal year's; no 买入 has a value or a target below the price; no 卖出 has a target above it.
+10. **One dividend everywhere** (`universe.dividends`, `company.a_year`, `company.lasting`): a year holds each of its payments once; no one-off; no more than the profit ahead, or, outside China, the year before's dividend; and no more than 9% of the price. In our history, companies that had just paid 9% to 14% of their price paid 6% to 8% the next year, those at 14% to 20% 8% (the middle ones, every market). Until 2026-12-26 a third of what lay beyond 9% counted: 滔搏 was a 买入 of 18% with a dividend of 19% and a target below its price. A 买入 is 12.5% or more, so its target is now above the price, as in all 272 market-months of the history.
 
 ### Why
 
@@ -80,6 +80,8 @@ companies down over 30% were 买入. The target closed the whole gap in a year, 
 - **A third of the gap a year** is Morningstar's assumption that a price meets its value in about three years. In our history a year closed 3% (US), 14% (China) and 13% (Hong Kong) of it, three years 16%, 62% and 39%.
 - **7.5% for a normal year** is J.P. Morgan's forecast of October 2026 for shares over 10 to 15 years; at the analysts' forecasts today's prices pay 7.4% in the US, 8.1% in China and 11.8% in Hong Kong. One rate for all: a higher one for shares that swing more, or by market, foretold nothing dependable and changes no pick.
 - **±5 points** is how Chinese brokers rate around the index, and CFRA's Sell needs a price not expected to gain.
+- **What a company invests isn't read by the value.** Tested, as Oracle spends 1.7 times what its business brings in: today such companies' cash flow gives the same value beside the price as the others' (1.04 against 1.01 in China, 1.00 against 1.00 in the US, 1.01 against 0.99 in Hong Kong), and in our history they
+  returned the same within luck (+3, −2 and −1 points a year). In the US and Hong Kong their cash flow had stood about a tenth higher beside the price than the others', about one point of a year's return. So it is a risk on the card, not a part of the value.
 - **Quality and momentum by 15%**: the two that published research supports in all three markets; a value leaning on them is what momentum, good or bad, may do to it.
 - **Tried and not taken**: fixed discount rates by risk, residual income, an industry multiple at year ten, averages of the 10 to 40 most similar companies, similar companies across markets, three years of multiples instead of six months, closing the whole gap in a year, a normal year by company or by market. None brought the cash flow closer to prices or foretold more.
 - **Our targets are well below the brokers'**: the middle company's is 5% to 6% above its price, theirs 16% (US), 31% (China) and 47% (Hong Kong). Most of it is their level and their slowness after a fall; published studies find such targets about 15 points too high. Kept (the user's question of 2026-12-26).
@@ -139,8 +141,8 @@ Method and terms stand at the back. Two messages: a text of at most 4,000 bytes,
 
 **What WeChat allows** (seen in use): the bot can only answer for a while after your last message (sends failed 9 to 12 hours later), and a burst of more than 3 or 4 messages fails. So never more than 3 messages a request: 2 for the keyword, 3 for a company.
 
-- **The reasons are the valuation's own drivers** (`reasons.py`), never a sentence written beside them: the one of the three that moves the value most first (the multiple against its half year and its industry, the price beside similar companies' cash, the strength of the business), and what speaks against. Then the two strongest scores (买入, 持有) or the two weakest (卖出) in quality and momentum.
-- **The risks come from figures too**, the most serious first, two at most: a loss, a fall of 30% in six months, forecasts cut by 10%, a peak profit, heavy debt, more shares, a multiple above 40, a forecast that needs 30% growth, a price that swings, a rating close to its line. A hard finding of the review and an event at the
+- **The reasons are the valuation's own drivers** (`reasons.py`), never a sentence written beside them: the one of the three that moves the value most first (the multiple against its half year and its industry, the price beside similar companies' cash, the strength of the business), and what speaks against. Where today's price is half of the value or more, the card says so first. Then the two strongest scores (买入, 持有) or the two weakest (卖出) in quality and momentum.
+- **The risks come from figures too**, the most serious first, two at most: a loss, a fall of 30% in six months, forecasts cut by 10%, a peak profit, an investment that takes more than the business brings in, heavy debt, more shares, a multiple above 40, a forecast that needs 30% growth, a price that swings, a rating close to its line. A hard finding of the review and an event at the
   company go before all of them. What a card warns of is never its strength too. A 卖出 has 可能看错: what would prove the call wrong, or by how much profit and sales must at least beat the forecasts to make it a 持有.
 - Target plus dividend is the potential return, on every card.
 - The grades are marked 同行比: they compare a company with its peers, the value with its own usual price.
@@ -217,7 +219,6 @@ One table is kept that nothing reads yet: the analysts' forecasts of each week (
 - **The cash flow alone is still far off** for Tesla (0.07 of the price), 港交所 (0.24), Berkshire (0.35), 友邦保险 (0.41), Nvidia and 长鑫科技 (2.3): too few similar companies, or a price that pays for far more than the forecasts. There today's price carries the value; it counts for over 70% at 9% (US), 12% (China) and 20% (Hong Kong) of companies.
 - **Half of the ten US 卖出 are pipeline and energy companies.** A 卖出 needs a target no higher than the price, which high dividend payers reach first.
 - **Ratings near the line move easily**: 2 to 4 of the ten 买入 and 4 to 6 of the ten 卖出 of each market are within 3% of theirs, and their cards say so.
-- **Two Hong Kong companies are 买入 with a target below the price** (华晨中国, 滔搏): their dividend, 17% and 19%, is the whole return. Neither is in a list.
 - **New listings are rated on little**: their industry's multiples and a short record. Their company reports say 置信度低.
 - **Large companies still missing**, each for a figure two sources really disagree on or no free source has: Brookfield Asset Management, Ferrovial, Skydance, On, JBS and Brookfield Renewable in the US; 中金公司 and 猎奇智能 in China; 太古股份 A, 自由黄金 and 深演智能 in Hong Kong.
 - **SpaceX's forecasts look like a leap of faith** (sales from 49 to 183 billion dollars in 2027). Today's price counts most for it, so the value leans on them little; the report says 置信度低.

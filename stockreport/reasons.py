@@ -131,8 +131,9 @@ def business(r: dict) -> str:
 
 def gap(r: dict) -> str:
     """The reason for the rating: what makes a quarter or more of the gap between value and price, the largest first, then the
-    largest part against it where it makes a third of it. Where the two are close: what pulls each way. "" for a row
-    without the valuation's columns (lists from before this method)."""
+    largest part against it where it makes a third of it. Where the two are close: what pulls each way. First, where today's
+    price is half of the value or more, that it is: the two others tell little there (Tesla's 97%). "" for a row without the
+    valuation's columns (lists from before this method)."""
     if not number(r, "over") > 0 or number(r, "tilt") != number(r, "tilt"):
         return ""
     share = {k: number(r, f"share_{k}") for k in SIDES}
@@ -147,7 +148,8 @@ def gap(r: dict) -> str:
     for_ = [k for k in ranked_ if parts[k] * way >= least / 4]
     against = [k for k in ranked_[::-1] if -parts[k] * way >= least / 3][:1]
     said = "。".join(k(r) for k in for_) or (multiple(r) if share["multiple"] else cash(r))
-    return ("价值和股价差不多。" if abs(aim) < SAME else "") + said + "".join(f"。但{k(r)}" for k in against)
+    mostly = f"价值主要看今天的股价（占 {share['today']:.0%}）。" if share["today"] >= 0.5 else ""
+    return mostly + ("价值和股价差不多。" if abs(aim) < SAME else "") + said + "".join(f"。但{k(r)}" for k in against)
 
 
 # ---------- the scores in words ----------
@@ -199,9 +201,9 @@ def ranked(r: dict, market: str, every: bool = False) -> list[str]:
 def strong(r: dict, market: str, n: int = 2) -> str:
     """The strongest that read well, else the strongest. What `risks` warns of is no strength, however the peers do: a price
     that swings by half (高伟电子's 51% is calm beside its peers), a multiple of 40, a fall since a good year, a profit far above its
-    usual one and the low multiple of it."""
+    usual one and the low multiple of it, a cash flow that its investment eats up."""
     warned = {c for on, words in ((number(r, "vol_1y") >= CARDS["swing"], ["vol"]), (forward(r) >= CARDS["dear"], ["ep", "fep", "ep8"]),
-                              (number(r, "ret_6m") <= CARDS["big_fall"], ["mom"]), (peak(r), ["roe", "opa", *NORMAL_FOR])) if on for c in words}
+                              (number(r, "ret_6m") <= CARDS["big_fall"], ["mom"]), (peak(r), ["roe", "opa", *NORMAL_FOR]), (spent(r), ["cash"])) if on for c in words}
     have = [c for c in ranked(r, market)[::-1] if c not in warned]
     return "；".join(phrase(r, c, market) for c in ([c for c in have if reads_well(r, c, market)] or have)[:n])
 
@@ -238,6 +240,15 @@ def peak(r: dict) -> bool:
     return above(r) >= CARDS["cycle_peak" if bool(r.get("cyclical", False)) else "peak"]
 
 
+def spent(r: dict) -> str:
+    """Where the last fiscal year's investment took more than the business brought in, or it brought in nothing: Oracle's 55.7bn beside
+    32.0bn. It moves no value (over ten years such companies returned as the others did), but a holder must know it."""
+    came, went = number(r, "ocf_year"), abs(number(r, "capex_year"))
+    if r.get("fin_sector") or not (came <= 0 or went >= CARDS["spent"] * came):
+        return ""
+    return ("上一财年经营没有收进现金" if came <= 0 else f"上一财年投资花的钱是经营现金流的 {went / came:.1f} 倍") + "：缺口要靠借钱或存款补，投资收不回来就伤股东"
+
+
 def risks(r: dict, kind: str, market: str) -> list[tuple[str, str]]:
     """(short name, the risk and what it does), the most serious first. Short names only for what the message warns of."""
     fall, cut, pe = number(r, "ret_6m"), revised(r), forward(r)
@@ -259,6 +270,8 @@ def risks(r: dict, kind: str, market: str) -> list[tuple[str, str]]:
     high = f"盈利能力是多年平均的 {normal:.1f} 倍" if normal < 10 else "多年平均几乎不赚钱，现在的利润远高于平时"
     if peak(r):
         out.append(("", f"{high}：" + ("行业景气回落时，利润和股价会一起跌" if bool(r.get("cyclical", False)) else "这么高的水平未必能保持")))
+    if spent(r):
+        out.append(("", spent(r)))
     if not r.get("fin_sector") and debt >= CARDS["heavy_debt"] and not owed < CARDS["owed"]:
         size = "负债超过资产" if debt > 1 else f"负债是资产的 {debt:.0%}"
         out.append(("", size + (f"，净债务相当于 {owed:.0f} 年的营业利润" if owed == owed else "") + "：利率上升或生意变差时压力大"))

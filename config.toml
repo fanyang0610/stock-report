@@ -39,6 +39,7 @@ dear = 40                     # forward P/E
 growth = 0.3                  # the profit growth forecast for the second twelve months
 swing = 0.5                   # a year's volatility
 near = 0.03                   # the price move that would change the rating
+spent = 1.1                   # the last fiscal year's investment over its operating cash flow (not financials)
 
 [fetch]
 fundamentals_refresh_days = 7  # per-company tables: none older; the oldest seventh refreshed each day (fetch.stale)
