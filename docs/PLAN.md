@@ -9,7 +9,7 @@ The version live since 2026-12-25 (v9.0.0) shows upsides of 15% to 58% that the 
 
 | Step | State |
 |---|---|
-| 1. The new valuation and the nine lists | built and run on the data of 2026-12-26, on branch `claude/adoring-wiles-75fabd`; **waiting for the user's yes** |
+| 1. The new valuation and the nine lists | built and run on the data of 2026-12-26, on branch `claude/adoring-wiles-75fabd`; **not accepted on 2026-12-26**: the weak points sounded scary to the user. Checked again the same day ("What to expect"): no fault left to fix there; the user decides whether it is of use to them on that basis |
 | 1b. A backup for Nasdaq, which has given nothing since 2026-12-18 | in a session and on a branch of its own |
 | 2. The company report: its valuation pages rewritten for the new method | open. It runs on the new numbers already |
 | 3. Go live | open. Until then `main` and the user's Mac run v9.0.0 |
@@ -130,6 +130,10 @@ Yearly averages of the ten names, what the report showed for them and what came:
 - **Nothing here is proven**: every interval holds zero. In China and Hong Kong the order is right (Buy, Hold, Sell); in the US it isn't, and the ten largest Buys trailed the average stock and the index fund (12 points a year behind the average stock in 2018 to 2021, 0.8 ahead since).
 - **The Buys came in 4 to 5 points below what was shown.** All companies rated 买入, not just the ten largest: 14.4% → 9.7%, 14.4% → 14.5%, 14.5% → 8.3%. The report shows both numbers.
 - **Shares that had fallen over 30% and were still 买入** went on falling in China (14.7% shown, −4.1% came), and a card there says so; in Hong Kong they made 6.1%, in the US 39%.
+- **Against ten others of the same size** the Buys made +2.6 points a year in China, +3.7 in Hong Kong and −3.5 in the US, the Sells −4.4, −3.5 and +0.6 (standard errors 3 to 7: none proven). In the US no part of the value and neither quality nor momentum foretold anything among the 200 largest from 2018 to 2025; the ten giants made 23% a year. A rule that repairs
+  that would be fitted to eight years.
+- **Beside v9.0.0** (the same months): its Buys made 9.6% (China), 13.8% (US) and 10.5% (Hong Kong), its Sells 5.3%, 20.2% and 16.2%, more than its Buys in two markets. The worst year of its Buys was −41%, −28% and −40%; of these −22%, −20% and −27%; of the index fund −28%, −19% and −42%.
+- **A Buy seldom turns into a Sell**: after three months 0% to 1% had, after a year 3% to 8%. About half were a Hold after three months.
 - The US history lacks the companies that went bankrupt.
 - The report shows all of it and says so.
 
