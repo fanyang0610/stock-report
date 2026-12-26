@@ -51,7 +51,7 @@ class Http:
         return self.request("POST", url, data=data, ok=ok, tries=tries)
 
     def request(self, method: str, url: str, params: dict | None = None, data: dict | None = None,
-                ok=(200,), tries: int | None = None) -> httpx.Response:
+                ok=(200,), tries: int | None = None, json: dict | None = None) -> httpx.Response:
         err, host, timeout, tries = "", httpx.URL(url).host, self.client.timeout, tries or self.tries
         if host in SILENT:
             tries, timeout = 1, SHORT
@@ -60,7 +60,7 @@ class Http:
             if wait > 0:
                 time.sleep(wait + random.uniform(0, 0.3 * self.min_interval))
             try:
-                resp = self.client.request(method, url, params=params, data=data, timeout=timeout)
+                resp = self.client.request(method, url, params=params, data=data, json=json, timeout=timeout)
                 SILENT.discard(host)
                 if resp.status_code in ok:
                     return resp
@@ -103,11 +103,13 @@ def upsert_each(path: Path, make_http, fn, todo: list, today: date, workers: int
     """Rows from fn(http, item) for every item, stamped `fetched` = today and upserted into the
     per-stock table every 100 items, so an interrupted fetch keeps what it got. With `history`, fn
     returns (row, yearly rows): the yearly rows go to that table first, replacing the company's earlier ones (a year no
-    longer reported on the company's basis would otherwise stay)."""
-    rows, years = [], []
+    longer reported on the company's basis would otherwise stay). When no company gave a row, the step failed (fewer
+    than 5 asked: it may be the companies)."""
+    rows, years, some = [], [], False
     for i, got in enumerate(each(make_http, fn, todo, workers), 1):
         row, more = got if history and got else (got, [])
         if row:
+            some = True
             rows.append(row | {"fetched": today.isoformat()})
             years += [r | {"fetched": today.isoformat()} for r in more]
         if rows and (i % 100 == 0 or i == len(todo)):
@@ -116,6 +118,8 @@ def upsert_each(path: Path, make_http, fn, todo: list, today: date, workers: int
             merge(path, pd.DataFrame(rows), ["code"])
             rows, years = [], []
             log.info("%s: %d of %d", label, i, len(todo))
+    if len(todo) >= 5 and not some:
+        raise RuntimeError(f"{label}: none of {len(todo)} companies answered")
 
 
 def save_raw(name: str, payload) -> None:
@@ -206,15 +210,16 @@ def steps(market: str, today: date) -> list:
         from stockreport.fetch import abroad, frames, nasdaq, sec, tencent, yahoo
         from stockreport.research import damodaran
         codes = lambda: tracked("us", today, nasdaq.candidates())
-        return [("listing", nasdaq.update_list),
+        return [("listing", lambda: backed(nasdaq.update_list, nasdaq.list_backup)),
                 ("Yahoo share counts", lambda: yahoo.update_share_counts(nasdaq.candidates())),
                 ("prices", lambda: backed(lambda: yahoo.update_prices(today, codes()),
                                           lambda: tencent.update_prices(today, codes(), "us"))),
                 ("SEC fundamentals", lambda: sec.update_facts(today, nasdaq.candidates())),
                 ("Yahoo fundamentals", lambda: yahoo.update_gaps(today, us_yahoo_codes(sec, nasdaq))),
                 ("FX", lambda: backed(lambda: yahoo.update_fx(us_currencies(yahoo)), lambda: yahoo.fx_backup(us_currencies(yahoo)))),
-                ("consensus", lambda: nasdaq.update_consensus(today, nasdaq.candidates())),
-                ("estimate trend", lambda: yahoo.update_us_trend(today, nasdaq.candidates())),
+                ("estimate trend", lambda: yahoo.update_us_trend(today, nasdaq.candidates())),  # the consensus's backup reads it
+                ("consensus", lambda: backed(lambda: nasdaq.update_consensus(today, nasdaq.candidates()),
+                                             lambda: nasdaq.forecast_backup(today, nasdaq.candidates()))),
                 ("Yahoo annual history", lambda: yahoo.update_annual(today, sec.annual_gaps(nasdaq.candidates()), sec.ANNUAL)),
                 ("monthly prices", lambda: yahoo.update_monthly(
                     today, "us", nasdaq.candidates(), {f"{c}=X" for c in sec.history_currencies()})),
@@ -244,8 +249,8 @@ def steps(market: str, today: date) -> list:
 
 
 def backed(primary, backup) -> str | None:
-    """The primary source, else the backup at once (a Yahoo block fails without waiting: yahoo.check); returns what
-    the backup gave, for the report's line."""
+    """The primary source, else the backup at once (a Yahoo block and a silent Nasdaq fail without waiting: yahoo.check,
+    nasdaq.check); returns what the backup gave, for the report's line."""
     try:
         primary()
         return None

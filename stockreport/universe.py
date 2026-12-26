@@ -356,8 +356,10 @@ def us_fundamentals() -> pd.DataFrame:
     return both
 
 
-def join_consensus(df: pd.DataFrame, path: Path, cols: list[str]) -> pd.DataFrame:
-    cons = pd.read_csv(path, dtype={"code": str}).set_index("code") if path.exists() else pd.DataFrame()
+def join_consensus(df: pd.DataFrame, cons: Path | pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    """The forecasts by code, from a saved table or as given (the US ones: nasdaq.forecasts)."""
+    if isinstance(cons, Path):
+        cons = pd.read_csv(cons, dtype={"code": str}).set_index("code") if cons.exists() else pd.DataFrame()
     df = df.join(cons.reindex(columns=cols))
     df["analysts"] = df["analysts"].fillna(0)
     return df
@@ -389,7 +391,7 @@ def build_us(today: date) -> tuple[pd.DataFrame, dict]:
     df["debt_ratio"] = df["liabilities"] / df["assets"]
     df["gross_margin"] = df["gp_ttm"] / df["revenue_ttm"]
     df["rev_growth"], df["np_growth"] = df["rev_yoy"], df["np_yoy"]
-    df = dividends(ratios(forward(join_consensus(df, nasdaq.CONSENSUS, CONSENSUS), today)), "us", today)
+    df = dividends(ratios(forward(join_consensus(df, nasdaq.forecasts(today), CONSENSUS), today)), "us", today)
     trend = pd.read_csv(yahoo.US_TREND, dtype={"code": str}).set_index("code") if yahoo.US_TREND.exists() else \
         pd.DataFrame(columns=["e1_year", "eps_e2", "eps_e2_90", "analysts", "currency"])
     df = estimates(df, recent_trend(trend.reindex(df.index), today, info), 1 / trend["currency"].map(yahoo.load_fx()).reindex(df.index))

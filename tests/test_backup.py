@@ -11,8 +11,8 @@ import pandas as pd
 import pytest
 
 from stockreport import cleanup, report, universe
-from stockreport.fetch import Blocked, Http, backed, stale, tencent, yahoo
-from stockreport.research import gather, rating, sources
+from stockreport.fetch import Blocked, Http, backed, nasdaq, stale, tencent, upsert_each, yahoo
+from stockreport.research import facts, gather, rating, sources, us
 
 SAMPLE = json.loads((Path(__file__).parent / "data" / "tencent_bars_sample.json").read_text())
 
@@ -135,6 +135,8 @@ def test_ecb_rates_and_report_line():
     assert report.stale_line("2026-11-30", today, [], ["腾讯日线（2026-11-27）"]) == "今日 Yahoo 受阻，腾讯日线（2026-11-27）"
     assert report.stale_line("2026-11-23", today, [], []) == "今日未能更新，沿用 2026-11-23 的名单"
     assert report.stale_line("2026-11-30", today, [], []) == ""
+    both = [nasdaq.AHEAD + "公司名单甲", "腾讯日线", nasdaq.AHEAD + "盈利预测乙"]
+    assert report.stale_line("2026-11-30", today, [], both) == "今日 Yahoo 受阻，腾讯日线；Nasdaq 未响应，公司名单甲；盈利预测乙"
 
 
 def test_switch_day_anchored_on_the_stored_close():
@@ -287,15 +289,146 @@ def test_a_company_report_gives_nasdaq_one_short_try(monkeypatch):
     """Each report is a process of its own: four tries of 30 seconds made every US one 2.5 minutes longer."""
     import httpx
     from stockreport import fetch
-    from stockreport.research import us
     asked = []
 
     def silent(request):
         asked.append(request.extensions["timeout"]["read"])
         raise httpx.ReadTimeout("silent")
     monkeypatch.setattr(fetch, "SILENT", set())
+    monkeypatch.setitem(nasdaq.DOWN, "refused", 0)
     http = us.nasdaq()
     http.client = httpx.Client(transport=httpx.MockTransport(silent), timeout=http.client.timeout)
     with pytest.raises(RuntimeError, match="giving up"):
         us.data(http, "analyst/MSFT/ratings")
     assert asked == [fetch.SHORT]
+    with pytest.raises(Blocked):  # nor any of its other pages
+        us.nasdaq().get("https://api.nasdaq.com/api/quote/MSFT/short-interest")
+
+
+def test_nasdaq_is_asked_once_a_run_and_comes_back_by_itself(tmp_path, monkeypatch):
+    monkeypatch.setitem(nasdaq.DOWN, "refused", 0)
+    monkeypatch.setattr(nasdaq, "CONSENSUS", tmp_path / "consensus.csv.gz")
+    codes = [f"C{i}" for i in range(20)]
+    pd.DataFrame({"code": codes, "analysts": 5, "e1_year": "2026-12", "eps_e1": 1.0, "eps_e2": 2.0, "eps_e3": 3.0,
+                  "fetched": "2026-12-01"}).to_csv(nasdaq.CONSENSUS, index=False, compression="gzip")
+    calls, up = [], []
+    rows = [{"fiscalEnd": f"Dec {y}", "consensusEPSForecast": e, "noOfEstimates": 7} for y, e in ((2026, 4.0), (2027, 5.0), (2028, 6.0))]
+
+    class Ok:
+        json = staticmethod(lambda: {"data": {"yearlyForecast": {"rows": rows}}})
+
+    def answer(self, method, url, **kw):
+        calls.append(url)
+        if not up:
+            raise RuntimeError(f"giving up on {url}: ReadTimeout")
+        return Ok
+    monkeypatch.setattr(Http, "request", answer)
+    with pytest.raises(RuntimeError):
+        nasdaq.update_list()
+    note = backed(lambda: nasdaq.update_consensus(date(2026, 12, 26), codes), lambda: "backup")
+    assert note == "backup" and len(calls) == 1  # the forecasts didn't ask again
+    monkeypatch.setitem(nasdaq.DOWN, "refused", 0)  # the next run is a new process
+    up.append(1)
+    assert backed(lambda: nasdaq.update_consensus(date(2026, 12, 27), codes), lambda: "backup") is None
+    got = nasdaq.forecasts(date(2026, 12, 27))
+    assert (got["eps_e1"] == 4.0).all() and (got["since"] == "").all() and (got["analysts"] == 7).all()
+
+
+def test_a_company_refused_alone_is_not_nasdaq_down(monkeypatch):
+    monkeypatch.setitem(nasdaq.DOWN, "refused", 0)
+
+    def answer(self, method, url, **kw):
+        raise RuntimeError(f"giving up on {url}: HTTP 502")
+    monkeypatch.setattr(Http, "request", answer)
+    for _ in range(nasdaq.REFUSED):
+        nasdaq.check()
+        with pytest.raises(RuntimeError):
+            nasdaq.make_http().get("https://api.nasdaq.com/api/analyst/X/earnings-forecast")
+    with pytest.raises(Blocked):
+        nasdaq.check()
+
+
+def test_a_step_in_which_every_company_failed_failed(tmp_path):
+    def fails(http, item):
+        raise RuntimeError("no answer")
+    ask = lambda fn, n: upsert_each(tmp_path / "t.csv.gz", lambda: None, fn, list(range(n)), date(2026, 12, 26), 2, "test")
+    with pytest.raises(RuntimeError, match="none of 6"):
+        ask(fails, 6)
+    ask(fails, 2)  # so few: the companies' own fault
+    ask(lambda http, i: {"code": str(i)} if i == 3 else fails(http, i), 6)
+
+
+TREND = {"e1_year": "2026-12", "currency": "USD", "fetched": "2026-12-26", "analysts": 9,
+         "eps_e1": 11.0, "eps_e1_7": 11.0, "eps_e1_30": 10.0, "eps_e1_60": 10.0, "eps_e1_90": 10.0,
+         "eps_e2": 24.0, "eps_e2_7": 24.0, "eps_e2_30": 20.0, "eps_e2_60": 20.0, "eps_e2_90": 16.0}
+
+
+def test_nasdaqs_forecasts_move_with_yahoos_change():
+    day = date(2026, 11, 26)  # 30 days before Yahoo's answer
+    assert nasdaq.then(TREND, "eps_e2", day) == 20.0 and nasdaq.then(TREND, "eps_e2", date(2026, 10, 12)) == 18.0  # 75 days: halfway
+    eps, first, _ = nasdaq.moved([5.0, 6.0, 7.0], "2026-12", day, TREND)
+    assert eps == pytest.approx([5.5, 7.2, 8.4]) and first == "2026-12"  # Nasdaq's level, the third year as the second
+    eps, first, _ = nasdaq.moved([5.0, 6.0, 7.0], "2025-12", day, TREND)  # reported since: its second year is this one
+    assert eps[:2] == pytest.approx([6.6, 8.4]) and pd.isna(eps[2]) and first == "2026-12"
+    eps, _, _ = nasdaq.moved([-0.5, 0.1, 0.3], "2026-12", day, TREND | {"eps_e1": -1.0, "eps_e1_30": -1.2, "eps_e2": 0.2, "eps_e2_30": 0.05})
+    assert eps == pytest.approx([-0.3, 0.25, 0.45])  # a loss, and a base near zero: by the difference
+    assert all(pd.isna(x) for x in nasdaq.moved([5.0, 6.0, 7.0], "2022-12", day, TREND)[0])  # no common year
+    assert nasdaq.moved([5.0, 6.0, 7.0], "2026-12", date(2026, 12, 26), TREND) == ([5.0, 6.0, 7.0], "2026-12", False)  # as old as Yahoo's: no change
+
+
+def test_a_long_silence_is_moved_step_by_step(tmp_path, monkeypatch):
+    monkeypatch.setattr(nasdaq, "CONSENSUS", tmp_path / "consensus.csv.gz")
+    monkeypatch.setattr(yahoo, "US_TREND", tmp_path / "trend.csv.gz")
+    pd.DataFrame({"code": ["A", "B"], "analysts": 5, "e1_year": "2026-12", "eps_e1": 5.0, "eps_e2": 6.0, "eps_e3": 7.0,
+                  "fetched": ["2026-10-27", "2026-12-22"]}).to_csv(nasdaq.CONSENSUS, index=False, compression="gzip")
+    pd.DataFrame([TREND | {"code": c} for c in "AB"]).to_csv(yahoo.US_TREND, index=False, compression="gzip")
+    line = nasdaq.forecast_backup(date(2026, 12, 26), ["A", "B"])
+    assert "2026-10-27 至 2026-12-22" in line and "1 家" in line
+    got = pd.read_csv(nasdaq.CONSENSUS).set_index("code")
+    assert got.loc["A", ["eps_e1", "fetched", "anchor"]].tolist() == [5.5, "2026-10-27", "2026-12-26"] and got.loc["B", "eps_e1"] == 5.0
+    assert stale(nasdaq.CONSENSUS, ["A", "B"], date(2026, 12, 27)) == ["A"]  # asked for the first day Nasdaq answers
+    later = {k: v * 2 if k in ("eps_e1", "eps_e1_7") else v for k, v in TREND.items() if k != "fetched"} | {"eps_e1_30": 11.0, "fetched": "2027-01-25"}
+    pd.DataFrame([later | {"code": "A"}]).to_csv(yahoo.US_TREND, index=False, compression="gzip")
+    a = nasdaq.forecasts(date(2027, 1, 25)).loc["A"]
+    assert a["eps_e1"] == pytest.approx(11.0) and a["since"] == "2026-10-27"  # doubled since the last step, not counted twice
+
+
+def test_the_list_without_nasdaq():
+    saved = pd.DataFrame({"code": ["OLD", "SQ", "WDS", "TWO", "SPLT", "SMALL"], "listing": "x Common Stock", "last": [10.0, 10.0, 10.0, 10.0, 300.0, 1.0],
+                          "name": ["Old Inc", "Block Inc", "Woodside", "Two", "Split", "Small"], "mcap": [9e9, 9e9, 9e9, 9e9, 9e9, 1e8], "sector": "s",
+                          "industry": "i", "country": "United States", "fetched": "2026-12-17T06:36", "nasdaq": "2026-12-17"})
+    live = pd.DataFrame([("TWO", "Two", 11.0, 5e9, "2010-01-04"), ("SPLT", "Split", 100.0, 9.3e9, "2010-01-04"), ("NEW", "New", 50.0, 7e9, "2026-12-21"),
+                         ("TWO.B", "Two", 11.0, 6e9, "2026-12-21"), ("OLD.PA", "Old Inc", 25.0, 3e9, "2010-01-04"), ("GOLD.T", "A trust", 27.0, 9e9, "2010-01-04"), ("XYZ", "Block, Inc.", 12.0, 9e9, "2015-11-19"),
+                         ("WDS", "Woodside", 9.0, None, None)], columns=["code", "name", "last", "mcap", "first"])
+    ciks = pd.Series({"TWO": 2, "TWO.B": 2, "SPLT": 3, "NEW": 4, "XYZ": 5})
+    before = pd.Series({"TWO": 4.6e8, "SPLT": 9.3e7})
+    late = nasdaq.stand_in(saved, live, 2e9, ciks, before / 2, "2026-12-26T06:40").set_index("code")
+    assert late.loc["TWO", "mcap"] / late.loc["TWO", "last"] == pytest.approx(9e8 * 5e9 / 11 / 2.3e8)  # Yahoo's count jumped since the last build
+    got = nasdaq.stand_in(saved, live, 2e9, ciks, before, "2026-12-26T06:40").set_index("code")
+    assert list(got.index) == ["XYZ", "WDS", "TWO", "SPLT", "SMALL", "NEW"]  # OLD is gone, SQ has a new symbol
+    assert got.loc["TWO", "mcap"] / got.loc["TWO", "last"] == 9e8 and got.loc["TWO", "last"] == 11.0  # Nasdaq's count, today's price
+    assert got.loc["WDS", ["mcap", "last"]].tolist() == [8.1e9, 9.0]  # the screener leaves it out: its quote
+    assert got.loc["SPLT", "mcap"] == pytest.approx(9.3e9)  # three for one: Yahoo's count
+    assert got.loc["NEW", ["industry", "nasdaq"]].tolist() == ["", ""] and got["nasdaq"].max() == "2026-12-17"
+
+
+def test_a_company_report_reads_the_lists_forecast(tmp_path, monkeypatch):
+    lists = pd.DataFrame({"analysts": [5], "e1_year": ["2026-12"], "eps_e1": [5.5], "eps_e2": [7.2], "eps_e3": [8.4], "fetched": ["2026-12-14"], "since": ["2026-12-14"], "adjusted": [True]}, index=["ZZZ"])
+    monkeypatch.setattr(nasdaq, "forecasts", lambda today: lists)
+    today, old = date(2026, 12, 26), date(2026, 12, 14)
+    saved = {"source": "Nasdaq", "eps": {"2026": 5.0, "2027": 6.0, "2028": 7.0}, "target_mean": 90.0, "analysts": 5}
+    c = us.standing("ZZZ", saved, old, today)
+    assert c["eps"] == {"2026": 5.5, "2027": 7.2, "2028": 8.4} and "2026-12-14" in c["stood_in"]
+    assert us.standing("ZZZ", saved, today, today) is saved  # Nasdaq answered today
+    street = {"estimates": {"0y": {"end": "2026-12-31", "eps": 9.0}, "+1y": {"end": "2027-12-31", "eps": 11.0}}, "target_mean": 100.0, "analysts": 20}
+    out = facts.consensus("us", {"street": street, "consensus": c}, 2025)
+    assert out["eps"]["2026"] == 5.5 and out["target_mean"] == 100.0 and out["analysts"] == 20
+    monkeypatch.setattr(yahoo, "crumb_http", lambda: None)
+    monkeypatch.setattr(yahoo, "us_trend", lambda client, code: TREND | {"eps_e1_7": 10.0, "eps_e2_7": 20.0})
+    assert us.standing("OTHER", saved, old, today)["eps"] == pytest.approx({"2026": 5.5, "2027": 7.2, "2028": 8.4})  # not in the lists
+    monkeypatch.setattr(yahoo, "us_trend", lambda client, code: pytest.fail("silent"))
+    monkeypatch.setattr(yahoo, "crumb_http", lambda: (_ for _ in ()).throw(Blocked("Yahoo blocked")))
+    kept = us.standing("OTHER", saved, old, today)  # no change known: none claimed
+    assert kept["eps"] == saved["eps"] and "2026-12-14" in kept["stood_in"] and "调整" not in kept["stood_in"]
+    none = us.standing("OTHER", None, None, today)
+    assert facts.consensus("us", {"street": street, "consensus": none}, 2025)["eps"] == {} and "未列入" in none["stood_in"]

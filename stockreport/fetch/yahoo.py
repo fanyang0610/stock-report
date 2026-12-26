@@ -313,20 +313,54 @@ def crumb_http() -> Http:
 def parse_quotes(payload: dict) -> pd.DataFrame:
     """Each listed symbol's share counts in its own units (an ADR's in depositary shares): the listed class's
     (sharesOutstanding: an A+H issuer's H shares) and every class's (impliedSharesOutstanding, Yahoo's market value ÷
-    price); and the company's name (longName: shortName repeats the screener's, "Bank Nova Scotia Halifax Pfd 3")."""
+    price); the price; and the company's name (longName: shortName repeats the screener's, "Bank Nova Scotia Halifax Pfd 3")."""
     code = lambda s: s[:-3].zfill(5) if s.endswith(".HK") else s.replace("-", ".")
     rows = [{"code": code(q["symbol"]), "shares_class": q.get("sharesOutstanding"), "name": q.get("longName"),
-             "shares_all": q.get("impliedSharesOutstanding")} for q in payload["quoteResponse"]["result"]]
-    return pd.DataFrame(rows, columns=["code", "shares_class", "shares_all", "name"])
+             "shares_all": q.get("impliedSharesOutstanding"), "last": q.get("regularMarketPrice")}
+            for q in payload["quoteResponse"]["result"]]
+    return pd.DataFrame(rows, columns=["code", "shares_class", "shares_all", "name", "last"])
 
 
-def update_share_counts(codes: list[str], market: str = "us") -> None:
-    """Daily, 100 symbols a call (11 calls for the US candidates, 12 for HK's)."""
+def quotes(codes: list[str], market: str = "us") -> pd.DataFrame:
+    """parse_quotes for the codes, 100 symbols a call; a symbol Yahoo doesn't know has no row."""
     http, symbol = crumb_http(), MARKETS[market][2]
     parts = [parse_quotes(http.get(QUOTE, params={"symbols": ",".join(symbol(c) for c in codes[i:i + 100]),
                                                   "crumb": http.crumb}).json()) for i in range(0, len(codes), 100)]
-    write(pd.concat(parts), SHARES if market == "us" else HK_SHARES)
-    log.info("yahoo %s share counts: %d of %d", market, len(pd.concat(parts)), len(codes))
+    return pd.concat(parts or [parse_quotes({"quoteResponse": {"result": []}})])
+
+
+def update_share_counts(codes: list[str], market: str = "us") -> None:
+    """Daily (11 calls for the US candidates, 12 for HK's)."""
+    df = quotes(codes, market)
+    write(df, SHARES if market == "us" else HK_SHARES)
+    log.info("yahoo %s share counts: %d of %d", market, len(df), len(codes))
+
+
+SCREENER, EXCHANGES = "https://query1.finance.yahoo.com/v1/finance/screener", ["NMS", "NGM", "NCM", "NYQ", "ASE", "BTS"]
+
+
+def parse_screener(rows: list[dict]) -> pd.DataFrame:
+    rows = [{"code": r["symbol"].replace("-", "."), "name": r.get("longName") or r.get("shortName") or r["symbol"],
+             "last": r.get("regularMarketPrice"), "mcap": r.get("marketCap"), "first": datetime.fromtimestamp(
+                 (r.get("firstTradeDateMilliseconds") or 0) / 1000, timezone.utc).date().isoformat()} for r in rows]
+    return pd.DataFrame(rows, columns=["code", "name", "last", "mcap", "first"]).astype({"last": float, "mcap": float})
+
+
+def screener(n: int = 2000) -> pd.DataFrame:
+    """The `n` largest US-listed stocks (code, name, last, mcap, first: the first trading day), 250 a call: Nasdaq's list while it doesn't answer.
+    Eastmoney's US board has them too, but its host refused us on 2026-12-26 a quarter of an hour after 13 calls."""
+    http, rows = crumb_http(), []
+    ask = [{"operator": "or", "operands": [{"operator": "EQ", "operands": ["exchange", x]} for x in EXCHANGES]},
+           {"operator": "gt", "operands": ["intradaymarketcap", 1e6]}]
+    for offset in range(0, n, 250):
+        body = {"size": 250, "offset": offset, "sortField": "intradaymarketcap", "sortType": "DESC", "quoteType": "EQUITY",
+                "query": {"operator": "and", "operands": ask}, "userId": "", "userIdType": "guid"}
+        payload = http.request("POST", SCREENER, params={"crumb": http.crumb, "formatted": "false"}, json=body).json()
+        rows += payload["finance"]["result"][0]["quotes"]
+    df = parse_screener(rows)
+    if len(df) < 0.9 * n:
+        raise RuntimeError(f"Yahoo's screener gave {len(df)} of {n} US stocks")
+    return df
 
 
 def parse_trend(code: str, payload: dict) -> dict:
@@ -377,18 +411,34 @@ def update_consensus(today: date, codes: list[str]) -> None:
     upsert_each(CONSENSUS, crumb_http, trend, todo, today, 2, "hk consensus")
 
 
+AGO = {7: "7daysAgo", 30: "30daysAgo", 60: "60daysAgo", 90: "90daysAgo"}  # epsTrend's earlier days
+
+
+def parse_ago(payload: dict) -> dict:
+    """This and next fiscal year's consensus EPS as it was 7 to 90 days ago (epsTrend: the same fiscal year on every
+    day), eps_e1_7 to eps_e2_90: what Nasdaq's last forecasts are moved by when it doesn't answer (nasdaq.forecasts)."""
+    result = (payload.get("quoteSummary") or {}).get("result") or [{}]
+    trend = {t["period"]: t.get("epsTrend") or {} for t in (result[0].get("earningsTrend") or {}).get("trend", [])}
+    return {f"eps_{e}_{n}": (trend.get(p, {}).get(k) or {}).get("raw") or None  # 0: no figure
+            for e, p in (("e1", "0y"), ("e2", "+1y")) for n, k in AGO.items()}
+
+
 def us_trend(client: Http, code: str) -> dict:
     payload = client.get(SUMMARY.format(symbol=MARKETS["us"][2](code)), ok=(200, 404),
                          params={"modules": "earningsTrend", "crumb": client.crumb}).json()
     row = parse_trend(code, payload)
-    return {k: row.get(k) for k in ("code", "analysts", "e1_year", "eps_e2", "eps_e2_90", "currency", "rev_e1", "rev_e2",
-                                    "rev_year", "rev_currency")}
+    return {k: row.get(k) for k in ("code", "analysts", "e1_year", "eps_e1", "eps_e2", "currency", "rev_e1", "rev_e2",
+                                    "rev_year", "rev_currency")} | parse_ago(payload)
 
 
 def update_us_trend(today: date, codes: list[str]) -> None:
-    """US next-year consensus EPS now and 90 days ago, weekly per stock (Nasdaq's consensus has no history)."""
+    """US consensus EPS of this and next year, now and 7 to 90 days ago, weekly per stock (Nasdaq's consensus has no
+    history). A table without this year's is fetched again for every stock."""
     check()
-    upsert_each(US_TREND, crumb_http, us_trend, stale(US_TREND, codes, today, spread=True), today, 2, "us estimate trend")
+    todo = stale(US_TREND, codes, today, spread=True)
+    if US_TREND.exists() and "eps_e1_7" not in pd.read_csv(US_TREND, nrows=0).columns:
+        todo = list(codes)
+    upsert_each(US_TREND, crumb_http, us_trend, todo, today, 2, "us estimate trend")
 
 
 def update_cny_rates(currencies: set[str], days: int = (HISTORY_YEARS + 1) * 366) -> None:

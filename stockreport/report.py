@@ -18,7 +18,7 @@ import pandas as pd
 from stockreport import deliver, expectations, review, track, verdicts
 from stockreport.cleanup import size_of
 from stockreport.config import CONFIG, DATA, REPORTS
-from stockreport.fetch import abroad, profiles
+from stockreport.fetch import abroad, nasdaq, profiles
 from stockreport.guide import COMMON, GUIDE, METHOD
 from stockreport.lists import BY_SIZE, KINDS
 from stockreport.notes import SHORT, shorten
@@ -187,10 +187,12 @@ def save_failed(today: date, market: str, failed: list[str], backups: list[str] 
 
 
 def stale_line(day: str, today: date, failed: list[str], backups: list[str]) -> str:
-    """The market's data note: old lists, the backups used (Yahoo blocked), the steps whose cache was used."""
+    """The market's data note: old lists, the backups used (Yahoo blocked, Nasdaq silent), the steps whose cache was used."""
     if day != today.isoformat():
         return f"今日未能更新，沿用 {day} 的名单"
-    parts = ([f"Yahoo 受阻，{'；'.join(backups)}"] if backups else []) + \
+    silent = [b.removeprefix(nasdaq.AHEAD) for b in backups if b.startswith(nasdaq.AHEAD)]
+    yahoo = [b for b in backups if not b.startswith(nasdaq.AHEAD)]
+    parts = ([f"Yahoo 受阻，{'；'.join(yahoo)}"] if yahoo else []) + ([nasdaq.AHEAD + "；".join(silent)] if silent else []) + \
         ([f"部分数据获取失败（{'、'.join(failed)}），沿用上次的缓存数据"] if failed else [])
     text = "；".join(parts)
     return f"今日{' ' if text[:1].isascii() else ''}{text}" if text else ""

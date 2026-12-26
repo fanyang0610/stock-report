@@ -211,7 +211,7 @@ small extracted tables are kept.
 | Market | Prices and quotes | Fundamentals and forecasts | Filings and news | Other |
 |---|---|---|---|---|
 | China A-shares | 通达信 TDX daily packages, Tencent quotes (cross-check) | Eastmoney datacenter (statements, valuation, consensus); Sina and THS statements when Eastmoney fails (research) | CNINFO announcements, Eastmoney news | 申万 industries |
-| US | Yahoo chart API, Nasdaq screener | SEC EDGAR companyfacts (XBRL), Nasdaq consensus, Yahoo (cross-check) | SEC filing index, Yahoo news | SEC SIC codes |
+| US | Yahoo chart API, Nasdaq screener (Yahoo's when it doesn't answer) | SEC EDGAR companyfacts (XBRL), Nasdaq consensus (its last figures moved by Yahoo's changes when it doesn't answer), Yahoo (cross-check) | SEC filing index, Yahoo news | SEC SIC codes |
 | Hong Kong | Yahoo chart API, Tencent | Eastmoney HK tables (statements, main indicators), Yahoo consensus | HKEXnews, Eastmoney news | HKEX board lots |
 | Research | | Damodaran's datasets and monthly equity risk premium (country risk premiums, industry margins and debt, ratings table) | | |
 

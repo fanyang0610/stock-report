@@ -21,6 +21,8 @@ Everything written before it (nine archived plans, six reviews, the old method's
 - Fixed on the way: a 持有 at 14.7% was printed as +15%, and a test read the machine's own tables.
 - The way back: commit `490ca0b`, and a copy of that evening's data and reports beside the live folder (`stock-report-way-back-2026-12-24`).
 
+**A stand-in for Nasdaq (2026-12-26):** live with the user's yes, apart from the steps ("Checks"). A US build without Nasdaq took 7 minutes instead of an hour, without the SEC's downloads (about 2 more), and changed no US rating or list name. Its first live build is the one of 2026-12-27; it fetches Yahoo's forecast history for all 1,100 companies once, about 10 minutes more.
+
 Each step runs in its own session; when it is done, its session shows a card for the next one and the user starts it. Models set by the user: steps 1 to 4 Opus 5.6 xhigh, step 5 Opus 5.6 medium.
 
 ## What the user wants
@@ -198,6 +200,10 @@ A company not listed, not yet traded or without a full year gets a plain answer 
 ## Checks
 
 - **A second source** for what the valuation rests on (`crosscheck.py`): Tencent in China, Yahoo and the SEC in the US, Yahoo in Hong Kong. Within 1% they agree; over 20% apart and confirmed by no third source, the company is dropped for the day. Alarms for figures that jump from one day to the next.
+- **A stand-in for Nasdaq** (since 2026-12-26; it had not answered since 12-18, and each US build waited 50 minutes for it). It is up, and its pages need no login or key: on 2026-12-26 they opened in a browser on the same Mac while our program got no answer, so it most likely refuses programs. We don't disguise ours as a browser. Its keyed service (Data Link) sells the forecasts, so it is no free replacement. After the first request without an answer the run stops asking; the next run asks again, and Nasdaq's own figures return by themselves. A step in which every company failed counts as failed.
+  - *Forecasts* (`nasdaq.forecasts`): the US values, targets and ratings rest on Yahoo's forecasts of each company, not on these. Nasdaq's feed the score's forward earnings (the value grade), the check that a dividend can last, the growth of a third year Yahoo lacks, and a company report's comparison figures. Nasdaq's last figures, once older than a week, moved by the change in Yahoo's forecast of the same fiscal year since that day. NOT Yahoo's figures as they are: they are over 10% off Nasdaq's for a fifth of the large companies, often because they leave out costs such as pay in shares. A company report reads the same figures (`us.standing`), and shows none where Nasdaq never gave any. Checked on Nasdaq's own weekly tables (about 760 companies): after two months with a results season in them the moved figures are over 10% off for 8%, against 13% left alone and 27% with Yahoo's as they are; within a quiet month moving them neither helps nor harms.
+  - *Company list* (`nasdaq.list_backup`): Yahoo's screener, 2,000 companies in 8 calls, for new listings, new symbols and those gone. Known companies keep Nasdaq's share count and industry at today's price. Eastmoney's US board was the first choice; its host refused us a quarter of an hour after 13 calls.
+  - The lists and a US company report say that Nasdaq didn't answer, what stood in and from which day.
 - `uv run pytest`: the valuation's and the score's math, the parsers on saved samples, the checks on DeepSeek's words, and an end-to-end dry run of both reports.
 - The famous companies and the biggest gaps from the brokers, read as an ordinary investor would; a fresh review by the `stage-reviewer` agent at the end of each step.
 
@@ -209,9 +215,9 @@ One table is kept that nothing reads yet: the analysts' forecasts of each week (
 
 ## Open findings
 
-- **A US company report can take 5 minutes on a bad connection.** Nasdaq, when down, now costs 25 seconds instead of 170. The rest is Yahoo's and the SEC's: on 2026-12-25 both dropped calls, and Apple's data took 5.5 minutes with the shorter wait in. The acknowledgement comes at once.
+- **A US company report can take 5 minutes on a bad connection.** Nasdaq, when down, now costs one try of 10 seconds instead of 170. The rest is Yahoo's and the SEC's: on 2026-12-25 both dropped calls, and Apple's data took 5.5 minutes with the shorter wait in. The acknowledgement comes at once.
 - **DeepSeek's headings can claim more than their figures**: Applied Materials' "cheaper than its own history" stood beside a P/E of 23.4 and a five-year median of 19.8; true only of the forecast P/E against its half-year average. Microsoft's risk "today's price asks a lot" stood beside a growth of 4.3% needed and 7.1% assumed. The figures are checked, a comparison in words is not.
-- **When Nasdaq is down the US build takes about 50 minutes**: each company's call waits for four time-outs (1,883 calls on 2026-12-23). It finishes on yesterday's listing.
+- **Without Nasdaq a few things wait for it** ("Checks", its stand-in): a company that changed both its name and its symbol drops out of the US field, a new one has no industry label, and a company that joins the field has no forecast in the daily table.
 - **What the accounts can't show.** Moderna rose 177% in a day on a trial result. Companies with losses are 65% of the US Sells that more than doubled, so a rating of a company without profit is weak evidence.
 - **The gap from the brokers** is 7% in the US, 13% in China and 22% in Hong Kong at the median, our target the lower (7%, 12% and 14% among the 30 largest). Every gap over 20% among the 30 largest has one of three causes: today's multiple has fallen well below the half year's, which the brokers still use (TSMC, 宁德时代, 中际旭创, 阿里巴巴,
   比亚迪); they use a higher one than the market has paid in half a year (腾讯, the insurers, 招商银行); or profit is about to jump and they put the usual multiple on the later year (百济神州, 美团). Insurers are the one lasting case: brokers value the policies already sold, which our free data lacks.

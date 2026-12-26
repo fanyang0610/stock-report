@@ -176,7 +176,7 @@ flowchart LR
 | 市场 | 价格与行情 | 基本面与预期 | 公告与新闻 | 其他 |
 |---|---|---|---|---|
 | A股 | 通达信每日数据包、腾讯行情（交叉核对） | 东方财富数据中心（财报、估值、一致预期） | 巨潮资讯公告、东方财富资讯 | 申万行业 |
-| 美股 | Yahoo 行情接口、Nasdaq 选股器 | SEC EDGAR companyfacts（XBRL）、Nasdaq 一致预期、Yahoo（交叉核对） | SEC 公告列表、Yahoo 新闻 | SEC SIC 行业代码 |
+| 美股 | Yahoo 行情接口、Nasdaq 选股器（无响应时用 Yahoo 选股器） | SEC EDGAR companyfacts（XBRL）、Nasdaq 一致预期（无响应时用其最近数据，按 Yahoo 的变化调整）、Yahoo（交叉核对） | SEC 公告列表、Yahoo 新闻 | SEC SIC 行业代码 |
 | 港股 | Yahoo 行情接口、腾讯 | 东方财富港股表格（财报、主要指标）、Yahoo 一致预期 | 披露易 HKEXnews、东方财富资讯 | 港交所每手股数 |
 | 研究报告 | | Damodaran 数据集和每月股权风险溢价（国家风险溢价、行业利润率和负债、评级表） | | |
 
