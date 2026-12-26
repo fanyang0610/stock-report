@@ -59,10 +59,10 @@ def rated(job: tuple[pd.DataFrame, list[pd.DataFrame]]) -> pd.DataFrame:
     x, past = job
     t = x.join(pd.concat([p.reindex(x.index).drop(columns="grown").add_suffix(str(i)) for i, p in enumerate(past)], axis=1))
     grown = past[0]["grown"].reindex(x.index).astype(float).clip(-0.1, 0.4).fillna(0.0)
-    earns, high = (t["profit0"] / t["cap0"]).clip(lower=0), company.HIGH
-    paid = np.minimum(t["paid"].fillna(t["paid"].median()), earns)  # what can be counted on, as company.lasting reads it
+    earns = (t["profit0"] / t["cap0"]).clip(lower=0)
+    paid = np.minimum(t["paid"].fillna(t["paid"].median()), earns).clip(upper=company.HIGH)  # what can be counted on, as company.lasting reads it
     t = t.assign(profit_next0=t["profit0"] * (1 + AHEAD * grown), sales_next0=t["sales0"] * (1 + LATER * grown), told_sales=True, volatility=x["vol_1y"],
-                 price=1.0, dividend=np.minimum(paid, high + (paid - high).clip(lower=0) / 3), analysts=1, forecast_end="")
+                 price=1.0, dividend=paid, analysts=1, forecast_end="")
     t = t.reindex(columns=[*t.columns, *(c for c in (*PARTS, "assets", "roe_5y") if c not in t)])
     out = valuation.valued(t)
     return out[out["covered"]]
