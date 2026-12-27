@@ -59,20 +59,12 @@ def snapshots(today: date) -> pd.DataFrame:
 
 
 def issuers(r: pd.DataFrame) -> pd.Series:
-    """One label per company: A and H shares by the exchanges' issuer number, a US and a Hong Kong line by their accounts."""
+    """One label per company: its lines in every market have the same issuer number in the official listings. A US and a Hong
+    Kong line were once paired by alike accounts, which paired nine strangers (Domino's with 三花智控's Hong Kong line)."""
     path = DATA / "research" / "listings.csv.gz"
     known = pd.read_csv(path, dtype=str).drop_duplicates(["market", "code"]) if path.exists() else pd.DataFrame(columns=["market", "code", "org_code"])
-    known = known.set_index(known["market"] + ":" + known["code"])["org_code"].dropna()
-    out = pd.Series(r.index, r.index).where(~r.index.isin(known.index), known.reindex(r.index))
-    usd = r["mcap"] / r["market"].map(QUOTE).map(company.currencies())
-    margin, sales = r["np_ttm"] / r["revenue_ttm"], r["sps_ttm"] / r["price"]
-    hk = r.index[r["market"] == "hk"]
-    for key in r.index[r["market"] == "us"]:
-        near = (np.log(usd[hk] / usd[key]).abs() < 0.08) & ((margin[hk] - margin[key]).abs() < 0.005) & \
-            (np.log(sales[hk] / sales[key]).abs() < 0.1)
-        if near.sum() == 1:
-            out[key] = out[near.idxmax()]
-    return out
+    known = known.set_index(known["market"] + ":" + known["code"])["org_code"]
+    return known.reindex(r.index).fillna(pd.Series(r.index, r.index))
 
 
 def forecasts(r: pd.DataFrame, only: str | None = None) -> dict[str, dict]:
