@@ -14,7 +14,7 @@
 |---|---|---|
 | ![筛选报告摘要](docs/images/screening-summary.jpg) | ![评级卡片](docs/images/screening-cards.jpg) | ![个股研究报告](docs/images/research-page1.jpg) |
 
-<sub>示例页面原样展示：两份报告都来自 2026-12-24。</sub>
+<sub>示例页面原样展示：两份报告都来自 2026-12-28。</sub>
 
 ## 目录
 

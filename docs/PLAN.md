@@ -15,7 +15,7 @@ The version live since 2026-12-25 (v9.0.0) shows upsides of 15% to 58% that the 
 | 2. The company report: its valuation pages rewritten for the new method, and the words of both reports in a sell-side analyst's register (the user's request, 2026-12-26) | **done; the writing accepted by the user on 2026-12-27**. DeepSeek wrote the six sample reports with the user's yes (about 16 US cents off-peak, nine trial rounds included) |
 | 3. Go live | **the next step**, from branch `claude/intelligent-ishizaka-62cf86`, which holds steps 1, 1b and 2. Until then `main` and the user's Mac run the old valuation (v9.1.1) |
 
-Before it: the plan of 2026-12-23, whose five steps the user accepted between 2026-12-24 and 2026-12-25. Its method and what each step did are in git (commit `ca512cb`, this file). The way back from that go-live: commit `490ca0b`, and a copy of that evening's data and reports beside the live folder (`stock-report-way-back-2026-12-24`).
+Before it: the plan of 2026-12-23, whose five steps the user accepted between 2026-12-24 and 2026-12-25. Its method and what each step did are in git (commit `ca512cb`, this file).
 
 **For step 3**: the lists were chosen by the old rules this month, so the first report after go-live chooses all nine anew, in the middle of the month. The README's sample pages still show the old report. The results review (DeepSeek, about $0.05 a round, with the user's yes) has not run on the new lists: it belongs to the first live build.
 
