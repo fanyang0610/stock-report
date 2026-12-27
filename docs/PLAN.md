@@ -5,25 +5,21 @@ Everything written before it (nine archived plans, six reviews, the old method's
 
 ## Status
 
-The version live since 2026-12-25 (v9.0.0) shows upsides of 15% to 58% that the user can't believe, and a cash flow that is almost always the outlier. Both complaints were right. The plan of 2026-12-26 replaces the valuation and the lists:
+**Live since 2026-12-28: v10.0.1.** The user accepted it the same night on two real WeChat replies, the nine lists (4 seconds) and Nvidia's report (27 seconds, under 1 US cent). No step is open. The plan of 2026-12-26 replaced the valuation and the lists of v9.0.0, whose upsides of 15% to 58% the user couldn't believe:
 
 | Step | State |
 |---|---|
-| 1. The new valuation and the nine lists | **goes live by the user's decision of 2026-12-27**. They accepted it on 2026-12-26 as ideas and a second opinion on a company, not a way to beat an index fund, which no list of stocks can promise ("What to expect"), and took that back the next night: today's price is up to 97% of a company's value, which "almost tells me that valuation is useless". Step 1c was to replace it and didn't, so it stands, with that weakness |
-| 1b. A backup for Nasdaq, which has given nothing since 2026-12-18 | **live with the user's yes on 2026-12-26** (v9.1.1); merged into this branch |
-| 1c. A valuation method for each kind of business, with no share of the company's own price | **stopped by the user on 2026-12-27** ("that step 1c did nothing"); nothing of its branch is merged. Not to be reopened unless the user asks |
-| 2. The company report: its valuation pages rewritten for the new method, and the words of both reports in a sell-side analyst's register (the user's request, 2026-12-26) | **done; the writing accepted by the user on 2026-12-27**. DeepSeek wrote the six sample reports with the user's yes (about 16 US cents off-peak, nine trial rounds included) |
-| 3. Go live | **the next step**, from branch `claude/intelligent-ishizaka-62cf86`, which holds steps 1, 1b and 2. Until then `main` and the user's Mac run the old valuation (v9.1.1) |
+| 1. The new valuation and the nine lists | **live, by the user's decision of 2026-12-27**: ideas and a second opinion on a company, not a way to beat an index fund, which no list of stocks can promise ("What to expect"). Its known weakness, in the user's words: today's price is up to 97% of a company's value, which "almost tells me that valuation is useless" |
+| 1b. A stand-in for Nasdaq, silent since 2026-12-18 ("Checks") | **live since 2026-12-26** (v9.1.1) |
+| 1c. A valuation method for each kind of business, with no share of the company's own price | **stopped by the user on 2026-12-27** ("that step 1c did nothing"); nothing of it is merged. Not to be reopened unless the user asks |
+| 2. The company report for the new method, and both reports in a sell-side analyst's register | **live; the writing accepted by the user on 2026-12-27** |
+| 3. Go live | **done and accepted on 2026-12-28** |
 
-Before it: the plan of 2026-12-23, whose five steps the user accepted between 2026-12-24 and 2026-12-25. Its method and what each step did are in git (commit `ca512cb`, this file).
+**The first live build** (2026-12-28, 24 minutes without Nasdaq) chose all nine lists anew: 87 of the 90 names were those tested on 2026-12-26, no name's rating disagreed with its target, and six company reports gave their list row's value (two Hong Kong ones within 0.2%). The review removed no name. The names stand until January's first report.
 
-**For step 3**: the lists were chosen by the old rules this month, so the first report after go-live chooses all nine anew, in the middle of the month. The README's sample pages still show the old report. The results review (DeepSeek, about $0.05 a round, with the user's yes) has not run on the new lists: it belongs to the first live build.
+**What the go-live itself found and fixed**, for every company: checks on DeepSeek's words that took 不确定性 for 确定性 and 反垄断 for 垄断; a finding that outlived the report it came from; and a card that named an investigation but not the controls the company itself calls ineffective (Nvidia's 10-Q of 2026-12-09), which its own report did name.
 
-**Strangers paired (fixed 2026-12-27):** a US and a Hong Kong line were taken for one company when their accounts looked alike, and shared one profit forecast: nine of the 21 pairs were strangers (Domino's with 三花智控, Westinghouse Air Brake with 中芯国际). Now only the exchanges' issuer number pairs them. The nine lists keep the same 90 names, some neighbours in another order; 8 of 2,070 ratings changed, each within 0.2 points of a rating's edge; the largest change of a value is 12% (F5).
-
-**A stand-in for Nasdaq (2026-12-26):** live with the user's yes, apart from the steps ("Checks"). A US build without Nasdaq took 7 minutes instead of an hour, without the SEC's downloads (about 2 more), and changed no US rating or list name. Its first live build is the one of 2026-12-27; it fetches Yahoo's forecast history for all 1,100 companies once, about 10 minutes more. On this branch the lists of 2026-12-26 were rebuilt with it: the same 90 names, a few neighbours in another order, and one US rating of 794 changed (Viatris, on no list, from just under 12.5% to just over).
-
-Each step runs in its own session; when it is done, its session shows a card for the next one and the user starts it. Models: steps 1 and 2 Opus 5.6 xhigh, step 3 Opus 5.6 medium.
+**The way back:** commit `f0bb661` (v9.1.1). Each step ran in its own session. The plan of 2026-12-23 before this one, with its method, is in git (commit `ca512cb`, this file).
 
 ## What the user wants
 
@@ -231,6 +227,7 @@ One table is kept that nothing reads yet: the analysts' forecasts of each week (
 
 ## Open findings
 
+- **A big move beside a filing is called unexplained**: Nvidia rose 31.5% on 2026-11-23, the day it filed a change of a director or an officer, and its report says the reason is unknown. The program reads a US filing's kind, not what it says.
 - **A US company report can take 5 minutes on a bad connection.** Nasdaq, when down, now costs one try of 10 seconds instead of 170. The rest is Yahoo's and the SEC's: on 2026-12-25 both dropped calls, and Apple's data took 5.5 minutes with the shorter wait in. The acknowledgement comes at once.
 - **DeepSeek's headings can claim more than their figures**: Applied Materials' "cheaper than its own history" stood beside a P/E of 23.4 and a five-year median of 19.8; true only of the forecast P/E against its half-year average. Microsoft's risk "today's price asks a lot" stood beside a growth of 4.3% needed and 7.1% assumed. The figures are checked, a comparison in words is not.
 - **Without Nasdaq a few things wait for it** ("Checks", its stand-in): a company that changed both its name and its symbol drops out of the US field, a new one has no industry label, and a company that joins the field has no forecast in the daily table.
