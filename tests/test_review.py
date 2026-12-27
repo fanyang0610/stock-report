@@ -340,3 +340,12 @@ def test_source_parsers():
     assert not any(news.DATA_ITEMS.search(t) for t in ("中国电信第三季度营收净利润双降", "港股PCB概念股走弱，覆铜板缺货涨价"))
     rss = news.parse_rss((SAMPLES / "news_yahoo_mnst_sample.xml").read_text(encoding="utf-8"), "2026-10-01")
     assert len(rss) == 6 and rss[0]["date"] >= rss[-1]["date"] and "&amp;" not in "".join(x["title"] for x in rss)
+
+
+def test_a_card_names_the_controls_found_wanting_beside_an_investigation():
+    """Nvidia's 10-Q of 2026-12-09 says both, and its card said only the first."""
+    say = lambda kind, hard, quote: {"kind": kind, "words": review.KINDS[kind][0], "hard": hard, "quote": quote, "date": "2026-12-09", "type": "10-Q 2026-12-09"}
+    found = [say("control", False, "our disclosure controls were not effective"), say("litigation", False, "a derivative lawsuit was filed"),
+             say("investigation", True, "served us with a grand jury subpoena")]
+    said = review.line({"status": "done"}, found)
+    assert said.startswith("审核：正被监管机构调查") and "内部控制有重大缺陷" in said and "lawsuit" not in said

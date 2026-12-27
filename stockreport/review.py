@@ -380,12 +380,13 @@ def event(f: dict) -> bool:
 
 
 def line(state: dict, found: list[dict]) -> str:
-    """The card's review line: hard red flags, else soft concerns (an event at the company first, its industry's weather last),
+    """The card's review line: hard red flags, with controls over the accounts found wanting (the company report's rating.risks
+    names both: Nvidia, 2026-12-28), else soft concerns (an event at the company first, its industry's weather last),
     else the status, or what a clean review read."""
     hard = [f for f in found if f["hard"]]
     soft = sorted((f for f in found if not f["hard"]), key=lambda f: 0 if event(f) else 2 if f["kind"] == "downturn" else 1)
     if hard:
-        return "审核：" + "；".join(cite(f) for f in hard[:2])
+        return "审核：" + "；".join(cite(f) for f in hard[:2] + [f for f in found if f["kind"] == "control"][:1])
     if soft:  # the first one: a card has room for one
         return ("近期事件：" if event(soft[0]) else "市场可能在担心：") + cite(soft[0]) + (f"等 {len(soft)} 条" if len(soft) > 1 else "")
     read = [READ[k] for k in READ if k in (state or {}).get("read", ())]  # the sources fetched (run)

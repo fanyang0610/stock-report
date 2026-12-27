@@ -226,7 +226,7 @@ def show(r: dict) -> str:
         lines.append(f"  value {r['fair_value']:.2f} ({pct(r['fair_value'] / r['price'] - 1)}), the average of: " + ", ".join(
             f"{k} {e[k]['value']:.2f} at {e[k]['share']:.0%}" + (f" ({e[k]['usual']:.1%} a year)" if k == "cash" else "") for k in SIDES if e[k]["value"] is not None)
                      + f"; the first two {pct(r['tilt'])} for the business's strength")
-        lines.append("  usual multiples (now): " + ", ".join(f"{k} {m['usual']:.2f}x ({m['now']:.2f}x)" for k, m in r["multiples"].items() if m["now"]))
+        lines.append("  usual multiples (now): " + ", ".join(f"{k} {m['usual']:.2f}x ({m['now']:.2f}x)" for k in ("sales", "book", "profit") if (m := r["multiples"][k])["now"]))
         a = r["around"]
         lines.append(f"  bear {a['bear']:.2f}, bull {a['bull']:.2f}; confidence {a['confidence']['level']} (typical miss {a['confidence']['miss']:.0%})")
         for y in r["forecast"]:
