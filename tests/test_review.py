@@ -270,15 +270,18 @@ def test_a_verified_finding_stands_while_its_source_does(tmp_path, monkeypatch):
     monkeypatch.setattr(review, "CACHE", tmp_path)
     said = "in December 2025, the U.S. Attorney's Office served us with a grand jury subpoena seeking information"
     lines = [{"type": "定期报告", "date": "2026-12-09", "title": said + " concerning a customer.", "doc": "10-Q 2026-12-09"}]
-    answers = [{"findings": [{"kind": "investigation", "source": 1, "quote": said}], "note": ""}] + [{"findings": [], "note": ""}] * 3
+    answers = [{"findings": [{"kind": "investigation", "source": 1, "quote": said}], "note": ""}] + [{"findings": [], "note": ""}] * 4
     monkeypatch.setattr(review, "ask", lambda client, content: answers.pop(0))
     nvda = row("NVDA", "buy", 1, 0.9)
-    first = review.review_one(None, "us", nvda, "research", lines, DAY)["findings"]
-    assert first[0]["hard"] and review.review_one(None, "us", nvda, "buy", lines, DAY)["findings"] == first
+    first = review.review_one(None, "us", nvda, "research", lines, DAY, report_read=True)["findings"]
+    assert first[0]["hard"] and review.review_one(None, "us", nvda, "buy", lines, DAY, report_read=True)["findings"] == first
     unread = [{"type": "公告", "date": "2026-12-04", "title": "NT 10-Q: Late quarterly report notice", "kind": "other"}]
     assert first[0] in review.review_one(None, "us", nvda, "research", unread, DAY)["findings"]  # the SEC didn't answer: it still stands
     newer = [lines[0] | {"date": "2027-02-20", "doc": "10-K 2027-02-20", "title": "Our revenue grew and nothing else happened."}]
-    assert review.review_one(None, "us", nvda, "buy", newer, DAY)["findings"] == []  # the next report doesn't say it
+    kept = (tmp_path / "us" / "NVDA.json").read_text()
+    assert review.review_one(None, "us", nvda, "buy", newer, DAY, report_read=True)["findings"] == []  # the next report doesn't say it
+    (tmp_path / "us" / "NVDA.json").write_text(kept)
+    assert review.review_one(None, "us", nvda, "buy", unread, DAY, report_read=True)["findings"] == []  # read, with no passage to show
 
 
 def test_budget_leaves_slow_reviews_pending(tmp_path, monkeypatch):

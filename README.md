@@ -366,6 +366,8 @@ version is not used: the latest tag is the version.
 | v6.0 – v7.0 | 2026-12-06 → 12-08 | One valuation method per type of company, checked on companies it had never seen; every large company valued the way a research report values it. |
 | v8.0 | 2026-12-19 | One ranking per market rates every company and fills 10 Buy, 10 Hold and 10 Sell. |
 | v9.0 | 2026-12-24 | The valuation rebuilt: one value per company from five estimates weighted by how accurate each has been, one 12-month target and one rating, the same in the lists and the company report. Both reports rewritten. |
+| v9.1 | 2026-12-26 | A stand-in for the day Nasdaq doesn't answer. |
+| v10.0 | 2026-12-28 | A new valuation: each value is the average of three estimates, and a price is expected to close a third of its gap to the value in a year, so the returns shown are ones an investor can believe. The lists are the ten largest companies of each rating. The company report follows it, in a broker's tone. |
 
 ## Limitations
 

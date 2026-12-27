@@ -61,7 +61,7 @@ def red_flags(f: dict, today: date) -> dict | None:
     client = httpx.Client(base_url=CONFIG["notes"]["base_url"], timeout=review.CFG["timeout"],
                           headers={"Authorization": f"Bearer {key}"})
     try:
-        return review.review_one(client, market, row, "research", lines, today)
+        return review.review_one(client, market, row, "research", lines, today, report_read=cut is not None)
     except Exception as e:
         log.warning("%s research review: %s", code, e)
         return None
@@ -81,8 +81,8 @@ def build(market: str, code: str, today: date | None = None, model: str | None =
     lines += [{"type": "定期报告", "doc": x["type"], "date": x["date"], "text": x["quote"]}
               for x in (flags or {}).get("findings") or [] if x["type"] not in ("公告", "新闻")]
     v = rating.build(market, code, today)
-    lines += [{"type": "定期报告", "doc": x["doc"], "date": x["date"], "text": x["quote"]}  # page 1's major risks, from an earlier review
-              for x in v.get("risks") or [] if x["quote"] not in {y["text"] for y in lines}]
+    lines += [{"type": "定期报告", "doc": x["doc"], "date": x["date"], "text": x["quote"]}  # page 1's major risks, from an earlier review; a
+              for x in v.get("risks") or [] if x["doc"] not in ("公告", "新闻") and x["quote"] not in {y["text"] for y in lines}]  # title is a source already
     try:  # its Chinese name and what it does, as on the lists
         profiles.update(market, [code], today)
     except Exception as e:

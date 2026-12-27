@@ -249,7 +249,7 @@ REPORT_DAYS = 200  # a periodic report is the latest one for half a year at most
 
 
 def review_one(client: httpx.Client, market: str, row: dict, role: str, lines: list[dict], today: date,
-               business: str | None = None) -> dict:
+               business: str | None = None, report_read: bool = False) -> dict:
     """One name's review, saved to its cache file (written whole, so a reader never sees half of one); with the
     business text, also the company's line ('' when dropped)."""
     answer = ask(client, prompt(row, market, role, lines, business))
@@ -260,7 +260,7 @@ def review_one(client: httpx.Client, market: str, row: dict, role: str, lines: l
     before = [x for x in earlier if (x["type"], x["date"]) in {(y.get("doc") or y["type"], y["date"]) for y in lines}]
     had = {(x["kind"], quotes.norm(x["quote"])) for x in findings}
     findings += [x for x in verify({"findings": before}, lines)[0] if (x["kind"], quotes.norm(x["quote"])) not in had]
-    if not any(x.get("doc") for x in lines):  # no periodic report could be read this time: what the last one said still stands
+    if not report_read:  # no periodic report could be read this time: what the last one said still stands (one read may have no passage)
         findings += [x for x in earlier if x["type"] not in ("公告", "新闻") and (today - date.fromisoformat(x["date"])).days <= REPORT_DAYS]
     entry = {"date": today.isoformat(), "role": role, "name": row["name"], "sources": ids_of(lines), "findings": findings,
              "rejected": rejected, "note": "" if rejected or altered else notes.words_only(answer.get("note"))}
@@ -310,7 +310,7 @@ def run(lists: dict, sources: dict, today: date, budget: float | None) -> dict:
     client = httpx.Client(base_url=CONFIG["notes"]["base_url"], timeout=CFG["timeout"],
                           headers={"Authorization": f"Bearer {key}"})
     pool = ThreadPoolExecutor(CFG["workers"])
-    futures = {pool.submit(review_one, client, m, row, role, lines, today, business): (m, row["code"])
+    futures = {pool.submit(review_one, client, m, row, role, lines, today, business, "passages" in states[m][row["code"]]["read"]): (m, row["code"])
                for _, m, row, role, lines, business in sorted(jobs, key=lambda j: j[0])}
     done, _ = wait(futures, timeout=budget)
     ok, failed = 0, 0

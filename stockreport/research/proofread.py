@@ -14,7 +14,7 @@ NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 N = "零〇一二两三四五六七八九十百千万亿"  # Chinese numerals: a run before a unit, a run of two or more with 十 / 百 / 千 / 万 / 亿, or a
 CN_FIGURE = re.compile(rf"[{N}]*[{N[:-2]}][{N}]*(?:%|％|个?百分点|个点|点|成|倍|分之|万元|亿|元|美元|港元)|百分之[{N}]+|"  # fraction word
                        rf"(?=[{N}]{{2}})[{N}]*[十百千万亿][{N}]*|翻番|翻倍|一半|过半|半数")
-ENGLISH = {r"\bhalf\b": "一半|过半|半数", r"\bbillions\b|multi-billion": "十亿(?:美元|元)?"}  # an English source's words for a figure -> ours
+ENGLISH = {r"(?<!first )(?<!second )(?<!first-)(?<!second-)\bhalf\b(?!.year)": "一半|过半|半数", r"\bbillions\b|multi-billion": "十亿(?:美元|元)?"}  # an English source's words for a figure -> ours
 MONTHS = "January February March April May June July August September October November December".split()
 UNIT_AFTER = re.compile(r"(\{[a-z0-9_]+\})\s*(?:万亿|亿|万)?(?:元|美元|港元)|(\{[a-z0-9_]+\})\s*(?:%|倍)")  # a unit after a key
 DATE = re.compile(r"(?:19|20)\d\d-\d\d-\d\d|(?:(?:19|20)\d\d *年 *)?\d{1,2} *月 *\d{1,2} *日|(?:19|20)\d\d *年 *\d{1,2} *月")
@@ -185,11 +185,12 @@ def other_side(field: str, text: str, k: dict) -> str | None:
     return "speaks for the other side" if good is not None and dear and all(x == good for x in dear) else None
 
 
-EMPTY = re.compile(r"材料[^，。；]{0,6}(?:不足|未|没有)|未在材料|来源(?:称|指出|显示|将|没有|未|中)")  # says that it has nothing to say, or our own working words
-TOO_SURE = re.compile(r"安全边际|确定性(?:较|很)?[高强]|[较十]分?为?确定|必然|一定会|无忧|尚未(?:充分)?反映")  # no report can promise it
+OWN = r"(?:^|[ ，。；：（]|据|现有|已有|所给|提供的|上述|以上)"  # our working words open a clause: 原材料未回落 and 收入来源中 are the company's
+EMPTY = re.compile(rf"{OWN}材料(?:中|里)?[均并尚暂]?(?:不足|未|没有)|未在材料|{OWN}来源(?:称|指出|显示|将|没有|未|中)")  # says that it has nothing to say
+TOO_SURE = re.compile(r"安全边际|(?<!不)确定性(?:较|很)?[高强]|[较十]分?为?确定|必然|一定会|无忧|尚未(?:充分)?反映(?![在到][^，。；]{0,6}(?:预测|业绩|报表|利润|营收))")  # no report can promise it
 THEIRS = re.compile(r"公司(?:预测|预计|指引|称)[^，。；]*\{(?:sales|profit)_growth_\d\}")  # the forecasts are the analysts' or ours
 CLAIMS = (  # what the model likes to add from memory, a source's words for it, and why it is dropped without them
-    (r"唯一|独家|垄断", r"唯一|独家|獨家|垄断|壟斷|\bsole\b|\bonly\b|exclusiv|monopol", "claims to be the only one"),
+    (r"唯一|独家|(?<!反)垄断", r"唯一|独家|獨家|垄断|壟斷|\bsole\b|\bonly\b|exclusiv|monopol", "claims to be the only one"),
     (r"[高低优]于(?:同行|同业|行业)|领先(?:于)?(?:同行|同业)", r"同行|同业|同業|行业|行業|industry|peers|competitor", "compares with others"),
     (r"费用率|(?:商品|产品|收入)结构(?:的)?(?:改善|优化|升级)", r"费用率|結構|结构|\bmix\b|expense|SG&A", "explains the profit"))
 MEETING = re.compile(r"说明会|业绩会|电话会|股东(?:周年)?大会|股东会")
@@ -199,6 +200,8 @@ def past(text: str, cites, lines: list[dict]) -> bool:
     """A meeting called more than a month before the newest source is no event ahead (长鑫科技's results meeting of October)."""
     days = [lines[i - 1]["date"] or "" for i in cites or [] if isinstance(i, int) and 1 <= i <= len(lines)]
     now = max((x["date"] or "" for x in lines), default="")
+    if any(f"{y}-{int(m):02}" > now[:7] for y, m in re.findall(r"(20\d\d)\s*[-年]\s*(\d{1,2})", text)):  # it names its month, still ahead
+        return False
     return bool(MEETING.search(text) and days and now and (date.fromisoformat(now) - date.fromisoformat(max(days) or now)).days > 30)
 
 
@@ -244,7 +247,7 @@ def fill(text: str, k: dict) -> str:
         if (moved := re.search(r"涨跌幅?(?:为)?\s*$", lead)) and value[0] in "+-":  # 股价涨跌-35.0%: 股价下跌 35.0%
             lead, value = lead[:moved.start()] + ("上涨" if value[0] == "+" else "下跌"), value[1:]
         if value[0] == "-" and lead.endswith("增长"):  # 利润增长-0.2%: 利润下降 0.2% (腾讯's flat forecast was dropped for it)
-            lead, value = lead[:-2] + "下降", value[1:]
+            lead, value = lead[:-2].removesuffix("负") + "下降", value[1:]
         if value[0] == "+" and re.search(r"(上涨|增长|增加|涨|增|高)\s*$", lead):  # 增长+71.7%: the word says it
             value = value[1:]
         out += lead + (f"{said}（{value}）" if noun else value)
@@ -275,6 +278,8 @@ def repeats(field: str, a: dict, b: dict) -> bool:
     bear case said one thing twice), or of one day: each event ahead and each big move of the price is its own."""
     if field in ("moves", "catalysts") and (dates(a["text"]) or dates(b["text"])):
         return bool(dates(a["text"]) & dates(b["text"]))
+    if field == "brokers":  # two titles for up to three items: only their texts can repeat
+        a, b = ({"raw": i["raw"].removeprefix(i.get("title") or "")} for i in (a, b))
     x, y = (quotes.norm(i.get("title") or (i["raw"] if field == "moat" else ""))[:4] for i in (a, b))
     p, q = (quotes.norm(i["raw"])[:12] for i in (a, b))
     about = set(SUBJECT.findall(a.get("title") or "")) & set(SUBJECT.findall(b.get("title") or ""))

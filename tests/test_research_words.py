@@ -346,3 +346,22 @@ def test_a_filled_key_doesnt_repeat_the_words_before_it():
     assert proofread.fill("目标价比市场目标价高{gap}", k) == "目标价比市场目标价高 17.2%"  # Con Edison's 高高
     assert proofread.fill("比市场低{gap}", k) == "比市场低高 17.2%"  # another word: left for the check that reads it
     assert proofread.fill("同类公司里只有{share}做到过，要求{word}", k) == "同类公司里只有1%做到过，要求很高"
+
+
+@pytest.mark.parametrize("text, source, ok", [  # the review before v10.0: checks that took a sentence for another
+    ("监管结果不确定性较高", "监管", True), ("业绩确定性较高", "业绩", False),
+    ("监管结果尚未反映在预测中", "监管", True), ("利好尚未充分反映", "利好", False),
+    ("公司面临反垄断调查", "The FTC opened an antitrust investigation", True), ("公司在该领域形成垄断", "The company leads", False),
+    ("原材料价格未回落", "原材料", True), ("电池材料需求不足", "电池", True), ("收入来源中广告占比最高", "广告", True),
+    ("现有材料不足以判断", "业绩", False), ("需求变化，材料中未说明", "业绩", False),
+    ("过半收入来自中国", "Revenue rose in the first half of the year", False), ("过半收入来自中国", "More than half of revenue is from China", True)])
+def test_a_check_reads_the_sentence_it_was_written_for(text, source, ok):
+    assert (proofread.check(text, [1], {}, [{"type": "年报", "date": "2026-12-20", "text": source}], set()) is None) == ok
+
+
+def test_a_meeting_ahead_two_facts_for_the_brokers_and_a_negative_growth():
+    lines = [{"date": "2026-10-30", "text": "通知"}, {"date": "2026-12-20", "text": "新闻"}]
+    assert not proofread.past("2027年3月召开股东会", [1], lines) and proofread.past("业绩说明会即将召开", [1], lines)
+    one, two = ({"title": "支持券商的事实", "raw": f"支持券商的事实 {x}"} for x in ("新一代芯片订单饱满", "公司上调全年资本开支"))
+    assert not proofread.repeats("brokers", one, two) and proofread.repeats("brokers", one, one)
+    assert proofread.fill("预计营收负增长{g}", {"g": ("营收", "-5.0%")}) == "预计营收下降5.0%"

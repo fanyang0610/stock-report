@@ -199,7 +199,7 @@ def gap(x: float | None) -> str | None:
 
 
 REPAIR = """下面这些条目被程序删除了，原因附后（figure：写了来源里没有的数字或单位不对，改用键名，或在 src 里引用含这个数字的来源；key for another figure：用一个键代替了别的数字，或没说清它是什么：改写来源里的那个数字，或在同一个分句里按键的说明写清楚；a sentence inside a sentence：这个键是一整句话，单独成句；no source and no key：
-没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标（过去 12 个月的倍数和按预测算的倍数不能比）；too sure：不写「安全边际」「确定性高」这类保证；the forecast is the analysts'：预测是分析师的，不是公司的；speaks for the other side：估值倍数低于往常不能作看空理由或风险，高于往常不能作看多理由：换一个不同的理由；our own result as a reason：以本报告的内在价值、目标价、情景或置信度为依据，换成公司自身的事实；repeats an earlier item：和同一部分前面的一条说的是同一件事，换一个不同的理由或删掉；direction twice：键的数值已带正负号，前面又写了涨、跌、高或低，去掉这个方向词，或改写成「变化」「同比」；已写明高或低的键只能接在「A 比 B」后面，A、B 按键的说明，例如「内在价值比现价{{value_gap}}」，不能写「现价高出」「是现价的」）。
+没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标（过去 12 个月的倍数和按预测算的倍数不能比）；speaks of the material：不提「材料」「来源」，没有依据就删掉；claims to be the only one / compares with others / explains the profit：引用的来源没有这个说法，删去该说法；too sure：不写「安全边际」「确定性高」这类保证；the forecast is the analysts'：预测是分析师的，不是公司的；speaks for the other side：估值倍数低于往常不能作看空理由或风险，高于往常不能作看多理由：换一个不同的理由；our own result as a reason：以本报告的内在价值、目标价、情景或置信度为依据，换成公司自身的事实；repeats an earlier item：和同一部分前面的一条说的是同一件事，换一个不同的理由或删掉；direction twice：键的数值已带正负号，前面又写了涨、跌、高或低，去掉这个方向词，或改写成「变化」「同比」；已写明高或低的键只能接在「A 比 B」后面，A、B 按键的说明，例如「内在价值比现价{{value_gap}}」，不能写「现价高出」「是现价的」）。
 按同样的规则和文风重写这些条目（站不住的内容可以删掉），只输出这些字段，JSON 结构不变。
 被删除的条目：
 {items}"""
