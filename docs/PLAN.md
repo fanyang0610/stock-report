@@ -5,15 +5,15 @@ Everything written before it (nine archived plans, six reviews, the old method's
 
 ## Status
 
-**A more careful profit forecast, accepted by the user on 2026-12-31 ("Yes, take them"), built into the app; not live yet.** The value now counts on half of the growth analysts forecast instead of all of it, on a little less after a boom, and in China and Hong Kong on what brokers said in the last 90 days ("The method", 2). It came in three steps:
+**Live since 2026-12-31: v11.0.0, a more careful profit forecast.** The user took the values ("Yes, take them") and then the release ("Yes, all of it"). Way back: v10.0.1, commit `08ee372`. The value now counts on half of the growth analysts forecast instead of all of it, on a little less after a boom, and in China and Hong Kong on what brokers said in the last 90 days ("The method", 2). It came in three steps:
 
 | Step | State |
 |---|---|
 | 1. Analysts' numbers with a date and a name | done. The dated forecasts are in; **brokers' price targets are left out, by the user's decision** ("Leave them out"): they turned out to be today's price under another name |
 | 2. One rule for companies after a boom or a crash, and every company's value | done: the user took the values. It does not mend 中际旭创 or Micron ("Open findings") |
-| 3. Into the app, and live | built: the app gives every company the accepted value and rating; the reports, cards and the past record follow it |
+| 3. Into the app, and live | **live since 2026-12-31**: the app gives every company the accepted value and rating; the reports, cards and the past record follow it |
 
-**Until then, live since 2026-12-28: v10.0.1.** The user accepted it the same night on two real WeChat replies, the nine lists (4 seconds) and Nvidia's report (27 seconds, under 1 US cent). The plan of 2026-12-26 replaced the valuation and the lists of v9.0.0, whose upsides of 15% to 58% the user couldn't believe:
+**Before it, from 2026-12-28: v10.0.1.** The user accepted it the same night on two real WeChat replies, the nine lists (4 seconds) and Nvidia's report (27 seconds, under 1 US cent). The plan of 2026-12-26 replaced the valuation and the lists of v9.0.0, whose upsides of 15% to 58% the user couldn't believe:
 
 | Step | State |
 |---|---|
