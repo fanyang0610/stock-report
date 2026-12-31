@@ -102,7 +102,7 @@ def write(f: dict, v: dict, lines: list[dict], model: str | None = None) -> dict
     material = f"事实表：\n{prompts.fact_block(k)}\n\n来源：\n{prompts.numbered(lines) or '（无）'}"
     street = compare.street(v) or {}
     steps = "；".join(f"{name}（{said}）：{'拉高' if amount > 0 else '拉低'}本报告目标价" for name, said, amount in street.get("rows") or [])
-    apart = f"分歧显著，需要解释。本报告目标价比券商的{{ours_vs_street}}，而该市场的券商目标价普遍比现价高{{street_usual}}。差异分三步：{steps}。主要的一步是{street['main']}" if street.get("main") else "没有需要解释的分歧"
+    apart = f"分歧显著，需要解释。本报告目标价比券商的{{ours_vs_street}}，而该市场的券商目标价普遍比现价高{{street_usual}}。差异分四步：{steps}。主要的一步是{street['main']}" if street.get("main") else "没有需要解释的分歧"
     dropped, out = [], {"status": "done"}
     try:
         client = Client(model or CFG["model"])

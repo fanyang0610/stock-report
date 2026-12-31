@@ -63,12 +63,13 @@ def forward(r: dict) -> float:
 
 def moves(r: dict, name: str) -> dict | None:
     """One of the three multiples: the price and the figure today against their averages at the last six month ends, the
-    multiple now and the one the value reads, and whether that is the company's own (valuation.usual) or its industry's."""
+    multiple now and the one the value reads, and whether that is the company's own (valuation.usual) or its industry's. None
+    where there is none to read: of a profit the company hadn't in those months."""
     cap, unit = ([number(r, f"{k}{i}") for i in range(MONTHS + 1)] for k in ("cap", name))
-    if not number(r, "share_multiple") > 0 or not unit[0] > 0:
+    if not number(r, "share_multiple") > 0 or not unit[0] > 0 or not number(r, f"usual_{name}") > 0:
         return None
     known = [(c, u) for c, u in zip(cap[1:], unit[1:]) if c == c and u == u]
-    own = len(known) >= 4 and sum(u for _, u in known) > 0
+    own = len(known) >= 4
     out = {"name": name, "now": cap[0] / unit[0], "usual": number(r, f"usual_{name}"), "own": own}
     if own:
         out |= {"price": cap[0] * len(known) / sum(c for c, _ in known) - 1, "unit": unit[0] * len(known) / sum(u for _, u in known) - 1}
@@ -94,9 +95,10 @@ def multiple(r: dict) -> str:
     m = driver(r)
     unit, name = FIGURE[m["name"]]
     loss = m["name"] == "sales" and not number(r, "profit0") > 0
+    turned = m["name"] == "sales" and not loss and not number(r, "usual_profit") > 0
     if not m["own"]:
         return f"{'预计仍将亏损，' if loss else ''}上市时间较短，参照行业倍数估值：{name} {times(m['now'])}，行业水平 {times(m['usual'])}"
-    lead, p, u = "预计仍将亏损，采用市销率估值：" if loss else "", m["price"], m["unit"]
+    lead, p, u = "预计仍将亏损，采用市销率估值：" if loss else "近六个月内曾预计亏损，历史市盈率不适用，采用市销率估值：" if turned else "", m["price"], m["unit"]
     price = "股价与近六个月均价基本持平" if abs(p) < SAME else f"股价较近六个月均价{'高' if p > 0 else '低'} {abs(p):.0%}"
     way, rate = ("上升", "升幅") if u > 0 else ("下降", "降幅")
     if abs(u) < SAME:
@@ -265,7 +267,7 @@ def risks(r: dict, kind: str, market: str) -> list[tuple[str, str]]:
         out.append((f"近六个月下跌 {-fall:.0%}", f"近六个月股价下跌 {-fall:.0%}：{why}"))
     if cut is not None and cut <= CARDS["cut"]:
         out.append((f"盈利预测下调 {-cut:.0%}", f"分析师三个月内将盈利预测下调 {-cut:.0%}：下调往往具有持续性"))
-    elif m and m["now"] <= (1 - CARDS["repriced"]) * m["usual"] and fall > CARDS["big_fall"]:
+    elif m and m["now"] <= (1 - CARDS["repriced"]) * m["usual"] and not fall <= CARDS["big_fall"]:  # a young listing has no six months to fall in
         out.append(("", f"估值倍数较近六个月均值低 {1 - m['now'] / m['usual']:.0%}：若反映的是基本面预期恶化而非短期情绪，目标价存在高估风险"))
     high = f"盈利能力为多年均值的 {normal:.1f} 倍" if normal < 10 else "多年平均利润接近于零，当前盈利远高于常态"
     if peak(r):
@@ -289,15 +291,15 @@ def risks(r: dict, kind: str, market: str) -> list[tuple[str, str]]:
 
 
 def doubts(r: dict, market: str) -> list[str]:
-    """What would prove a 卖出 wrong, the likeliest first."""
-    up, cut, ahead = number(r, "ret_6m"), revised(r), number(r, "profit_next0") / number(r, "profit0") - 1 if number(r, "profit0") > 0 else math.nan
+    """What would prove a 卖出 wrong, the likeliest first: among it all the growth analysts forecast, of which the value counts half."""
+    up, cut, ahead = number(r, "ret_6m"), revised(r), number(r, "said_profit_next0") / number(r, "said_profit0") - 1 if number(r, "said_profit0") > 0 else math.nan
     out = []
     if near := line(r, "sell"):
         out.append(f"{NEAR}：股价再下跌约 {max(-near[0], 0.01):.0%}，评级将上调至{near[1]}")
     if cut is not None and cut >= -CARDS["cut"]:
         out.append(f"分析师三个月内将盈利预测上调 {cut:.0%}：若持续上调，当前估值将趋于合理")
     if ahead >= CARDS["growth"]:
-        out.append(f"预测第二年利润增长 {ahead:.0%}：若如期兑现，盈利增长可消化当前估值")
+        out.append(f"分析师预测第二年利润增长 {ahead:.0%}，内在价值仅计入预测增长的一半：若全部兑现，盈利增长可消化当前估值")
     if not number(r, "profit0") > 0:
         out.append("尚未盈利：此类公司估值的不确定性较高，正面消息可能推动股价大幅上涨")
     if market != "cn" and up >= -CARDS["big_fall"]:  # price momentum has paid in the US and Hong Kong, not in China
@@ -310,7 +312,7 @@ def bare(words: str) -> str:
 
 
 def needed(r: dict) -> str:
-    """How much more profit and sales than forecast a 卖出 would need at the least to be a 持有, by the valuation's own arithmetic: the
+    """How much more profit and sales than we expect a 卖出 would need at the least to be a 持有, by the valuation's own arithmetic: the
     plainest test of one with no closer doubt. The least: a profit above the company's usual level fades in the cash flow, and
     estimates further apart count for less, so most need more."""
     need = 1 + (min(number(r, "sell_at"), number(r, "yield")) - NORMAL) / CLOSES
@@ -318,7 +320,7 @@ def needed(r: dict) -> str:
     share = lambda k: number(r, f"share_{k}") if number(r, f"share_{k}") > 0 else 0.0
     moves_ = share("multiple") * sum(k != "book" for k in have) / max(len(have), 1) + share("cash")
     more = (need / number(r, "over")) ** (1 / moves_) - 1 if need > 0 and moves_ > 0 and number(r, "profit0") > 0 else math.nan
-    return f"盈利和营收需较预测高出至少 {math.floor(more * 100)}%，评级才会上调至持有：若得以实现，则本评级判断有误" if 0.01 <= more <= MOST else ""
+    return f"盈利和营收需较本报告预测高出至少 {math.floor(more * 100)}%，评级才会上调至持有：若得以实现，则本评级判断有误" if 0.01 <= more <= MOST else ""
 
 
 def card(r: dict, kind: str, market: str) -> dict:

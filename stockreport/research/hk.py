@@ -43,16 +43,32 @@ def pick(items: dict, names: list):
     return next((items[n] for n in names if items.get(n) is not None), None)
 
 
+def unlisted_plant(investing: dict[str, float]) -> float:
+    """The purchases of plant Eastmoney leaves out of its investing lines (code -> amount): Tencent's annual reports have had
+    no 购建固定资产 since 2023 (its 2025 capex read 25bn for 113bn), while the section's total still counts them. Where
+    that line is there the lines add up to the total (3,275 of 3,277 annual reports), so without it the gap is that line.
+    0 where only the total is given (US filers' condensed half years): the gap is then everything."""
+    total, listed = investing.get("005999"), [v for c, v in investing.items() if c != "005999"]
+    if total is None or not listed or "005005" in investing:
+        return 0.0
+    gap = total - sum(listed)
+    return gap if gap < -0.005 * sum(map(abs, listed)) else 0.0  # less is rounding
+
+
 def statement_rows(rows: list[dict], shares: dict[str, tuple]) -> pd.DataFrame:
-    """Long rows (REPORT_DATE, DATE_TYPE_CODE, STD_ITEM_NAME, AMOUNT) of the three statements -> one row per period
-    in the shared layout (research.KEYS). Capex, dividends and buybacks are positive outflows."""
-    by = {}
+    """Long rows (REPORT_DATE, DATE_TYPE_CODE, STD_ITEM_CODE, STD_ITEM_NAME, AMOUNT) of the three statements -> one row per
+    period in the shared layout (research.KEYS). Capex, dividends and buybacks are positive outflows."""
+    by, investing = {}, {}
     for r in rows:
-        key = (r["REPORT_DATE"][:10], r["DATE_TYPE_CODE"])
-        by.setdefault(key, {})[r["STD_ITEM_NAME"]] = num(r.get("AMOUNT"))
+        key, amount, item = (r["REPORT_DATE"][:10], r["DATE_TYPE_CODE"]), num(r.get("AMOUNT")), r["STD_ITEM_CODE"]
+        by.setdefault(key, {})[r["STD_ITEM_NAME"]] = amount
+        if item.startswith("005") and amount is not None:
+            investing.setdefault(key, {})[item] = amount
     out = []
     for (period, kind), items in sorted(by.items()):
         row = {"period": period, "months": DATE_TYPES.get(kind, 0)} | {k: pick(items, names) for k, names in ITEMS.items()}
+        if plant := unlisted_plant(investing.get((period, kind), {})):
+            row["capex"] = (row["capex"] or 0.0) + plant
         for k in ("capex", "div_paid", "buyback"):
             row[k] = abs(row[k]) if row[k] is not None else None
         if row["gp"] is None and None not in (row["revenue"], row["cogs"]):
@@ -79,7 +95,7 @@ def statements(code: str, currency: str) -> pd.DataFrame:
     sec = f'(SECUCODE="{code}.HK")(DATE_TYPE_CODE in ("001","002","003","004"))(REPORT_DATE>=\'2013-01-01\')'
     rows = []
     for part in ("INCOME", "BALANCE", "CASHFLOW"):
-        rows += datacenter(f"RPT_HKF10_FN_{part}_PC", sec, "REPORT_DATE,DATE_TYPE_CODE,STD_ITEM_NAME,AMOUNT",
+        rows += datacenter(f"RPT_HKF10_FN_{part}_PC", sec, "REPORT_DATE,DATE_TYPE_CODE,STD_ITEM_CODE,STD_ITEM_NAME,AMOUNT",
                            sort="REPORT_DATE,STD_ITEM_CODE", sort_type="-1,1", page_size=500, max_pages=20)  # by date
     # alone a page's edge fell inside a date, in another order each call: 1-2% of the lines twice, as many missing
     if not rows:

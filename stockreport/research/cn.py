@@ -154,8 +154,8 @@ def consensus(code: str, today: date) -> dict:
             "industry": r.get("INDUSTRY_BOARD"), "reports": reports, "brokers": broker_forecasts(code)}
 
 
-def broker_forecasts(code: str) -> list[dict]:
-    """Each broker's dated forecast of EPS and profit (the 预测明细 table of Eastmoney's F10 profit forecast page); empty when
+def broker_forecasts(code: str) -> list[dict] | None:
+    """Each broker's dated forecast of EPS and profit (the 预测明细 table of Eastmoney's F10 profit forecast page); None when
     the page fails (the forecasts are then undated)."""
     market = secucode(code).split(".")[1]
     try:
@@ -163,7 +163,7 @@ def broker_forecasts(code: str) -> list[dict]:
             "https://emweb.securities.eastmoney.com/PC_HSF10/ProfitForecast/PageAjax", params={"code": f"{market}{code}"}).json()
     except Exception as e:
         log.warning("%s Eastmoney profit forecasts: %s", code, e)
-        return []
+        return None
     return broker_rows(payload.get("ycmx") or [])
 
 

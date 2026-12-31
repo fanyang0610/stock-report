@@ -21,6 +21,7 @@ from stockreport.render import html_to_pdf, render_html, text_summary
 from stockreport.render.testdata import test_report
 from stockreport.score import score
 from stockreport.universe import build_cn, build_hk, build_us
+from stockreport.valuation import dated
 
 log = logging.getLogger("stockreport")
 SHOW = ["rank", "code", "name", "sector", "price", "value", "target", "expected", "g_value", "g_quality", "g_momentum", "sure", "flags"]
@@ -59,6 +60,7 @@ def score_market(market: str, today: date) -> tuple[pd.DataFrame, dict]:
     stops here: its day-old closes against the fresh quote would drop every stock that moved over 1%, and the lists
     would come from the rest."""
     failed, backups = fetch_market(market, today)
+    failed = failed + dated.silent(market, today)
     report.save_failed(today, market, failed, backups)
     if "prices" in failed:
         raise RuntimeError(f"{market.upper()} daily prices not updated; the report keeps the newest earlier lists")

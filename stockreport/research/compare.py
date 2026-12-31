@@ -93,7 +93,7 @@ def basis(v: dict) -> list[tuple[str, str]]:
         out.append(("现金流折现", cash_check(v)))
     n = v.get("analysts")
     if not v["forecast"]:
-        out.append(("预测依据", "暂无分析师盈利预测，内在价值基于历史业绩推算，公司不纳入每日名单"))
+        out.append(("预测依据", "近期没有分析师盈利预测，内在价值基于历史业绩推算，公司不纳入每日名单"))
     elif n is not None and n < 3:
         out.append(("预测依据", f"仅有 {n:.0f} 位分析师提供盈利预测，估值的可靠性较低"))
     return out + ([("评级暂定", provisional(v["provisional"], bool(v.get("released"))))] if v.get("provisional") else [])
@@ -114,7 +114,7 @@ def scenarios(v: dict) -> str:
     profits = "cash" in used or v["multiples"]["profit"]["now"] is not None
     def case(side: str, who: str, way: str, move: float) -> str:  # only what the company's own estimates rest on
         told = a["spread"][side] - 1
-        return "，".join([f"利润取分析师{who}预测（较均值 {pct(told, True, 0)}）"] * (abs(told) >= 0.005 and profits)
+        return "，".join([f"利润按分析师{who}预测计入（较本报告预测 {pct(told, True, 0)}）"] * (abs(told) >= 0.005 and profits)
                         + [f"估值倍数取近六个月{who}值"] * ("multiple" in used)
                         + [f"当前股价{way} {pct(move, digits=0)}"] + [f"折现率{'上调' if side == 'bear' else '下调'} 1 个百分点"] * ("cash" in used))
     low, high = (a["ranges"]["today"][i] / v["price"] - 1 for i in (0, 1))
@@ -190,9 +190,9 @@ def assumes(v: dict, currency: str) -> dict | None:
             rows.append((what, times(m[k]["now"]), f"{'近六个月均值' if m[k]['own'] else '行业水平'} {times(m[k]['usual'])}"))
     if a.get("profit_needed"):
         ratio = a["profit_needed"] / a["profit_ahead"]
-        rows.append((f"以{'历史' if m['profit']['own'] else '行业'}市盈率支撑现价所需的利润（未来 12 个月）", money(a["profit_needed"], currency), f"分析师预测 {money(a['profit_ahead'], currency)}"))
-        out.append(f"按市盈率衡量，利润达到预测的 {pct(ratio, digits=0)} 即可支撑现价" if ratio < 0.98 else f"按市盈率衡量，利润须较预测高 {pct(ratio - 1, digits=0)} 才能支撑现价" if ratio > 1.02
-                   else "按市盈率衡量，利润符合预测即可支撑现价")
+        rows.append((f"以{'历史' if m['profit']['own'] else '行业'}市盈率支撑现价所需的利润（未来 12 个月）", money(a["profit_needed"], currency), f"本报告预测 {money(a['profit_ahead'], currency)}"))
+        out.append(f"按市盈率衡量，利润达到本报告预测的 {pct(ratio, digits=0)} 即可支撑现价" if ratio < 0.98 else f"按市盈率衡量，利润须较本报告预测高 {pct(ratio - 1, digits=0)} 才能支撑现价" if ratio > 1.02
+                   else "按市盈率衡量，利润符合本报告预测即可支撑现价")
     if need:
         edge = {"most": "高于 ", "least": "低于 "}.get(need["edge"], "")
         rows.append(("以现金流折现支撑现价所需的利润增速（第 3 至 10 年年均）", edge + pct(need["growth"], True), f"本报告假设 {pct(need['ours'], True)}"))
@@ -207,7 +207,7 @@ def assumes(v: dict, currency: str) -> dict | None:
 APART = 0.20  # how far the brokers' view is from ours, both beside their usual height, before it is a disagreement: about twice the
 # middle company's (8% in the US, 14% in China and Hong Kong on 2026-12-26), one company in four
 WIDE = 0.3  # the largest move of the price alone the report reckons with
-STEPS = {"multiple": "估值倍数", "value": "估值口径", "pace": "回归速度"}
+STEPS = {"forecast": "业绩预测", "multiple": "估值倍数", "value": "估值口径", "pace": "回归速度"}
 
 
 def street(v: dict) -> dict | None:
@@ -228,42 +228,50 @@ def street(v: dict) -> dict | None:
         return {"line": line, "rows": [], "main": None}
     profit, e, amounts = b["on"] == "profit", v["estimates"], cents(round(v["target"], 2) - round(st["target"], 2), b["steps"])
     unit, what = ("市盈率", "利润") if profit else ("市销率", "营收")
-    theirs, grown = times(b["theirs"]), b["ahead"] / b["coming"] - 1
+    theirs, grown, less = times(b["theirs"]), b["ahead"] / b["coming"] - 1, b["ahead"] / b["said"] - 1
+    counted = (f"分析师预测一年后{what}低于过去 12 个月，本报告全额计入" if b.get("fall") else f"分析师对一年后{what}的预测，本报告仅计入预测增长的一半") + ("，并扣减高增长后的回落" if b["on"] == "profit" and (v.get("counted") or {}).get("lost", [0, 0])[1] >= 0.01 else "") + (f"，{what}低 {pct(-less, digits=0)}" if less < -0.005 else f"，{what}高 {pct(less, digits=0)}" if less > 0.005 else "，两者基本一致")
     much = f"较未来 12 个月{'高' if grown > 0 else '低'} {pct(abs(grown), digits=0)}" if abs(grown) >= 0.005 else "与未来 12 个月基本持平"
     paid = f"{'近六个月市场均值' if v['multiples'][b['on']]['own'] else '行业水平'}为 {times(b['usual'])}"
     others = "和".join(f"{SIDE[k]}（{pct(e[k]['share'], digits=0)}）" for k in ("cash", "today") if e[k]["value"] is not None)
-    rows = [("multiple", f"券商目标价隐含一年后预测{unit} {theirs}；{paid}"),
-            ("value", f"券商以一年后的预测{what}为基础（{much}）；本报告估算当前价值，并计入{others}"),
+    rows = [("forecast", counted), ("multiple", f"券商目标价隐含一年后预测{unit} {theirs}；{paid}"),
+            ("value", f"券商以一年后的{what}为基础（{much}）；本报告估算当前价值，并计入{others}"),
             ("pace", f"本报告自现价起算，计入市场常态年回报 {pct(v['normal'])} 和三分之一的价值差距，扣除股息")]
     main = max(amounts, key=lambda k: amounts[k] * (-1 if far > 0 else 1)) if usual and abs(far) >= APART else None
     if main:
-        line += {"multiple": f"，主要源于估值倍数：券商目标价隐含一年后预测{unit} {theirs}，{paid}",
-                 "value": f"，主要源于估值口径：券商以一年后的预测{what}为基础（{much}），本报告估算当前价值，并计入{others}",
+        line += {"forecast": f"，主要源于业绩预测：{counted}", "multiple": f"，主要源于估值倍数：券商目标价隐含一年后预测{unit} {theirs}，{paid}",
+                 "value": f"，主要源于估值口径：券商以一年后的{what}为基础（{much}），本报告估算当前价值，并计入{others}",
                  "pace": "，主要源于回归速度：本报告假设一年内仅完成三分之一的价值回归"}[main]
     return {"line": line, "rows": [(STEPS[k], said, amounts[k]) for k, said in rows], "main": STEPS.get(main)}
 
 
 def forecast(f: dict, v: dict) -> dict:
-    """The three fiscal years the value reads, with their growth, and what the forecasts rest on."""
+    """The three fiscal years, ours and the analysts', with their growth, how ours come from theirs, and what theirs rest on."""
     years, c = v.get("forecast") or [], f["consensus"]
     grown = lambda k, i: years[i][k] / years[i - 1][k] - 1 if i and min(years[i][k] or 0, years[i - 1][k] or 0) > 0 else None
-    rows = [y | {"sales_growth": grown("sales", i), "profit_growth": grown("profit", i)} for i, y in enumerate(years)]
-    fr, notes = c.get("freshness") or {}, []
-    if fr.get("status") == "old":
-        notes.append(f"最近一次业绩（{fr['since']}）发布后暂无券商更新预测（可查日期的共 {fr['brokers']} 家），预测时效性较弱。")
-    elif fr.get("status") in ("fresh", "few"):
-        notes.append(f"最近一次业绩（{fr['since']}）发布后，{fr['fresh']} 家券商更新了预测（可查日期的共 {fr['brokers']} 家）。")
+    rows = [y | {f"{k}_growth": grown(k, i) for k in ("sales", "profit", "said_sales", "said_profit")} for i, y in enumerate(years)]
+    fr, n, how, notes = c.get("freshness") or {}, v.get("analysts"), v.get("counted") or {}, []
+    if how.get("base") is not None:
+        notes.append("本报告以过去 12 个月的业绩为起点（尚未公布的部分采用分析师预测），将分析师预测的增长计入一半（港股的历史记录显示，兑现的不到一半），预测的下降全额计入。")
+        if (how.get("lost") or [0])[0] >= 0.01:
+            notes.append(f"公司过去两年利润和营收的增幅远超一般大公司，历史上此类利润随后会部分回落，因此未来 12 个月和其后 12 个月的利润另分别扣减约 {pct(how['lost'][0], digits=0)} 和 {pct(how['lost'][1], digits=0)}。")
+    since = fr.get("since")
+    if how.get("within"):
+        notes.append(f"分析师预测取近 {how['within']} 天内 {n:.0f} 家券商最新预测的中位数"
+                     + (f"，均早于最近一次业绩（{since}），时效性较弱。" if since and how["newest"] < since else "。"))
     elif rows:
-        notes.append("预测来源仅提供平均值，各券商的更新日期不可得。")
-    if rows:
-        notes.append(f"第三年的{'营收和利润' if rows[2]['own'] else '营收'}暂无分析师预测，按前一年增速的八成推算（限于 -8% 至 +48%）"
+        notes += [f"分析师预测取 {n:.0f} 位分析师的均值。"] * bool(n)
+        notes.append(f"最近一次业绩（{since}）发布后暂无券商更新预测（可查日期的共 {fr['brokers']} 家），预测时效性较弱。" if fr.get("status") == "old"
+                     else f"最近一次业绩（{since}）发布后，{fr['fresh']} 家券商更新了预测（可查日期的共 {fr['brokers']} 家）。" if fr.get("status") in ("fresh", "few")
+                     else "预测来源仅提供平均值，各券商的更新日期不可得。")
+    if none := "和".join([w for k, w in (("own_sales", "营收"), ("own", "利润")) if rows and rows[2][k]]):
+        notes.append(f"第三年的{none}暂无分析师预测，按前一年增速的八成推算（限于 -8% 至 +48%）"
                      f"{'；前一年预计亏损，假设亏损额不变' if rows[2]['own'] and rows[1]['profit'] <= 0 else ''}。")
     if d := v.get("deal"):
         more = d["told"] > d["own"]
         did = "收购" if more else "出售"
         notes.append(f"{rows[0]['year']} 年数据已按 {d['date']} 完成{did}后的口径调整。分析师对该年营收的原始预测为 {money(d['first'], f['valuation']['report_currency'])}，次年{'增长' if d['told'] >= 0 else '下降'} {pct(abs(d['told']), digits=0)}，"
                      f"主要来自{did}而非内生{'增长' if more else '收缩'}；估值仅按每股利润的变化计入 {pct(d['own'], True, 0)}。")
-    return {"rows": rows, "analysts": v.get("analysts"), "notes": notes}
+    return {"rows": rows, "notes": notes}
 
 
 def lead(v: dict) -> list[str]:

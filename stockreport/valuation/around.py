@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from stockreport.valuation import MONTHS, NOISE, PAID, SIDES, averaged, cash, company
+from stockreport.valuation import BOOMS, MONTHS, NOISE, PAID, SIDES, averaged, cash, ours
 
 POINT = 0.01  # the bear's cash flow is discounted one point higher, the bull's one lower
 RATES, GROWTHS = (-0.01, -0.005, 0.0, 0.005, 0.01), (-0.10, -0.05, 0.0, 0.05, 0.10)  # the grid's steps, in points
@@ -20,17 +20,27 @@ LARGE = 100  # companies of a market the brokers' usual height is read from
 LEVELS = {2: "高", 1: "中", 0: "低"}
 
 
-def told(street: dict, end: pd.Timestamp, day: pd.Timestamp) -> dict[str, tuple[float, float]]:
-    """The analysts' lowest and highest profit forecast over their average, for the twelve months ahead (the two fiscal years
-    in the shares that fall in them) and the twelve after. 1 where only one analyst forecasts, or a loss is expected."""
-    fiscal, out = [(street.get("estimates") or {}).get(k) or {} for k in ("0y", "+1y")], {}
-    second = float(np.clip(1 - (end - day).days / 365, 0, 1))
-    for name, pick in (("bear", min), ("bull", max)):
-        known = [float(np.clip(pick(x[f"eps_{'low' if name == 'bear' else 'high'}"] / x["eps"], 1.0), 1 / MOST, MOST))
-                 if (x.get("eps") or 0) > 0 and x.get("eps_low") is not None and x.get("eps_high") is not None else None for x in fiscal]
+def told(f: dict, day: pd.Timestamp) -> dict[str, tuple[float, float]]:
+    """The analysts' lowest and highest profit forecast over the one the value reads (`f`: company.forecast), for the twelve months
+    ahead (the two fiscal years in the shares that fall in them) and the twelve after. 1 where only one analyst forecasts, or a
+    loss is expected."""
+    out = {}
+    if not f:
+        return {"bear": (1.0, 1.0), "bull": (1.0, 1.0)}
+    second = float(np.clip(1 - (f["year"] - day).days / 365, 0, 1))
+    for i, (name, pick) in enumerate((("bear", min), ("bull", max))):
+        known = [None if x is None else float(np.clip(pick(x[i], 1.0), 1 / MOST, MOST)) for x in f["spread"]]
         a, b = (next((k for k in pair if k is not None), 1.0) for pair in (known, known[::-1]))
         out[name] = (a * (1 - second) + b * second, b)
     return out
+
+
+def counted(x: dict, spread: dict[str, tuple[float, float]]) -> dict[str, tuple[float, float]]:
+    """How much more or less profit the value would count on, over what it does, had the analysts all said their lowest or highest:
+    half of a growth, a fall in full (valuation.ours)."""
+    boom = x["boom0"] if x["boom0"] == x["boom0"] else 0.0
+    one = lambda k, lost, by: float(ours(x["earned0"], x[f"said_{k}"] * by, lost * boom)) / x[k] if x[k] > 0 else 1.0
+    return {s: tuple(one(k, lost, by) for k, lost, by in zip(("profit0", "profit_next0"), BOOMS, two)) for s, two in spread.items()}
 
 
 def scenarios(x: dict, spread: dict[str, tuple[float, float]]) -> dict:
@@ -39,7 +49,7 @@ def scenarios(x: dict, spread: dict[str, tuple[float, float]]) -> dict:
     cash flow discounted a point higher and lower, and today's price off by an estimate's own error (the six months'
     highest price would bring back at full weight what the shares of the estimates discount). The shares and the
     business's strength stay as they are. {"bear": , "bull": , "sides": {estimate: (bear, bull)}}."""
-    sides = {}
+    sides, spread = {}, counted(x, spread)
     for k in SIDES:
         if not x[f"share_{k}"] > 0:
             continue
@@ -58,7 +68,7 @@ def usual_value(x: dict, pick, told: float) -> float:
     """The usual multiples' estimate over today's price at the lowest or highest of each multiple (`pick`), the profit times `told`."""
     logs = []
     for k in PAID:
-        if x[f"{k}0"] > 0:
+        if x[f"{k}0"] > 0 and x[f"usual_{k}"] > 0:
             seen = [x[f"cap{i}"] / x[f"{k}{i}"] for i in range(MONTHS + 1) if x[f"cap{i}"] == x[f"cap{i}"] and x[f"{k}{i}"] > 0]
             logs.append(math.log(pick([x[f"usual_{k}"], *seen]) * x[f"{k}0"] / x["cap0"] * (told if k == "profit" else 1.0)))
     return math.exp(sum(logs) / len(logs) - x["shared"])
@@ -157,10 +167,10 @@ def sure(volatility: float | None, moved: float) -> dict:
     return {"level": LEVELS[sum(signs.values())], "signs": signs, "volatility": volatility, "moved": moved}
 
 
-def build(x: dict, t: pd.DataFrame, end: pd.Timestamp | None, day: pd.Timestamp, volatility: float | None) -> dict:
-    """All of it for one company, over today's price. {} without a value."""
+def build(x: dict, t: pd.DataFrame, f: dict, day: pd.Timestamp, volatility: float | None) -> dict:
+    """All of it for one company, over today's price; `f`: its forecast. {} without a value."""
     if not x["over"] > 0:
         return {}
-    spread = told(company.stored(x["market"], x["code"], "street.json"), end, day) if end is not None else {"bear": (1.0, 1.0), "bull": (1.0, 1.0)}
-    return scenarios(x, spread) | {"spread": {k: v[0] for k, v in spread.items()}, "grid": grid(x), "needed": needed(x, t), "years": years(x),
+    spread = told(f, day)
+    return scenarios(x, spread) | {"spread": {k: v[0] for k, v in counted(x, spread).items()}, "grid": grid(x), "needed": needed(x, t), "years": years(x),
                                    "rates": rates(x, t), "brokers": brokers(t), "sure": sure(volatility, x["moved"])}

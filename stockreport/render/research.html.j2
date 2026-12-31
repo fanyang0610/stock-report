@@ -132,15 +132,16 @@
 <tr><td>净利润（增长）</td>{% for y in fc.rows %}<td class="num">{{ F.money(y.profit) }}{% if y.profit_growth is number %}（{{ F.pct(y.profit_growth, True) }}）{% endif %}</td>{% endfor %}</tr>
 <tr><td>净利率</td>{% for y in fc.rows %}<td class="num">{{ F.pct(y.profit / y.sales) if y.sales else '-' }}</td>{% endfor %}</tr>
 <tr><td>每股收益</td>{% for y in fc.rows %}<td class="num">{{ '%.2f' | format(y.eps) if y.eps is number else '-' }}</td>{% endfor %}</tr>
+{% for key, name in [('said_sales', '营业收入'), ('said_profit', '净利润')] %}<tr class="muted"><td>分析师预测{{ name }}（增长）</td>{% for y in fc.rows %}{% set g = y[key ~ '_growth'] %}<td class="num">{{ F.money(y[key]) }}{% if g is number %}（{{ F.pct(g, True) }}）{% endif %}</td>{% endfor %}</tr>{% endfor %}
 </table>
-<p class="small muted">{% if fc.analysts is number %}取 {{ fc.analysts | int }} 位分析师的预测均值。{% endif %}{{ fc.notes | join('') }}</p></div>
+<p class="small muted">{{ fc.notes | join('') }}</p></div>
 {% endif %}
 {% if v.estimates.multiple.value is number %}<div class="keep"><h3>历史倍数法：每股 {{ F.price(v.estimates.multiple.value, r.q) }}</h3>
 <table class="small"><tr><th>估值倍数</th><th class="num">当前</th><th class="num">近六个月均值</th><th class="num">按均值计算的每股价值</th></tr>
 {% for key, name in [('sales', '市销率（未来 12 个月预测营收）'), ('book', '市净率（最新净资产）'), ('profit', '市盈率（未来 12 个月预测利润）')] %}{% set m = v.multiples[key] %}{% if m.now is number %}<tr><td>{{ name }}</td><td class="num">{{ F.times(m.now) }}</td><td class="num">{{ F.times(m.usual) }}{% if not m.own %}（行业水平）{% endif %}</td><td class="num">{{ F.price(m.value) }}</td></tr>{% endif %}{% endfor %}
 <tr><td>几何平均</td><td></td><td></td><td class="num">{{ F.price(v.multiples.average) }}</td></tr>
 <tr><td>剔除行业估值的同期变动（{{ F.pct(v.multiples.industry, True) }}）</td><td></td><td></td><td class="num"><b>{{ F.price(v.estimates.multiple.value) }}</b></td></tr></table>
-<p class="small muted">衡量公司相对自身近期估值的高低。行业整体的估值涨跌不代表公司被低估或高估，因此予以剔除。{% if v.multiples.values() | selectattr('now', 'number') | rejectattr('own') | list %}公司上市时间较短或刚扭亏，缺少自身历史均值的倍数采用行业水平。{% endif %}</p></div>{% endif %}
+<p class="small muted">衡量公司相对自身近期估值的高低。行业整体的估值涨跌不代表公司被低估或高估，因此予以剔除。{% if v.multiples.values() | selectattr('now', 'number') | rejectattr('own') | list %}公司上市时间较短，缺少自身历史均值，倍数采用行业水平。{% endif %}</p></div>{% endif %}
 {% if v.around.years %}{% set ten = v.around.years %}
 <div class="keep"><h3>现金流折现法：每股 {{ F.price(v.estimates.cash.value, r.q) }}</h3>
 <table class="small ten"><tr><th>{{ r.cur }} / 股</th>{% for y in ten.rows %}<th class="num">第 {{ loop.index }} 年</th>{% endfor %}</tr>
@@ -150,7 +151,7 @@
 <tr><td>可分配现金</td>{% for y in ten.rows %}<td class="num">{{ F.price(y.paid) }}</td>{% endfor %}</tr>
 <tr><td>折现值</td>{% for y in ten.rows %}<td class="num">{{ F.price(y.today) }}</td>{% endfor %}</tr></table>
 <p class="small">十年折现值合计 {{ F.price(r.cash.ten) }}，第十年以后的价值 {{ F.price(r.cash.after) }}，两者相加为每股 <b>{{ F.price(v.estimates.cash.value, r.q) }}</b>，其中第十年以后占 {{ F.pct(r.cash.after / v.estimates.cash.value, False, 0) }}。{{ r.rates }}。</p>
-<p class="small muted">第 1 年为报告日起的 12 个月。{% if r.rcur == '人民币元' %}利润由人民币按当日汇率折算为{{ r.cur }}。{% endif %}前两年取分析师预测，此后增速高出长期经济增速（4.5%）的部分每年收窄四成；利润率高于常态的公司，利润逐年向常态回归。增长需要留存利润支持：留存比例为次年增速除以资本回报率，后者逐年回落至折现率水平，因此后期留存比例回升{% if ten.rows | selectattr('kept', 'lt', 0) | list %}；负值表示利润下降释放的资本{% endif %}。</p></div>
+<p class="small muted">第 1 年为报告日起的 12 个月。{% if r.rcur == '人民币元' %}利润由人民币按当日汇率折算为{{ r.cur }}。{% endif %}前两年取上表的本报告预测，此后增速高出长期经济增速（4.5%）的部分每年收窄四成；利润率高于常态的公司，利润逐年向常态回归。增长需要留存利润支持：留存比例为次年增速除以资本回报率，后者逐年回落至折现率水平，因此后期留存比例回升{% if ten.rows | selectattr('kept', 'lt', 0) | list %}；负值表示利润下降释放的资本{% endif %}。</p></div>
 {% if v.around.grid %}{% set g = v.around.grid %}
 <div class="keep"><h3>敏感性分析：现金流折现值（{{ r.cur }} / 股）</h3>
 <table class="small grid"><tr><th>折现率 \ 第 3 年利润增速</th>{% for x in g.growths %}<th class="num">{{ F.pct(x, True) }}</th>{% endfor %}</tr>
@@ -357,11 +358,12 @@
 {# ---------- 13. back pages ---------- #}
 <section class="back">
 <h2>方法说明与声明</h2>
-<p><b>内在价值</b>为三项估值的加权平均。（1）历史倍数法：预测营收、净资产和预测利润分别乘以市场近六个月付给公司的平均倍数，取三者平均，并剔除同期行业整体的估值变动。（2）现金流折现法：以分析师预测利润中可分配给股东的部分为基础，测算十年及以后的现金流，按市场对同类公司要求的年回报率折现。（3）当前股价：反映财务数据尚未体现的市场信息。前两项按公司的质量与动量得分调整，最强的上调约 16%，最弱的下调约 14%。对典型公司，三项各占约三分之一；某一方法不适用时，权重由其余各项分担。</p>
+<p><b>内在价值</b>为三项估值的加权平均。（1）历史倍数法：预测营收、净资产和预测利润分别乘以市场近六个月付给公司的平均倍数，取三者平均，并剔除同期行业整体的估值变动。（2）现金流折现法：以预测利润中可分配给股东的部分为基础，测算十年及以后的现金流，按市场对同类公司要求的年回报率折现。（3）当前股价：反映财务数据尚未体现的市场信息。前两项按公司的质量与动量得分调整，最强的上调约 16%，最弱的下调约 14%。对典型公司，三项各占约三分之一；某一方法不适用时，权重由其余各项分担。</p>
+<p><b>盈利预测</b>：以过去 12 个月的业绩为起点（尚未公布的部分采用分析师预测），将分析师预测的增长计入一半，因为在有历史预测可查的港股，兑现的不到一半；预测的下降全额计入。过去两年利润和营收均大幅增长的公司，其利润随后往往部分回落，因此再扣减未来 12 个月利润的至多八分之一、其后 12 个月的至多四分之一。A 股和港股采用各券商近 90 天的最新预测（没有时放宽至 180 天）的中位数；180 天内没有券商预测的，仅在 A 股上市的公司视为缺少预测，港股公司采用一致预期均值。美股采用一致预期均值。</p>
 <p><b>12 个月目标价与评级</b>：目标价 = 现价 + 市场常态年回报 7.5%（含股息）+ 内在价值与现价差距的三分之一 − 股息。潜在回报（含股息）高出市场常态 5 个百分点及以上评为买入；低 5 个百分点及以上且目标价不高于现价评为卖出；其余评为持有。</p>
 <p><b>情景与置信度</b>：悲观与乐观情景沿用相同的方法和权重，分别采用分析师最低和最高的利润预测、近六个月最低和最高的倍数、当前股价的常见误差以及上下浮动 1 个百分点的折现率。置信度取决于股价波动和估值倍数的稳定性，历史上两项均达标的公司，股价与目标价的偏差较小。</p>
 <p>{{ r.record }}</p>
-<p><b>局限</b>：估值以近六个月的市场定价为参照，无法识别行业或市场整体的高估；盈利预测依赖卖方一致预期。在我们的历史回溯中，内在价值与现价的差距不能可靠预测一年期回报，美股尤其明显。券商目标价同样并非准绳：研究显示约四成在 12 个月到期时达到。受免费数据所限，保险公司的内含价值、多元化集团的分部价值、药物管线和物业重估净值均未纳入估值。</p>
+<p><b>局限</b>：估值以近六个月的市场定价为参照，无法识别行业或市场整体的高估；盈利预测以卖方分析师的预测为基础。在我们的历史回溯中，内在价值与现价的差距不能可靠预测一年期回报，美股尤其明显。券商目标价同样并非准绳：研究显示约四成在 12 个月到期时达到。受免费数据所限，保险公司的内含价值、多元化集团的分部价值、药物管线和物业重估净值均未纳入估值。</p>
 {% if r.rests %}<p><b>文字依据</b>：{{ r.rests }}。引文和数字均经程序逐条核对。</p>{% endif %}
 
 <p><b>数据日期</b>：{% for d, names in r.as_of %}{{ names | join('、') }} {{ d }}{% if not loop.last %}；{% endif %}{% endfor %}。年报：{% if r.sections.doc %}{{ r.sections.doc }}{% if r.sections.date %}（{{ r.sections.date }}）{% endif %}{% if r.sections.note %}，{{ r.sections.note }}{% endif %}{% else %}{{ (r.sections.note or '无') | replace('年报', '') }}{% endif %}。</p>

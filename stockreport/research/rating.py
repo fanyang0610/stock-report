@@ -10,11 +10,14 @@ import os
 import time
 from datetime import date
 
+import numpy as np
+import pandas as pd
+
 from stockreport import expectations, lists, reasons, research, review
 from stockreport.research import facts as fact_sheet
 from stockreport.research import folder, load, save, sheet, stamp, timing
 from stockreport.signals import MIN_ANALYSTS
-from stockreport.valuation import CLOSES, NORMAL, PAID, SIDES, company, pulls, single
+from stockreport.valuation import BOOMS, CLOSES, NORMAL, PAID, SIDES, company, ours, pulls, single
 from stockreport.valuation import around as beside
 
 SHEET_MINUTES = 10
@@ -93,15 +96,30 @@ def fact_sheet_of(market: str, code: str, today: date) -> dict:
     return f
 
 
-def forecast_years(f: dict, x: dict) -> list[dict]:
-    """The three fiscal years the value reads, in the reporting currency; `eps`: that profit a share, so the two never
-    come from two sources; `own`: no analyst's profit, the year before's growth slowed by a fifth (company.ahead)."""
-    fx, currency = company.currencies(), f["valuation"]["report_currency"]
-    found, out = x.get("forecast"), []
+def bought(g: dict) -> float | None:
+    """The analysts' growth of sales into the second year, where a deal makes it another than the company's own (`g`: company.forecast)."""
+    told = g["sales"][1] / g["sales"][0] - 1 if g.get("deal") is not None and g["sales"] else None
+    return told if told is not None and abs(told - g["growth"]) > 0.02 else None
+
+
+def forecast_years(f: dict, x: dict, today: date) -> list[dict]:
+    """The three fiscal years, in the reporting currency: what the value counts on, by the rule that makes it of the analysts' for the twelve
+    months ahead (valuation.ours; a year already over is as they say), and theirs (`said_*`). `eps`: our profit a share. `own`, `own_sales`:
+    no analyst's profit, or sales, the year before's growth slowed by a fifth (company.ahead). After a deal the first year's sales are those
+    of the same company as the second's."""
+    fx, found, out = company.currencies()[f["valuation"]["report_currency"]], x.get("forecast"), []
+    shares = x["cap0"] * company.currencies()[f["valuation"]["quote_currency"]] / x["price"] if found else None
+    told = list(found["sales"]) if found and found["sales"] else [math.nan] * 3
+    if found and bought(found) is not None:
+        told[0] = told[1] / (1 + found["growth"])
     for i in range(3) if found else []:
-        end = timing.fiscal((found["year"] + i * company.YEAR).date().isoformat())
-        out.append({"year": end.year, "end": end.isoformat(), "profit": found["profit"][i] * fx[currency], "eps": found["profit"][i] * fx[currency] / (x["cap0"] * fx[f["valuation"]["quote_currency"]] / x["price"]),
-                    "sales": found["sales"][i] * fx[currency] if found["sales"] else None, "own": i == 2 and found["own"]})
+        end = found["year"] + i * company.YEAR
+        ahead, boom = (end - pd.Timestamp(today)).days / 365, x["boom0"] if x["boom0"] == x["boom0"] else 0.0
+        count = lambda base, said, lost: said if ahead <= 0 else float(ours(base, said, lost))
+        profit, sales = count(x["earned0"], found["profit"][i], boom * np.interp(ahead, (0, 1, 2), (0, *BOOMS))), count(x["sold0"], told[i], 0.0)
+        end = timing.fiscal(end.date().isoformat())
+        out.append({"year": end.year, "end": end.isoformat(), "profit": profit * fx, "eps": profit * fx / shares, "sales": sales * fx if sales == sales else None,
+                    "said_profit": found["profit"][i] * fx, "said_sales": told[i] * fx if told[i] == told[i] else None, "own": i == 2 and found["own"], "own_sales": i == 2 and found["own_sales"]})
     return out
 
 
@@ -114,9 +132,9 @@ def estimates(x: dict) -> dict:
 
 def multiples(x: dict) -> dict:
     """What the usual multiple is read from: of sales, book and profit, today's and the one the market usually pays (`own`: the
-    company's own of the last six month ends, else its industry's), and the share at that multiple (`value`). Their average, less
+    company's own of the last six month ends, else its industry's; none of a profit it hadn't half a year ago), and the share at that multiple (`value`). Their average, less
     what the industry's multiples have done since (`industry`), is the first estimate."""
-    known = lambda k: x[f"{k}0"] > 0
+    known = lambda k: x[f"{k}0"] > 0 and x[f"usual_{k}"] > 0
     out = {k: {"now": x["cap0"] / x[f"{k}0"] if known(k) else None, "usual": x[f"usual_{k}"] if known(k) else None,
                "value": x[f"usual_{k}"] * x[f"{k}0"] / x["cap0"] * x["price"] if known(k) else None,
                "own": bool((reasons.moves(x, k) or {}).get("own"))} for k in PAID}
@@ -143,18 +161,21 @@ def card(x: dict, f: dict, today: date) -> dict:
 
 
 def bridge(x: dict, street: float) -> dict | None:
-    """From the brokers' average target to ours, per share, in three steps that add up to the gap exactly:
-    - multiple: from theirs, on the profit of the twelve months that start a year from now, to the one the market usually pays;
+    """From the brokers' average target to ours, per share, in four steps that add up to the gap exactly:
+    - forecast: from the profit analysts forecast for the twelve months that start a year from now to ours, at their target's multiple;
+    - multiple: from that multiple to the one the market usually pays;
     - value: from that profit at that multiple to all our estimates of today's value;
     - pace: from today's value to where the price stands in twelve months: a normal year, a part of the gap, less the dividend.
     On sales where the multiple of the profit doesn't speak for the company (reasons.driver)."""
     per, m = x["price"] / x["cap0"], reasons.driver(x)
     on = "profit" if m and m["name"] == "profit" and x["profit_next0"] > 0 else "sales"
-    ahead, usual = x[f"{on}_next0"] * per, x[f"usual_{on}"]
-    if not (ahead > 0 and usual > 0 and x[f"{on}0"] > 0):
+    ahead, said, usual = x[f"{on}_next0"] * per, x[f"said_{on}_next0"] * per, x[f"usual_{on}"]
+    if not (ahead > 0 and said > 0 and usual > 0 and x[f"{on}0"] > 0):
         return None
-    return {"on": on, "theirs": street / ahead, "usual": usual, "now": x["cap0"] / x[f"{on}0"], "ahead": ahead, "coming": x[f"{on}0"] * per,
-            "steps": {"multiple": usual * ahead - street, "value": x["value"] - usual * ahead, "pace": x["target"] - x["value"]}}
+    theirs = street / said
+    fall = said < x[f"{'earned' if on == 'profit' else 'sold'}0"] * per  # counted in full (valuation.ours)
+    return {"on": on, "fall": bool(fall), "theirs": theirs, "usual": usual, "now": x["cap0"] / x[f"{on}0"], "ahead": ahead, "said": said, "coming": x[f"{on}0"] * per,
+            "steps": {"forecast": theirs * (ahead - said), "multiple": (usual - theirs) * ahead, "value": x["value"] - usual * ahead, "pace": x["target"] - x["value"]}}
 
 
 def around(x: dict, f: dict) -> dict:
@@ -185,22 +206,23 @@ def build(market: str, code: str, today: date | None = None) -> dict:
     x = {} if status and not held else single.value(f, today)
     if x and math.isnan(x["over"]):
         status, reason, held = "不评级", reason or "没有盈利预测，也没有收入或净资产可以对照，算不出价值", False
-    years = forecast_years(f, x)
+    years = forecast_years(f, x, today)
     target, few = street_target(f)
     out = {"code": f["code"], "market": market, "name": x.get("name") or f["name"], "built": stamp(), "price": v["price"], "currency": v["quote_currency"],
            "kind": f["kind"], "rating": status or x["rating"], "reason": reason, "held": held,
            "risks": risks(market, f["code"]), "released": v.get("released"),
            "provisional": timing.release(f, timing.own(filings, market, any(x["market"] == "cn" for x in f["listings"])), today), "late": timing.late(f, filings, today), "forecast": years,
-           "forecast_year": timing.forecast_year(f, {str(y["year"]): y["sales"] for y in years if y["sales"]}),
+           "forecast_year": timing.forecast_year(f, {str(y["year"]): y["said_sales"] for y in years if y["said_sales"]}),
            "street": {"target": target, "upside": target / v["price"] - 1 if target else None, "few": few, "range": street_range(f) if target else None, "analysts": f["consensus"].get("analysts"),
                       "ratings": f["consensus"].get("ratings") or f["consensus"].get("ratings_yahoo")}}
     if not status or held:
         out |= {"fair_value": x["value"], "estimates": estimates(x), "multiples": multiples(x), "walk": walk(x), "card": card(x, f, today), "strong": x["strong"], "tilt": math.expm1(x["tilt"]), "normal": NORMAL,
                 "dividend": x["dividend"], "analysts": x["analysts"], "buy_at": x["buy_at"], "sell_at": x["sell_at"], "around": around(x, f)}
-        g = x["forecast"]
-        if g.get("deal") is not None and g["sales"] and abs(told := g["sales"][1] / g["sales"][0] - 1 - g["growth"]) > 0.02:  # the analysts' sales beside the company's own growth
-            out["deal"] = {"date": f"{g['deal']:%Y-%m-%d}", "told": told + g["growth"], "own": g["growth"], "first": years[0]["sales"]}
-            years[0]["sales"] = years[1]["sales"] / (1 + g["growth"])  # the same company in every year, as the value reads it
+        g, fx = x["forecast"], company.currencies()[v["report_currency"]]
+        if g:
+            out["counted"] = {"base": x["earned0"] * fx, "lost": [b * x["boom0"] if x["boom0"] == x["boom0"] else 0.0 for b in BOOMS], "within": g.get("within"), "newest": f"{g['newest']:%Y-%m-%d}" if g.get("newest") else None}
+        if (told := bought(g)) is not None:
+            out["deal"] = {"date": f"{g['deal']:%Y-%m-%d}", "told": told, "own": g["growth"], "first": g["sales"][0] * fx}
     if not status:
         out |= {"target": x["target"], "expected_return": x["expected"]}
         if target:
@@ -230,7 +252,7 @@ def show(r: dict) -> str:
         a = r["around"]
         lines.append(f"  bear {a['bear']:.2f}, bull {a['bull']:.2f}; confidence {a['confidence']['level']} (typical miss {a['confidence']['miss']:.0%})")
         for y in r["forecast"]:
-            lines.append(f"  {y['end']}: profit {y['profit'] / 1e9:,.2f}bn, sales {'-' if y['sales'] is None else f'{y['sales'] / 1e9:,.2f}bn'}{' (extended)' if y['own'] else ''}")
+            lines.append(f"  {y['end']}: profit {y['profit'] / 1e9:,.2f}bn (analysts {y['said_profit'] / 1e9:,.2f}bn), sales {'-' if y['sales'] is None else f'{y['sales'] / 1e9:,.2f}bn'}{' (extended)' if y['own'] else ''}")
     if r.get("target") is not None:
         lines.append(f"  target {r['target']:.2f}; return in a year {pct(r['expected_return'])} with {r['dividend']:.2f} of dividends; a normal year "
                      f"{r['normal']:.1%}; 买入 from {r['buy_at']:.1%}, 卖出 to {r['sell_at']:.1%} with a target no higher than the price")

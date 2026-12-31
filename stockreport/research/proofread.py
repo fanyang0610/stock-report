@@ -93,7 +93,7 @@ def check(text: str, cites, k: dict, lines: list[dict], years: set, also: str = 
     if TOO_SURE.search(text):
         return f"too sure: {TOO_SURE.search(text).group(0)}"
     if THEIRS.search(text):
-        return "the forecast is the analysts', not the company's"
+        return "the forecast is ours, not the company's"
     for claim, words, why in CLAIMS:
         if re.search(claim, text) and not re.search(words, " ".join([*src, *(k[key][0] for key in KEY.findall(text))]), re.I):
             return f"{why}, which no cited source says"
@@ -188,7 +188,7 @@ def other_side(field: str, text: str, k: dict) -> str | None:
 OWN = r"(?:^|[ ，。；：（]|据|现有|已有|所给|提供的|上述|以上)"  # our working words open a clause: 原材料未回落 and 收入来源中 are the company's
 EMPTY = re.compile(rf"{OWN}材料(?:中|里)?[均并尚暂]?(?:不足|未|没有)|未在材料|{OWN}来源(?:称|指出|显示|将|没有|未|中)")  # says that it has nothing to say
 TOO_SURE = re.compile(r"安全边际|(?<!不)确定性(?:较|很)?[高强]|[较十]分?为?确定|必然|一定会|无忧|尚未(?:充分)?反映(?![在到][^，。；]{0,6}(?:预测|业绩|报表|利润|营收))")  # no report can promise it
-THEIRS = re.compile(r"公司(?:预测|预计|指引|称)[^，。；]*\{(?:sales|profit)_growth_\d\}")  # the forecasts are the analysts' or ours
+THEIRS = re.compile(r"公司(?:预测|预计|指引|称)[^，。；]*\{(?:sales|profit)_growth_\d\}")  # the forecasts are ours
 CLAIMS = (  # what the model likes to add from memory, a source's words for it, and why it is dropped without them
     (r"唯一|独家|(?<!反)垄断", r"唯一|独家|獨家|垄断|壟斷|\bsole\b|\bonly\b|exclusiv|monopol", "claims to be the only one"),
     (r"[高低优]于(?:同行|同业|行业)|领先(?:于)?(?:同行|同业)", r"同行|同业|同業|行业|行業|industry|peers|competitor", "compares with others"),

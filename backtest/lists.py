@@ -54,15 +54,22 @@ def paid(job: tuple[str, str]) -> pd.Series:
     return pd.Series(every.reindex(months).to_numpy() / close, months)
 
 
-def rated(job: tuple[pd.DataFrame, list[pd.DataFrame]]) -> pd.DataFrame:
-    """One month's companies as valuation.valued rates them, at a price of 1. `past`: figures() at this month end and the six before it, latest first."""
-    x, past = job
+def rated(job: tuple[pd.DataFrame, list[pd.DataFrame], list[pd.DataFrame | None]]) -> pd.DataFrame:
+    """One month's companies as valuation.valued rates them, at a price of 1. `past`: figures() at this month end and the six before it, latest first;
+    `before`: those two years before each, for the booms. The twelve months just gone stand for the forecast ones, so they are where
+    the forecast starts too (valuation.expected)."""
+    x, past, before = job
     t = x.join(pd.concat([p.reindex(x.index).drop(columns="grown").add_suffix(str(i)) for i, p in enumerate(past)], axis=1))
     grown = past[0]["grown"].reindex(x.index).astype(float).clip(-0.1, 0.4).fillna(0.0)
     earns = (t["profit0"] / t["cap0"]).clip(lower=0)
     paid = np.minimum(t["paid"].fillna(t["paid"].median()), earns).clip(upper=company.HIGH)  # what can be counted on, as company.lasting reads it
     t = t.assign(profit_next0=t["profit0"] * (1 + AHEAD * grown), sales_next0=t["sales0"] * (1 + LATER * grown), told_sales=True, volatility=x["vol_1y"],
                  price=1.0, dividend=paid, analysts=1, forecast_end="")
+    began = {f"{now}{i}": t[f"{said}{i}"] for i in range(len(past)) for now, said in (("earned", "profit"), ("sold", "sales"))}
+    for i, then in enumerate(before):
+        then = then.reindex(t.index) if then is not None else pd.DataFrame(index=t.index, columns=["profit", "sales"], dtype=float)
+        began[f"boom{i}"] = [company.boom(*v) for v in zip(*(y.astype(float) for y in (t[f"profit{i}"], then["profit"], t[f"sales{i}"], then["sales"])))]
+    t = valuation.expected(t.join(pd.DataFrame(began, t.index)))
     t = t.reindex(columns=[*t.columns, *(c for c in (*PARTS, "assets", "roe_5y") if c not in t)])
     out = valuation.valued(t)
     return out[out["covered"]]
@@ -81,10 +88,10 @@ def history(market: str) -> pd.DataFrame:
     for m, d in x[x["ret_12m"].notna()].groupby("month"):
         past = [str(pd.Period(m, "M") - i) for i in range(valuation.MONTHS + 1)]
         if all(p in at for p in past):
-            jobs.append((d, [at[p] for p in past]))
+            jobs.append((d, [at[p] for p in past], [at.get(str(pd.Period(p, "M") - 24)) for p in past]))
     with ProcessPoolExecutor(8) as pool:
         yields = pd.concat(dict(zip(codes, pool.map(paid, [(market, c) for c in codes], chunksize=20)))).rename("paid")
-        return pd.concat(pool.map(rated, [(d.join(yields, on=["code", "month"]).set_index("code"), p) for d, p in jobs]))
+        return pd.concat(pool.map(rated, [(d.join(yields, on=["code", "month"]).set_index("code"), *of) for d, *of in jobs]))
 
 
 def measured(x: pd.DataFrame) -> dict:

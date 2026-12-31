@@ -52,12 +52,27 @@ def test_operating_profit_without_the_income_of_non_operating_assets():
 
 
 def test_hk_statements_keep_associates_and_interest_income_apart():
-    rows = [{"REPORT_DATE": "2025-12-31 00:00:00", "DATE_TYPE_CODE": "001", "STD_ITEM_NAME": n, "AMOUNT": v}
+    rows = [{"REPORT_DATE": "2025-12-31 00:00:00", "DATE_TYPE_CODE": "001", "STD_ITEM_CODE": "", "STD_ITEM_NAME": n, "AMOUNT": v}
             for n, v in (("除税前溢利", 2772.5), ("融资成本", 151.3), ("利息收入", 169.1), ("应占联营公司溢利", 237.4),
                          ("联营公司权益", 3424.1), ("合营公司权益", 63.0), ("指定以公允价值记账之金融资产", 5638.0))]
     fy = hk.statement_rows(rows, {}).iloc[0]
     assert fy["interest_income"] == 169.1 and fy["invest_income"] == 237.4
     assert fy["nonop"] == pytest.approx(3487.1)  # stakes at book; fair-value assets stay out, their gains in profit
+
+
+def test_hk_capex_counts_the_plant_line_the_source_leaves_out():
+    """Tencent's 2025 investing lines (亿元): no 购建固定资产, so 875 of its 1,129 of capex (Yahoo's figure too) shows only in the total."""
+    lines = [("005001", "已收利息(投资)", 145), ("005002", "已收股息(投资)", 65), ("005003", "存款减少(增加)", -409), ("005004", "处置固定资产", 2),
+             ("005007", "购建无形资产及其他资产", -254), ("005008", "出售附属公司", 15), ("005009", "收购附属公司", -362),
+             ("005010", "收回投资所得现金", 1691), ("005011", "投资支付现金", -2078), ("005997", "投资业务其他项目", 3)]
+    total = ("005999", "投资业务现金净额", -2057)
+
+    def capex(rows):
+        return hk.statement_rows([{"REPORT_DATE": "2025-12-31 00:00:00", "DATE_TYPE_CODE": "001", "STD_ITEM_CODE": c, "STD_ITEM_NAME": n,
+                                   "AMOUNT": v} for c, n, v in rows], {}).iloc[0]["capex"]
+    assert capex([*lines, total]) == 254 + 875
+    assert capex([*lines, ("005005", "购建固定资产", -300), total]) == 554  # the line is there: taken as it is
+    assert pd.isna(capex([total]))  # a condensed report with the total alone says nothing about plant
 
 
 def test_cn_bank_statements():

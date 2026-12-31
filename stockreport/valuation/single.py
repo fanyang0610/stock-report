@@ -7,7 +7,7 @@ from datetime import date
 import pandas as pd
 
 from stockreport.research import damodaran
-from stockreport.valuation import SAVED, around, company, forecasts, monthly, risk, snapshots, valued, values
+from stockreport.valuation import SAVED, around, company, forecasts, issuers, monthly, risk, rows, snapshots, valued, values
 
 PER_SHARE = ["eps_ttm", "sps_ttm", "eps_e1", "eps_e2", "eps_e3", "dps_ttm", "dps_next"]
 
@@ -58,8 +58,9 @@ def value(f: dict, today: date) -> dict:
     inside = key in r.index and code in t.index
     x = member(f, r.loc[key].to_dict()) if inside else outsider(f, t, fx)
     r = pd.concat([r.drop(index=key, errors="ignore"), pd.DataFrame([x], [key]).reindex(columns=r.columns)])
-    found = forecasts(r, key)[key]
-    row = {k: v for k, v in x.items() if k != "analysts"} | company.inputs(x, found, fx, pd.Timestamp(today))
+    found, label = forecasts(r, today, key), issuers(r)
+    row = {k: v for k, v in x.items() if k != "analysts"} | rows(r[label == label[key]], found, today).loc[key].to_dict()
+    found = found[key]
     closes = row.pop("closes")
     if inside:
         row |= t.loc[code, ["volatility", "beta"]].to_dict()
@@ -70,4 +71,4 @@ def value(f: dict, today: date) -> dict:
     row = pd.DataFrame([row], [code]).reindex(columns=t.columns)
     t = valued(pd.concat([t.drop(index=code, errors="ignore"), row]), tuple(t[["buy_at", "sell_at"]].iloc[0]))
     x = t.loc[code].to_dict()
-    return x | {"forecast": found, "around": around.build(x, t, found.get("year"), pd.Timestamp(today), f["price"].get("vol_1y"))}
+    return x | {"forecast": found, "around": around.build(x, t, found, pd.Timestamp(today), f["price"].get("vol_1y"))}

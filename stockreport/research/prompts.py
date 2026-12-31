@@ -56,7 +56,7 @@ THESIS = """任务：投资要点和观点。程序已给出评级 {rating}（{r
 - change_view（2-3 条）：评级调整的触发因素：后续可观察的公司经营信号（营收、利润率、订单、监管结果），写明方向和它如何改变盈利预测。增速以预测为基准（如后续营收增速低于 {sales_growth_2}）：最新一期的增速不能作基准，预测里已有的放缓不构成触发。不写股价和估值倍数：程序已列出评级变动的价格。
 - brokers：只在下面写着「分歧显著，需要解释」时写 2-3 条，否则空列表。报告已列出差异的计算过程，你要从来源里找出公司自身的事实，说明哪一方更有依据：
   至少一条 title 写「支持券商的事实」：来源里什么支持券商的目标价（新业绩、指引、订单、新产品、研报标题里的理由）；至少一条 title 写「支持本报告的事实」：来源里什么可以解释市场定价低于券商目标价（增长放缓、竞争、监管、成本、下调预测）；券商更谨慎时方向相反。
-  title 只用这两种。写明对应哪一步（估值倍数、估值口径、回归速度），不写该步的金额（表里已有），必须引用来源；来源里找不到就写现有材料不足以判断，不要用常识补充。
+  title 只用这两种。写明对应哪一步（业绩预测、估值倍数、估值口径、回归速度），不写该步的金额（表里已有），必须引用来源；来源里找不到就写现有材料不足以判断，不要用常识补充。
 - moves：近 90 天有大涨大跌时 1-2 条，日期和涨幅写键名；来源里有同期的业绩、公告或新闻时写明是哪一条，没有就写「未找到对应的公告或新闻，原因不明」，一条里只写一种结论，不把原因归为情绪，不写「连续」；没有异动时为空列表。
 JSON：{"points":[{"title":"","text":"","src":[]}],"risks":[{"title":"","text":"","src":[]}],"outlook":[{"text":"","src":[]}],"catalysts":[{"text":"","src":[]}],"change_view":[{"text":"","src":[]}],"brokers":[{"title":"","text":"","src":[]}],"moves":[{"text":"","src":[]}]}"""
 
@@ -113,7 +113,7 @@ def keys(f: dict, v: dict) -> dict[str, tuple[str, str]]:
         "street_rated": ("给出评级的卖方机构数", f"{n_rated:g}" if n_rated else None),
         "street_bullish": ("其中看多（买入或增持）的机构数", f"{bullish:g}" if n_rated else None),
         "analysts": ("覆盖的分析师人数", f"{c['analysts']:g}" if c.get("analysts") else None),
-        **{f"{name}_growth_{i}": (f"{'本报告推算的' if i == 3 and (name == 'sales' or y['own']) else '分析师预测的'} {y['year']} 财年{what}增长{bought(y['year']) if name == 'sales' else ''}", pct(y[f"{name}_growth"], True))
+        **{f"{name}_growth_{i}": (f"本报告预测的 {y['year']} 财年{what}增长{bought(y['year']) if name == 'sales' else ''}", pct(y[f"{name}_growth"], True))
            for i, y in enumerate(years[1:], 2) for name, what in (("sales", "营收"), ("profit", "利润"))},
         "market_cap": ("市值", money(val["market_cap"], q)), "pe_ttm": ("市盈率（过去 12 个月）", times(val.get("pe_ttm"))),
         "pb": ("市净率", "净资产为负" if (val.get("pb") or 0) < 0 else times(((v.get("multiples") or {}).get("book") or {}).get("now") or val.get("pb"))), "ind_pe": ("同行市盈率中位数（过去 12 个月）", times(peers.get("pe"))),
@@ -199,7 +199,7 @@ def gap(x: float | None) -> str | None:
 
 
 REPAIR = """下面这些条目被程序删除了，原因附后（figure：写了来源里没有的数字或单位不对，改用键名，或在 src 里引用含这个数字的来源；key for another figure：用一个键代替了别的数字，或没说清它是什么：改写来源里的那个数字，或在同一个分句里按键的说明写清楚；a sentence inside a sentence：这个键是一整句话，单独成句；no source and no key：
-没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标（过去 12 个月的倍数和按预测算的倍数不能比）；speaks of the material：不提「材料」「来源」，没有依据就删掉；claims to be the only one / compares with others / explains the profit：引用的来源没有这个说法，删去该说法；too sure：不写「安全边际」「确定性高」这类保证；the forecast is the analysts'：预测是分析师的，不是公司的；speaks for the other side：估值倍数低于往常不能作看空理由或风险，高于往常不能作看多理由：换一个不同的理由；our own result as a reason：以本报告的内在价值、目标价、情景或置信度为依据，换成公司自身的事实；repeats an earlier item：和同一部分前面的一条说的是同一件事，换一个不同的理由或删掉；direction twice：键的数值已带正负号，前面又写了涨、跌、高或低，去掉这个方向词，或改写成「变化」「同比」；已写明高或低的键只能接在「A 比 B」后面，A、B 按键的说明，例如「内在价值比现价{{value_gap}}」，不能写「现价高出」「是现价的」）。
+没有来源也没有键名，补上 src 或用键名；quote：引文不是来源原文；rating word：写了建议词；comparison / measures：比较的方向和数字不符，或比较了不同的指标（过去 12 个月的倍数和按预测算的倍数不能比）；speaks of the material：不提「材料」「来源」，没有依据就删掉；claims to be the only one / compares with others / explains the profit：引用的来源没有这个说法，删去该说法；too sure：不写「安全边际」「确定性高」这类保证；the forecast is ours, not the company's：预测是本报告的，不是公司的；speaks for the other side：估值倍数低于往常不能作看空理由或风险，高于往常不能作看多理由：换一个不同的理由；our own result as a reason：以本报告的内在价值、目标价、情景或置信度为依据，换成公司自身的事实；repeats an earlier item：和同一部分前面的一条说的是同一件事，换一个不同的理由或删掉；direction twice：键的数值已带正负号，前面又写了涨、跌、高或低，去掉这个方向词，或改写成「变化」「同比」；已写明高或低的键只能接在「A 比 B」后面，A、B 按键的说明，例如「内在价值比现价{{value_gap}}」，不能写「现价高出」「是现价的」）。
 按同样的规则和文风重写这些条目（站不住的内容可以删掉），只输出这些字段，JSON 结构不变。
 被删除的条目：
 {items}"""

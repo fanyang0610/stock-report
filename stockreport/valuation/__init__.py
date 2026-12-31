@@ -18,6 +18,7 @@ import logging
 import math
 from concurrent.futures import ProcessPoolExecutor
 from datetime import date
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -25,7 +26,7 @@ import pandas as pd
 
 from stockreport.config import CONFIG, DATA
 from stockreport.fetch import write
-from stockreport.valuation import cash, company
+from stockreport.valuation import cash, company, dated
 from stockreport.valuation.company import MONTHS, QUOTE
 
 log = logging.getLogger(__name__)
@@ -34,6 +35,8 @@ NORMAL = 0.075  # what shares return in a normal year, dividends in: J.P. Morgan
 CLOSES = 1 / 3  # of the gap between value and price, in a year: Morningstar's prices meet their values in about three
 BAND = 0.05  # points around a normal year within which a rating is 持有, as Chinese brokers' around the index
 BUY, SELL = NORMAL + BAND, NORMAL - BAND
+COMES = 0.5  # of the growth analysts forecast, in profit and in sales: a little under half has come (Hong Kong's dated forecasts, 2017 to 2025)
+BOOMS = (0.125, 0.25)  # of the profit, gone one and two years after a full boom (China's yearly accounts since 2009, in every period)
 TILT = 0.15  # how far the strongest and the weakest business move the two estimates
 NOISE = 0.20  # each estimate's own error, in logs, at a company whose multiples move as the market's middle one's
 PRICED = 1.5  # today's price's error squared, in that error's: with it the price counts for about a third at the middle company
@@ -67,17 +70,21 @@ def issuers(r: pd.DataFrame) -> pd.Series:
     return known.reindex(r.index).fillna(pd.Series(r.index, r.index))
 
 
-def forecasts(r: pd.DataFrame, only: str | None = None) -> dict[str, dict]:
-    """Each company's forecast (`only`: one line's); a company listed twice has one, of the line more analysts follow
-    (as many: the first by market and code, whatever the rows' order, or a list and a report could take different
-    lines)."""
+def forecasts(r: pd.DataFrame, today: date, only: str | None = None) -> dict[str, dict]:
+    """Each company's forecast (`only`: one line's), one for all its lines. In China and Hong Kong the middle of its brokers' recent
+    ones (dated.read), of the line more brokers write on; where none is recent, nothing for a company listed in China alone, whose
+    average is the same reports with the old ones in it, and else Yahoo's average, as in the US, of the line more analysts
+    follow. (As many: the first by market and code, whatever the rows' order, or a list and a report could take different lines.)"""
     fx, label = company.currencies(), issuers(r)
     r = r if only is None else r[label == label[only]]
     out = {k: company.forecast(x, fx) for k, x in zip(r.index, r.to_dict("records"))}
+    said = {k: dated.read(m, c, fx, pd.Timestamp(today)) for k, m, c in zip(r.index, r["market"], r["code"]) if m != "us"}
     for _, g in r.groupby(label.reindex(r.index)):
-        if len(g) > 1:
-            best = max(sorted(g.index), key=lambda k: (bool(out[k]), out[k].get("analysts") or 0))
-            out |= {k: out[best] for k in g.index}
+        lines = sorted(g.index)
+        average = out[max(lines, key=lambda k: (bool(out[k]), out[k].get("analysts") or 0))]
+        recent = max((said[k] for k in lines if said.get(k)), key=lambda x: x["analysts"], default=None)
+        none = (g["market"] == "cn").all() and any(said[k] is not None for k in lines)
+        out |= dict.fromkeys(lines, dated.instead(recent, average) if recent else {} if none else average)
     return out
 
 
@@ -85,14 +92,24 @@ def _inputs(job: tuple) -> dict:
     return company.inputs(*job)
 
 
+def rows(r: pd.DataFrame, found: dict[str, dict], today: date, run=map) -> pd.DataFrame:
+    """What the rules read of each line (company.inputs), with one boom for all the lines of a company, and what it can be expected
+    to earn (expected)."""
+    fx, day = company.currencies(), pd.Timestamp(today)
+    out = pd.DataFrame(list(run(_inputs, [(x, found[k], fx, day) for k, x in zip(r.index, r.to_dict("records"))])), r.index)
+    booms = out.reindex(columns=[f"boom{i}" for i in range(MONTHS + 1)]).astype(float)
+    return expected(out.assign(**booms.groupby(issuers(r)).transform("mean")))
+
+
 def gathered(market: str, r: pd.DataFrame, today: date) -> pd.DataFrame:
     """The market's rows with everything `valued` reads. A company whose tables can't be read is left out."""
-    found, fx, day = forecasts(r), company.currencies(), pd.Timestamp(today)
+    found, label = forecasts(r, today), issuers(r)
+    with ProcessPoolExecutor(8) as pool:  # with its companies' lines in the other markets, for their one boom
+        t = rows(r[label.isin(label[r["market"] == market])], found, today, partial(pool.map, chunksize=40))
     r = r[r["market"] == market]
-    with ProcessPoolExecutor(8) as pool:
-        rows = list(pool.map(_inputs, [(x, found[k], fx, day) for k, x in zip(r.index, r.to_dict("records"))], chunksize=40))
-    closes = pd.DataFrame({k: x.pop("closes") for k, x in zip(r.index, rows)}).sort_index()
-    t = r.drop(columns="analysts").join(pd.DataFrame(rows, r.index))
+    t = t.reindex(r.index)
+    closes = pd.DataFrame(dict(t.pop("closes"))).sort_index()
+    t = r.drop(columns="analysts").join(t)
     returns = monthly(closes)
     size = (closes / closes.ffill().iloc[-1] * t["cap0"]).shift(1)
     whole = (returns * size).sum(axis=1) / size.where(returns.notna()).sum(axis=1)
@@ -100,6 +117,28 @@ def gathered(market: str, r: pd.DataFrame, today: date) -> pd.DataFrame:
     whole.to_csv(SAVED / f"{market}_market.csv")  # for the beta of a company outside the market's members
     t["volatility"], t["beta"] = risk(returns, whole)
     return t
+
+
+def ours(base, said, lost):
+    """What to count on where analysts forecast `said` and the last twelve months brought `base`: those, half the growth forecast
+    (COMES; a fall in full), and less the part `lost` of the profit both agree on, what a boom loses again (BOOMS). Their
+    forecast as it is where nothing is known to start from."""
+    base, said = np.asarray(base, float), np.asarray(said, float)
+    gone = np.clip(np.minimum(base, said), 0, None) * lost
+    return np.where(np.isnan(base), said, base + (said - base) * np.where(said > base, COMES, 1.0) - gone)
+
+
+def expected(t: pd.DataFrame) -> pd.DataFrame:
+    """What each company can be expected to earn and sell, in the place of what analysts forecast (kept as said_*), today and at each
+    of the last month ends, with what was known then (docs/PLAN.md, "The method")."""
+    new = {}
+    for i in range(MONTHS + 1):
+        boom = t[f"boom{i}"].astype(float).fillna(0.0)
+        for name, now in (("profit", "earned"), ("sales", "sold")):
+            for k, lost in zip([f"{name}{i}", f"{name}_next0"][:2 if i == 0 else 1], BOOMS):
+                new[f"said_{k}"] = t[k].astype(float)
+                new[k] = ours(t[f"{now}{i}"], t[k], lost * boom if name == "profit" else 0.0)
+    return t.drop(columns=[k for k in new if k in t]).join(pd.DataFrame(new, t.index))
 
 
 def monthly(closes: pd.DataFrame) -> pd.DataFrame:
@@ -139,16 +178,17 @@ def usual(t: pd.DataFrame, name: str) -> tuple[pd.Series, pd.Series]:
     """(what the market has paid for one unit of it, how much that has moved). The multiple is total market value over the
     total, last six month ends, today left out. Its movement is the spread of the unit's share in the market value over
     those months and today, against its level in those months: an average of what the market has since changed its mind
-    about, or of a profit near zero, says little about today. A listing too young for its own multiple, or one with losses in those
-    months, takes its industry's, and the spread among the industry's companies."""
+    about, or of a profit near zero, says little about today. A listing too young for its own multiple takes its industry's, and the
+    spread among the industry's companies. One with losses in those months has no usual price of a profit: none."""
     cap, all_ = months(t, "cap"), months(t, name)
     ok = cap.notna() & all_.notna()
     held = (all_ / cap).where(ok)
     spread, ok[0] = held.std(axis=1), False
     x = cap.where(ok).sum(axis=1) / all_.where(ok).sum(axis=1)
-    x = x.where((ok.sum(axis=1) >= 4) & (x > 0))
-    moved = (spread / held.where(ok).mean(axis=1).abs()).where(x.notna(), by_peers(np.log(x), t, "std"))
-    return x.fillna(by_peers(x, t)), moved
+    young = ok.sum(axis=1) < 4
+    x = x.where(~young & (x > 0))
+    moved = (spread / held.where(ok).mean(axis=1).abs()).where(x.notna(), by_peers(np.log(x), t, "std").where(young))
+    return x.fillna(by_peers(x, t).where(young)), moved
 
 
 def multiples(t: pd.DataFrame) -> pd.DataFrame:

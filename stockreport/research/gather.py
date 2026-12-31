@@ -10,7 +10,7 @@ import pandas as pd
 from stockreport.config import CONFIG
 from stockreport.fetch import filings, nasdaq, yahoo
 from stockreport.research import (STATEMENT, accounts, cached, checks, cn, damodaran, days, folder, fresh, hk, listings, load,
-                                  save, segments, sources, timing, us)
+                                  opinions, save, segments, sources, timing, us)
 
 log = logging.getLogger(__name__)
 
@@ -143,6 +143,13 @@ def street_of(f, market: str, code: str, today: date, age_: int) -> tuple[dict, 
     return {k: street.get(k) for k in PROFILE}, f"Yahoo 摘要停在 {age} 天前"
 
 
+def brokers(market: str, code: str, today: date, age_: int, consensus: dict | None = None) -> pd.DataFrame | None:
+    """What each broker last forecast for a Chinese or Hong Kong line, with its day (valuation/dated.py); `consensus`: a Chinese
+    one's at Eastmoney."""
+    return optional(folder(market, code) / "brokers.csv.gz", age_, lambda: opinions.fetch(market, code, today, (consensus or {}).get("brokers")),
+                    f"{code} brokers' forecasts")
+
+
 def inputs(market: str, code: str, today: date, statements: int, weekly: int, daily: int, quote: dict | None = None) -> dict:
     """What a company's valuation reads, in its research folder, each table from its cache while fresh: the statements
     and their second source (`statements` days), the consensus (`weekly`), Yahoo's summary, the dividends and the US
@@ -164,6 +171,7 @@ def inputs(market: str, code: str, today: date, statements: int, weekly: int, da
         g["consensus"] = optional(c, -1 if predates(c, "brokers") else weekly, lambda: cn.consensus(code, today),
                                   f"{code} Eastmoney consensus")
         g["dividends"] = optional(f / "bonus.json", daily, lambda: cn.dividends(code), f"{code} 分红")
+        g["brokers"] = brokers(market, code, today, weekly, g["consensus"])
     elif market == "us":
         st = f / "statements.csv.gz"
         if (not (fresh(st, statements) and fresh(f / "latest.json", statements)) or predates(st, "nonop") or
@@ -209,6 +217,7 @@ def inputs(market: str, code: str, today: date, statements: int, weekly: int, da
         if st.empty:  # no Eastmoney statements (REITs): Yahoo's annual series is the only source
             st, g["single"] = g["second"].reindex(columns=STATEMENT), True
         g["statements"], g["consensus"] = st, None
+        g["brokers"] = brokers(market, code, today, weekly)
         a_line = listings.issuer(market, code).query("market == 'cn'")
         if len(a_line):  # an A+H issuer's dividends as declared, per fiscal year, from its A line's 分红, and one
             a = a_line["code"].iloc[0]  # consensus for both lines: the A line's (Eastmoney's, the deeper: 平安's A line
@@ -216,6 +225,7 @@ def inputs(market: str, code: str, today: date, statements: int, weekly: int, da
             c = folder("cn", a) / "consensus.json"  # 2026-27, its H line Yahoo's 7.02 / 8.88: 14.8% vs 22.2%
             g["consensus"] = optional(c, -1 if predates(c, "brokers") else weekly, lambda: cn.consensus(a, today),
                                       f"{a} Eastmoney consensus")
+            brokers("cn", a, today, weekly, g["consensus"])
             filed = optional(folder("cn", a) / "statements.csv.gz", statements, lambda: cn.statements(a), f"{a} statements")
             g["notices"] = {} if filed is None else dict(filed.dropna(subset=["notice"])[["period", "notice"]].to_numpy())
     return g
@@ -258,10 +268,12 @@ def saved_currency(code: str) -> str | None:
 
 
 def unavailable(market: str, code: str, g: dict, cons: dict) -> list[str]:
-    """The profit forecasts, when Yahoo alone gives them and it is missing or too old: no rating without them. A company
-    the daily build's saved Yahoo table shows with no analysts wouldn't have them either: it is valued without."""
+    """The profit forecasts, when Yahoo alone gives them (no broker's recent one in Hong Kong) and it is missing or too old: no
+    rating without them. A company the daily build's saved Yahoo table shows with no analysts wouldn't have them either: it is
+    valued without."""
     known = yahoo.CONSENSUS if market == "hk" else yahoo.US_TREND
-    down = g.get("street_missing") and market != "cn" and not cons["eps"] and covered(known, code)
+    dated = g.get("brokers") is not None and len(g["brokers"]) > 0
+    down = g.get("street_missing") and market != "cn" and not cons["eps"] and not dated and covered(known, code)
     return [f"盈利预测（{g['street_missing']}）"] if down else []
 
 

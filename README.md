@@ -154,6 +154,9 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
   | 质量 Quality | ROE (US: operating profit ÷ assets), cash backing of profit, 8-year ROA, low volatility, net share issuance over the year (less is better) |
   | 动量 Momentum | 12-1-month price return (CN: earnings surprise instead, as A-share research finds price momentum doesn't pay), profit growth, revenue growth, analyst revisions |
 
+- **A careful forecast.** The value doesn't take analysts at their word. It starts from the last twelve months' profit (the months not yet
+  reported at the analysts' forecast) and adds half of the growth they forecast, because in Hong Kong, the one market whose old forecasts are free, less than half of it came; a fall counts in full. After two years of a boom it takes off a little more.
+  In China and Hong Kong the forecasts are each broker's latest of the last 90 days. Brokers' price targets are never an input.
 - **One valuation decides every rating.** Each company gets three estimates of its value: what the market has usually paid for
   its sales, book value and profit over the last six months, averaged into one and less what its whole industry did; the cash it
   can pay its holders over ten years and after, discounted at the return similar companies' prices ask today; and today's price. Quality and momentum move
@@ -168,9 +171,9 @@ The full method, with the research behind every choice, is in [docs/PLAN.md](doc
   source. Code checks every quote verbatim. A hard red flag from a filing (fraud, insolvency, an agreed sale of the
   company…) swaps the pick for the next one, an investigation beside sound accounts stays on the card; soft concerns are shown on the card.
 - **What to expect.** The same rules run on every month end from about 2017-2019 to 2025 (with past results for the forecasts,
-  which aren't free), never used to tune the method. A year, the Buys / Holds / Sells / average stock: China +10.3 / +9.6 / +4.2 /
-  +8.9%, US +10.1 / +23.2 / +13.3 / +15.7%, Hong Kong +9.6 / +7.5 / +3.5 / +7.4%. The Buys were shown at 14% to 15%, so they came in 4 to 5 points lower. No
-  difference is proven, and in the US the order is wrong. The US history has today's listings only.
+  which aren't free), never used to tune the method. A year, the Buys / Holds / Sells / average stock: China +10.3 / +9.6 / +5.5 /
+  +8.9%, US +10.5 / +22.1 / +12.6 / +15.7%, Hong Kong +9.5 / +7.6 / +4.6 / +7.4%. The Buys were shown at 14% to 15%, so they came in 4 to 5 points lower. Only
+  the US Sells' lag is proven, and in the US the order is wrong. The US history has today's listings only.
 
 ### Research reports
 
@@ -207,9 +210,9 @@ small extracted tables are kept.
 
 | Market | Prices and quotes | Fundamentals and forecasts | Filings and news | Other |
 |---|---|---|---|---|
-| China A-shares | 通达信 TDX daily packages, Tencent quotes (cross-check) | Eastmoney datacenter (statements, valuation, consensus); Sina and THS statements when Eastmoney fails (research) | CNINFO announcements, Eastmoney news | 申万 industries |
+| China A-shares | 通达信 TDX daily packages, Tencent quotes (cross-check) | Eastmoney datacenter (statements, valuation, consensus), 10jqka (each broker's forecasts); Sina and THS statements when Eastmoney fails (research) | CNINFO announcements, Eastmoney news | 申万 industries |
 | US | Yahoo chart API, Nasdaq screener (Yahoo's when it doesn't answer) | SEC EDGAR companyfacts (XBRL), Nasdaq consensus (its last figures moved by Yahoo's changes when it doesn't answer), Yahoo (cross-check) | SEC filing index, Yahoo news | SEC SIC codes |
-| Hong Kong | Yahoo chart API, Tencent | Eastmoney HK tables (statements, main indicators), Yahoo consensus | HKEXnews, Eastmoney news | HKEX board lots |
+| Hong Kong | Yahoo chart API, Tencent | Eastmoney HK tables (statements, main indicators, each broker's forecasts), Yahoo consensus | HKEXnews, Eastmoney news | HKEX board lots |
 | Research | | Damodaran's datasets and monthly equity risk premium (country risk premiums, industry margins and debt, ratings table) | | |
 
 `crosscheck.py` compares each market's key figures with a second source every day and raises drift alarms.
@@ -368,6 +371,7 @@ version is not used: the latest tag is the version.
 | v9.0 | 2026-12-24 | The valuation rebuilt: one value per company from five estimates weighted by how accurate each has been, one 12-month target and one rating, the same in the lists and the company report. Both reports rewritten. |
 | v9.1 | 2026-12-26 | A stand-in for the day Nasdaq doesn't answer. |
 | v10.0 | 2026-12-28 | A new valuation: each value is the average of three estimates, and a price is expected to close a third of its gap to the value in a year, so the returns shown are ones an investor can believe. The lists are the ten largest companies of each rating. The company report follows it, in a broker's tone. |
+| v11.0 | 2026-12-31 | A more careful profit forecast: the value counts on half of the growth analysts forecast, on a little less after a boom, and in China and Hong Kong on what brokers said in the last 90 days. The company report shows both forecasts side by side. |
 
 ## Limitations
 

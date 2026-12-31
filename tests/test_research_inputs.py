@@ -53,12 +53,13 @@ def test_an_empty_cache_isnt_refetched_for_a_field_it_never_has(tmp_path):
 
 
 def test_the_forecast_table_shows_the_years_the_value_read():
-    years = [{"year": 2026, "sales": 100.0, "profit": 10.0, "own": False}, {"year": 2027, "sales": 120.0, "profit": 12.0, "own": False},
-             {"year": 2028, "sales": 139.2, "profit": -1.0, "own": True}]
+    years = [{"year": y, "sales": s, "profit": p, "said_sales": s, "said_profit": 2 * p, "own": own, "own_sales": own} for y, s, p, own in ((2026, 100.0, 10.0, False), (2027, 120.0, 12.0, False), (2028, 139.2, -1.0, True))]
     f = {"consensus": {"source": "Yahoo", "currency": "USD", "freshness": {"status": "few", "since": "2026-10-29", "fresh": 2, "brokers": 9}}}
-    got = compare.forecast(f, {"forecast": years, "analysts": 11})
-    assert [y["sales_growth"] for y in got["rows"]] == [None, pytest.approx(0.2), pytest.approx(0.16)] and got["analysts"] == 11
-    assert "2 家券商更新了预测（可查日期的共 9 家）" in got["notes"][0] and "前一年增速的八成" in got["notes"][1]
+    got = compare.forecast(f, {"forecast": years, "analysts": 11, "counted": {"base": 9.0, "lost": [0.0, 0.0], "within": None}})
+    assert [y["sales_growth"] for y in got["rows"]] == [None, pytest.approx(0.2), pytest.approx(0.16)]
+    assert "增长计入一半" in got["notes"][0] and "取 11 位分析师的均值" in got["notes"][1] and "2 家券商更新了预测（可查日期的共 9 家）" in got["notes"][2] and "前一年增速的八成" in got["notes"][3]
+    dated = compare.forecast(f, {"forecast": years, "analysts": 3, "counted": {"base": 9.0, "lost": [0.125, 0.25], "within": 90, "newest": "2026-10-01"}})["notes"]
+    assert "扣减约 12% 和 25%" in dated[1] and dated[2] == "分析师预测取近 90 天内 3 家券商最新预测的中位数，均早于最近一次业绩（2026-10-29），时效性较弱。"
 
 
 def test_yahoos_quarters_are_kept_for_the_windows():

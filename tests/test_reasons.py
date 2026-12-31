@@ -26,6 +26,8 @@ def test_the_reason_is_the_two_moves_behind_the_value():
     assert "预测利润基本不变" in reasons.gap(row(profit0=10.1)) and "持平" in reasons.gap(row(cap0=101.0, multiple=1.03, over=1.02))
     loss = row(profit0=-1.0)
     assert reasons.gap(loss).startswith("预计仍将亏损，采用市销率估值：") and "预期市销率 0.80 倍" in reasons.gap(loss)
+    turned = reasons.gap(row(usual_profit=math.nan))  # no multiple of a profit it hadn't half a year ago
+    assert turned.startswith("近六个月内曾预计亏损，历史市盈率不适用，采用市销率估值：") and "nan" not in turned
     one_off = row(profit0=5.0, cap0=80.0, sales0=110.0)  # profit speaks against the value, sales for it: sales is the reason
     assert "预测营收" in reasons.gap(one_off)
     assert reasons.gap(row(shared=0.1, multiple=1.17)).endswith("，行业估值下降 10%")  # what the value leaves out
@@ -59,6 +61,8 @@ def test_risks_come_in_order_and_a_quiet_company_says_so():
     bad = names(np_ttm=-1.0, ret_6m=-0.4, est_now=0.8, est_90=1.0, vol_1y=0.6)
     assert [x[:4] for x in bad] == ["近 12", "近六个月", "分析师三", "年化波动"]
     fell = lambda kind, market: dict(reasons.risks(row(ret_6m=-0.4), kind, market))["近六个月下跌 40%"]
+    cheap = lambda **x: any("估值倍数较近六个月均值低" in said for _, said in reasons.risks(row(cap0=60.0, over=1.2, **x), "buy", "hk"))
+    assert cheap(ret_6m=-0.1) and cheap(ret_6m=math.nan) and not cheap(ret_6m=-0.4)  # a young listing too; a fall says it already
     assert fell("buy", "cn").endswith("评为买入的公司，随后一年多数继续下跌") and "多数" not in fell("buy", "hk") + fell("hold", "cn")
     debt = names(debt_ratio=0.8, ev=200.0, mcap=80.0, ebit=12.0)
     assert any("资产负债率 80%，净债务相当于 10 年的营业利润" in x for x in debt)
@@ -98,8 +102,10 @@ def test_a_sell_says_what_would_prove_it_wrong():
     dear = {"over": 0.8, "multiple": 0.69, "cap0": 140.0}
     said = reasons.card(row(**dear, ret_6m=0.5, est_now=1.2, est_90=1.0, p_pg=0.9, c_pg=0.3), "sell", "us")
     assert said["risk"].startswith("分析师三个月内将盈利预测上调 20%") and "近六个月上涨 50%" in said["risk"] and said["flags"] == ""
+    grows = reasons.card(row(**dear, said_profit0=10.0, said_profit_next0=15.0), "sell", "cn")["risk"]
+    assert grows.startswith("分析师预测第二年利润增长 50%，内在价值仅计入预测增长的一半")
     assert "近六个月上涨" not in reasons.card(row(**dear, ret_6m=0.5), "sell", "cn")["risk"]  # momentum hasn't paid in China
-    assert re.fullmatch(r"盈利和营收需较预测高出至少 \d+%，评级才会上调至持有：若得以实现，则本评级判断有误", reasons.card(row(**dear, profit0=10.0), "sell", "cn")["risk"])
+    assert re.fullmatch(r"盈利和营收需较本报告预测高出至少 \d+%，评级才会上调至持有：若得以实现，则本评级判断有误", reasons.card(row(**dear, profit0=10.0), "sell", "cn")["risk"])
 
 
 def test_a_warning_is_never_a_strength_too():

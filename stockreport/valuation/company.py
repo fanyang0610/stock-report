@@ -19,6 +19,8 @@ QUOTE = {"us": "USD", "cn": "CNY", "hk": "HKD"}
 MONTHS = 6  # month ends the usual pricing is read from
 BETA_MONTHS = 60
 YEAR = pd.DateOffset(years=1)
+PROFIT_ROSE, SALES_ROSE = (1.4, 3.0), (1.2, 2.0)  # in two years: the ordinary large company's, and a boom's
+LEAST_MARGIN = 0.01  # of sales: a rise from a profit below it says nothing
 LATE = 30  # days a year's payment may come later than the one before (a_year)
 REVISED = 90  # days back Yahoo shows each year's forecast as it stood then
 DEAL = "ompleted acquisition or disposition of assets"  # item 2.01 of an 8-K: a deal closed (sec.ITEMS), required above a tenth of the assets
@@ -87,8 +89,9 @@ def forecast(r: dict, fx: dict) -> dict:
     """The next three fiscal years' profit and sales: Yahoo's consensus in the US and Hong Kong (the one the brokers'
     targets go with); in China the profit of the brokers' reports Eastmoney collects, with Yahoo's sales. A year the main
     source lacks takes the second source's growth. "before": the profit as it was forecast REVISED days ago (Yahoo's trend of
-    the same years; as now where it shows none). "own": no analyst's profit for the third (ahead). "deal": the day its last deal closed; "growth": the sales' own, from the first year to
-    the second (own_growth). {} where nobody forecasts a profit."""
+    the same years; as now where it shows none). "own", "own_sales": no analyst's profit, or sales, for the third (ahead). "deal": the day its last deal closed; "growth": the sales' own, from the first year to
+    the second (own_growth). "spread": the first two years' lowest and highest profit forecast over the average. "to": the day their own
+    last four quarters (`actual`) end. {} where nobody forecasts a profit."""
     market, code, shares = r["market"], r["code"], r["mcap"] / r["price"]
     street, second = stored(market, code, "street.json"), stored(market, code, "consensus.json")
     this, following = ((street.get("estimates") or {}).get(k) or {} for k in ("0y", "+1y"))
@@ -109,11 +112,12 @@ def forecast(r: dict, fx: dict) -> dict:
         p = [a, b, b * steps[1] if b > 0 else math.nan]
         told = [x["actual"] for x in street.get("surprises") or [] if x.get("actual") is not None]
         actual = sum(told) * scale if len(told) == 4 else math.nan
+        to = max((x["quarter"] for x in street["surprises"]), default=None) if len(told) == 4 else None
         analysts = this.get("analysts")
     elif listed[0] == listed[0]:
         label = str(r["e1_year"])
         end = pd.Timestamp(label[:7] + "-01") + pd.offsets.MonthEnd(0) if "-" in label else pd.Timestamp(int(float(label)), 12, 31)
-        p, scale, analysts, actual = listed, shares / fx[QUOTE[market]], r.get("analysts"), math.nan
+        p, scale, analysts, actual, to = listed, shares / fx[QUOTE[market]], r.get("analysts"), math.nan, None
         if str(this.get("end"))[:4] != str(end.year):
             s = moved = [math.nan, math.nan]
     else:
@@ -131,7 +135,9 @@ def forecast(r: dict, fx: dict) -> dict:
     p, before = [*p[:2], ahead(*p, growth)], [a if b != b else a + b for a, b in zip(p, moved)]
     before.append(p[2] * before[1] / p[1] if p[1] > 0 and before[1] > 0 else p[2] + before[1] - p[1])
     return {"year": end, "profit": p, "before": before, "sales": [*s, ahead(s[1] / (1 + growth), s[1], math.nan, math.nan)] if growth == growth else None,
-            "own": own, "deal": closed, "growth": growth, "analysts": max(number(analysts or 0), number(street.get("analysts") or 0)), "actual": actual}
+            "own": own, "own_sales": True, "deal": closed, "growth": growth, "analysts": max(number(analysts or 0), number(street.get("analysts") or 0)), "actual": actual,
+            "to": pd.Timestamp(to) if to else None, "spread": [
+                (x["eps_low"] / x["eps"], x["eps_high"] / x["eps"]) if (x.get("eps") or 0) > 0 and None not in (x.get("eps_low"), x.get("eps_high")) else None for x in (this, following)]}
 
 
 def a_year(paid: pd.DataFrame, day: pd.Timestamp) -> pd.DataFrame:
@@ -215,9 +221,31 @@ def record(a: pd.DataFrame) -> dict:
            "profit_years": (profit.tail(6) > 0).mean(), "growth_5y": grown.tail(5).mean() if len(a) > 3 else math.nan}
 
 
+def points(ends: list, line: list, f: dict) -> tuple[list, list]:
+    """A line of yearly figures (time, amount) with the forecasters' own last twelve months in it where they are known (`actual`, to
+    the day `to`), in place of the year that ends with them: what they forecast goes on from there. A one-off loss they leave out
+    (Lumentum's $6.9bn of 2026) isn't where their forecast starts, so a filed loss beside their profit isn't read either."""
+    told, to = f.get("actual", math.nan), f.get("to")
+    both = list(zip(ends, line))
+    if told == told and to is not None:
+        both = sorted([(e, x) for e, x in both if abs((e - to).days) > 20 and (e > to or x > 0 or told <= 0)] + [(to, told)])
+    return [e.timestamp() for e, _ in both], [x for _, x in both]
+
+
+def boom(profit: float, before: float, sales: float, sold: float) -> float:
+    """How far two years' rise, from profit `before` and sales `sold`, is a boom: 0 up to the ordinary, 1 from a profit three times
+    and sales twice as large, in proportion between them, by the lesser of the two. From a loss or next to no profit, by sales."""
+    if not (profit > 0 and sales > 0 and sold > 0) or before != before:
+        return 0.0
+    part = lambda x, usual, full: math.log(x / usual) / math.log(full / usual)
+    known = before > LEAST_MARGIN * sold
+    return float(np.clip(min(part(sales / sold, *SALES_ROSE), part(profit / before, *PROFIT_ROSE) if known else 1.0), 0, 1))
+
+
 def inputs(r: dict, f: dict, fx: dict, day: pd.Timestamp) -> dict:
-    """A company's row: at each of the last month ends (1 to 6, today is 0) its market value, the profit and sales of the
-    twelve months then ahead, and its book value; today's forecast of the twelve months after those; its record and its closes. A month's profit
+    """A company's row: at each of the last month ends (1 to 6, today is 0) its market value, the profit and sales forecast for the
+    twelve months then ahead (profit*, sales*), those of the twelve months then past (earned*, sold*) and how far they were a boom
+    (boom*), and its book value; today's forecast of the twelve months after those; its record and its closes. A month's profit
     ahead is what was forecast then: today's forecast beside an old price made a company whose forecasts had been cut
     look cheap (NIO in December 2026). What was forecast more than REVISED days ago isn't free, so those months take the
     forecast of that day; older sales forecasts aren't free at all, and a past month's are today's. Every year that began before
@@ -244,6 +272,7 @@ def inputs(r: dict, f: dict, fx: dict, day: pd.Timestamp) -> dict:
         told = f.get("actual", math.nan)
         if told > 0 and filed[-1] > 0 and abs(math.log(told / full)) < abs(math.log(told / filed[-1])):
             filed[-1] = full
+            a = a.assign(ni=a["ni"] + 0.85 * sum(a[c].fillna(0) for c in ("amortized", "sbc") if c in a))
         for i, x in enumerate(a.tail(2).to_dict("records")):  # on today's shares, as the forecasts are
             if closed is not None and closed > ends[i] - YEAR and number(x.get("shares")) > 0:
                 filed[i] *= r["mcap"] / r["price"] / x["shares"] / math.prod(issued(n) for d, n in splits(market, code) if d > str(x["notice"]))
@@ -274,6 +303,14 @@ def inputs(r: dict, f: dict, fx: dict, day: pd.Timestamp) -> dict:
         now, was_then = (np.interp([(d + YEAR).timestamp() for d in at], x, y, left=math.nan) for y in (line, was))
         out |= {f"{name}{i}": v for i, v in enumerate(now + old * (was_then - now))}
         out[f"{name}_next0"] = float(np.interp((day + 2 * YEAR).timestamp(), x, line, left=math.nan))
+    for name, line, was in (("earned", filed, then), ("sold", sales, sales)):
+        now, was_then = (np.interp([d.timestamp() for d in at], *points(ends, y, f if name == "earned" else {}), left=math.nan) for y in (line, was))
+        out |= {f"{name}{i}": v for i, v in enumerate(now + old * (was_then - now))}
+    known = a[a["ni"].notna() & (a["revenue"] > 0)] if len(a) else a
+    if len(known):  # each twelve months against those two years before, between two yearly accounts in a straight line
+        when_, past = [d.timestamp() for d in pd.to_datetime(known["period"])], [(d - 2 * YEAR).timestamp() for d in at]
+        before, sold = (np.interp(past, when_, known[c].astype(float), left=math.nan) for c in ("ni", "revenue"))
+        out |= {f"boom{i}": boom(out[f"earned{i}"], before[i], out[f"sold{i}"], sold[i]) for i in range(len(at))}
     out |= {f"cap{i}": cap * c / r["price"] for i, c in enumerate(closes.iloc[::-1][:MONTHS], 1)}
     if len(s) and s["equity"].notna().any():  # between two balance sheets in a straight line, as the profit is: a balance
         b, latest = s[s["equity"].notna()], stored(market, code, "latest.json")  # sheet of a year ago beside a price of

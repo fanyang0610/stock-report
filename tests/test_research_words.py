@@ -144,8 +144,8 @@ def test_report_from_saved_data(tmp_path, monkeypatch):
             return {"model": "mock", "calls": 4}
 
     monkeypatch.setattr(words, "Client", Fake)
-    v["street"] |= {"bridge": {"on": "profit", "theirs": 25.0, "usual": 19.0, "now": 20.0, "ahead": 70.0, "coming": 66.0,
-                               "steps": {"multiple": -420.0, "value": 10.0, "pace": 20.0}}}
+    v["street"] |= {"bridge": {"on": "profit", "theirs": 25.0, "usual": 19.0, "now": 20.0, "ahead": 70.0, "said": 72.0, "coming": 66.0,
+                               "steps": {"forecast": -50.0, "multiple": -370.0, "value": 10.0, "pace": 20.0}}}
     v["street"] |= {"target": 1768.42, "upside": 0.217, "ours_vs_street": -0.22, "few": None, "beyond": 0.25}
     (home / "valuation.json").write_text(json.dumps(v, ensure_ascii=False))
     w = words.write(f, v, lines)
